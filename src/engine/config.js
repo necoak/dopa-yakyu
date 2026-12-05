@@ -92,6 +92,8 @@
     // =====================================================================
     player: {
       nameMaxLength: 8, // 名前は全角8文字まで
+      // 選手の ID（docs/api.md 4節「'p' で始まる英数字」）。prefix のあとに英小文字と数字を length 文字（T-101）
+      id: { prefix: 'p', length: 8 },
       // 能力項目の表
       stats: {
         batter: ['contact', 'power', 'speed', 'arm', 'defense', 'eye'],
@@ -167,7 +169,7 @@
     // =====================================================================
     // 企画書：選手作成 ＞ 最初から持つ特殊能力
     // 天才型以外は、30%で通常の特殊能力を1つ、10%でマイナス能力を1つ
-    // （2つの抽選は独立とするか排他とするかは企画書に書かれていない。T-101 で決める）
+    // 2つの抽選は独立（D-019。両方持って始まることがある）。通常の特殊能力は自分の区分の「〇〇の才」から等確率
     // =====================================================================
     startingAbilities: {
       talentProb: 0.30,
@@ -207,6 +209,9 @@
       // 企画書：進学先とレギュラー ＞ レギュラー
       // その段階で一度も大会に出られなかったときのスカウト評価（新設で公式戦に出られないまま終わる場合も同じ）
       noTournamentPenalty: -3,
+      // D-016：一度も出なかった段階でも、学校のスカウト補正を足すか。
+      // 企画書の式どおり足す（true）。参照モードだけ参照シミュレーション（-3 だけを返す）に合わせて false
+      noTournamentAddsSchoolScout: true,
     },
 
     // =====================================================================
@@ -280,8 +285,10 @@
       // ひらめき：通常15%、レア5%で得る（貧乏校ではどちらも2倍 → schools.types.poor.inspirationMult）
       inspirationTalentProb: 0.15,
       inspirationRareProb: 0.05,
-      // マイナス能力は、同じ節目の抽選で20%の確率で克服して消える
+      // マイナス能力は、同じ節目の抽選で20%の確率で克服して消える（持っているマイナス能力ごとに抽選）
       overcomeProb: 0.20,
+      // 節目の抽選の順番（D-026：克服 → ひらめき → 継承。ドラフトの前に行う）。
+      // ひらめきで得る能力は、自分の区分の「〇〇の才」（通常）とレア能力のうち、まだ持っていないものから等確率（仮）
     },
 
     // =====================================================================
@@ -347,6 +354,7 @@
           growthBench: 1.0,
           scout: 0,
           tournamentFromYear: 1,
+          stars: { regular: 2, growth: 2, tournament: 2, scout: 1 },
         },
         elite: {
           label: '強豪',
@@ -355,6 +363,7 @@
           growthBench: 0.3, // D-009：本番値は0.3倍。参照モードは0.5倍（configPatches.reference）
           scout: 2,
           tournamentFromYear: 1,
+          stars: { regular: 1, growth: 3, tournament: 3, scout: 3 },
         },
         rising: {
           label: '急成長新設',
@@ -363,15 +372,20 @@
           growthBench: 1.2,
           scout: 1,
           tournamentFromYear: 3, // 1・2年目は公式戦に出られない。3年目から
+          // D-021：3年に満たない段階（大卒社会人の2年）では、その段階の最終年から出られる
+          // （tournamentFromYear と段階の年数の小さいほうを使う。core.school.tournamentFromYear）
+          stars: { regular: 3, growth: 2, tournament: 1, scout: 2 },
         },
         poor: {
           label: '貧乏',
           regularOffset: null, // 1年から確定
-          growthRegular: 1.0, // 練習の伸びは毎年 poorLuck の抽選の倍率を使う
+          growthRegular: 1.0, // 練習の伸びは毎年 poorLuck の抽選の倍率を使う（yearlyLuck）
           growthBench: 1.0,
+          yearlyLuck: true, // 毎年「当たり年」の抽選をする（schools.poorLuck）
           scout: 0,
           tournamentFromYear: 1,
           inspirationMult: 2, // ひらめき2倍
+          stars: { regular: 3, growth: 0, tournament: 1, scout: 1 }, // growth 0 は「毎年抽選」
         },
         // 小学：地元の少年野球チーム。レギュラー確定、勝ち上がりは「普通」と同じ、大会は小6のみ
         kids: {
@@ -381,6 +395,29 @@
           growthBench: 1.0,
           scout: 0,
           tournamentFromYear: 6,
+        },
+      },
+      // 進学先選択の★（docs/api.md 16節の表）は types.<type>.stars にある（1〜3。0 は「毎年抽選」）。
+      //
+      // 学校の架空の名前の材料（docs/api.md 16節 schools.namePool、D-011）。
+      // 名前 = prefixes から1つ + suffixes[時期] から1つ。時期は timeline.growthPeriodOfStage と同じ
+      // （junior / high / university / work）。小学の地元チームは kids の材料を使う。
+      // 地名・実在の校名・企業名・球団名を避け、自然や情景の言葉を組み合わせた造語にした（仮）。
+      // 同じ候補の3校は prefixes が重ならないように選ぶ
+      namePool: {
+        prefixes: [
+          '翠嶺', '朝凪', '蒼穹', '琥珀', '星屑', '雪割', '風見', '月影',
+          '虹橋', '鳴神', '天翔', '光芒', '潮騒', '若獅子', '夕映', '霧笛',
+        ],
+        suffixes: {
+          junior: ['中学校', '学園中等部', '学院中学'],
+          high: ['高校', '学園', '学院', '学園高校'],
+          university: ['大学', '学院大学', '学園大学'],
+          work: ['製作所', '工業', '電機', '倶楽部'],
+        },
+        kids: {
+          prefixes: ['たんぽぽ', 'ひまわり', 'どんぐり', 'つくし', 'かもめ', 'ほたる', 'すずめ', 'こぐま'],
+          suffixes: ['少年団', 'ジュニア', 'キッズ', 'ベースボールクラブ'],
         },
       },
       // 進学先の種類の表（段階ごとの呼び名）
@@ -435,6 +472,16 @@
       // 下剋上：貧乏校は勝ったときのボーナスが2倍（全国優勝なら全能力+14）。
       // growth は企画書どおり。scout の2倍は企画書に明記がなく、参照シミュレーション（tbm を両方に掛ける）に合わせた仮の値
       upset: { schoolType: 'poor', growthMult: 2, scoutMult: 2 },
+      // 大会名（docs/api.md 16節。D-011：すべて架空。実在の大会名は使わない）。
+      // 段階ごとの { local: 地方大会, national: 全国大会 }。社会人は高卒・大卒で同じ大会
+      names: {
+        elementary: { local: 'わかば杯 地区大会', national: 'わかば杯 全国大会' },
+        junior: { local: 'あおば杯 地区大会', national: 'あおば杯 全国大会' },
+        high: { local: '白陽旗 地方大会', national: '白陽旗 全国大会' },
+        university: { local: '星彩杯 地区リーグ', national: '星彩杯 全国大会' },
+        workHigh: { local: '鋼星杯 地区予選', national: '鋼星杯 全国大会' },
+        workUniv: { local: '鋼星杯 地区予選', national: '鋼星杯 全国大会' },
+      },
     },
 
     // =====================================================================
@@ -447,7 +494,10 @@
       lines: { high: 71, workHigh: 68, university: 75, workUniv: 79 },
       // 指名時の年齢
       ages: { high: 18, workHigh: 21, university: 22, workUniv: 24 },
-      // 大学ドラフトで指名漏れなら社会人（大卒）。社会人ドラフトで指名漏れなら引退
+      // 高校ドラフトで指名漏れ：総合が universityThreshold 以上なら atOrAbove、未満なら below の段階へ（T-105）
+      routeByOverall: { high: { atOrAbove: 'university', below: 'workHigh' } },
+      // 総合で分かれないドラフトの指名漏れの行き先。大学ドラフトで指名漏れなら社会人（大卒）。
+      // 社会人ドラフトで指名漏れなら引退（null）。high は routeByOverall で決まるので null
       nextStageIfUndrafted: { high: null, university: 'workUniv', workHigh: null, workUniv: null },
       // 指名確率 = 1 / (1 + exp(−(スカウト評価 − ライン) / logisticScale))
       // 企画書：ちょうどで50%、+5で約90%、−5で約10%。
@@ -464,6 +514,25 @@
         { minMargin: -3, rank: 6 },
       ],
       developmentLabel: '育成',
+      // D-003：架空の12球団（docs/api.md 16節）。実在の球団名（現在・過去・独立リーグ・海外）や既存作品の
+      // 球団名と重ならないように、架空の地名と、球団の愛称に使われにくい語を組み合わせた。
+      // 指名されたら等確率で1つ選ぶ（DraftResult.team の index はこの配列の番号）
+      teams: [
+        'ドパ港ジャックポッツ',
+        '潮凪リールズ',
+        '霧ヶ丘ランタンズ',
+        '翠ヶ浜アンカーズ',
+        '風見原ウィンドミルズ',
+        '月影オーロラズ',
+        '銀杏台アコーンズ',
+        '雲井サンダーヘッズ',
+        '鈴鳴チャイムズ',
+        '朱鷺野ルビーズ',
+        '白峰スノーキャップス',
+        '灯台岬ビーコンズ',
+      ],
+      // ルート（指名されたドラフトの種類）の表示名。undrafted は指名されずに引退（docs/api.md 10節 routeLabel、16節）
+      routeLabels: { high: '高卒', university: '大卒', workHigh: '高卒社会人', workUniv: '大卒社会人', undrafted: '引退' },
     },
 
     // =====================================================================
@@ -479,11 +548,15 @@
     },
 
     // =====================================================================
-    // 企画書：実装方針とMVPスコープ ＞ 技術方針、未決事項（保存できる選手の上限、D-008）
+    // 企画書：実装方針とMVPスコープ ＞ 技術方針、保存する選手データ、未決事項（保存できる選手の上限、D-008）
+    // docs/api.md 11節（T-107）
     // =====================================================================
     save: {
       storageKey: 'dopadama.v1',
-      maxPlayers: 200, // D-008：超えたら古い順に削除を促す
+      maxPlayers: 200, // D-008：超えたら古い順に削除を促す（超えても保存はする）
+      storeVersion: 1, // Store.v（保存データ全体の形の版）。違う版は読まない
+      playerVersion: 1, // SavedPlayer.v（選手1人の形の版）。違う版の選手は捨てる
+      statDecimals: 2, // 保存する能力・総合・スカウト評価は小数第2位に丸める
     },
 
     // =====================================================================
@@ -507,10 +580,12 @@
   // 参照モード（tools/reference/balance_sim.py に合わせる）の数値の差分。
   // D-009：強豪のベンチ外の伸びは参照モードだけ0.5倍。
   // チームメイトの大会補正は参照シミュレーションどおり全体を割り戻す。
+  // D-016：大会に一度も出なかった段階では学校のスカウト補正を足さない（参照シミュレーションは -3 だけ）。
   // 特殊能力・ポジションの初期ボーナス・継承を切る指定は T-109 で足す
   const REFERENCE_PATCH = {
     schools: { types: { elite: { growthBench: 0.5 } } },
     teammates: { tournament: { normalize: 'renormalize' } },
+    scout: { noTournamentAddsSchoolScout: false },
   };
 
   function isPlainObject(v) {

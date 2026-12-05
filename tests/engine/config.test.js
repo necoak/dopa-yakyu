@@ -225,6 +225,9 @@ test('createConfig：差分を重ねた別の config を作れ、既定値は変
   const ref = Dopa.createConfig(Dopa.configPatches.reference);
   assert.equal(ref.schools.types.elite.growthBench, 0.5); // D-009 参照モード
   assert.equal(ref.teammates.tournament.normalize, 'renormalize');
+  assert.equal(ref.scout.noTournamentAddsSchoolScout, false); // D-016 参照モード
+  assert.equal(C.scout.noTournamentAddsSchoolScout, true);
+  assert.equal(C.scout.noTournamentPenalty, -3);
   assert.equal(ref.schools.types.elite.growthRegular, 1.4); // 触っていない値は残る
   assert.equal(C.schools.types.elite.growthBench, 0.3);
   assert.ok(Object.isFrozen(ref.schools.types.elite));
