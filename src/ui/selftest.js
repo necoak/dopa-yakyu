@@ -1,0 +1,232 @@
+// 画面内の自己テスト。URL に ?selftest を付けたときだけ動く（ui.start から呼ばれる）。
+//
+// 結果の書き方（tools/shot.mjs が読む約束）
+// - 実行中は html[data-selftest="running"]、終わると "pass"（全項目合格）か "fail"（1つでも不合格）
+// - pre#selftest-result（hidden 属性付き。なければ body の最後に作る）に JSON を書く:
+//   { screen, viewport: {width, height}, passed, failed, results: [{ name, ok, detail }] }
+//
+// 項目の足し方
+//   Dopa.ui.registerSelfTest('名前', function (ctx) { ... }, { screen: '画面名' })
+//   - ctx は { screen: いまの画面名, root: #app, params: ui.params }
+//   - 戻り値: true / false、文字列（不合格の理由）、{ ok, detail } のどれか。Promise でもよい
+//   - 例外を投げたら不合格（detail に例外のメッセージ）
+//   - opts.screen を付けるとその画面のときだけ動く。付けなければ全画面で動く
+//
+// 画面側の目印
+//   data-allow-overflow : この要素とその子孫は「はみ出し」の検査から外す（意図した飾りなど）
+//   data-allow-scroll   : #app の中にこの属性があれば「縦に1画面に収まる」の検査を外す
+(function () {
+  'use strict';
+  var Dopa = (globalThis.Dopa = globalThis.Dopa || {});
+  var ui = (Dopa.ui = Dopa.ui || {});
+
+  var tests = [];
+
+  ui.registerSelfTest = function (name, fn, opts) {
+    if (!name || typeof fn !== 'function') throw new Error('registerSelfTest: 名前と関数が要ります: ' + name);
+    tests.push({ name: String(name), fn: fn, screen: opts && opts.screen ? String(opts.screen) : null });
+  };
+
+  // 誤差の許し（サブピクセルの丸め）
+  var EPSILON_PX = 1;
+  // detail に並べる違反の数の上限
+  var MAX_LISTED = 5;
+
+  function describe(node) {
+    var s = node.tagName.toLowerCase();
+    if (node.id) s += '#' + node.id;
+    if (typeof node.className === 'string' && node.className.trim()) {
+      s += '.' + node.className.trim().split(/\s+/).join('.');
+    }
+    var text = (node.textContent || '').replace(/\s+/g, ' ').trim();
+    if (text) s += ' "' + (text.length > 16 ? text.slice(0, 16) + '…' : text) + '"';
+    return s;
+  }
+
+  function isVisible(node) {
+    if (node.closest('[hidden]')) return false;
+    var style = getComputedStyle(node);
+    if (style.display === 'none' || style.visibility === 'hidden') return false;
+    var r = node.getBoundingClientRect();
+    return r.width > 0 && r.height > 0;
+  }
+
+  function listResult(bad, okDetail) {
+    if (bad.length === 0) return { ok: true, detail: okDetail };
+    var shown = bad.slice(0, MAX_LISTED).join(' / ');
+    if (bad.length > MAX_LISTED) shown += ' ほか' + (bad.length - MAX_LISTED) + '件';
+    return { ok: false, detail: shown };
+  }
+
+  // タップ領域の最小値は CSS の --tap-min から読む（数値を二か所に書かない）
+  function tapMin() {
+    var v = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--tap-min'));
+    return isFinite(v) && v > 0 ? v : null;
+  }
+
+  // ---- 全画面に共通の項目 ----
+
+  ui.registerSelfTest('起動エラーなし', function () {
+    var n = document.documentElement.getAttribute('data-boot-errors');
+    if (n === '0') return true;
+    var box = document.getElementById('boot-errors');
+    return 'data-boot-errors=' + n + (box && box.textContent ? ': ' + box.textContent : '');
+  });
+
+  ui.registerSelfTest('起動が終わった', function () {
+    return document.documentElement.getAttribute('data-ready') === '1' || 'html[data-ready] が 1 になっていません';
+  });
+
+  ui.registerSelfTest('画面が描かれた', function (ctx) {
+    var root = ctx.root;
+    if (!root) return '#app がありません';
+    var unknown = root.getAttribute('data-screen-unknown');
+    if (unknown !== null) return '知らない画面名です: ' + unknown;
+    var want = ctx.params && ctx.params.screen;
+    var got = root.getAttribute('data-screen');
+    if (want && got !== want) return '画面が違います: 求めた ' + want + '、出たのは ' + got;
+    if (root.children.length === 0) return '#app が空です';
+    return { ok: true, detail: got };
+  });
+
+  ui.registerSelfTest('横スクロールなし', function () {
+    var sw = document.documentElement.scrollWidth;
+    var vw = window.innerWidth;
+    return { ok: sw <= vw, detail: 'scrollWidth=' + sw + ' innerWidth=' + vw };
+  });
+
+  ui.registerSelfTest('縦に1画面に収まる', function (ctx) {
+    var sh = document.documentElement.scrollHeight;
+    var vh = window.innerHeight;
+    var detail = 'scrollHeight=' + sh + ' innerHeight=' + vh;
+    if (ctx.root && ctx.root.querySelector('[data-allow-scroll]')) return { ok: true, detail: detail + '（スクロール許可の画面）' };
+    return { ok: sh <= vh, detail: detail };
+  });
+
+  ui.registerSelfTest('はみ出しなし', function (ctx) {
+    var root = ctx.root;
+    var box = root.getBoundingClientRect();
+    var left = Math.max(0, box.left) - EPSILON_PX;
+    var right = Math.min(window.innerWidth, box.right) + EPSILON_PX;
+    var bad = [];
+    var nodes = root.querySelectorAll('*');
+    for (var i = 0; i < nodes.length; i++) {
+      var node = nodes[i];
+      if (node.closest('[data-allow-overflow]') || !isVisible(node)) continue;
+      var r = node.getBoundingClientRect();
+      if (r.left < left || r.right > right) {
+        bad.push(describe(node) + ' 横位置 ' + Math.round(r.left) + '〜' + Math.round(r.right));
+        continue;
+      }
+      // 中身（文字など）が要素の幅に収まっていない
+      if (node instanceof HTMLElement && node.clientWidth > 0 && node.scrollWidth > node.clientWidth + EPSILON_PX) {
+        bad.push(describe(node) + ' 中身の幅 ' + node.scrollWidth + ' > ' + node.clientWidth);
+      }
+    }
+    return listResult(bad, '枠 ' + Math.round(box.left) + '〜' + Math.round(box.right));
+  });
+
+  ui.registerSelfTest('タップ領域が最小値以上', function (ctx) {
+    var min = tapMin();
+    if (min === null) return 'CSS 変数 --tap-min が読めません';
+    var sel = 'button, a[href], input:not([type="hidden"]), select, textarea, [role="button"], [data-tap]';
+    var nodes = ctx.root.querySelectorAll(sel);
+    var bad = [];
+    var count = 0;
+    for (var i = 0; i < nodes.length; i++) {
+      if (!isVisible(nodes[i])) continue;
+      count++;
+      var r = nodes[i].getBoundingClientRect();
+      if (r.width + EPSILON_PX < min || r.height + EPSILON_PX < min) {
+        bad.push(describe(nodes[i]) + ' ' + Math.round(r.width) + '×' + Math.round(r.height));
+      }
+    }
+    return listResult(bad, count + '個、最小 ' + min + 'px');
+  });
+
+  // ---- 実行 ----
+
+  function nextFrame() {
+    return new Promise(function (resolve) {
+      if (typeof requestAnimationFrame === 'function') requestAnimationFrame(function () { resolve(); });
+      else setTimeout(resolve, 16);
+    });
+  }
+
+  function normalize(value) {
+    if (value === true) return { ok: true, detail: '' };
+    if (value === false || value === undefined || value === null) return { ok: false, detail: '' };
+    if (typeof value === 'string') return { ok: false, detail: value };
+    if (typeof value === 'object' && 'ok' in value) {
+      return { ok: !!value.ok, detail: value.detail === undefined ? '' : String(value.detail) };
+    }
+    return { ok: false, detail: '戻り値の形が違います: ' + String(value) };
+  }
+
+  function write(state, summary) {
+    var html = document.documentElement;
+    html.setAttribute('data-selftest', state);
+    if (!summary) return;
+    var pre = document.getElementById('selftest-result');
+    if (!pre) {
+      pre = document.createElement('pre');
+      pre.id = 'selftest-result';
+      pre.hidden = true;
+      document.body.appendChild(pre);
+    }
+    pre.textContent = JSON.stringify(summary);
+  }
+
+  ui.runSelfTest = function () {
+    write('running');
+    var root = document.getElementById('app');
+    var ctx = { screen: root ? root.getAttribute('data-screen') : null, root: root, params: ui.params || {} };
+    var results = [];
+
+    // 文字の読み込みと配置が落ち着いてから測る
+    var ready = document.fonts && document.fonts.ready ? document.fonts.ready : Promise.resolve();
+    return ready
+      .then(nextFrame)
+      .then(nextFrame)
+      .then(function () {
+        var chain = Promise.resolve();
+        tests.forEach(function (t) {
+          if (t.screen && t.screen !== ctx.screen) return;
+          chain = chain.then(function () {
+            return Promise.resolve()
+              .then(function () { return t.fn(ctx); })
+              .then(normalize, function (e) {
+                return { ok: false, detail: '例外: ' + (e && e.message ? e.message : String(e)) };
+              })
+              .then(function (r) {
+                results.push({ name: t.name, ok: r.ok, detail: r.detail });
+              });
+          });
+        });
+        return chain;
+      })
+      .then(function () {
+        var failed = results.filter(function (r) { return !r.ok; }).length;
+        var summary = {
+          screen: ctx.screen,
+          viewport: { width: window.innerWidth, height: window.innerHeight },
+          passed: results.length - failed,
+          failed: failed,
+          results: results,
+        };
+        write(failed === 0 && results.length > 0 ? 'pass' : 'fail', summary);
+        return summary;
+      })
+      .catch(function (e) {
+        var summary = {
+          screen: ctx.screen,
+          viewport: { width: window.innerWidth, height: window.innerHeight },
+          passed: 0,
+          failed: 1,
+          results: results.concat([{ name: '自己テストの実行', ok: false, detail: String(e && e.message ? e.message : e) }]),
+        };
+        write('fail', summary);
+        return summary;
+      });
+  };
+})();
