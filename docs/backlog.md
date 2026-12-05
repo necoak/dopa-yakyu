@@ -77,18 +77,18 @@ T-201 の仮のエンジン（`src/ui/fake-engine.js`）は、本物のエンジ
 
 | ID | タスク | 担当 | 依存 | 状態 | 完了条件 |
 | --- | --- | --- | --- | --- | --- |
-| T-406 | T-309 の QA の気づきと D-043。(1) D-043：`?seed` 付きの URL は確認用なので localStorage に保存しない（`ui.usesBrowserStorage` の条件に `seed` を加える）。自己テストと `tools/shot.mjs` の `--seed` の経路、「遊んだ選手を次のチームメイトに」の自己テストが、seed 付きで localStorage に保存することを前提にしていないか再確認する。(2) すでに `.bak` があるときに新しく読めなかった選手が出た場合、知らせ「データは控えに残しています」は不正確（新しく読めなかった分は控えにない）なので、「以前の控えが残っています」など正確な文言にする | dev-ui | T-309 | 作業中 | `?seed=N` で開くと localStorage を読みも書きもしない（自己テストか `tests/flow/eval/real-storage.eval.js` で確認）。すでに .bak がある場合の文言が正確。api.md 13節と合う。`node tools/shot.mjs` 全合格、`node --test tests/` と `node tools/check.mjs` が合格 |
-| T-401 | リールの回転と順に止まる動き、上位の役ほど溜める | dev-ui | T-305 | 作業中 | 状態ごとのスクリーンショット |
-| T-402 | ドパゾーン、本塁打以上の光、振動、効果音（Web Audio） | dev-ui | T-401 | 未着手 | 演出の状態のスクリーンショット |
-| T-403 | 天才型、レギュラー発表、大会の勝ち上がり、全国優勝、貧乏校の当たり年、継承、ドラフト会議の演出 | dev-ui | T-401 | 未着手 | 演出の状態のスクリーンショット |
-| T-404 | 長押しの早送り、`prefers-reduced-motion`、遊び方の本文 | dev-ui | T-402、T-403 | 未着手 | 自己テストで確認 |
+| T-406 | T-309 の QA の気づきと D-043。(1) D-043：`?seed` 付きの URL は確認用なので localStorage に保存しない（`ui.usesBrowserStorage` の条件に `seed` を加える）。自己テストと `tools/shot.mjs` の `--seed` の経路、「遊んだ選手を次のチームメイトに」の自己テストが、seed 付きで localStorage に保存することを前提にしていないか再確認する。(2) すでに `.bak` があるときに新しく読めなかった選手が出た場合、知らせ「データは控えに残しています」は不正確（新しく読めなかった分は控えにない）なので、「以前の控えが残っています」など正確な文言にする | dev-ui | T-309 | 完了 | `?seed=N` で開くと localStorage を読みも書きもしない（自己テストか `tests/flow/eval/real-storage.eval.js` で確認）。すでに .bak がある場合の文言が正確。api.md 13節と合う。`node tools/shot.mjs` 全合格、`node --test tests/` と `node tools/check.mjs` が合格（QA合格。`?seed=N`〔値なし・数字でない値も〕で開くと本物のキー〔dopadama.v1 と .bak〕への getItem/setItem/removeItem が0回、`saveStatus` は mode=off・reason=seed、結果カードは「名鑑に入れました（確認用の URL なので保存しません）」で data-saved=0。前からある別の .bak では `backupOld` と「以前のデータは控えに残しています。今回読めなかった分は控えにありません」。`tests/flow/eval/real-storage.eval.js` に節8・6c2 を足し、HEAD の dist では不合格になる〔検出力あり〕。自己テスト「確認用の URL では保存しない」と突然変異4種の検出を確認。`node --test tests/` 423本・`node tools/check.mjs` 11項目・`node tools/shot.mjs` 全合格。コミット 2a97dd9） |
+| T-401 | リールの回転と順に止まる動き、上位の役ほど溜める | dev-ui | T-305 | 完了 | 状態ごとのスクリーンショット（QA合格、実機で確認が要る項目あり。`src/ui/play-fx.js`：左上から順に止まり、三塁打以上は溜める〔段階1〜3〕。回転中は役・伸び・タグ・UP を隠し、`ui.screenBusy` を立てタップを通さない。早送り `ui.playFx.skip()` で演出なしの描画と一致。見本 play:fx-spin・fx-partial・fx-hold・fx-landed を3サイズ×reduce/normal で撮って確認。新設 `tests/flow/eval/fx.eval.js` で24プレイ・378スピンの結果の隠し方を実測し合格。自己テストの突然変異10件を検出、生き残り4件〔CSS で隠す部分〕は fx.eval.js が検出〔自己テストへの追加は T-404〕。コミット 2a97dd9） |
+| T-402 | ドパゾーン、本塁打以上の光、振動、効果音（Web Audio） | dev-ui | T-401 | 完了 | 演出の状態のスクリーンショット（QA合格、実機で確認が要る項目あり〔音色・音量・iOS の解錠、振動の強さ、光のピークのまぶしさ、帯の動き、音の設定の開き直し〕。`src/ui/fx.js`〔`ui.fx` の光・振動、`ui.sound` の効果音12種、タイトル右上の音のオン・オフ、設定キー `dopadama.v1.sound`〕、ドパゾーンの台・背景〔`data-zone-fx`〕と帯〔`.zone-banner`〕。新設 `tests/flow/eval/fx-effects.eval.js`〔作りものの AudioContext・vibrate・userActivation を差し込む〕で、操作前に AudioContext を作らない、光は本塁打以上だけで同時1枚・タップを止めない、ゾーンの見た目が zone イベントと一致、確認用 URL で設定を読み書きしない、振動の例外で壊れない、を確認。`node --test tests/` 423本・check 11項目・shot 190枚 全合格。軽微な指摘は T-404 へ。コミット 2a97dd9） |
+| T-403 | 天才型、レギュラー発表、大会の勝ち上がり、全国優勝、貧乏校の当たり年、継承、ドラフト会議の演出 | dev-ui | T-401 | 作業中 | 演出の状態のスクリーンショット |
+| T-404 | 長押しの早送り、`prefers-reduced-motion`、遊び方の本文。QA（T-401・T-402）からの持ち越し：(1) D-046：回転中の画面下の能力一覧は伸びたあとの値を薄く見せているので、リールが止まるまで伸びる前の値（spin イベントの `r.before`）を出し、そのリールが止まったら伸びたあとの値に更新する。(2) T-401 の自己テストは data 属性しか見ず、CSS で隠す部分（回転中の `.reel__gain`・UP・タグ／倍率／出来事・台の色）を外しても合格する。`getComputedStyle` の visibility や見た目を見る検査を足す。(3) T-402 の自己テストの振動の節は、headless では `navigator.userActivation.hasBeenActive` が false のまま呼ぶため、例外・ない場合の経路を通っていない。userActivation を差し替えてから試す。あわせて、ページを開いただけでは AudioContext を作らないことを自己テストでも確かめる | dev-ui | T-402、T-403 | 未着手 | 自己テストで確認 |
 | T-405 | 検証：演出の後も全ゲートに合格、実機確認の項目一覧を作る | qa | T-404 | 未着手 | ゲートに合格、一覧が `docs/qa/device-check.md` にある |
 
 ## M5 調整・QA・リリース
 
 | ID | タスク | 担当 | 依存 | 状態 | 完了条件 |
 | --- | --- | --- | --- | --- | --- |
-| T-501 | バランス段階2：不変条件I1〜I10を満たすよう `config.js` を調整（3回まで） | dev-engine | T-405 | 作業中（前倒し） | `node tools/sim.mjs` で全項目合格 |
+| T-501 | バランス段階2：不変条件I1〜I10を満たすよう `config.js` を調整（3回まで） | dev-engine | T-405 | 検証中 | `node tools/sim.mjs` で全項目合格 |
 | T-502 | 企画書の数値を調整後の値に合わせる案を作る（反映はPO） | pm | T-501 | 未着手 | 差分の一覧がPOに渡っている |
 | T-503 | 総合テストと最終の静的チェック、全画面のスクリーンショット | qa | T-501 | 未着手 | 全ゲートに合格 |
 | T-504 | リリース：`dist/index.html` のコミット、最終の `docs/status.md`、最終報告の下書き | pm、pmo | T-503 | 未着手 | POに受け入れ依頼が出ている |

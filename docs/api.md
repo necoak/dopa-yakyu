@@ -640,7 +640,14 @@ UI は `?screen=X&seed=N` で開いたら、`Dopa.fixtures.forScreen(X, N)` の�
 | `Dopa.ui.nextStartSeed()` | タイトルの「はじめる」が `startNewGame` に渡す seed（T-309、D-043）。`?seed=N` で開いたページでは、呼ぶたびに N, N+1, N+2, … を返す（同じページの2回目以降は1つずつずらす。同じ seed だと同じ選手 id になり、2人目が1人目を置き換えるため）。`?seed` がなければ null（`startNewGame` がその場で乱数の seed を決める） |
 | `Dopa.ui.start()` | 起動。`src/ui/order.json` の最後の `boot.js` から呼ぶ |
 | `Dopa.ui.act(action, { stay, extra })` | 行動をエンジンの `step` に渡し、結果の局面の画面へ進む。`stay` に画面IDを渡すと、局面が変わってもその画面に残って結果を見せる（`extra` はそのときの ctx の追加分）。エンジンが例外を投げたら notice を出して `null` を返す（state は変えない）。`gameEnded` が出たら結果を名鑑に足して保存する（`ui.addPlayer`。下の「保存」） |
-| `Dopa.ui.playFx.onResult(root, info)` | 演出（M4）の差し込み口。プレイ画面でスピンした直後の描画のあとに呼ぶ。`info` は `{ state, events, spin, best, next }`。Promise を返すと、終わる（解決・拒否のどちらでも）までタップを受け付けない。例外を投げても次のタップで回せる。既定は `null`（何もしない） |
+| `Dopa.ui.playFx.onResult(root, info)` | 演出（M4）の差し込み口。プレイ画面でスピンした直後の描画のあとに呼ぶ。`info` は `{ state, events, spin, best, next, signal, freeze }`。`signal` は AbortSignal の形（`aborted` と `'abort'` の知らせ。AbortController がなければ同じ形の代わり）で、`ui.playFx.skip()`（早送り）と画面を離れるときに中断される。中断されたら演出は残りをすぐに止めて終わりの見た目にし、Promise を解決する。`freeze` は見本が演出を途中の時刻で止めて撮るための名前（`ctx.fxFreeze`。なければ null）。Promise を返すと、終わる（解決・拒否のどちらでも）までタップを受け付けない。その間プレイ画面は `ui.screenBusy` にその Promise を置く（`freeze` があるときは置かない）。例外を投げても次のタップで回せる。T-401 から `src/ui/play-fx.js` がリールの演出を入れる |
+| `Dopa.ui.playFx.skip()` | 動いている演出（同時に1つだけ）を早送りする。残りのリールをすぐ止め、演出の Promise の解決を待たずにその場でタップを受け付ける状態に戻す（`ui.screenBusy` も外す）。止めたら true、演出がなければ false。長押しの早送り（T-404）と自己テストが使う（`play.js`） |
+| `Dopa.ui.playFx.running()` | 演出が動いているか（`play.js`） |
+| `Dopa.ui.playFx.TIMING` | 見た目の時刻（ミリ秒）。`{ normal, reduce }` のそれぞれ `{ firstStop, step, hold: [段階0〜3], land }`。reduce は動きを減らす設定（`prefers-reduced-motion: reduce`） |
+| `Dopa.ui.playFx.timeline(outcomes, mode?)` | 時刻表。`outcomes` はリールの番号の順（左上から）の役の id、`mode` は `'normal'`／`'reduce'`（省くと端末の設定）。戻り値 `{ motion, reels: [{ index, outcome, level, holdFrom, stopAt }], end }`。リール i は `stopAt[0] = firstStop + 溜め`、`stopAt[i] = stopAt[i-1] + step + 溜め` で止まる。溜めの段階 `level` は、本塁打以上の先頭（`config.slot.homeRunOrBetterFrom`）の1つ手前（三塁打）から上を 1, 2, 3…（`hold` の長さで頭打ち）。全部止まってから `land` で終わる（`end`） |
+| `Dopa.ui.playFx.freezeTime(timeline, name)` | 見本で止める時刻。`name` は `'spin'`（全部回っている）・`'partial'`（左上から半分止まった直後）・`'hold'`（一番上の溜めの途中）・`'landed'`（全部止まった）・`'flash'`（一番上の本塁打以上が止まった直後）・`'zone'`（止まりきった時刻。ゾーンの帯を止めたまま出す）。合わない（溜めるリールがないのに `'hold'` など）なら null |
+| `Dopa.ui.playFx.landingEffect(outcomeId)` | 止まった役の効果 `{ flash, sound }`。役の並び（`config.slot.outcomes`）と `homeRunOrBetterFrom` だけで決め、役の id を直書きしない。本塁打以上の先頭は `flash`・`sound` とも `'homeRun'`、それより上は `'grandSlam'`。それ以外は `flash: null`、溜めのある役（三塁打）は `sound: 'bigStop'`、ほかは `'stop'`。同じフレームで止まったリールのうち一番上の役の効果を出す |
+| `Dopa.ui.playFx.zoneEvent(events)` | events のうち最後の `zone` イベント（なければ null） |
 
 ### DOM の目印
 
@@ -683,25 +690,64 @@ UI は `?screen=X&seed=N` で開いたら、`Dopa.fixtures.forScreen(X, N)` の�
 | `--out DIR` | 画像の保存先（既定 `docs/qa/shots`。`--dist` を指定したときの既定は、その HTML と同じ場所の `shots/`） |
 | `--eval FILE` | 撮ったあと、各ページで FILE の JavaScript（式）を評価して結果を出す。結果が `{ ok: false, ... }` なら問題として数える |
 
+### 演出（M4、T-401・T-402）
+
+リールの演出は `src/ui/play-fx.js`、画面全体の光・振動・効果音は `src/ui/fx.js`（見た目は `src/styles/fx.css`）。どちらも見た目だけで規則を持たない。結果（役・伸び・ゾーン）はエンジンのイベントで決まっていて、プレイ画面は演出の前に結果を描き終えている。演出はその上に回る絵柄を重ね、左上から順に外す。
+
+| 目印 | 意味 |
+| --- | --- |
+| `.play[data-fx]` | `'spin'`（演出中）→ `'end'`（終わった・早送りした） |
+| `.play[data-fx-hold]` | 溜めている間、その段階（1〜3）。溜めていなければ付けない |
+| `.play[data-fx-frozen]` | 見本で演出を止めているとき、その止める時刻の名前（`freezeTime` の name） |
+| `.play[data-zone-status]` | その step の最後の `zone` イベントの `status`（`enter`／`continue`／`end`）。なければ付けない（`play.js`） |
+| `.play[data-zone-fx]` | 回っている間だけ `'on'`／`'off'`。背景と台を、スピンした年のゾーンの見た目にする（突入の年は止まるまでゾーンにしない、終わる年は止まるまでゾーンのまま）。止まりきったら外し、背景は新しい年の見た目へ移る |
+| `.reel[data-fx]` | `'spin'`（回っている）／`'hold'`（溜めている）／`'land'`（止まった） |
+| `.reel[data-fx-level]` | そのリールの溜めの段階（1以上のときだけ） |
+| `.reel > .reel__roll` | 回る絵柄の帯（`aria-hidden`、`[data-allow-overflow]`）。止まると外す。回っている間は役の絵柄・役名・伸び・印を CSS で隠す |
+| `.pstat[data-fx]` | 画面下の能力の行。`'wait'`（そのリールが止まるまで伸びと UP を見せない）→ `'land'` |
+| `.zone-banner[data-zone-banner]` | 止まりきったあと台の上に短く出すドパゾーンの帯（`enter`：突入！／`continue`：継続 N年目／`end`：終了）。`.zone-banner-layer`（台と同じ大きさ、`aria-hidden`、タップを止めない）の中。見本で止めているときは `[data-held]` |
+| `.fx-flash[data-fx-flash]` | 画面全体の光（`homeRun`／`grandSlam`／`champion`）。`position: fixed`・`pointer-events: none`・`aria-hidden`、同時に1枚まで（新しい光で置き換える）。`[data-held]` は見本で止めた光、`[data-soft]` は動きを減らす設定（弱く短く、点滅しない） |
+| `button.sound-toggle[data-action="sound"]` | タイトルの右上の効果音のオン・オフ。`aria-pressed="true"` が音あり |
+
+**見本**（`?screen=play&preset=…`。演出の時計を止めて撮る。光・振動・音は `fx-flash-*` の光と `fx-zone-*` の帯のほかは出さない）：`play:fx-spin`・`fx-partial`・`fx-hold`・`fx-landed`（本塁打以上が3本目以降のリールに出た野手のスピン）、`play:fx-flash-homerun`・`fx-flash-grandslam`（一番上の役が本塁打・満塁弾のリールが3本目以降で止まった直後）、`play:fx-zone-enter`・`fx-zone-end`（止まりきったあとの帯）。見本は画面に渡す ctx に `fxFreeze`（止める時刻の名前：`spin`・`partial`・`hold`・`landed`・`flash`・`zone`）を入れる。
+
+**光・振動・効果音**（`src/ui/fx.js`。例外は外に出さない）：
+
+| 名前 | 中身 |
+| --- | --- |
+| `Dopa.ui.fx.flash(name, opts?)` | 画面全体を光らせる（name は `'homeRun'`・`'grandSlam'`・`'champion'`）。`opts.hold` で光ったまま止める（見本）。戻り値 `{ node, remove() }`、知らない name なら null |
+| `Dopa.ui.fx.vibrate(name)` | 対応端末だけ振動させる（パターンは `ui.fx.BIG[name].vib`）。`navigator.vibrate` がない・例外・動きを減らす設定・まだ一度も操作していない（`navigator.userActivation.hasBeenActive` が false）ときは何もしない。振動させたら true |
+| `Dopa.ui.fx.celebrate(name, opts?)` | 光・振動・音をまとめて出す（本塁打以上、全国優勝）。`opts.zone` でドパゾーンの音。戻り値 `{ flash, vibrated, sounded }` |
+| `Dopa.ui.fx.clear(all?)` | 残っている光を消す（`all` でなければ止めた光 `[data-held]` は残す） |
+| `Dopa.ui.fx.reduced()` | 動きを減らす設定か |
+| `Dopa.ui.fx.BIG` | 光の長さ（`ms`、動きを減らす設定は `softMs`）と振動のパターン（`vib`）。`homeRun`・`grandSlam`・`champion` |
+| `Dopa.ui.sound.NAMES` | 音の名前の一覧：`start`・`tick`・`holdTick`・`stop`・`bigStop`・`homeRun`・`grandSlam`・`champion`・`zoneEnter`・`zoneContinue`・`zoneEnd`・`toggle`（12種。Web Audio でその場で合成） |
+| `Dopa.ui.sound.unlock()` | AudioContext を作る・再開する。ユーザーの操作（`isTrusted` の `pointerup`・`touchend`・`click`・`keydown`）の中で `fx.js` が自動で呼ぶ。ページを開いただけ・プログラムからの click では作らない。Web Audio がない・作れない・音を消しているときは false |
+| `Dopa.ui.sound.play(name, opts?)` | 鳴らす。`opts.zone` でドパゾーンの音、`opts.level` で溜めの段階。音を消している・まだ unlock していない・Web Audio がない・例外のときは false |
+| `Dopa.ui.sound.muted()`／`setMuted(value, storage?)` | 音を消す設定。起動時に `readPref('sound')` が `'off'` なら消す。`setMuted` は `writePref('sound', 'off'／'on', storage)` で書き、書けたら true。音を戻す操作の中では AudioContext を作って `toggle` を鳴らす |
+| `Dopa.ui.sound.toggleButton()` | 上の `button.sound-toggle` を作る |
+| `Dopa.ui.sound.ready()`／`reset()` | AudioContext があるか／手放す（自己テスト用） |
+
 ### 保存（`localStorage`、T-302・T-303）
 
 `localStorage` の読み書きは `src/ui/storage.js` だけが行い、すべて try/catch で包む。中身の形は `Dopa.save`（11節）に任せ、UI は「どこに書くか」と「書けたか」だけを持つ。
 
-**localStorage を使う条件**：URL のクエリに `screen`・`preset`・`selftest`・`sim` が1つもない（ふつうに開いた）ときだけ。`Dopa.ui.start()` がこれを `Dopa.ui.usesBrowserStorage(location.search)` で判定し、使うときは `openBrowserStore()`（`config.save.storageKey` を読む。仮の状態は読み込まない）、使わないときは `closeStore()`（見本・自己テスト・検証。localStorage を読みも書きもしない）を呼ぶ。
+**localStorage を使う条件**：URL のクエリに `screen`・`preset`・`selftest`・`sim`・`seed` が1つもない（ふつうに開いた）ときだけ（`seed` は値なし・数字でない値も含む。確認用の URL なので保存しない。D-043、T-406）。`Dopa.ui.start()` がこれを `Dopa.ui.usesBrowserStorage(location.search)` で判定し、使うときは `openBrowserStore()`（`config.save.storageKey` を読む。仮の状態は読み込まない）、使わないときは `closeStore()`（見本・自己テスト・検証。localStorage を読みも書きもしない）を呼ぶ。`?seed` だけで開いた（`isSeedOnly`）ときは `closeStore('seed')`。
 
 | 名前 | 中身 |
 | --- | --- |
 | `Dopa.ui.usesBrowserStorage(search)` | 上の条件を満たせば true |
+| `Dopa.ui.isSeedOnly(search)` | クエリに `seed` があり、ほかの保存しない印（`screen`・`preset`・`selftest`・`sim`）がない（確認用の `?seed=N` だけで開いた）なら true（T-406） |
 | `Dopa.ui.browserStorage()` | ブラウザの `localStorage`（プロパティを読むだけで例外を投げる環境もあるので包む）。使えなければ null |
 | `Dopa.ui.openStore(storage, key)` | `storage`（`getItem`・`setItem` を持つもの。null なら使えない）の `key` を読み、`Dopa.save.parse` の結果を `ui.store` にして `ui.saveStatus` を返す。読めない（null・例外）なら `mode: 'memory'`・`reason: 'unavailable'` で空の Store。`parse` が `ok` か `error: 'empty'` なら `mode: 'local'` で書き込み先 `ui.saveBackend = { storage, key }` を持つ。`error` が `'json'`・`'shape'`・`'version'` なら元のデータを上書きしないため書き込み先を持たない（`mode: 'memory'`、`reason` にその error。D-031）。`dropped`（読めなかった選手の数）はそのまま写す。`mode: 'local'` で `dropped` が1以上なら、読んだ元の文字列を `saveBackend.backup` に覚え、`saveStatus.backup` を `'pending'` にする（`backupKeyOf(key)` がすでにあれば `'done'`。有無を読む例外は無視して `'pending'` のまま）。この時点では控えも本体も書かない（下の「控えの手順」） |
 | `Dopa.ui.openBrowserStore(key?)` | `openStore(browserStorage(), key || config.save.storageKey)`。自己テストはテスト用のキーを渡す |
-| `Dopa.ui.closeStore()` | 書き込み先をなくし、`saveStatus` を `mode: 'off'` にする。メモリの Store はそのまま |
+| `Dopa.ui.closeStore(reason?)` | 書き込み先をなくし、`saveStatus` を `mode: 'off'` にする。メモリの Store はそのまま。`reason` に `'seed'` を渡すと `saveStatus.reason` を `'seed'` にする（確認用の `?seed` で開いた印。`isPersisted` が false になり、結果カードは「名鑑に入れました（確認用の URL なので保存しません）」と書く。T-406） |
 | `Dopa.ui.persistStore()` | いまの Store を `Dopa.save.serialize` して書き込み先に書く。書き込み先がなければ何もせず false。書けたら true。本体を書く前に、下の「控えの手順」（D-039）を行い、控えを書けなければ本体を書かずに false。書き込みの例外（容量超えなど）は受け止めて `saveStatus.writeFailed = true` にし、false を返す（遊びは止めない） |
 | `Dopa.ui.saveBackend` | 書き込み先 `{ storage, key, backup }`。null なら書かない。`backup` は上書きの前に控える元の文字列（控えが要らない・控え終えたら null） |
-| `Dopa.ui.saveStatus` | `{ mode, reason, dropped, writeFailed, backup, backupFailed }`。`mode` は `'local'`（書き込み先あり）／`'memory'`（メモリの上だけ）／`'off'`（見本・自己テスト。知らせない）。`reason` は null／`'unavailable'`／`'json'`／`'shape'`／`'version'`（`mode: 'memory'` の理由）。`backup` は null（控えは要らない）／`'pending'`（次の保存の前に控える）／`'done'`（控えがある）。`backupFailed` は、控えを書けず本体の上書きを見送ったとき true（そのとき `writeFailed` も true） |
+| `Dopa.ui.saveStatus` | `{ mode, reason, dropped, writeFailed, backup, backupFailed, backupOld }`。`mode` は `'local'`（書き込み先あり）／`'memory'`（メモリの上だけ）／`'off'`（見本・自己テスト・確認用の `?seed`。知らせない）。`reason` は null／`'unavailable'`／`'json'`／`'shape'`／`'version'`（`mode: 'memory'` の理由）／`'seed'`（`mode: 'off'` で、確認用の `?seed` だけで開いた。T-406）。`backupOld` は、`backup: 'done'` のうち控えが前からあって今回の元の文字列と違う（今回読めなかった分は控えにない）とき true（`openStore` と控えの手順の 2 で決める。T-406）。`backup` は null（控えは要らない）／`'pending'`（次の保存の前に控える）／`'done'`（控えがある）。`backupFailed` は、控えを書けず本体の上書きを見送ったとき true（そのとき `writeFailed` も true） |
 | `Dopa.ui.backupKeyOf(key)` | 控えのキー `key + '.bak'`（`dopadama.v1` なら `dopadama.v1.bak`。D-039） |
-| `Dopa.ui.isPersisted()` | いまの選手がこの端末に残っているか。`mode: 'off'`（見本）は残っている扱い。`'local'` で `writeFailed` でなければ true |
-| `Dopa.ui.saveProblems()` | 知らせる文の一覧 `[{ kind, text }]`（なければ空。`mode: 'off'` なら常に空）。`kind` は `'memory'`（保存できていない。`reason`・`backupFailed`・`writeFailed` の順に、最初に当たったものの文。`backupFailed` は「読めなかった選手の控えを残せないため、保存しません。ページを閉じると消えます」）か `'dropped'`（「読めなかった選手がN人います」に、`backup` が `'done'` なら「（データは控えに残しています）」、まだなら「（データは次の保存で控えに残します）」を付ける。`backupFailed` なら付けない） |
+| `Dopa.ui.isPersisted()` | いまの選手がこの端末に残っているか。`mode: 'off'`（見本）は残っている扱い（ただし `reason: 'seed'` なら false）。`'local'` で `writeFailed` でなければ true |
+| `Dopa.ui.saveProblems()` | 知らせる文の一覧 `[{ kind, text }]`（なければ空。`mode: 'off'` なら常に空）。`kind` は `'memory'`（保存できていない。`reason`・`backupFailed`・`writeFailed` の順に、最初に当たったものの文。`backupFailed` は「読めなかった選手の控えを残せないため、保存しません。ページを閉じると消えます」）か `'dropped'`（「読めなかった選手がN人います」に、`backup` が `'done'` なら「（データは控えに残しています）」〔`backupOld` なら「（以前のデータは控えに残しています。今回読めなかった分は控えにありません）」。T-406〕、まだなら「（データは次の保存で控えに残します）」を付ける。`backupFailed` なら付けない） |
 | `Dopa.ui.saveEmptyLines()` | 選べる選手が0人のときの説明の2行（文字列の配列。チームメイト選択の空の表示）。`mode: 'memory'` なら理由の文（版違い「保存データが新しい版のため読めません。」／壊れている「保存データが壊れていて読めません。」／それ以外「この端末では保存できません。」）と「この回に遊んだ選手だけ呼べます。」。`dropped` が1以上なら「読めなかった選手は呼べません。」と「遊び終えた選手は、次からここで呼べます。」。ほかは「遊び終えた選手は、次からここで呼べます。」と「今回はひとりで始めましょう。」 |
 | `Dopa.ui.saveNote(opts?)` | 上の知らせの箱（`.save-note`、`role="status"`、`[data-save-note]` に kind）。なければ null。`opts.compact` なら1行目だけを短く（タイトルとチームメイト選択） |
 | `Dopa.ui.memoryStorage(initial?, opts?)` | 見本・自己テスト用の、メモリの上だけの入れ物（`getItem`・`setItem`・`removeItem`・`writes()`・`raw(key)`・`keys()`）。`writes()` は `setItem` を呼んだ回数、`raw(key)` は中身（なければ null）、`keys()` は入っているキーの配列（名前順）。`opts.failGet`・`opts.failSet` でその操作が例外を投げる。`opts.failSetKey` を渡すと、そのキーへの `setItem` だけが例外を投げる（控えを書けない場合の見本と自己テスト）。見本はこれを `openStore` に渡し、localStorage には触らない |
@@ -709,10 +755,19 @@ UI は `?screen=X&seed=N` で開いたら、`Dopa.fixtures.forScreen(X, N)` の�
 | `Dopa.ui.removePlayer(id)` | 名鑑から消して `persistStore()` する |
 | `Dopa.ui.setPlayers(players)` | 見本と自己テストが選手を並べる（書き込みはしない） |
 
+**設定**（効果音のオン・オフなど。T-402）：選手の保存とは別のキーに文字列で置く。選手の保存と同じく、ふつうに開いたときだけ localStorage を使う（見本・自己テスト・確認用の `?seed` では読み書きしない）。例外は受け止める。
+
+| 名前 | 中身 |
+| --- | --- |
+| `Dopa.ui.prefKeyOf(name)` | 設定のキー `config.save.storageKey + '.' + name`。効果音は `dopadama.v1.sound`（値は `'off'`／`'on'`） |
+| `Dopa.ui.prefStorage()` | `usesBrowserStorage(location.search)` なら `browserStorage()`、でなければ null |
+| `Dopa.ui.readPref(name, storage?)` | 読む。`storage` を省くと `prefStorage()`（自己テストは `memoryStorage` を渡す）。入れ物がない・例外なら null |
+| `Dopa.ui.writePref(name, value, storage?)` | `String(value)` を書く。書けたら true、入れ物がない・例外なら false |
+
 **控えの手順**（D-039、T-309）：保存データに読めなかった選手がいる（`parse` の `dropped` が1以上）と、上書きした時点でその選手は消える。そこで `persistStore()` は、本体を書く前に次を行う。
 
 1. `saveBackend.backup` が null なら何もしない（控えは要らない・もう控えた）
-2. `backupKeyOf(key)` を読み、まだなければ元の文字列（開いたときに読んだもの）を書く。すでにあれば書かない（最初の控えを残す。上書きしない）
+2. `backupKeyOf(key)` を読み、まだなければ元の文字列（開いたときに読んだもの）を書く。すでにあれば書かない（最初の控えを残す。上書きしない）。そのとき控えが元の文字列と違えば `saveStatus.backupOld` を true にする（T-406）
 3. 1回うまくいったら `saveBackend.backup` を null、`saveStatus.backup` を `'done'` にし、`backupFailed` を false に戻す。以後の保存では控えに触らない
 4. 控えの読み書きで例外なら、本体を上書きしない。`writeFailed`・`backupFailed` を true にして false を返す（メモリの名鑑で遊びは続く。次の保存でまた 2 から試す）
 
@@ -726,7 +781,7 @@ UI は `?screen=X&seed=N` で開いたら、`Dopa.fixtures.forScreen(X, N)` の�
 | --- | --- |
 | `Dopa.ui.selftestPlay(opts)` | 自己テスト用。タイトルから画面のボタンだけを押して、1プレイを結果カードまで進める。`opts.name`（選手作成で入れる名前）、`opts.pickTeammates(root)`（チームメイト選択で押す。なければ先頭の1枚）、`opts.onStep()`（画面が変わるたびに呼ぶ）。戻り値 `{ ok, clicks, error }`。タイトルの「はじめる」は `ui.nextStartSeed()` を使う（`?seed=N` なら呼ぶたびに N, N+1, …。T-309、D-043） |
 | `Dopa.ui.selftestClick(selector)` | 自己テスト用。`#app` の中で selector に最初に当たる要素を押す。押せたら true（ない・無効なら false） |
-| `Dopa.ui.screenBusy` | 画面が分けて計算している途中なら、終わると解決する Promise を置く（いまは `?sim`／`sim` 画面だけ）。自己テストは描いたあと、これが解決するのを最大8秒待ってから測る。画面は終わったときと離れたときに null に戻す |
+| `Dopa.ui.screenBusy` | 画面が分けて計算している途中、または演出の途中なら、終わると解決する Promise を置く（`?sim`／`sim` 画面の計算と、プレイ画面の演出〔T-401。見本で演出を止めているときは置かない〕）。自己テストは描いたあと、これが解決するのを最大8秒待ってから測る。画面は終わったとき・早送りしたとき・離れたときに null に戻す |
 
 **`tools/shot.mjs` と保存**：どのページも、ページのスクリプトより先に `localStorage.clear()` を実行してから開く（前の撮影の保存が次に響かない）。撮ったあとに `localStorage` にキーが1つでも残っていたら、そのページを問題（NG）として数える（見本と自己テストは本物の保存を書かない約束を確かめる）。
 
@@ -862,3 +917,4 @@ M1 の各タスクで dev-engine が足す。名前はこのとおりにする�
 | 2026-12-05 | 13節：保存（T-302・T-303）。localStorage を使う条件（URL に `screen`・`preset`・`selftest`・`sim` が1つもないときだけ）、`Dopa.ui.usesBrowserStorage`・`browserStorage`・`openStore`・`openBrowserStore`・`closeStore`・`persistStore`・`saveBackend`・`saveStatus`・`isPersisted`・`saveProblems`・`saveNote`・`memoryStorage`、`addPlayer` の戻り値に `persisted`、`removePlayer` は保存する、`ui.act` は結果を名鑑に足して保存する。自己テストの決まり（テスト用のキー `.selftest`）と `selftestPlay`・`selftestClick`。`screenBusy`（T-306）。`tools/shot.mjs` が撮影前に localStorage を消し、撮影後に残りがあれば NG にすること。D-039（読めなかった選手がいるときの控え `dopadama.v1.bak`）は T-309 で実装したら追記する | PM |
 | 2026-12-05 | 5節：`newGame` の seed は有限の number だけ（D-042）。5節・9節：`validateName` の `error` に `'badChar'`（制御文字。`createPlayer` も `BAD_ACTION`）。11節：選手の形の検査に範囲（能力と総合0〜100、名前、経歴・tiers・特殊能力・チームメイトの長さ）を足す（D-042）。14節・16節：段階1の基準2で、片方だけ `minRouteCount` 未満の組は不合格（D-040）（T-308） | PM |
 | 2026-12-05 | 13節：`Dopa.ui.nextStartSeed`（タイトルの「はじめる」の seed。`?seed=N` なら N, N+1, …、なければ null。D-043）、`selftestPlay` の「はじめる」は `nextStartSeed()` を使う。保存：`backupKeyOf`、`saveEmptyLines`、`saveStatus` の `backup`・`backupFailed`、`saveBackend.backup`、`memoryStorage` の `failSetKey`・`keys()`、`openStore` と `persistStore` の控えの手順（D-039：dropped>0 なら最初の上書きの前に元の文字列を `<key>.bak` に1回だけ書く。すでにあれば書かない。控えに失敗したら本体を上書きしない）、`saveProblems` の文、保存の見本（`roster:dropped-kept`・`roster:backupfail`・`result:over`・`create:badchar`）、自己テストの決まりに控えのキー。D-043 の「`?seed` 付きでは localStorage に保存しない」は T-406 で実装したら `usesBrowserStorage` の条件に追記する（T-309） | PM |
+| 2026-12-05 | 13節：T-406・T-401・T-402。保存：localStorage を使わない条件に `seed`（D-043）、`isSeedOnly`、`closeStore(reason)`、`saveStatus.reason` の `'seed'`、`saveStatus.backupOld` と知らせの文、`isPersisted` は `reason: 'seed'` で false、控えの手順の 2 で `backupOld`、設定 `prefKeyOf`・`prefStorage`・`readPref`・`writePref`（キー `dopadama.v1.sound`）。画面の土台：`playFx.onResult` の info に `signal`・`freeze`、`playFx.skip`・`running`・`TIMING`・`timeline`・`freezeTime`・`landingEffect`・`zoneEvent`、演出中の `ui.screenBusy`。新設「演出（M4）」：目印 `.play[data-fx][data-fx-hold][data-fx-frozen][data-zone-status][data-zone-fx]`、`.reel[data-fx][data-fx-level]`、`.reel__roll`、`.pstat[data-fx]`、`.zone-banner[data-zone-banner]`、`.fx-flash[data-fx-flash][data-held][data-soft]`、`button.sound-toggle`、見本 `play:fx-*` と `ctx.fxFreeze`、`ui.fx`（flash・vibrate・celebrate・clear・reduced・BIG）、`ui.sound`（NAMES・unlock・play・muted・setMuted・toggleButton・ready・reset） | PM |
