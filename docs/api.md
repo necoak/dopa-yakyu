@@ -637,6 +637,7 @@ UI は `?screen=X&seed=N` で開いたら、`Dopa.fixtures.forScreen(X, N)` の�
 | `Dopa.ui.listPresets()` | 登録した見本の `[{ screen, preset }]`（`画面名:見本名` の順） |
 | `Dopa.ui.currentContext()` | いまの画面に渡した ctx（自己テストが描き直すときに使う）。なければ null |
 | `Dopa.ui.fitProblems(root)` | 縦に1画面に収まっているかを調べ、問題の一覧（文字列の配列。空なら問題なし）を返す。検査のしかたは下の「縦の検査」 |
+| `Dopa.ui.nextStartSeed()` | タイトルの「はじめる」が `startNewGame` に渡す seed（T-309、D-043）。`?seed=N` で開いたページでは、呼ぶたびに N, N+1, N+2, … を返す（同じページの2回目以降は1つずつずらす。同じ seed だと同じ選手 id になり、2人目が1人目を置き換えるため）。`?seed` がなければ null（`startNewGame` がその場で乱数の seed を決める） |
 | `Dopa.ui.start()` | 起動。`src/ui/order.json` の最後の `boot.js` から呼ぶ |
 | `Dopa.ui.act(action, { stay, extra })` | 行動をエンジンの `step` に渡し、結果の局面の画面へ進む。`stay` に画面IDを渡すと、局面が変わってもその画面に残って結果を見せる（`extra` はそのときの ctx の追加分）。エンジンが例外を投げたら notice を出して `null` を返す（state は変えない）。`gameEnded` が出たら結果を名鑑に足して保存する（`ui.addPlayer`。下の「保存」） |
 | `Dopa.ui.playFx.onResult(root, info)` | 演出（M4）の差し込み口。プレイ画面でスピンした直後の描画のあとに呼ぶ。`info` は `{ state, events, spin, best, next }`。Promise を返すと、終わる（解決・拒否のどちらでも）までタップを受け付けない。例外を投げても次のタップで回せる。既定は `null`（何もしない） |
@@ -692,25 +693,38 @@ UI は `?screen=X&seed=N` で開いたら、`Dopa.fixtures.forScreen(X, N)` の�
 | --- | --- |
 | `Dopa.ui.usesBrowserStorage(search)` | 上の条件を満たせば true |
 | `Dopa.ui.browserStorage()` | ブラウザの `localStorage`（プロパティを読むだけで例外を投げる環境もあるので包む）。使えなければ null |
-| `Dopa.ui.openStore(storage, key)` | `storage`（`getItem`・`setItem` を持つもの。null なら使えない）の `key` を読み、`Dopa.save.parse` の結果を `ui.store` にして `ui.saveStatus` を返す。読めない（null・例外）なら `mode: 'memory'`・`reason: 'unavailable'` で空の Store。`parse` が `ok` か `error: 'empty'` なら `mode: 'local'` で書き込み先 `ui.saveBackend = { storage, key }` を持つ。`error` が `'json'`・`'shape'`・`'version'` なら元のデータを上書きしないため書き込み先を持たない（`mode: 'memory'`、`reason` にその error。D-031）。`dropped`（読めなかった選手の数）はそのまま写す |
+| `Dopa.ui.openStore(storage, key)` | `storage`（`getItem`・`setItem` を持つもの。null なら使えない）の `key` を読み、`Dopa.save.parse` の結果を `ui.store` にして `ui.saveStatus` を返す。読めない（null・例外）なら `mode: 'memory'`・`reason: 'unavailable'` で空の Store。`parse` が `ok` か `error: 'empty'` なら `mode: 'local'` で書き込み先 `ui.saveBackend = { storage, key }` を持つ。`error` が `'json'`・`'shape'`・`'version'` なら元のデータを上書きしないため書き込み先を持たない（`mode: 'memory'`、`reason` にその error。D-031）。`dropped`（読めなかった選手の数）はそのまま写す。`mode: 'local'` で `dropped` が1以上なら、読んだ元の文字列を `saveBackend.backup` に覚え、`saveStatus.backup` を `'pending'` にする（`backupKeyOf(key)` がすでにあれば `'done'`。有無を読む例外は無視して `'pending'` のまま）。この時点では控えも本体も書かない（下の「控えの手順」） |
 | `Dopa.ui.openBrowserStore(key?)` | `openStore(browserStorage(), key || config.save.storageKey)`。自己テストはテスト用のキーを渡す |
 | `Dopa.ui.closeStore()` | 書き込み先をなくし、`saveStatus` を `mode: 'off'` にする。メモリの Store はそのまま |
-| `Dopa.ui.persistStore()` | いまの Store を `Dopa.save.serialize` して書き込み先に書く。書き込み先がなければ何もせず false。書けたら true。書き込みの例外（容量超えなど）は受け止めて `saveStatus.writeFailed = true` にし、false を返す（遊びは止めない） |
-| `Dopa.ui.saveBackend` | 書き込み先 `{ storage, key }`。null なら書かない |
-| `Dopa.ui.saveStatus` | `{ mode, reason, dropped, writeFailed }`。`mode` は `'local'`（書き込み先あり）／`'memory'`（メモリの上だけ）／`'off'`（見本・自己テスト。知らせない）。`reason` は null／`'unavailable'`／`'json'`／`'shape'`／`'version'`（`mode: 'memory'` の理由） |
+| `Dopa.ui.persistStore()` | いまの Store を `Dopa.save.serialize` して書き込み先に書く。書き込み先がなければ何もせず false。書けたら true。本体を書く前に、下の「控えの手順」（D-039）を行い、控えを書けなければ本体を書かずに false。書き込みの例外（容量超えなど）は受け止めて `saveStatus.writeFailed = true` にし、false を返す（遊びは止めない） |
+| `Dopa.ui.saveBackend` | 書き込み先 `{ storage, key, backup }`。null なら書かない。`backup` は上書きの前に控える元の文字列（控えが要らない・控え終えたら null） |
+| `Dopa.ui.saveStatus` | `{ mode, reason, dropped, writeFailed, backup, backupFailed }`。`mode` は `'local'`（書き込み先あり）／`'memory'`（メモリの上だけ）／`'off'`（見本・自己テスト。知らせない）。`reason` は null／`'unavailable'`／`'json'`／`'shape'`／`'version'`（`mode: 'memory'` の理由）。`backup` は null（控えは要らない）／`'pending'`（次の保存の前に控える）／`'done'`（控えがある）。`backupFailed` は、控えを書けず本体の上書きを見送ったとき true（そのとき `writeFailed` も true） |
+| `Dopa.ui.backupKeyOf(key)` | 控えのキー `key + '.bak'`（`dopadama.v1` なら `dopadama.v1.bak`。D-039） |
 | `Dopa.ui.isPersisted()` | いまの選手がこの端末に残っているか。`mode: 'off'`（見本）は残っている扱い。`'local'` で `writeFailed` でなければ true |
-| `Dopa.ui.saveProblems()` | 知らせる文の一覧 `[{ kind, text }]`（なければ空。`mode: 'off'` なら常に空）。`kind` は `'memory'`（保存できていない。`reason` か `writeFailed` ごとの文）か `'dropped'`（読めなかった選手がいる） |
+| `Dopa.ui.saveProblems()` | 知らせる文の一覧 `[{ kind, text }]`（なければ空。`mode: 'off'` なら常に空）。`kind` は `'memory'`（保存できていない。`reason`・`backupFailed`・`writeFailed` の順に、最初に当たったものの文。`backupFailed` は「読めなかった選手の控えを残せないため、保存しません。ページを閉じると消えます」）か `'dropped'`（「読めなかった選手がN人います」に、`backup` が `'done'` なら「（データは控えに残しています）」、まだなら「（データは次の保存で控えに残します）」を付ける。`backupFailed` なら付けない） |
+| `Dopa.ui.saveEmptyLines()` | 選べる選手が0人のときの説明の2行（文字列の配列。チームメイト選択の空の表示）。`mode: 'memory'` なら理由の文（版違い「保存データが新しい版のため読めません。」／壊れている「保存データが壊れていて読めません。」／それ以外「この端末では保存できません。」）と「この回に遊んだ選手だけ呼べます。」。`dropped` が1以上なら「読めなかった選手は呼べません。」と「遊び終えた選手は、次からここで呼べます。」。ほかは「遊び終えた選手は、次からここで呼べます。」と「今回はひとりで始めましょう。」 |
 | `Dopa.ui.saveNote(opts?)` | 上の知らせの箱（`.save-note`、`role="status"`、`[data-save-note]` に kind）。なければ null。`opts.compact` なら1行目だけを短く（タイトルとチームメイト選択） |
-| `Dopa.ui.memoryStorage(initial?, opts?)` | 見本・自己テスト用の、メモリの上だけの入れ物（`getItem`・`setItem`・`removeItem`・`writes()`・`raw(key)`）。`opts.failGet`・`opts.failSet` でその操作が例外を投げる。見本はこれを `openStore` に渡し、localStorage には触らない |
+| `Dopa.ui.memoryStorage(initial?, opts?)` | 見本・自己テスト用の、メモリの上だけの入れ物（`getItem`・`setItem`・`removeItem`・`writes()`・`raw(key)`・`keys()`）。`writes()` は `setItem` を呼んだ回数、`raw(key)` は中身（なければ null）、`keys()` は入っているキーの配列（名前順）。`opts.failGet`・`opts.failSet` でその操作が例外を投げる。`opts.failSetKey` を渡すと、そのキーへの `setItem` だけが例外を投げる（控えを書けない場合の見本と自己テスト）。見本はこれを `openStore` に渡し、localStorage には触らない |
 | `Dopa.ui.addPlayer(player)` | 名鑑に足して `persistStore()` する。戻り値は `{ overLimit, excess, persisted }`（同じ id がいて足さなかったら null） |
 | `Dopa.ui.removePlayer(id)` | 名鑑から消して `persistStore()` する |
 | `Dopa.ui.setPlayers(players)` | 見本と自己テストが選手を並べる（書き込みはしない） |
 
-**自己テストの決まり**：自己テスト（`?selftest`）は本物の `dopadama.v1` を読み書きしない。「保存と読み込みの往復」はテスト用のキー（`storageKey + '.selftest'`）に書いて読み直し、終わったら消す。ほかの保存の項目は `memoryStorage` を使う。どの項目も、終わったら `ui.game`・`ui.store`・`saveBackend`・`saveStatus` を元に戻して画面を描き直す。本物の localStorage の通し確認は `tests/flow/eval/real-storage.eval.js`（`node tools/shot.mjs title --no-presets --sizes 390x844 --eval tests/flow/eval/real-storage.eval.js`）。
+**控えの手順**（D-039、T-309）：保存データに読めなかった選手がいる（`parse` の `dropped` が1以上）と、上書きした時点でその選手は消える。そこで `persistStore()` は、本体を書く前に次を行う。
+
+1. `saveBackend.backup` が null なら何もしない（控えは要らない・もう控えた）
+2. `backupKeyOf(key)` を読み、まだなければ元の文字列（開いたときに読んだもの）を書く。すでにあれば書かない（最初の控えを残す。上書きしない）
+3. 1回うまくいったら `saveBackend.backup` を null、`saveStatus.backup` を `'done'` にし、`backupFailed` を false に戻す。以後の保存では控えに触らない
+4. 控えの読み書きで例外なら、本体を上書きしない。`writeFailed`・`backupFailed` を true にして false を返す（メモリの名鑑で遊びは続く。次の保存でまた 2 から試す）
+
+開いただけでは控えも本体も書かない。読めなかった選手がいなければ控えを作らない。壊れたデータ・版違い（`mode: 'memory'`）は書き込み先がないので、控えも本体も触らない。
+
+**保存の見本**（`?screen=画面&preset=見本`、どれも `memoryStorage` を使い localStorage には触らない）：`roster:dropped`（読めなかった選手がいて、まだ保存していない。「次の保存で控えに残します」）、`roster:dropped-kept`（1回保存して控えた。「控えに残しています」）、`roster:backupfail`（控えを書けず上書きを見送った。2行の知らせ）、`result:over`（上限ちょうどの名鑑に1人足して上限を超えた帯）、`create:badchar`（名前にタブ。`validateName` の `'badChar'` の文言「使えない文字（改行・タブなど）が入っています」）。
+
+**自己テストの決まり**：自己テスト（`?selftest`）は本物の `dopadama.v1`（と控えの `dopadama.v1.bak`）を読み書きしない。「保存と読み込みの往復」と「読めなかった選手を控える」はテスト用のキー（`storageKey + '.selftest'` と、その `.bak`）に書いて読み直し、終わったら消す。往復は、本物のキーと控えに空でないデータが入った `memoryStorage` でも回し、それらが変わらないことを確かめる。ほかの保存の項目は `memoryStorage` を使う。どの項目も、終わったら `ui.game`・`ui.store`・`saveBackend`・`saveStatus` を元に戻して画面を描き直す。本物の localStorage の通し確認は `tests/flow/eval/real-storage.eval.js`（`node tools/shot.mjs title --no-presets --sizes 390x844 --eval tests/flow/eval/real-storage.eval.js`）。
 
 | 名前 | 中身 |
 | --- | --- |
-| `Dopa.ui.selftestPlay(opts)` | 自己テスト用。タイトルから画面のボタンだけを押して、1プレイを結果カードまで進める。`opts.name`（選手作成で入れる名前）、`opts.pickTeammates(root)`（チームメイト選択で押す。なければ先頭の1枚）、`opts.onStep()`（画面が変わるたびに呼ぶ）。戻り値 `{ ok, clicks, error }`。タイトルの「はじめる」は `ui.params.seed` を使う（T-309 の(1)を参照） |
+| `Dopa.ui.selftestPlay(opts)` | 自己テスト用。タイトルから画面のボタンだけを押して、1プレイを結果カードまで進める。`opts.name`（選手作成で入れる名前）、`opts.pickTeammates(root)`（チームメイト選択で押す。なければ先頭の1枚）、`opts.onStep()`（画面が変わるたびに呼ぶ）。戻り値 `{ ok, clicks, error }`。タイトルの「はじめる」は `ui.nextStartSeed()` を使う（`?seed=N` なら呼ぶたびに N, N+1, …。T-309、D-043） |
 | `Dopa.ui.selftestClick(selector)` | 自己テスト用。`#app` の中で selector に最初に当たる要素を押す。押せたら true（ない・無効なら false） |
 | `Dopa.ui.screenBusy` | 画面が分けて計算している途中なら、終わると解決する Promise を置く（いまは `?sim`／`sim` 画面だけ）。自己テストは描いたあと、これが解決するのを最大8秒待ってから測る。画面は終わったときと離れたときに null に戻す |
 
@@ -847,3 +861,4 @@ M1 の各タスクで dev-engine が足す。名前はこのとおりにする�
 | 2026-12-05 | 14節：`Dopa.sim` に `runJob`・`overviewJob`（Job の `step`・`done`・`total`・`finished`・`result`）、`schools`、`stage2Plan`、`stage2`、`stage1`、`judge` を足す。`opts.forcedSchoolsStrict`、`SimReport.extra` の中身、`tools/sim.mjs` の使い方、ブラウザの `?sim` を `overviewJob` で分けて進めること。16節：`sim.browser`（既定 1000人、`stepN`）、`sim.quantiles`（p95・p999）、`sim.sampleNames`・`autoPosition`・`entryBandEdges`・`boundaryWidth`・`topShares`・`cli`・`stage1`・`invariants`、`player.initialStatInteger`、`schools.clampTournamentFromYear`、`configPatches.reference` の中身（T-109） | PM |
 | 2026-12-05 | 13節：保存（T-302・T-303）。localStorage を使う条件（URL に `screen`・`preset`・`selftest`・`sim` が1つもないときだけ）、`Dopa.ui.usesBrowserStorage`・`browserStorage`・`openStore`・`openBrowserStore`・`closeStore`・`persistStore`・`saveBackend`・`saveStatus`・`isPersisted`・`saveProblems`・`saveNote`・`memoryStorage`、`addPlayer` の戻り値に `persisted`、`removePlayer` は保存する、`ui.act` は結果を名鑑に足して保存する。自己テストの決まり（テスト用のキー `.selftest`）と `selftestPlay`・`selftestClick`。`screenBusy`（T-306）。`tools/shot.mjs` が撮影前に localStorage を消し、撮影後に残りがあれば NG にすること。D-039（読めなかった選手がいるときの控え `dopadama.v1.bak`）は T-309 で実装したら追記する | PM |
 | 2026-12-05 | 5節：`newGame` の seed は有限の number だけ（D-042）。5節・9節：`validateName` の `error` に `'badChar'`（制御文字。`createPlayer` も `BAD_ACTION`）。11節：選手の形の検査に範囲（能力と総合0〜100、名前、経歴・tiers・特殊能力・チームメイトの長さ）を足す（D-042）。14節・16節：段階1の基準2で、片方だけ `minRouteCount` 未満の組は不合格（D-040）（T-308） | PM |
+| 2026-12-05 | 13節：`Dopa.ui.nextStartSeed`（タイトルの「はじめる」の seed。`?seed=N` なら N, N+1, …、なければ null。D-043）、`selftestPlay` の「はじめる」は `nextStartSeed()` を使う。保存：`backupKeyOf`、`saveEmptyLines`、`saveStatus` の `backup`・`backupFailed`、`saveBackend.backup`、`memoryStorage` の `failSetKey`・`keys()`、`openStore` と `persistStore` の控えの手順（D-039：dropped>0 なら最初の上書きの前に元の文字列を `<key>.bak` に1回だけ書く。すでにあれば書かない。控えに失敗したら本体を上書きしない）、`saveProblems` の文、保存の見本（`roster:dropped-kept`・`roster:backupfail`・`result:over`・`create:badchar`）、自己テストの決まりに控えのキー。D-043 の「`?seed` 付きでは localStorage に保存しない」は T-406 で実装したら `usesBrowserStorage` の条件に追記する（T-309） | PM |
