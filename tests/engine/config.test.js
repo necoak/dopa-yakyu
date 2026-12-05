@@ -1,0 +1,249 @@
+'use strict';
+// T-007：src/engine/config.js が読み込めて、企画書の表と矛盾しないことを確かめる。
+// 注意：config は vm の別コンテキストで作られるので、deepStrictEqual でオブジェクトどうしを比べない
+// （プロトタイプが違って失敗する）。値は JSON か個別の比較で確かめる。
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const { loadEngine, readOrder } = require('./helpers/load-engine.js');
+
+const EPS = 1e-9;
+const sum = (xs) => xs.reduce((a, b) => a + b, 0);
+const json = (v) => JSON.parse(JSON.stringify(v));
+const logistic = (x, k) => 1 / (1 + Math.exp(-x / k));
+
+const Dopa = loadEngine();
+const C = Dopa.config;
+
+test('order.json で config.js は namespace.js の次に読まれる', () => {
+  const order = readOrder();
+  assert.equal(order[0], 'namespace.js');
+  assert.equal(order[1], 'config.js');
+});
+
+test('Dopa.config と Dopa.createConfig が登録されている', () => {
+  assert.equal(typeof C, 'object');
+  assert.equal(typeof Dopa.createConfig, 'function');
+  assert.equal(typeof Dopa.configPatches.reference, 'object');
+});
+
+test('数値はすべて有限の数（NaN や Infinity がない）', () => {
+  const bad = [];
+  (function walk(v, at) {
+    if (typeof v === 'number' && !Number.isFinite(v)) bad.push(at);
+    else if (v !== null && typeof v === 'object') for (const k of Object.keys(v)) walk(v[k], at + '.' + k);
+  })(C, 'config');
+  assert.deepEqual(bad, []);
+});
+
+test('年表：小1〜高3で12スピン、最長18スピン', () => {
+  const s = C.timeline.stages;
+  assert.equal(sum(C.timeline.commonStages.map((k) => s[k].spins)), 12);
+  assert.equal(C.timeline.minSpins, 12);
+  const routes = [
+    ['high'],
+    ['high', 'university'],
+    ['high', 'university', 'workUniv'],
+    ['high', 'workHigh'],
+  ].map((r) => 9 + sum(r.map((k) => s[k].spins)));
+  assert.deepEqual(routes, [12, 16, 18, 15]); // 企画書：ルートごとの結果のスピン数
+  assert.equal(Math.max(...routes), C.timeline.maxSpins);
+  assert.deepEqual(json(s.elementary.tournamentYears), [6]); // 小6のみ
+  assert.equal(s.elementary.chooseSchool, false);
+  for (const k of ['junior', 'high', 'university', 'workHigh', 'workUniv']) {
+    assert.equal(s[k].chooseSchool, true, k);
+    assert.equal(s[k].tournamentYears.length, s[k].spins, k + ' は毎年大会');
+  }
+});
+
+test('スロットの役：7種類、確率の合計が100%、伸びの範囲が企画書どおり', () => {
+  const o = C.slot.outcomes;
+  assert.equal(o.length, 7);
+  assert.ok(Math.abs(sum(o.map((x) => x.prob)) - 1) < EPS);
+  assert.deepEqual(json(o.map((x) => [x.min, x.max, x.prob])), [
+    [0, 0, 0.12], [1, 1, 0.38], [2, 3, 0.30], [4, 5, 0.13], [6, 8, 0.05], [10, 12, 0.018], [15, 20, 0.002],
+  ]);
+  for (const x of o) assert.ok(Number.isInteger(x.min) && Number.isInteger(x.max) && x.min <= x.max);
+  const ids = o.map((x) => x.id);
+  assert.equal(ids.indexOf(C.slot.doubleOrBetterFrom), 3);
+  assert.equal(ids.indexOf(C.slot.tripleOrBetterFrom), 4);
+  assert.equal(ids.indexOf(C.slot.homeRunOrBetterFrom), 5);
+  assert.equal(C.slot.reels.batter, C.player.stats.batter.length);
+  assert.equal(C.slot.reels.pitcher, C.player.stats.pitcher.length);
+});
+
+test('成長型：出現率の合計が100%、全段階に倍率がある', () => {
+  const g = C.growthTypes;
+  assert.ok(Math.abs(sum(Object.values(g).map((t) => t.prob)) - 1) < EPS);
+  const periods = new Set(Object.values(C.timeline.growthPeriodOfStage));
+  for (const t of Object.values(g)) {
+    for (const p of periods) assert.equal(typeof t.mult[p], 'number', t.label + ' ' + p);
+  }
+  assert.equal(g.normal.mult.work, 0.7); // 社会人での成長倍率は普通0.7倍
+  assert.equal(g.early.mult.work, 0.4); // 早熟0.4倍
+});
+
+test('モードと天才型：3モードがそろい、天才型の表どおり', () => {
+  assert.deepEqual(Object.keys(C.modes), ['normal', 'easy', 'veryEasy']);
+  assert.deepEqual(Object.keys(C.genius), Object.keys(C.modes));
+  assert.deepEqual(json(C.genius.normal), { prob: 0.02, initialBonus: 10, tripleOrBetterMult: 1.5, startingRareCount: 1 });
+  assert.deepEqual(json(C.genius.veryEasy), { prob: 0.2, initialBonus: 5, tripleOrBetterMult: 1.2, startingRareCount: 1 });
+  assert.equal(C.modes.normal.statCap, C.stats.max);
+  assert.ok(C.modes.veryEasy.statCap < C.stats.ranks[0].min, '超接待の上限はSに届かない');
+});
+
+test('ランクの境目：S〜Gの8段階で、下限が降順、最後は0', () => {
+  const r = C.stats.ranks;
+  assert.deepEqual(r.map((x) => x.rank).join(''), 'SABCDEFG');
+  assert.deepEqual(json(r.map((x) => x.min)), [80, 70, 60, 50, 40, 30, 20, 0]);
+  assert.equal(C.slot.highStatThreshold, r[0].min);
+});
+
+test('球速の表示：数値100で最大の160km/h', () => {
+  const v = C.stats.velocityDisplay;
+  assert.equal(v.base + C.stats.max * v.perPoint, v.max);
+  assert.equal(v.max, 160);
+});
+
+test('ポジション：+5の能力はその区分の能力項目にある', () => {
+  const p = C.player;
+  for (const [id, pos] of Object.entries(p.positions)) {
+    if (pos.kind === 'pitcher') continue;
+    assert.equal(pos.bonusStats.length, 2, id);
+    for (const s of pos.bonusStats) assert.ok(p.stats.batter.includes(s), id + ' ' + s);
+  }
+  for (const st of Object.values(p.pitcherStyles)) {
+    for (const s of st.bonusStats) assert.ok(p.stats.pitcher.includes(s));
+  }
+});
+
+test('特殊能力：〇〇の才は全11能力にあり、レア6種とマイナス4種、上限5つ', () => {
+  const all = [...C.player.stats.batter, ...C.player.stats.pitcher];
+  assert.equal(all.length, 11);
+  assert.deepEqual(Object.keys(C.abilities.talent.names).sort(), [...all].sort());
+  assert.equal(Object.keys(C.abilities.rare).length, 6);
+  assert.equal(Object.keys(C.abilities.minus).length, 4);
+  for (const a of Object.values(C.abilities.rare)) assert.equal(a.scout, 1);
+  for (const a of Object.values(C.abilities.minus)) assert.equal(a.scout, -1);
+  assert.equal(C.abilities.talent.scout, 0.5);
+  assert.equal(C.abilities.maxCount, 5);
+  const labels = [
+    ...Object.values(C.abilities.talent.names),
+    ...Object.values(C.abilities.rare).map((a) => a.label),
+    ...Object.values(C.abilities.minus).map((a) => a.label),
+  ];
+  assert.equal(new Set(labels).size, labels.length, '名前が重複しない');
+});
+
+test('レギュラー：普通は基準−5、強豪は基準+10（企画書のレギュラーの表）', () => {
+  const s = C.schools;
+  const expected = { junior: [30, 25, 40], high: [40, 35, 50], university: [52, 47, 62], workHigh: [42, 37, 52], workUniv: [60, 55, 70] };
+  for (const [k, [base, pub, elite]] of Object.entries(expected)) {
+    assert.equal(s.regularBase[k], base, k);
+    assert.equal(base + s.types.public.regularOffset, pub, k);
+    assert.equal(base + s.types.elite.regularOffset, elite, k);
+  }
+  // レギュラーの確率の形：ちょうどで50%、+5で約85%、−5で約15%
+  const k = s.regularLogisticScale;
+  assert.equal(logistic(0, k), 0.5);
+  assert.ok(Math.abs(logistic(5, k) - 0.85) < 0.02);
+  assert.ok(Math.abs(logistic(-5, k) - 0.15) < 0.02);
+});
+
+test('進学先：候補は普通+ランダム2、全種類に段階ごとの呼び名がある', () => {
+  const s = C.schools;
+  assert.equal(1 + 2, s.offerCount);
+  assert.equal(s.randomOfferTypes.length, 3);
+  for (const t of [s.alwaysOffered, ...s.randomOfferTypes]) {
+    assert.ok(s.types[t], t);
+    assert.ok(Array.isArray(C.tournament.dist[t]), t);
+    for (const p of ['junior', 'high', 'university', 'work']) assert.equal(typeof s.names[t][p], 'string', t + ' ' + p);
+  }
+  assert.equal(s.types.elite.growthBench, 0.3); // D-009
+  assert.equal(s.types.rising.tournamentFromYear, 3);
+});
+
+test('貧乏校の当たり年：確率の合計が100%', () => {
+  const l = C.schools.poorLuck;
+  assert.ok(Math.abs(sum(l.map((x) => x.prob)) - 1) < EPS);
+  assert.deepEqual(json(l.map((x) => [x.prob, x.growthMult, x.zone])), [[0.15, 1.8, true], [0.45, 1, false], [0.4, 0.6, false]]);
+});
+
+test('大会：5段階、学校ごとの確率の合計が100%', () => {
+  const t = C.tournament;
+  assert.equal(t.tiers.length, 5);
+  assert.deepEqual(json(t.tiers.map((x) => [x.growth, x.scout])), [[0, 0], [1, 1], [2, 2], [4, 3], [7, 5]]);
+  for (const [k, d] of Object.entries(t.dist)) {
+    assert.equal(d.length, t.tiers.length, k);
+    assert.ok(Math.abs(sum(d) - 1) < EPS, k + ' の合計');
+  }
+  assert.equal(t.tiers[t.tiers.length - 1].growth * t.upset.growthMult, 14); // 下剋上の全国優勝は+14
+});
+
+test('チームメイト：上限+15%、B評価3人で大会の倍率が約1.4倍、上限で約1.6倍', () => {
+  const tm = C.teammates;
+  assert.equal(tm.maxCount, 3);
+  assert.ok(Math.abs(tm.bonusByRank.S * 3 - tm.bonusCap) < EPS);
+  const mult = (b) => 1 + tm.tournament.perBonus * b;
+  assert.ok(Math.abs(mult(tm.bonusByRank.B * 3) - 1.4) < 0.05);
+  assert.ok(Math.abs(mult(tm.bonusCap) - 1.6) < EPS);
+  for (const r of C.stats.ranks) assert.equal(typeof tm.bonusByRank[r.rank], 'number', r.rank);
+  assert.deepEqual(json(tm.inherit), { baseProb: 0.15, samePositionAdd: 0.1, highSchoolDraftedAdd: 0.05, maxPerTeammate: 1 });
+  assert.deepEqual(json(tm.potentialAdjust), { high: 8, university: 3, workHigh: 3, workUniv: 0, undrafted: -5 });
+});
+
+test('ドラフト：ラインと年齢が企画書どおり、確率の形と指名順位（D-002）', () => {
+  const d = C.draft;
+  assert.deepEqual(json(d.lines), { high: 71, workHigh: 68, university: 75, workUniv: 79 });
+  assert.deepEqual(json(d.ages), { high: 18, workHigh: 21, university: 22, workUniv: 24 });
+  assert.equal(d.universityThreshold, 50);
+  assert.ok(Math.abs(logistic(5, d.logisticScale) - 0.9) < 0.03);
+  assert.ok(Math.abs(logistic(-5, d.logisticScale) - 0.1) < 0.03);
+  const m = d.rankTiers.map((x) => x.minMargin);
+  assert.deepEqual(json(m), [8, 5, 3, 1, -1, -3]);
+  assert.deepEqual(json(d.rankTiers.map((x) => x.rank)), [1, 2, 3, 4, 5, 6]);
+  for (const k of Object.keys(d.lines)) assert.equal(C.timeline.stages[k].draft, k);
+  assert.deepEqual(json([C.modes.normal, C.modes.easy, C.modes.veryEasy].map((x) => x.draftLineShift)), [0, -10, -16]);
+});
+
+test('保存の上限は200人（D-008）', () => {
+  assert.equal(C.save.maxPlayers, 200);
+  assert.equal(C.save.storageKey, 'dopadama.v1');
+});
+
+test('config は深く凍結されていて、テストから書き換えられない', () => {
+  assert.ok(Object.isFrozen(C));
+  assert.ok(Object.isFrozen(C.slot.outcomes));
+  assert.ok(Object.isFrozen(C.slot.outcomes[0]));
+  assert.ok(Object.isFrozen(C.schools.types.elite));
+  assert.throws(() => { C.slot.outcomes[0].prob = 1; }, { name: 'TypeError' });
+  assert.throws(() => { C.modes.normal.statCap = 999; }, { name: 'TypeError' });
+  assert.throws(() => { C.tournament.dist.elite.push(0); }, { name: 'TypeError' });
+  assert.equal(C.slot.outcomes[0].prob, 0.12);
+});
+
+test('createConfig：差分を重ねた別の config を作れ、既定値は変わらない', () => {
+  const ref = Dopa.createConfig(Dopa.configPatches.reference);
+  assert.equal(ref.schools.types.elite.growthBench, 0.5); // D-009 参照モード
+  assert.equal(ref.teammates.tournament.normalize, 'renormalize');
+  assert.equal(ref.schools.types.elite.growthRegular, 1.4); // 触っていない値は残る
+  assert.equal(C.schools.types.elite.growthBench, 0.3);
+  assert.ok(Object.isFrozen(ref.schools.types.elite));
+  assert.notEqual(ref, C);
+
+  // 複数の差分を順に重ねる。配列は丸ごと置き換え
+  const two = Dopa.createConfig(Dopa.configPatches.reference, { draft: { lines: { high: 70 } }, tournament: { dist: { poor: [0.7, 0.2, 0.07, 0.025, 0.005] } } });
+  assert.equal(two.draft.lines.high, 70);
+  assert.equal(two.draft.lines.university, 75);
+  assert.equal(two.schools.types.elite.growthBench, 0.5);
+  assert.deepEqual(json(two.tournament.dist.poor), [0.7, 0.2, 0.07, 0.025, 0.005]);
+
+  // 既定値にないキーは書き間違いとしてエラー
+  assert.throws(() => Dopa.createConfig({ draft: { lnes: {} } }), /draft\.lnes/);
+  // 引数なしは既定値と同じ内容
+  assert.equal(JSON.stringify(Dopa.createConfig()), JSON.stringify(C));
+});
+
+test('参照モードの差分は凍結されていて書き換えられない', () => {
+  assert.ok(Object.isFrozen(Dopa.configPatches.reference.schools.types.elite));
+  assert.throws(() => { Dopa.configPatches.reference.schools.types.elite.growthBench = 1; }, { name: 'TypeError' });
+});
