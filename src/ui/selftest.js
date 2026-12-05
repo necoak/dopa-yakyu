@@ -16,6 +16,7 @@
 //   data-allow-overflow : この要素とその子孫は「はみ出し」の検査から外す（意図した飾りなど）
 //   data-allow-scroll   : #app の中にこの属性があれば「縦に1画面に収まる」の検査を外す
 //   .scroll             : 中だけが縦に動く箱。箱の中の要素は「縦に1画面に収まる」で比べない（箱そのものは比べる）
+//   ui.screenBusy       : 画面が分けて計算している途中なら、終わると解決する Promise を置く。自己テストはそれを待ってから測る
 (function () {
   'use strict';
   var Dopa = (globalThis.Dopa = globalThis.Dopa || {});
@@ -212,6 +213,15 @@
 
   // ---- 実行 ----
 
+  // 画面が分けて計算している途中なら（ui.screenBusy に Promise を置く。バランス検証など）、終わるのを待ってから測る。
+  // 待つのは BUSY_WAIT_MS まで（それを過ぎたら待たずに測り、画面の自己テストが「終わっていない」と書く）
+  var BUSY_WAIT_MS = 8000;
+  function waitBusy() {
+    var busy = ui.screenBusy;
+    if (!busy || typeof busy.then !== 'function') return null;
+    return Promise.race([busy, new Promise(function (resolve) { setTimeout(resolve, BUSY_WAIT_MS); })]).then(nextFrame);
+  }
+
   function nextFrame() {
     return new Promise(function (resolve) {
       if (typeof requestAnimationFrame === 'function') requestAnimationFrame(function () { resolve(); });
@@ -254,6 +264,7 @@
     return ready
       .then(nextFrame)
       .then(nextFrame)
+      .then(waitBusy)
       .then(function () {
         var chain = Promise.resolve();
         tests.forEach(function (t) {

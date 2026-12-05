@@ -40,6 +40,17 @@
     return head + (d.rank === 'development' ? '育成' : Dopa.view.draftRankLabel(d.rank)) + '指名';
   }
 
+  // 経歴の左の段。「社会人（高卒）」のように括弧の付く名前は、括弧の中を下の行に小さく出す
+  // （左の段の幅をそろえ、どの行も本文が同じ位置から始まるようにする）
+  function stageCell(stage) {
+    var label = ui.stageLabel(stage);
+    var m = /^(.+?)[（(](.+)[）)]$/.exec(label);
+    return el('span', { class: 'career__stage', title: label }, [
+      el('span', { class: 'career__stage-main', 'data-nowrap': true, text: m ? m[1] : label }),
+      m ? el('span', { class: 'career__stage-sub', 'data-nowrap': true, text: m[2] }) : null,
+    ]);
+  }
+
   function careerList(r) {
     return el(
       'ol',
@@ -47,7 +58,7 @@
       r.career.map(function (c) {
         var draft = draftText(c.draft);
         return el('li', { class: 'career__row', 'data-stage': c.stage }, [
-          el('span', { class: 'career__stage', 'data-nowrap': true, text: ui.stageLabel(c.stage) }),
+          stageCell(c.stage),
           el('span', { class: 'career__school', text: c.school.name }),
           el('span', { class: 'career__type career__type--' + c.school.type, 'data-nowrap': true, text: schoolTypeLabel(c.school.type) }),
           el('span', { class: 'career__res' }, [

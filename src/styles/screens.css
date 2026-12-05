@@ -577,6 +577,39 @@ html[data-keyboard] .create .head__sub {
 /* ---- プレイ：src/styles/play.css ---- */
 
 /* ---- バランス検証 ---- */
+/* バランス検証の進み具合（分けて計算している途中） */
+.simprog {
+  display: grid;
+  gap: 6px;
+  margin: 4px 0 8px;
+}
+
+.simprog[hidden] {
+  display: none;
+}
+
+.simprog__bar {
+  height: 10px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.1);
+  overflow: hidden;
+}
+
+.simprog__fill {
+  display: block;
+  width: 0;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--c-accent);
+}
+
+.simprog__text {
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--c-text-dim);
+  font-variant-numeric: tabular-nums;
+}
+
 .simrow__title {
   margin: 0 0 6px;
   font-size: 15px;

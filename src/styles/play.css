@@ -388,6 +388,19 @@
   color: #9b3dff;
 }
 
+/* 能力名は小さい白文字なので、桃色の放射線の上でも読めるよう濃い紫の下地に載せる */
+.reel--grandSlam .reel__stat {
+  padding: 0 6px;
+  border-radius: 999px;
+  background: rgba(52, 0, 82, 0.72);
+  opacity: 1;
+}
+
+.reel--grandSlam .reel__face,
+.reel--grandSlam .reel__num {
+  text-shadow: 0 1px 2px rgba(52, 0, 82, 0.75);
+}
+
 /* 本塁打以上の光（止まった形。回る光は M4） */
 .reel--big::before {
   content: "";

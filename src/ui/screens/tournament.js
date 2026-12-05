@@ -182,16 +182,10 @@
     }, POOR);
   });
 
-  // 本番に弱いで1段下がった（仮のエンジンでは起きない。そのときはふつうの結果を出して画面に知らせる）
+  // 本番に弱いで1段下がった
   ui.registerPreset('tournament', 'choked', function (params) {
-    var missing = tournamentScene(params, '本番に弱いで下がった大会', function (ev) {
+    return tournamentScene(params, '本番に弱いで下がった大会', function (ev) {
       return ev.choked;
     });
-    if (missing) {
-      tournamentScene(params, '大会', function () {
-        return true;
-      });
-    }
-    return missing;
   });
 })();

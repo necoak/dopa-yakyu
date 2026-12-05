@@ -1137,7 +1137,8 @@
 
 .career__row {
   display: grid;
-  grid-template-columns: auto minmax(0, 1fr) auto;
+  /* 左の段は全行で同じ幅（「社会人」の3文字分）。括弧の中（高卒など）は下の行に小さく出す */
+  grid-template-columns: 3.4em minmax(0, 1fr) auto;
   align-items: center;
   gap: 2px 8px;
   padding: 5px 0;
@@ -1145,11 +1146,19 @@
 }
 
 .career__stage {
+  display: flex;
+  flex-direction: column;
   grid-row: 1 / span 2;
   align-self: start;
-  min-width: 2.5em;
+  min-width: 0;
   font-weight: 800;
   color: var(--c-text-dim);
+}
+
+.career__stage-sub {
+  font-size: 10px;
+  font-weight: 700;
+  line-height: 1.2;
 }
 
 .career__school {

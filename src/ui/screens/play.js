@@ -355,9 +355,6 @@
     return list;
   }
 
-  // 自己テストが、画面と同じ「見せる出来事」で答え合わせをするため
-  ui.playShownEvents = shownEvents;
-
   // 高さがこれ未満の画面では、プレイ画面に縦スクロールを許す（POの暫定の決定。play.css の max-height: 559px と同じ境目）
   var SCROLL_BELOW_QUERY = '(max-height: 559px)';
 
@@ -762,11 +759,20 @@
       if (!reg || reg.getAttribute('data-regular') !== (state.career.regular ? '1' : '0')) bad.push('レギュラーの表示が state と違う');
       if ((state.career.zoneYears > 0) !== !!root.querySelector('[data-flag="zone"]')) bad.push('ドパゾーンの表示が state と違う');
       if (!!state.career.luck !== !!root.querySelector('[data-flag="luck"]')) bad.push('貧乏校のその年の表示が state と違う');
+      // 答えは画面の関数（shownEvents）を使わず、events から直接決める。
       // 年の始めの画面から来たとき（ctx.fresh なし）は、最後の yearStarted より前のスピンを出さない
-      var shown = ui.playShownEvents(c);
-      var spin = ui.findEvent(shown, 'spin');
-      var staleSpin = !spin && ui.findEvent(c.events, 'spin');
-      if (!spin && root.querySelector('.reel[data-outcome]')) bad.push('前の年のスピンを出している（まだ回していないはず）');
+      var events = c.events || [];
+      var lastYear = -1;
+      events.forEach(function (e, k) { if (e && e.type === 'yearStarted') lastYear = k; });
+      var from = !c.fresh && lastYear >= 0 ? lastYear + 1 : 0;
+      var shown = events.slice(from);
+      var spin = null;
+      for (var k = 0; k < shown.length && !spin; k++) if (shown[k] && shown[k].type === 'spin') spin = shown[k];
+      var staleSpin = false;
+      for (var s2 = 0; s2 < from; s2++) if (events[s2] && events[s2].type === 'spin') staleSpin = true;
+      if (!spin && root.querySelector('.reel[data-outcome]')) {
+        bad.push(staleSpin ? '前の年のスピンを出している（まだ回していないはず）' : 'スピンの出来事がないのに役を出している');
+      }
       if (!spin && root.querySelector('.pstat__up, .reel__talent')) bad.push('回していないのに UP・才の印がある');
       var talents = talentByStat(shown);
       var marks = { up: 0, talent: 0, capped: 0, halved: 0, zero: 0 };
