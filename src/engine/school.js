@@ -65,10 +65,13 @@
     return 1 / (1 + Math.exp(-(overall - base) / C.schools.regularLogisticScale));
   }
 
-  // 公式戦に出られる最初の学年（D-021 を当てはめたあと）
+  // 公式戦に出られる最初の学年（D-021 を当てはめたあと）。
+  // 参照モード（schools.clampTournamentFromYear: false）は切り詰めない（段階の年数より大きければ一度も出られない）
   function tournamentFromYear(schoolType, stage, config) {
     const C = cfg(config);
-    return Math.min(typeOf(schoolType, C).tournamentFromYear, stageOf(stage, C).spins);
+    const from = typeOf(schoolType, C).tournamentFromYear;
+    const spins = stageOf(stage, C).spins;
+    return C.schools.clampTournamentFromYear ? Math.min(from, spins) : from;
   }
 
   // その年の大会に出られるか。

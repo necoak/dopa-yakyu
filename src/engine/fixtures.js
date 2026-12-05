@@ -17,13 +17,16 @@
     return { policy: 'smart', mode: Object.keys(C.modes)[0] };
   }
 
-  // 見本の SavedPlayer。sim.playOne を seed, seed + 1, … で回す（作成日時は 1, 2, … でずらす）
+  // 見本の SavedPlayer。sim.playOne を seed, seed + 1, … で回す（作成日時は 1, 2, … でずらす）。
+  // 名前は config.sim.sampleNames を (seed + i) 番目から順に使う（D-032：架空の名前でばらけさせる。T-109）
   function samplePlayers(seed, count, config) {
     const C = cfg(config);
     const base = seedOf(seed);
+    const names = C.sim.sampleNames;
     const out = [];
     for (let i = 0; i < count; i++) {
-      const r = core.sim.playOne(Object.assign({ seed: base + i, now: i + 1 }, autoOpts(C)), C);
+      const name = names[(base + i) % names.length];
+      const r = core.sim.playOne(Object.assign({ seed: base + i, now: i + 1, name }, autoOpts(C)), C);
       out.push(r.saved);
     }
     return out;

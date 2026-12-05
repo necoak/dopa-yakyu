@@ -37,10 +37,18 @@
     samplePlayers: core.fixtures.samplePlayers,
   });
 
+  // runJob・overviewJob・schools・stage2Plan・stage2・stage1・judge は T-109（ブラウザで分けて進める入口と、バランス検証の判定）
   Dopa.sim = Object.freeze({
     autoAction: core.sim.autoAction,
     playOne: core.sim.playOne,
     run: core.sim.run,
     overview: core.sim.overview,
+    runJob: core.sim.runJob,
+    overviewJob: core.sim.overviewJob,
+    schools: core.sim.schools,
+    stage2Plan: core.sim.stage2Plan,
+    stage2: core.sim.stage2,
+    stage1: core.sim.stage1,
+    judge: core.sim.judge,
   });
 })(globalThis.Dopa);

@@ -124,6 +124,9 @@
       // 初期能力は各能力5〜25（GかF）の範囲でランダム
       initialStatMin: 5,
       initialStatMax: 25,
+      // 初期能力を整数で引くか（D-022：初期能力は整数）。
+      // false は参照シミュレーション（random.uniform(5, 25) の小数）に合わせる参照モード用（T-109）
+      initialStatInteger: true,
       // ポジションの表：2つの能力に+5
       positionBonus: 5,
       positions: {
@@ -382,7 +385,8 @@
           scout: 1,
           tournamentFromYear: 3, // 1・2年目は公式戦に出られない。3年目から
           // D-021：3年に満たない段階（大卒社会人の2年）では、その段階の最終年から出られる
-          // （tournamentFromYear と段階の年数の小さいほうを使う。core.school.tournamentFromYear）
+          // （tournamentFromYear と段階の年数の小さいほうを使う。core.school.tournamentFromYear。
+          //   schools.clampTournamentFromYear が false の参照モードでは切り詰めない）
           stars: { regular: 3, growth: 2, tournament: 1, scout: 2 },
         },
         poor: {
@@ -406,6 +410,9 @@
           tournamentFromYear: 6,
         },
       },
+      // D-021：公式戦に出られる最初の学年を段階の年数で切り詰めるか（大卒社会人の新設は2年目から出られる）。
+      // false は参照シミュレーション（debut 3 のまま。大卒社会人の新設は一度も出られない）に合わせる参照モード用（T-109）
+      clampTournamentFromYear: true,
       // 進学先選択の★（docs/api.md 16節の表）は types.<type>.stars にある（1〜3。0 は「毎年抽選」）。
       //
       // 学校の架空の名前の材料（docs/api.md 16節 schools.namePool、D-011）。
@@ -580,14 +587,32 @@
     sim: {
       // 自動プレイ（Dopa.sim.autoAction）で作る選手の名前（docs/api.md 12節「選手は名前 'ドパ太郎'」）（T-108）
       autoPlayerName: 'ドパ太郎',
+      // 自動プレイの守備位置。null は config.player.positions のキーの seed % 個数 番目（docs/api.md 12節）。
+      // 参照モードは野手に固定する（参照シミュレーションは能力6つ。T-109）
+      autoPosition: null,
       // Dopa.fixtures.forScreen の teammates・roster で返す見本の選手の数（docs/api.md 12節）（T-108）
       fixtureSampleCount: 6,
+      // 見本の選手（Dopa.fixtures.samplePlayers）の名前。i 人目は sampleNames[i % 個数]（D-032：架空の名前でばらけさせる。T-109）。
+      // 実在の人物や既存作品の登場人物と重ならない、ゲームの言葉からの造語（8文字以内）
+      sampleNames: [
+        'ドパ太郎', 'スロ吉', '満塁丸', '快音次郎', 'リール美', 'ゾーン彦',
+        '剛球太', '俊足之介', '当たり姫', '大振り蔵', '二塁打子', '回転寿',
+      ],
       // Dopa.sim.overview の行：チームメイトの成長ボーナス 0・0.09・0.15（企画書：難易度モード ＞ 試算の結果）
       overviewTeammateBonuses: [0, 0.09, 0.15],
-      // ブラウザの ?sim の人数（docs/api.md 14節・16節）。defaultN は ?sim、screenN は ?screen=sim
-      browser: { defaultN: 2000, screenN: 200 },
-      // 分位点（docs/api.md 14節 SimReport.finalOverall の p50・p99）
-      quantiles: { p50: 0.5, p99: 0.99 },
+      // ブラウザの ?sim（docs/api.md 14節・16節）。defaultN は ?sim、screenN は ?screen=sim の1行あたりの人数。
+      // stepN は Dopa.sim.overviewJob の step(n) に渡す目安（1回で進める人数。端末で約0.1〜0.3秒）。
+      // T-109：2000人×9行は端末で数十秒かかるので1000人に下げ、stepN ずつ分けて進める
+      browser: { defaultN: 1000, screenN: 200, stepN: 200 },
+      // 分位点（docs/api.md 14節 SimReport.finalOverall の p50・p99。extra.quantiles に p95・p999 も出す）
+      quantiles: { p50: 0.5, p95: 0.95, p99: 0.99, p999: 0.999 },
+      // 高校入学時の総合（− 高校のレギュラーの基準）の帯（企画書：バランス設計 ＞ 進学先の選び分けの表の行）。
+      // 帯は [edges[i], edges[i+1])。表の「−12〜−8」は −12.5 以上 −7.5 未満（小数を取りこぼさないよう 0.5 ずらした）
+      entryBandEdges: [-12.5, -7.5, -2.5, 2.5, 7.5, 12.5, 17.5, 100],
+      // 大学に進む境目（draft.universityThreshold）の前後の幅（不変条件 I4：総合48〜50と50〜52）
+      boundaryWidth: 2,
+      // 上位の内訳を出す割合（不変条件 I8 は上位0.1%）
+      topShares: [0.001, 0.01],
       schoolChoice: {
         thresholds: { elite: 12, rising: -2, public: -7 },
         preference: {
@@ -597,18 +622,67 @@
           poor: ['poor', 'public', 'rising', 'elite'],
         },
       },
+      // tools/sim.mjs の既定の人数（T-109）。scale で全体を何倍かにできる（--scale）。
+      // stage2.n は概要の各行、nBig は I4（通常・接待のチームメイトなし）と I8・I9（通常 +9%）の行、
+      // nSchool は I5〜I7 の高校の種類を固定した各種類
+      cli: {
+        stage1: { n: 15000 },
+        stage2: { n: 20000, nBig: 120000, nSchool: 50000 },
+      },
+      // バランス検証の合格基準（docs/dev-plan.md 5節）。T-109
+      stage1: {
+        draftRateDiff: 0.02, // 指名率の差（各モード × チームメイト +0%・+9%・+15%）が2ポイント以内
+        routeOverallDiff: 1.5, // ルート別の指名時の平均総合の差が1.5以内
+        p99Diff: 2, // 最終総合の上位1%の差が2以内
+        // ルート別の比較は、両方の指名人数がこれ以上の組だけ（少ない組は平均がぶれるので「対象外」）
+        minRouteCount: 300,
+      },
+      invariants: {
+        I1: { mode: 'normal', bonus: 0, min: 0.30, max: 0.42 },
+        I2: { bonus: 0, easy: { min: 0.60, max: 0.80 }, veryEasy: { min: 0.80 } },
+        I3: { bonus: 0.09, order: ['normal', 'easy', 'veryEasy'], minGap: 3 },
+        // すぐ上の指名率が、すぐ下より maxDrop（1ポイント）以上低くない
+        I4: { modes: ['normal', 'easy'], bonus: 0, maxDrop: 0.01 },
+        // 高校入学時の帯（総合 − 基準）：highFrom 以上の帯をまとめて強豪が最高、lowUpTo 以下の帯をまとめて強豪が最低
+        I5: { highFrom: 12.5, lowUpTo: -2.5 },
+        // 貧乏：最終総合の中央値が普通以下、上位5%が普通以上。fromBand 以上の各帯で指名率が最高（単独）にならない
+        I6: { fromBand: 2.5 },
+        // 普通と急成長新設：どこかの帯で指名率の差が minDiff 以上
+        I7: { minDiff: 0.03 },
+        // 帯ごとの比較（I5〜I7）は、各種類の人数がこれ以上の帯だけ
+        minBandCount: 500,
+        I8: { mode: 'normal', bonus: 0.09, topShare: 0.001, minRatio: 10 },
+        // 高校での全国大会3連覇の人数（10万人あたり）が max 以下
+        I9: { mode: 'normal', bonus: 0.09, wins: 3, per: 100000, max: 5 },
+        // 補正後の評価の平均が、高卒・大卒・大卒社会人で maxSpread 以内（通常、チームメイトなし）
+        I10: { mode: 'normal', bonus: 0, routes: ['high', 'university', 'workUniv'], maxSpread: 3 },
+      },
     },
   };
 
-  // 参照モード（tools/reference/balance_sim.py に合わせる）の数値の差分。
-  // D-009：強豪のベンチ外の伸びは参照モードだけ0.5倍。
-  // チームメイトの大会補正は参照シミュレーションどおり全体を割り戻す。
-  // D-016：大会に一度も出なかった段階では学校のスカウト補正を足さない（参照シミュレーションは -3 だけ）。
-  // 特殊能力・ポジションの初期ボーナス・継承を切る指定は T-109 で足す
+  // 参照モード（tools/reference/balance_sim.py に合わせる）の数値の差分（docs/dev-plan.md 5節 段階1、T-109）。
+  // - D-009：強豪のベンチ外の伸びは参照モードだけ0.5倍
+  // - D-015：チームメイトの大会補正は参照シミュレーションどおり全体を割り戻す
+  // - D-016：大会に一度も出なかった段階では学校のスカウト補正を足さない（参照シミュレーションは -3 だけ）
+  // - 特殊能力を切る：最初から持つ（天才型のレア、通常、マイナス）・本塁打での才の獲得・ひらめき・克服・継承の
+  //   確率をすべて0にする。特殊能力を1つも持たないので、効果（スロット・ゾーン・大会・スカウト・成長ボーナス）も出ない
+  //   （D-028：節目の抽選も切る）
+  // - ポジションの初期ボーナスを切る（+5 → 0）
+  // - 能力の数：参照シミュレーションは能力6つなので、自動プレイの守備位置を野手（一塁手）に固定する
+  // - 初期能力：参照シミュレーションと同じく 5〜25 の小数で引く
+  // - D-021：新設の公式戦を段階の年数で切り詰めない（参照シミュレーションでは大卒社会人の新設は大会に出ない）
   const REFERENCE_PATCH = {
-    schools: { types: { elite: { growthBench: 0.5 } } },
-    teammates: { tournament: { normalize: 'renormalize' } },
+    player: { positionBonus: 0, initialStatInteger: false },
+    genius: { normal: { startingRareCount: 0 }, easy: { startingRareCount: 0 }, veryEasy: { startingRareCount: 0 } },
+    startingAbilities: { talentProb: 0, minusProb: 0 },
+    acquisition: { homeRunTalentProb: 0, inspirationTalentProb: 0, inspirationRareProb: 0, overcomeProb: 0 },
+    schools: { types: { elite: { growthBench: 0.5 } }, clampTournamentFromYear: false },
+    teammates: {
+      tournament: { normalize: 'renormalize' },
+      inherit: { baseProb: 0, samePositionAdd: 0, highSchoolDraftedAdd: 0 },
+    },
     scout: { noTournamentAddsSchoolScout: false },
+    sim: { autoPosition: 'first' },
   };
 
   function isPlainObject(v) {

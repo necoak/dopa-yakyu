@@ -30,9 +30,19 @@
     return config || Dopa.config;
   }
 
+  // 役の番号。outcomes の配列ごとに id → 番号の表を覚えておく（sim で毎リール探し直さないため。T-109）。
+  // config は凍結されているので、同じ配列なら中身は変わらない
+  const indexCache = new WeakMap();
+
   function outcomeIndex(id, C) {
-    const i = C.slot.outcomes.findIndex((o) => o.id === id);
-    if (i < 0) throw new Error('config.slot.outcomes にない役です: ' + id);
+    const outcomes = C.slot.outcomes;
+    let table = indexCache.get(outcomes);
+    if (!table) {
+      table = new Map(outcomes.map((o, i) => [o.id, i]));
+      indexCache.set(outcomes, table);
+    }
+    const i = table.get(id);
+    if (i === undefined) throw new Error('config.slot.outcomes にない役です: ' + id);
     return i;
   }
 

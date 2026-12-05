@@ -2,6 +2,7 @@
 //
 // 企画書：選手作成 ＞ プレイヤーが決めるもの、初期能力、成長型、天才型、最初から持つ特殊能力
 // - 初期能力：各能力 config.player.initialStatMin〜initialStatMax の整数（両端を含む）＋ポジションの +5
+//   （参照モードの player.initialStatInteger: false では小数。T-109）
 //   （投手は速球派 / 技巧派を抽選し、その型の2能力に +5）。天才型はさらに全項目に genius[mode].initialBonus
 // - 成長型：config.growthTypes の prob で抽選。最初は伏せる（growthTypeRevealed: false）
 // - 天才型：config.genius[mode].prob。天才型はレアの特殊能力を startingRareCount 個だけ持って始まる
@@ -65,8 +66,12 @@
   function rollInitialStats(r, kind, bonusStats, geniusBonus, mode, C) {
     const cap = C.modes[mode].statCap;
     const stats = {};
-    for (const stat of C.player.stats[kind]) {
-      let v = r.int(C.player.initialStatMin, C.player.initialStatMax);
+    const P = C.player;
+    for (const stat of P.stats[kind]) {
+      // 整数（D-022）。参照モード（initialStatInteger: false）は参照シミュレーションと同じ小数（min + (max − min) × float）
+      let v = P.initialStatInteger
+        ? r.int(P.initialStatMin, P.initialStatMax)
+        : P.initialStatMin + (P.initialStatMax - P.initialStatMin) * r.float();
       if (bonusStats.includes(stat)) v += C.player.positionBonus;
       v += geniusBonus;
       stats[stat] = Math.min(cap, v);

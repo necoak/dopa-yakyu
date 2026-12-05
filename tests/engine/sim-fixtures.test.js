@@ -202,9 +202,18 @@ test('samplePlayers：保存データとして読め、seed をずらした play
   assert.equal(new Set(players.map((p) => p.id)).size, 4);
   players.forEach((p, i) => {
     assert.ok(Dopa.core.save.normalizePlayer(p), '形が正しい');
-    deq(p, SIM.playOne({ seed: 5 + i, now: i + 1, policy: 'smart', mode: 'normal' }).saved);
+    const name = C.sim.sampleNames[(5 + i) % C.sim.sampleNames.length];
+    deq(p, SIM.playOne({ seed: 5 + i, now: i + 1, policy: 'smart', mode: 'normal', name }).saved);
     assert.equal(p.createdAt, i + 1);
+    assert.equal(p.name, name);
   });
+  // D-032：見本の選手の名前はばらける（config.sim.sampleNames、すべて名前として正しい）
+  assert.equal(new Set(players.map((p) => p.name)).size, 4);
+  assert.ok(C.sim.sampleNames.length >= C.sim.fixtureSampleCount);
+  assert.equal(new Set(C.sim.sampleNames).size, C.sim.sampleNames.length);
+  for (const nm of C.sim.sampleNames) assert.equal(E.validateName(nm).ok, true, nm);
+  const six = F.samplePlayers(1, C.sim.fixtureSampleCount);
+  assert.equal(new Set(six.map((p) => p.name)).size, C.sim.fixtureSampleCount);
   // チームメイトにできる
   const st = F.forScreen('teammates', 5).state;
   const r = E.step(st, { type: 'chooseTeammates', teammates: players.slice(0, 3) });

@@ -524,8 +524,28 @@ test('高3・大学4年の節目の抽選はドラフトの前（D-026）：draf
 });
 
 test('ドパゾーンは段階をまたいで続き、最長3年。zone の years と state の zoneYears が合う', () => {
+  // 段階をまたいだ回数（前の段階の最後の年がゾーン中で、次の段階の1年目に continue / end の判定が出た）
+  const crossed = { continue: 0, end: 0 };
   for (let i = 0; i < 40; i++) {
     const log = playLog({ seed: 4000 + i, mode: 'veryEasy' });
+    for (const x of log.steps) {
+      // 進学先を選んで次の段階に入る行動（D-033：ゾーンは段階をまたいで続く。参照シミュレーションと同じ）
+      if (x.action.type === 'chooseSchool' && x.before.career.zoneYears > 0) {
+        const prev = x.before.career.zoneYears;
+        assert.equal(x.after.career.stage, x.before.pending.stage, '次の段階に入った');
+        assert.equal(x.after.career.year, 1);
+        const zs = x.events.filter((ev) => ev.type === 'zone' && ev.cause !== 'jackpot');
+        // 新しい段階の1年目は「入る」判定ではなく、前の段階から続くゾーンの「続く / 終わる」判定になる
+        assert.equal(zs.length, 1, '1年目の年の始めにゾーンの判定が1つ');
+        assert.ok(zs[0].status === 'continue' || zs[0].status === 'end', '前の段階のゾーンを引き継ぐ: ' + zs[0].status);
+        if (zs[0].status === 'continue') {
+          assert.equal(zs[0].years, prev + 1);
+          assert.ok(prev < C.zone.maxYears);
+          assert.equal(x.after.career.zoneYears, prev + 1);
+        }
+        crossed[zs[0].status]++;
+      }
+    }
     for (const x of log.steps) {
       for (const e of x.events.filter((ev) => ev.type === 'zone')) {
         assert.ok(e.years >= 0 && e.years <= C.zone.maxYears);
@@ -540,6 +560,8 @@ test('ドパゾーンは段階をまたいで続き、最長3年。zone の year
       if (sp) assert.equal(sp.zone, x.before.career.zoneYears > 0);
     }
   }
+  assert.ok(crossed.continue > 0, '段階をまたいで続いた例がある: ' + JSON.stringify(crossed));
+  assert.ok(crossed.end > 0, '段階をまたいだ1年目に終わった例がある: ' + JSON.stringify(crossed));
 });
 
 test('貧乏校：毎年 poorLuck を出し、その年の倍率がスピンにかかる', () => {
