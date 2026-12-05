@@ -220,7 +220,7 @@ DraftResult = {
 
 | opts のキー | 必須 | 中身 |
 | --- | --- | --- |
-| `seed` | 必須 | 整数。`>>> 0` で 0〜4294967295 に直して使う。有限の数でなければ `BAD_ACTION` |
+| `seed` | 必須 | 整数。`>>> 0` で 0〜4294967295 に直して使う。有限の number（`typeof` が `'number'`）でなければ `BAD_ACTION`（`''`・`true`・`'12'`・`NaN` なども拒む。D-042） |
 | `now` | 任意 | 作成日時（ミリ秒）。省略時は 0。UI は `Date.now()` を渡す |
 | `id` | 任意 | 選手のID。省略時は乱数で決める（同じ seed なら同じID）。`'p'` で始まる2文字以上の文字列でなければ `BAD_ACTION` |
 | `teammateBonus` | 任意（sim 専用） | 成長ボーナスの合計を直接決める（0〜0.15 に収める。有限の数でなければ `BAD_ACTION`）。指定すると、チームメイト選択で誰も選ばなくてもこの値を使う。UI は使わない |
@@ -241,7 +241,7 @@ DraftResult = {
 | 大会を戦う | `{ type: 'playTournament' }` | `tournament` |
 | ドラフト会議 | `{ type: 'draft' }` | `draft` |
 
-- `createPlayer` の名前は `validateName` で整えたもの（前後の空白を除く）を使う。空、または `config.player.nameMaxLength`（8）文字を超えると `BAD_ACTION`。文字数は `Array.from(name).length` で数える
+- `createPlayer` の名前は `validateName` で整えたもの（前後の空白を除く）を使う。空、`config.player.nameMaxLength`（8）文字を超える、または制御文字を含むと `BAD_ACTION`。文字数は `Array.from(name).length` で数える
 - `chooseTeammates` の各要素は 11節の SavedPlayer。エンジンは必要な項目を `state.teammates` に写す（元の配列は保持しない）。人数が `config.teammates.maxCount`（3）を超える、配列でない、形の正しくない選手が入っているときは `BAD_ACTION`（11節）
 - `step` は、次にプレイヤーの入力が要るところまで進め、その間に起きたことを `events` に順に入れて返す
 
@@ -452,7 +452,7 @@ SchoolOffer = {
 | --- | --- | --- |
 | `newGame(opts, config?)` | `{ state, events }` | 5節 |
 | `step(state, action, config?)` | `{ state, events }` | 5節 |
-| `validateName(name, config?)` | `{ ok, name, error }`（`name` は整えた名前、`error` は `'empty' \| 'tooLong' \| null`） | 選手作成の入力欄 |
+| `validateName(name, config?)` | `{ ok, name, error }`（`name` は整えた名前、`error` は `'empty' \| 'tooLong' \| 'badChar' \| null`。`'badChar'` は制御文字〔改行・タブなどの Unicode Cc と U+2028・U+2029〕を含むとき。判定の順は empty → tooLong → badChar。D-042） | 選手作成の入力欄 |
 | `teammateEval(savedPlayer, config?)` | TeammateEval（下記） | チームメイト選択のカード、選手名鑑 |
 | `teammateBonusTotal(savedPlayers, config?)` | 数（0〜0.15） | チームメイト選択の「合計」表示 |
 | `regularChance(overall, schoolType, stage, config?)` | 0〜1（確定の学校は 1） | 進学先カードの目安 |
@@ -566,11 +566,19 @@ SavedPlayer = {
 | 関数 | 戻り値 | 中身 |
 | --- | --- | --- |
 | `Dopa.save.emptyStore()` | Store | `{ v: 1, players: [] }` |
-| `Dopa.save.parse(text, config?)` | `{ store, ok, error, dropped }` | JSON の文字列を読む。`null`・空・壊れた JSON・`v` が違うときは `store` に空の Store、`ok: false`、`error` に理由（`'empty'`：null・空文字 / `'json'`：壊れた JSON / `'shape'`：Store の形でない / `'version'`：知らない版）。読めたら `ok: true`、`error: null`。形の正しくない選手と、同じ `id` の2人目以降は捨て、捨てた人数を `dropped` に入れる（読めなかったときは 0） |
+| `Dopa.save.parse(text, config?)` | `{ store, ok, error, dropped }` | JSON の文字列を読む。`null`・空・壊れた JSON・`v` が違うときは `store` に空の Store、`ok: false`、`error` に理由（`'empty'`：null・空文字 / `'json'`：壊れた JSON / `'shape'`：Store の形でない / `'version'`：知らない版）。読めたら `ok: true`、`error: null`。形の正しくない選手（下の「選手の形の検査」）と、同じ `id` の2人目以降は捨て、捨てた人数を `dropped` に入れる（読めなかったときは 0） |
 | `Dopa.save.serialize(store)` | 文字列 | JSON にする |
 | `Dopa.save.addPlayer(store, player, config?)` | `{ store, overLimit, excess }` | 末尾に足す。同じ `id` があれば、その場所で置き換える（並びは変えない）。形の正しくない選手なら足さずに例外（`code: 'BAD_PLAYER'`）。`overLimit` は `players.length > config.save.maxPlayers`、`excess` は超えた人数。超えても足す（削除を促すのは UI。D-008） |
 | `Dopa.save.removePlayer(store, id)` | Store | その `id` の選手を除く |
 | `Dopa.save.findPlayer(store, id)` | SavedPlayer または null | |
+
+選手の形の検査（`parse` と `addPlayer` の共通。T-308、D-042）：上の SavedPlayer の形に加え、次の範囲を1つでも外れた選手は丸ごと捨てる（`addPlayer` では `BAD_PLAYER`）。
+
+- 能力（`stats` の各値）と `overall`：`config.stats.min`〜`max`（0〜100、両端を含む）の有限の数
+- `name`：`validateName`（9節）を通り、整えたあとの形のまま（空でない、8文字以内、制御文字なし、前後に空白なし）
+- `career`：段階の数（`config.timeline.stages` のキーの数）以内。各段階の `tiers` はその段階のスピン数以内
+- `abilities`：`config.abilities.maxCount`（5）以内（重なりを除く前の配列の長さで数える）
+- `teammates`：`config.teammates.maxCount`（3）以内
 
 UI の受け持ち（T-302）：起動時に `localStorage.getItem(key)` を try/catch で読み、`parse` に渡す。保存は `serialize` して `setItem`（try/catch）。localStorage が使えないときは、メモリ上の Store で遊べるようにし、保存できないことを画面に出す。
 
@@ -723,7 +731,7 @@ UI は `?screen=X&seed=N` で開いたら、`Dopa.fixtures.forScreen(X, N)` の�
 | `Dopa.sim.schools(opts, config?)` | `{ stage: 'high', rows: { public, elite, rising, poor } }` | 高校の進学先を4種類それぞれに固定して回した SimReport（T-109。企画書：バランス設計 ＞ 進学先の選び分け）。`opts`：`n`、`seed`、`mode`、`teammateBonus`、`policy`。中では `forcedSchools: { high: 種類 }` と `forcedSchoolsStrict: true` で回す |
 | `Dopa.sim.stage2Plan(opts, config?)` | `{ overview: RunSpec[], schools: RunSpec[] }` | 段階2で回す条件（T-109）。`opts`：`seed`、`n`、`nBig`、`nSchool`、`scale`（省くと `config.sim.cli.stage2`）。overview は9行で、I4（通常・接待のチームメイトなし）と I8・I9（通常 +9%）に使う行だけ `nBig` 人。schools は通常・チームメイトなしで4種類を各 `nSchool` 人 |
 | `Dopa.sim.stage2(results, config?)` | `{ items: [{ id, label, n, result: { value, pass } }], pass }` | 段階2：不変条件 I1〜I10 の判定（T-109）。`results`：`{ overview: SimReport[], schools: { 種類: SimReport } }`。`pass` は全項目合格か。解釈は D-037 |
-| `Dopa.sim.stage1(engineRows, refRows, config?)` | `{ draftRate: [...], routeOverall: [...], p99: [...], pass: { draftRate, routeOverall, p99, all } }` | 段階1：参照シミュレーションとの比較（T-109）。各行は `{ mode, teammateBonus, engine, ref, diff, pass }`（routeOverall は `route`・`engineCount`・`refCount` も持ち、両方の指名人数が `config.sim.stage1.minRouteCount` 未満の組は `diff`・`pass` が null で判定しない） |
+| `Dopa.sim.stage1(engineRows, refRows, config?)` | `{ draftRate: [...], routeOverall: [...], p99: [...], pass: { draftRate, routeOverall, p99, all } }` | 段階1：参照シミュレーションとの比較（T-109）。各行は `{ mode, teammateBonus, engine, ref, diff, pass }`（routeOverall は `route`・`engineCount`・`refCount` も持ち、両方の指名人数が `config.sim.stage1.minRouteCount` 未満の組は `diff`・`pass` が null で判定しない。片方だけ未満の組は不合格〔`pass: false`、`diff: null`〕。D-040） |
 | `Dopa.sim.judge.I1`〜`I10` | `{ value, pass }` | 不変条件ごとの判定関数（T-109）。数を受け取って合否を返す（`stage2` が使う。単体テスト用） |
 
 `opts.forcedSchools` と `opts.forcedSchoolsStrict`（`playOne`・`run`・`runJob`・`overview`・`overviewJob`）：`forcedSchools` の種類が候補になければ、ふつうは smart で選ぶ。`forcedSchoolsStrict: true` のときは、候補の最後の1枚をその種類に差し替えてから選ぶ（4種類を固定して比べるため。sim 専用で、ゲームの流れでは使わない）。
@@ -811,7 +819,7 @@ M1 の各タスクで dev-engine が足す。名前はこのとおりにする�
 | `sim.boundaryWidth` | 大学に進む境目（`draft.universityThreshold`）の前後の幅 2（`SimReport.extra.boundary`、I4） | T-109 |
 | `sim.topShares` | 上位の内訳を出す割合 `[0.001, 0.01]`（`SimReport.extra.top`、I8） | T-109 |
 | `sim.cli` | `tools/sim.mjs` の既定の人数 `{ stage1: { n: 15000 }, stage2: { n: 20000, nBig: 120000, nSchool: 50000 } }`（`--scale` で全体を何倍かにできる） | T-109 |
-| `sim.stage1` | 段階1の合格基準 `{ draftRateDiff: 0.02, routeOverallDiff: 1.5, p99Diff: 2, minRouteCount: 300 }`（ルート別の比較は両方の指名人数が `minRouteCount` 以上の組だけ。D-037） | T-109 |
+| `sim.stage1` | 段階1の合格基準 `{ draftRateDiff: 0.02, routeOverallDiff: 1.5, p99Diff: 2, minRouteCount: 300 }`（ルート別の比較は両方の指名人数が `minRouteCount` 以上の組だけ。片方だけ未満の組は不合格。D-037、D-040） | T-109 |
 | `sim.invariants` | 段階2の不変条件 I1〜I10 のしきい値と条件（モード、チームメイトボーナス、帯の境目など）と、帯ごとの比較に要る各種類の人数 `minBandCount: 500`（D-037） | T-109 |
 | `player.initialStatInteger` | 初期能力を整数で引くか（`true`。D-022）。参照モードは `false`（参照シミュレーションと同じ小数） | T-109 |
 | `schools.clampTournamentFromYear` | 新設の公式戦に出られる最初の学年を段階の年数で切り詰めるか（`true`。D-021）。参照モードは `false`（大卒社会人の新設は大会に出ない） | T-109 |
@@ -838,3 +846,4 @@ M1 の各タスクで dev-engine が足す。名前はこのとおりにする�
 | 2026-12-05 | 13節：1行で見せる文字（`[data-nowrap]`、`Dopa.ui.nowrapProblems`）、`Dopa.ui.tierText`、プレイ画面の `data-reel` の並び（`config.player.stats` の順）、`tools/shot.mjs` の追加サイズ（play の 360x560）・`--dist`・`--out`・`--eval`。15節：仮のエンジンは M2 中に削除した（T-301 の前倒し、D-036） | PM |
 | 2026-12-05 | 14節：`Dopa.sim` に `runJob`・`overviewJob`（Job の `step`・`done`・`total`・`finished`・`result`）、`schools`、`stage2Plan`、`stage2`、`stage1`、`judge` を足す。`opts.forcedSchoolsStrict`、`SimReport.extra` の中身、`tools/sim.mjs` の使い方、ブラウザの `?sim` を `overviewJob` で分けて進めること。16節：`sim.browser`（既定 1000人、`stepN`）、`sim.quantiles`（p95・p999）、`sim.sampleNames`・`autoPosition`・`entryBandEdges`・`boundaryWidth`・`topShares`・`cli`・`stage1`・`invariants`、`player.initialStatInteger`、`schools.clampTournamentFromYear`、`configPatches.reference` の中身（T-109） | PM |
 | 2026-12-05 | 13節：保存（T-302・T-303）。localStorage を使う条件（URL に `screen`・`preset`・`selftest`・`sim` が1つもないときだけ）、`Dopa.ui.usesBrowserStorage`・`browserStorage`・`openStore`・`openBrowserStore`・`closeStore`・`persistStore`・`saveBackend`・`saveStatus`・`isPersisted`・`saveProblems`・`saveNote`・`memoryStorage`、`addPlayer` の戻り値に `persisted`、`removePlayer` は保存する、`ui.act` は結果を名鑑に足して保存する。自己テストの決まり（テスト用のキー `.selftest`）と `selftestPlay`・`selftestClick`。`screenBusy`（T-306）。`tools/shot.mjs` が撮影前に localStorage を消し、撮影後に残りがあれば NG にすること。D-039（読めなかった選手がいるときの控え `dopadama.v1.bak`）は T-309 で実装したら追記する | PM |
+| 2026-12-05 | 5節：`newGame` の seed は有限の number だけ（D-042）。5節・9節：`validateName` の `error` に `'badChar'`（制御文字。`createPlayer` も `BAD_ACTION`）。11節：選手の形の検査に範囲（能力と総合0〜100、名前、経歴・tiers・特殊能力・チームメイトの長さ）を足す（D-042）。14節・16節：段階1の基準2で、片方だけ `minRouteCount` 未満の組は不合格（D-040）（T-308） | PM |
