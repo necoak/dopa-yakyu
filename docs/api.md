@@ -798,7 +798,7 @@ UI は `?screen=X&seed=N` で開いたら、`Dopa.fixtures.forScreen(X, N)` の�
 | `Dopa.sim.runJob(opts, config?)` | Job | `run` を分けて進める形（T-109）。`opts` は `run` と同じ。`job.result()` は SimReport |
 | `Dopa.sim.overviewJob(opts, config?)` | Job | `overview` を分けて進める形（T-109）。`opts` は `overview` と同じ（ほかに `policy`、`modes`・`bonuses` で行を絞れる）。`job.result()` は `{ rows: SimReport[] }` |
 | `Dopa.sim.schools(opts, config?)` | `{ stage: 'high', rows: { public, elite, rising, poor } }` | 高校の進学先を4種類それぞれに固定して回した SimReport（T-109。企画書：バランス設計 ＞ 進学先の選び分け）。`opts`：`n`、`seed`、`mode`、`teammateBonus`、`policy`。中では `forcedSchools: { high: 種類 }` と `forcedSchoolsStrict: true` で回す |
-| `Dopa.sim.stage2Plan(opts, config?)` | `{ overview: RunSpec[], schools: RunSpec[] }` | 段階2で回す条件（T-109）。`opts`：`seed`、`n`、`nBig`、`nSchool`、`scale`（省くと `config.sim.cli.stage2`）。overview は9行で、I4（通常・接待のチームメイトなし）と I8・I9（通常 +9%）に使う行だけ `nBig` 人。schools は通常・チームメイトなしで4種類を各 `nSchool` 人 |
+| `Dopa.sim.stage2Plan(opts, config?)` | `{ overview: RunSpec[], schools: RunSpec[] }` | 段階2で回す条件（T-109）。`opts`：`seed`、`n`、`nBig`、`nSchool`、`nI9`、`scale`（省くと `config.sim.cli.stage2`）。overview は9行で、I4（通常・接待のチームメイトなし）と I8（通常 +9%）に使う行は `nBig` 人、I9 に使う行（I8 と同じ通常 +9% の行。I3・上位の内訳もこの行）は `max(nBig, nI9)` 人（D-045）。schools は通常・チームメイトなしで4種類を各 `nSchool` 人 |
 | `Dopa.sim.stage2(results, config?)` | `{ items: [{ id, label, n, result: { value, pass } }], pass }` | 段階2：不変条件 I1〜I10 の判定（T-109）。`results`：`{ overview: SimReport[], schools: { 種類: SimReport } }`。`pass` は全項目合格か。解釈は D-037 |
 | `Dopa.sim.stage1(engineRows, refRows, config?)` | `{ draftRate: [...], routeOverall: [...], p99: [...], pass: { draftRate, routeOverall, p99, all } }` | 段階1：参照シミュレーションとの比較（T-109）。各行は `{ mode, teammateBonus, engine, ref, diff, pass }`（routeOverall は `route`・`engineCount`・`refCount` も持ち、両方の指名人数が `config.sim.stage1.minRouteCount` 未満の組は `diff`・`pass` が null で判定しない。片方だけ未満の組は不合格〔`pass: false`、`diff: null`〕。D-040） |
 | `Dopa.sim.judge.I1`〜`I10` | `{ value, pass }` | 不変条件ごとの判定関数（T-109）。数を受け取って合否を返す（`stage2` が使う。単体テスト用） |
@@ -848,7 +848,7 @@ SimReport = {
 | `entryBase` | 高校のレギュラーの基準（`config.schools.regularBase.high`） |
 | `entryBands` | 高校入学時の総合 − `entryBase` の帯（`config.sim.entryBandEdges`）ごとの `[{ lo, hi, n, drafted, rate, p50, p95 }]`（`rate` は指名率、`p50`・`p95` は最終総合。I5〜I7） |
 
-- `tools/sim.mjs` の出力の形（不変条件ごとの合否など）は dev-engine が決める（T-109）。既定は段階2（I1〜I10 の表。全部合格で終了コード0、1つでも不合格で1）、`--stage1` で段階1（参照モードで回し、python3 で `tools/reference/balance_sim.py` の `career()` を呼んで比べる）、`--overview` で概要の表だけ（`--reference` で参照モード）。ほかの引数は `--seed`・`--scale`・`--n`・`--n-big`・`--n-school`・`--mode`・`--bonus`・`--workers`・`--json`（`node tools/sim.mjs --help`）。人数の多い計算は worker_threads で分けるが、結果は並列の数によらない
+- `tools/sim.mjs` の出力の形（不変条件ごとの合否など）は dev-engine が決める（T-109）。既定は段階2（I1〜I10 の表。全部合格で終了コード0、1つでも不合格で1）、`--stage1` で段階1（参照モードで回し、python3 で `tools/reference/balance_sim.py` の `career()` を呼んで比べる）、`--overview` で概要の表だけ（`--reference` で参照モード）。ほかの引数は `--seed`・`--scale`・`--n`・`--n-big`・`--n-school`・`--n-i9`・`--mode`・`--bonus`・`--workers`・`--json`（`node tools/sim.mjs --help`）。人数の多い計算は worker_threads で分けるが、結果は並列の数によらない
 - 参照モード：`Dopa.sim.run(opts, Dopa.createConfig(Dopa.configPatches.reference))`。参照モードで切るもの・変えるものは16節の `configPatches.reference`
 
 ### ブラウザの `?sim`
@@ -887,20 +887,25 @@ M1 の各タスクで dev-engine が足す。名前はこのとおりにする�
 | `sim.entryBandEdges` | 高校入学時の総合 − 高校のレギュラーの基準の帯の境目 `[-12.5, -7.5, -2.5, 2.5, 7.5, 12.5, 17.5, 100]`。帯は `[edges[i], edges[i+1])`（`SimReport.extra.entryBands`） | T-109 |
 | `sim.boundaryWidth` | 大学に進む境目（`draft.universityThreshold`）の前後の幅 2（`SimReport.extra.boundary`、I4） | T-109 |
 | `sim.topShares` | 上位の内訳を出す割合 `[0.001, 0.01]`（`SimReport.extra.top`、I8） | T-109 |
-| `sim.cli` | `tools/sim.mjs` の既定の人数 `{ stage1: { n: 15000 }, stage2: { n: 20000, nBig: 120000, nSchool: 50000 } }`（`--scale` で全体を何倍かにできる） | T-109 |
+| `sim.cli` | `tools/sim.mjs` の既定の人数 `{ stage1: { n: 15000 }, stage2: { n: 20000, nBig: 120000, nSchool: 50000, nI9: 500000 } }`（`--scale` で全体を何倍かにできる）。`stage2.nI9` は I9 の行の人数（3連覇は10万人に数人のまれな出来事なので50万人で数えて10万人あたりに直す。D-045、D-047） | T-109、T-501 |
 | `sim.stage1` | 段階1の合格基準 `{ draftRateDiff: 0.02, routeOverallDiff: 1.5, p99Diff: 2, minRouteCount: 300 }`（ルート別の比較は両方の指名人数が `minRouteCount` 以上の組だけ。片方だけ未満の組は不合格。D-037、D-040） | T-109 |
 | `sim.invariants` | 段階2の不変条件 I1〜I10 のしきい値と条件（モード、チームメイトボーナス、帯の境目など）と、帯ごとの比較に要る各種類の人数 `minBandCount: 500`（D-037） | T-109 |
 | `player.initialStatInteger` | 初期能力を整数で引くか（`true`。D-022）。参照モードは `false`（参照シミュレーションと同じ小数） | T-109 |
 | `schools.clampTournamentFromYear` | 新設の公式戦に出られる最初の学年を段階の年数で切り詰めるか（`true`。D-021）。参照モードは `false`（大卒社会人の新設は大会に出ない） | T-109 |
-| 参照モードの切り替え（`configPatches.reference`） | 参照シミュレーション（`tools/reference/balance_sim.py`）に合わせる差分。T-109 までの中身：`player.positionBonus: 0`、`player.initialStatInteger: false`、`genius.<mode>.startingRareCount: 0`（3モード）、`startingAbilities.talentProb`・`minusProb: 0`、`acquisition.homeRunTalentProb`・`inspirationTalentProb`・`inspirationRareProb`・`overcomeProb: 0`、`schools.types.elite.growthBench: 0.5`（D-009）、`schools.clampTournamentFromYear: false`、`teammates.tournament.normalize: 'renormalize'`（D-015）、`teammates.inherit.baseProb`・`samePositionAdd`・`highSchoolDraftedAdd: 0`、`scout.noTournamentAddsSchoolScout: false`（D-016）、`sim.autoPosition: 'first'`。特殊能力を1つも持たないので、その効果も出ない | T-109 |
+| 参照モードの切り替え（`configPatches.reference`） | 参照シミュレーション（`tools/reference/balance_sim.py`）に合わせる差分。T-109 までの中身：`player.positionBonus: 0`、`player.initialStatInteger: false`、`genius.<mode>.startingRareCount: 0`（3モード）、`startingAbilities.talentProb`・`minusProb: 0`、`acquisition.homeRunTalentProb`・`inspirationTalentProb`・`inspirationRareProb`・`overcomeProb: 0`、`schools.types.elite.growthBench: 0.5`（D-009）、`schools.clampTournamentFromYear: false`、`teammates.tournament.normalize: 'renormalize'`（D-015）、`teammates.inherit.baseProb`・`samePositionAdd`・`highSchoolDraftedAdd: 0`、`scout.noTournamentAddsSchoolScout: false`（D-016）、`sim.autoPosition: 'first'`。特殊能力を1つも持たないので、その効果も出ない。T-501（D-045）で足したもの：調整した値を調整前の値（企画書の試算の前提＝参照シミュレーションの値）に戻す。`draft.lines` を `{ high: 71, workHigh: 68, university: 75, workUniv: 79 }`、`modes.easy.draftLineShift: -10`・`modes.veryEasy.draftLineShift: -16`、`schools.types.rising.growthRegular`・`growthBench: 1.2`、`tournament.dist.rising: [0.50, 0.32, 0.14, 0.03, 0.01]`、`schools.poorLuck` の外れ年の `growthMult: 0.6`（配列は丸ごと置き換わるので3行とも書く）。段階1は「企画書の試算の前提で移植を確かめる検査」なので、参照モードは調整前の値で回す | T-109、T-501 |
 
-進学先の★（1〜3。0 は「毎年抽選」）：
+進学先の★（1〜3。0 は「毎年抽選」）。値は `schools.types.<種類>.stars`。決め方（T-501、D-045。値を変えたらこの規則で付け直す。`tests/engine/school.test.js` で確かめる）：
+
+- regular（レギュラー）：`regularOffset` が null（1年から確定）なら3、0以下なら2、0より上なら1
+- growth（練習の伸び）：レギュラーのときの倍率 `growthRegular` が1.3以上なら3、1.1以上なら2、それ未満なら1。`yearlyLuck`（毎年抽選）は0
+- tournament（大会）：出場した1年あたりの勝ち上がりの強さ Σ `tournament.dist[種類][i]` × `tournament.tiers[i].growth`（チームメイト・特殊能力・下剋上の倍率は入れない）が1.2以上なら3、0.6以上なら2、それ未満なら1。出られない年（新設の「公式戦は3年目から」）は★に入れず、画面の注記で示す。いまの値は強豪1.55、新設0.98、普通0.675、貧乏0.505
+- scout（スカウト）：1 + `scout`（±0なら1、+1なら2、+2なら3）
 
 | 種類 | regular | growth | tournament | scout |
 | --- | --- | --- | --- | --- |
 | `public` | 2 | 2 | 2 | 1 |
 | `elite` | 1 | 3 | 3 | 3 |
-| `rising` | 3 | 2 | 1 | 2 |
+| `rising` | 3 | 3 | 2 | 2 |
 | `poor` | 3 | 0 | 1 | 1 |
 
 ## 17. 変更の記録
@@ -918,3 +923,4 @@ M1 の各タスクで dev-engine が足す。名前はこのとおりにする�
 | 2026-12-05 | 5節：`newGame` の seed は有限の number だけ（D-042）。5節・9節：`validateName` の `error` に `'badChar'`（制御文字。`createPlayer` も `BAD_ACTION`）。11節：選手の形の検査に範囲（能力と総合0〜100、名前、経歴・tiers・特殊能力・チームメイトの長さ）を足す（D-042）。14節・16節：段階1の基準2で、片方だけ `minRouteCount` 未満の組は不合格（D-040）（T-308） | PM |
 | 2026-12-05 | 13節：`Dopa.ui.nextStartSeed`（タイトルの「はじめる」の seed。`?seed=N` なら N, N+1, …、なければ null。D-043）、`selftestPlay` の「はじめる」は `nextStartSeed()` を使う。保存：`backupKeyOf`、`saveEmptyLines`、`saveStatus` の `backup`・`backupFailed`、`saveBackend.backup`、`memoryStorage` の `failSetKey`・`keys()`、`openStore` と `persistStore` の控えの手順（D-039：dropped>0 なら最初の上書きの前に元の文字列を `<key>.bak` に1回だけ書く。すでにあれば書かない。控えに失敗したら本体を上書きしない）、`saveProblems` の文、保存の見本（`roster:dropped-kept`・`roster:backupfail`・`result:over`・`create:badchar`）、自己テストの決まりに控えのキー。D-043 の「`?seed` 付きでは localStorage に保存しない」は T-406 で実装したら `usesBrowserStorage` の条件に追記する（T-309） | PM |
 | 2026-12-05 | 13節：T-406・T-401・T-402。保存：localStorage を使わない条件に `seed`（D-043）、`isSeedOnly`、`closeStore(reason)`、`saveStatus.reason` の `'seed'`、`saveStatus.backupOld` と知らせの文、`isPersisted` は `reason: 'seed'` で false、控えの手順の 2 で `backupOld`、設定 `prefKeyOf`・`prefStorage`・`readPref`・`writePref`（キー `dopadama.v1.sound`）。画面の土台：`playFx.onResult` の info に `signal`・`freeze`、`playFx.skip`・`running`・`TIMING`・`timeline`・`freezeTime`・`landingEffect`・`zoneEvent`、演出中の `ui.screenBusy`。新設「演出（M4）」：目印 `.play[data-fx][data-fx-hold][data-fx-frozen][data-zone-status][data-zone-fx]`、`.reel[data-fx][data-fx-level]`、`.reel__roll`、`.pstat[data-fx]`、`.zone-banner[data-zone-banner]`、`.fx-flash[data-fx-flash][data-held][data-soft]`、`button.sound-toggle`、見本 `play:fx-*` と `ctx.fxFreeze`、`ui.fx`（flash・vibrate・celebrate・clear・reduced・BIG）、`ui.sound`（NAMES・unlock・play・muted・setMuted・toggleButton・ready・reset） | PM |
+| 2026-12-05 | 14節：`stage2Plan` の `opts.nI9`（I9 の行は `max(nBig, nI9)` 人）、`tools/sim.mjs` の `--n-i9`。16節：`sim.cli.stage2.nI9: 500000`、★の決め方の規則と急成長新設の★を 3/2/1/2 から 3/3/2/2 に、`configPatches.reference` に D-045 の戻し（指名ライン 71/68/75/79、接待・超接待の補正 −10/−16、新設の練習1.2倍、新設の大会の確率、外れ年0.6倍）（T-501、D-045、D-047） | PM |
