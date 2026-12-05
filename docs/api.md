@@ -208,6 +208,8 @@ DraftResult = {
 
 **大会の実績のスカウト点（`tournamentScout`）**：段階の中で一度でも大会に出たら「最高成績の段のスカウト点 × 下剋上の倍率（貧乏校だけ2倍）」。一度も出なかったら −3（D-016）。学校のスカウト補正はどちらの場合も別に足す（9節 `scoutBreakdown`）。ただし参照モードでは、一度も出なかったときに学校のスカウト補正を足さない（参照シミュレーションに合わせる。D-016）。
 
+**選手を作る前の選手ID**：`newGame` の `opts.id`（なければ乱数で決めた ID）を、選手を作る前（`phase` が `mode`・`create` の間）に state のどこに置くかは、T-108 で dev-engine が決めて、この節に追記する。UI はその置き場所を読まない（選手を作ったあとの `state.player.id` だけを使う）。
+
 ## 5. 操作：`newGame` と `step`
 
 ### `Dopa.engine.newGame(opts, config?)` → `{ state, events }`
@@ -236,7 +238,7 @@ DraftResult = {
 | ドラフト会議 | `{ type: 'draft' }` | `draft` |
 
 - `createPlayer` の名前は `validateName` で整えたもの（前後の空白を除く）を使う。空、または `config.player.nameMaxLength`（8）文字を超えると `BAD_ACTION`。文字数は `Array.from(name).length` で数える
-- `chooseTeammates` の各要素は 11節の SavedPlayer。エンジンは必要な項目を `state.teammates` に写す（元の配列は保持しない）
+- `chooseTeammates` の各要素は 11節の SavedPlayer。エンジンは必要な項目を `state.teammates` に写す（元の配列は保持しない）。人数が `config.teammates.maxCount`（3）を超える、配列でない、形の正しくない選手が入っているときは `BAD_ACTION`（11節）
 - `step` は、次にプレイヤーの入力が要るところまで進め、その間に起きたことを `events` に順に入れて返す
 
 ## 6. 局面（phase）と入力待ち（pending）
@@ -247,7 +249,7 @@ DraftResult = {
 | `create` | `{ type: 'createPlayer', positions: ['pitcher', 'catcher', …], nameMaxLength: 8 }` | `create` | `teammates` |
 | `teammates` | `{ type: 'chooseTeammates', max: 3 }` | `teammates` | `spin`（小1が始まる） |
 | `school` | `{ type: 'chooseSchool', stage: 'high', offers: SchoolOffer[] }`（3つ） | `school` | `spin` |
-| `spin` | `{ type: 'spin', reels: 6 }`（野手6、投手5） | `play`（直前の events に `regularCheck` があれば先に `regular`） | `tournament` / `spin` / `school` / `draft` |
+| `spin` | `{ type: 'spin', reels: 6 }`（野手6、投手5） | `play`（直前の events に `regularCheck`、または `luck` が `jackpot`・`bust` の `poorLuck` があれば先に `regular`。D-032） | `tournament` / `spin` / `school` / `draft` |
 | `tournament` | `{ type: 'playTournament', stage, year, localName, nationalName }` | `tournament` | `spin` / `school` / `draft` |
 | `draft` | `{ type: 'draft', kind: 'high', age: 18 }` | `draft` | `result` / `school` |
 | `result` | `null` | `result` | 終わり（もう一度遊ぶなら `newGame`） |
@@ -544,13 +546,16 @@ SavedPlayer = {
 | 関数 | 戻り値 | 中身 |
 | --- | --- | --- |
 | `Dopa.save.emptyStore()` | Store | `{ v: 1, players: [] }` |
-| `Dopa.save.parse(text, config?)` | `{ store, ok, error }` | JSON の文字列を読む。`null`・空・壊れた JSON・`v` が違うときは `store` に空の Store、`ok: false`、`error` に理由。形の正しくない選手は捨てる |
+| `Dopa.save.parse(text, config?)` | `{ store, ok, error, dropped }` | JSON の文字列を読む。`null`・空・壊れた JSON・`v` が違うときは `store` に空の Store、`ok: false`、`error` に理由（`'empty'`：null・空文字 / `'json'`：壊れた JSON / `'shape'`：Store の形でない / `'version'`：知らない版）。読めたら `ok: true`、`error: null`。形の正しくない選手と、同じ `id` の2人目以降は捨て、捨てた人数を `dropped` に入れる（読めなかったときは 0） |
 | `Dopa.save.serialize(store)` | 文字列 | JSON にする |
-| `Dopa.save.addPlayer(store, player, config?)` | `{ store, overLimit, excess }` | 末尾に足す。同じ `id` があれば置き換える。`overLimit` は `players.length > config.save.maxPlayers`、`excess` は超えた人数。超えても足す（削除を促すのは UI。D-008） |
+| `Dopa.save.addPlayer(store, player, config?)` | `{ store, overLimit, excess }` | 末尾に足す。同じ `id` があれば、その場所で置き換える（並びは変えない）。形の正しくない選手なら足さずに例外（`code: 'BAD_PLAYER'`）。`overLimit` は `players.length > config.save.maxPlayers`、`excess` は超えた人数。超えても足す（削除を促すのは UI。D-008） |
 | `Dopa.save.removePlayer(store, id)` | Store | その `id` の選手を除く |
 | `Dopa.save.findPlayer(store, id)` | SavedPlayer または null | |
 
 UI の受け持ち（T-302）：起動時に `localStorage.getItem(key)` を try/catch で読み、`parse` に渡す。保存は `serialize` して `setItem`（try/catch）。localStorage が使えないときは、メモリ上の Store で遊べるようにし、保存できないことを画面に出す。
+
+- `parse` が `ok: false` を返したとき（`error` が `'json'`・`'shape'`・`'version'`）は、UI は localStorage を上書き保存しない（元のデータを残す。D-031、T-302）。`'empty'` はまだ何も保存していないだけなので、ふつうに保存してよい
+- `step` の `chooseTeammates` に渡す選手は、人数が `config.teammates.maxCount` を超える、配列でない、形の正しくない選手が入っているときは `BAD_ACTION`（5節）
 
 ## 12. 画面ID（`?screen=`）と仮の状態（`Dopa.fixtures`、`?seed=`）
 
@@ -582,6 +587,7 @@ UI の受け持ち（T-302）：起動時に `localStorage.getItem(key)` を try
 - `?seed=` がなければ seed は 1
 - 仮の状態は、`newGame({ seed, now: 0 })` から `Dopa.sim.autoAction`（14節、`policy: 'smart'`）で目的の局面まで進めて作る。選手は名前 `'ドパ太郎'`、守備位置は `config.player.positions` のキーの並びの `seed % 7` 番目、チームメイトなし
 - `regular` は、高校の進学先選びで `elite` を選んで（候補になければ `public`）進めた直後。どちらもレギュラーが確定しない学校なので、`regularCheck` に本当の判定が出る
+- 遊んでいる途中の `regular` の出し方（D-032）：`phase: 'spin'` で止まった `step` の events に、`regularCheck` があるとき、または貧乏校の大当たり年・外れ年（`poorLuck` の `luck` が `jackpot`・`bust`）があるときに、`play` の前に `regular` を出す。普通の年（`luck: 'normal'`）だけなら出さない。見せる順は「前の年のスピンの結果（`spin`、`abilityGained` など） → 年の始めの出来事（`yearStarted` 以降の `regularCheck`・`zone`・`poorLuck`）」
 - 同じ seed なら毎回同じ状態になる（スクリーンショットが揺れない）
 - 知らない画面IDなら `{ state: null, events: [], players: [] }`
 
@@ -598,7 +604,11 @@ UI は `?screen=X&seed=N` で開いたら、`Dopa.fixtures.forScreen(X, N)` の�
 | `Dopa.ui.registerScreen(id, { render(root, ctx) })` | 画面を登録する。`render` は後片付けの関数を返してよい |
 | `Dopa.ui.listScreens()` | 登録した画面IDの配列（名前順）。`tools/shot.mjs` はこれで全画面を撮る |
 | `Dopa.ui.show(id, ctx)` | 画面を切り替える |
-| `Dopa.ui.parseParams(search)` | `{ screen, seed, selftest }`（`screen` の既定は `'title'`、`seed` は整数か null） |
+| `Dopa.ui.parseParams(search)` | `{ screen, seed, selftest, sim, preset }`（`screen` の既定は `'title'`、`?sim` があれば `'sim'`。`seed` は整数か null。`sim` は `?sim=人数` なら正の整数、値なしの `?sim` なら `true`、なければ null。`preset` は `?preset=名前` の名前か null） |
+| `Dopa.ui.registerPreset(screen, name, fn)` | 見本を登録する。`?screen=画面名&preset=名前` で開くと、仮の状態（12節）を読み込んだあとに `fn(params)` を呼ぶ。`fn` はエンジンの `step` と `Dopa.fixtures` で状態を整え、画面に渡す ctx の追加分（なければ null）を返す。規則は持たない |
+| `Dopa.ui.listPresets()` | 登録した見本の `[{ screen, preset }]`（`画面名:見本名` の順） |
+| `Dopa.ui.currentContext()` | いまの画面に渡した ctx（自己テストが描き直すときに使う）。なければ null |
+| `Dopa.ui.fitProblems(root)` | 縦に1画面に収まっているかを調べ、問題の一覧（文字列の配列。空なら問題なし）を返す。検査のしかたは下の「縦の検査」 |
 | `Dopa.ui.start()` | 起動。`src/ui/order.json` の最後の `boot.js` から呼ぶ |
 
 ### DOM の目印
@@ -608,6 +618,8 @@ UI は `?screen=X&seed=N` で開いたら、`Dopa.fixtures.forScreen(X, N)` の�
 | `html[data-boot-errors]` | 起動時のエラーの数（`'0'` なら問題なし） |
 | `pre#boot-errors` | エラーの本文（hidden） |
 | `html[data-ready="1"]` | 最初の画面を描き終えた |
+| `html[data-preset]` | `?preset=` の見本を読み込んだとき、その見本の名前 |
+| `html[data-preset-seed]` | 見本が状態を探すために使った seed（見本によっては付かない） |
 | `#app[data-screen]` | いま描いている画面ID |
 | `#app[data-screen-unknown]` | 知らない画面IDが指定された（そのときはタイトルを描く） |
 | `html[data-selftest]` | `?selftest` のとき。実行中は `running`、終わると `pass`（全項目合格）か `fail` |
@@ -617,6 +629,10 @@ UI は `?screen=X&seed=N` で開いたら、`Dopa.fixtures.forScreen(X, N)` の�
 | CSS 変数 `--tap-min` | タップ領域の最小値（px）。自己テストが読む |
 
 自己テストの項目は `Dopa.ui.registerSelfTest(name, fn, { screen })` で足す（`src/ui/selftest.js` の先頭の説明どおり）。
+
+**縦の検査**（自己テスト「縦に1画面に収まる」と `Dopa.ui.fitProblems`）：`.app` は高さが表示領域ちょうどで `overflow: hidden` なので、`html` の `scrollHeight` だけでははみ出しが見えない。そこで `#app` の中の見えている要素の上端・下端を、`#app` の border の内側（と表示領域）を枠として比べる。`.scroll`（中だけが動く箱）の中の要素と、`[data-allow-overflow]` の中の要素は比べない（`.scroll` の箱そのものは比べる）。`#app` の中に `[data-allow-scroll]` があれば、この検査は外す。
+
+**`tools/shot.mjs` の見本**：画面名のかわりに `画面名:見本名` を渡すと、その見本だけを撮る（例 `node tools/shot.mjs create:reveal`）。画面名だけを渡したときと引数なしのときは、その画面の見本（`Dopa.ui.listPresets()`）も撮る（`--no-presets` で撮らない）。ファイル名は `<画面>-<見本>-<幅>x<高さ>.png`。
 
 ## 14. バランス検証の入口（`Dopa.sim`、`?sim`、`tools/sim.mjs`）
 
@@ -693,3 +709,5 @@ M1 の各タスクで dev-engine が足す。名前はこのとおりにする�
 | --- | --- | --- |
 | 2026-12-05 | 初版（T-006） | PM |
 | 2026-12-05 | 7節：節目の抽選をドラフトより前に行う件を「POの確認待ち」から「D-026 で決定」に直す（PO受け入れ） | PM |
+| 2026-12-05 | 4節：選手を作る前の選手IDの置き場所は T-108 で dev-engine が決めて追記する、と書く。5節・11節：`chooseTeammates` の人数超過・形の誤りは `BAD_ACTION`。11節：`Dopa.save.parse` の戻り値に `dropped`（捨てた選手の数）と `error` の値（`'empty'`・`'json'`・`'shape'`・`'version'`）、`addPlayer` は同じ id をその場所で置き換え、形が正しくなければ `BAD_PLAYER`、壊れたデータのとき UI は上書き保存しない（D-031） | PM |
+| 2026-12-05 | 6節・12節：`regular` の画面を `poorLuck` の大当たり年・外れ年でも出すことと、見せる順（D-032）。13節：`parseParams` の戻り値に `sim` と `preset`、`registerPreset`・`listPresets`・`currentContext`・`fitProblems`、`html[data-preset]`・`html[data-preset-seed]`、縦の検査のしかた、`tools/shot.mjs` の `画面名:見本名` | PM |
