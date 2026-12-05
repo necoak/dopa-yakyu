@@ -656,6 +656,24 @@ UI は `?screen=X&seed=N` で開いたら、`Dopa.fixtures.forScreen(X, N)` の�
 
 **`tools/shot.mjs` の見本**：画面名のかわりに `画面名:見本名` を渡すと、その見本だけを撮る（例 `node tools/shot.mjs create:reveal`）。画面名だけを渡したときと引数なしのときは、その画面の見本（`Dopa.ui.listPresets()`）も撮る（`--no-presets` で撮らない）。ファイル名は `<画面>-<見本>-<幅>x<高さ>.png`。
 
+**1行で見せる文字**：`[data-nowrap]` を付けた要素（能力名、作成モードの印、大会成績の塊など）と、プレイ画面の能力名 `.pstat__label` は折り返してはいけない。`Dopa.ui.nowrapProblems(root)` がこれらの折れ（行の箱が2つ以上か、中身の高さが1行分の1.5倍を超える）を調べ、問題の一覧（文字列の配列。空なら問題なし）を返す。自己テスト「1行の文字が折れていない」と「全画面へ進める」が使う。
+
+| 名前 | 中身 |
+| --- | --- |
+| `Dopa.ui.nowrapProblems(root)` | 上の「1行で見せる文字」の検査 |
+| `Dopa.ui.tierText(tier, cls)` | 大会成績の文字の要素。「地方大会優勝（全国出場）」のような長い名前を括弧の前とうしろの2つの `[data-nowrap]` の塊（`.tier-text__seg`）に分け、狭い幅でも括弧の前でだけ折れるようにする。`cls` は外側の span に足す class |
+
+**プレイ画面のリールの並び**：リールの要素は `.reel[data-reel]`。番号は DOM の順で 0, 1, 2…（左上から）で、その番号の能力は `config.player.stats` の野手／投手の並びと同じ（自己テストで確かめる。M4 の演出はこれに頼ってよい）。役は `[data-outcome]`、画面は `.play[data-best]`・`[data-zone-years]`・`[data-luck]`。
+
+**`tools/shot.mjs` のオプション**（T-204、T-301 の一部で追加）：
+
+| オプション | 中身 |
+| --- | --- |
+| 追加サイズ | 画面ごとに既定の2サイズ（390x844、360x640）に足して撮るサイズ。いまは `play` の 360x560（D-034 の下限の高さ）。`--no-extra` で撮らない |
+| `--dist PATH` | 撮る HTML を指定する（既定 `dist/index.html`）。指定したときはビルドしない。一時コピーに不具合を入れて自己テストが気づくかを確かめるときに使う。Chrome の起動と通信止めの設定は既定と同じ。存在しない HTML や値なしは終了コード2 |
+| `--out DIR` | 画像の保存先（既定 `docs/qa/shots`。`--dist` を指定したときの既定は、その HTML と同じ場所の `shots/`） |
+| `--eval FILE` | 撮ったあと、各ページで FILE の JavaScript（式）を評価して結果を出す。結果が `{ ok: false, ... }` なら問題として数える |
+
 ## 14. バランス検証の入口（`Dopa.sim`、`?sim`、`tools/sim.mjs`）
 
 ブラウザの `?sim` と `node tools/sim.mjs` は、同じ `Dopa.sim` を使う。`tools/sim.mjs` は `src/engine/order.json` の順にエンジンを `vm` で読み込んで呼ぶ。
@@ -695,12 +713,8 @@ SimReport = {
 
 ## 15. 仮のエンジン（T-201）の決まり
 
-- 置き場所は `src/ui/fake-engine.js`（dev-ui の持ち場）。`src/ui/order.json` の先頭に置く
-- `Dopa.engine` がないか、`Dopa.engine.kind !== 'real'` のときだけ、`Dopa.engine`、`Dopa.view`、`Dopa.save`、`Dopa.fixtures`、`Dopa.sim` を仮のもので置き換える。仮のものは `Dopa.engine.kind = 'fake'`
-- dev-engine は、`step` が1プレイを最後まで進められるようになった時点（T-108）で `Dopa.engine.kind = 'real'` を付ける。それまでは付けない（ブラウザでは仮のエンジンが使われる）
-- 仮のエンジンは、この文書の形どおりの state・events・pending を返す。数値の正しさは問わないが、全画面へ進めること、同じ seed で同じ結果になることは守る
-- 仮のエンジンも `Dopa.config` の識別子と名前を使う
-- M3（T-301）で `src/ui/fake-engine.js` を消す
+- 仮のエンジン（`src/ui/fake-engine.js`）は M2 中に削除した（T-301 の前倒し。D-036）。いまは本物のエンジンだけで、`Dopa.engine.kind === 'real'`
+- `src/ui/order.json` に仮のエンジンは入れない。UI は `Dopa.engine.kind` で分岐しない
 
 ## 16. config.js に足すもの
 
@@ -740,3 +754,4 @@ M1 の各タスクで dev-engine が足す。名前はこのとおりにする�
 | 2026-12-05 | 4節：選手を作る前の選手IDの置き場所は T-108 で dev-engine が決めて追記する、と書く。5節・11節：`chooseTeammates` の人数超過・形の誤りは `BAD_ACTION`。11節：`Dopa.save.parse` の戻り値に `dropped`（捨てた選手の数）と `error` の値（`'empty'`・`'json'`・`'shape'`・`'version'`）、`addPlayer` は同じ id をその場所で置き換え、形が正しくなければ `BAD_PLAYER`、壊れたデータのとき UI は上書き保存しない（D-031） | PM |
 | 2026-12-05 | 6節・12節：`regular` の画面を `poorLuck` の大当たり年・外れ年でも出すことと、見せる順（D-032）。13節：`parseParams` の戻り値に `sim` と `preset`、`registerPreset`・`listPresets`・`currentContext`・`fitProblems`、`html[data-preset]`・`html[data-preset-seed]`、縦の検査のしかた、`tools/shot.mjs` の `画面名:見本名` | PM |
 | 2026-12-05 | 4節：State に `setup: { playerId, teammateBonus }`（エンジンだけが読む。選手を作る前の選手IDの置き場所、D-033）。5節：`newGame` の seed が有限の数でない、`opts.id` が `'p'` で始まる2文字以上の文字列でない、`teammateBonus` が有限の数でないときは `BAD_ACTION`。7節：乱数を引く順番。13節：`Dopa.ui.act` と `Dopa.ui.playFx.onResult`。16節：`timeline.gradeLabels`、`draft.rankSuffix`・`draft.noRankLabel`、`sim.autoPlayerName`・`sim.fixtureSampleCount`・`sim.overviewTeammateBonuses`・`sim.browser`・`sim.quantiles`（T-108） | PM |
+| 2026-12-05 | 13節：1行で見せる文字（`[data-nowrap]`、`Dopa.ui.nowrapProblems`）、`Dopa.ui.tierText`、プレイ画面の `data-reel` の並び（`config.player.stats` の順）、`tools/shot.mjs` の追加サイズ（play の 360x560）・`--dist`・`--out`・`--eval`。15節：仮のエンジンは M2 中に削除した（T-301 の前倒し、D-036） | PM |
