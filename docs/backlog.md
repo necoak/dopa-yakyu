@@ -58,7 +58,7 @@ T-201 の仮のエンジン（`src/ui/fake-engine.js`）は、本物のエンジ
 | T-205 | 進学先選択、レギュラー発表、大会、ドラフト会議、結果カード、選手名鑑、遊び方 | dev-ui | T-202 | 完了 | スクリーンショットで崩れがない（再検証で QA合格。実機で確認：文字の大きさ設定を変えた端末での折れ、社会人の行の段のずれの見え方。軽微な指摘は T-306 へ。コミット 0be6890） |
 | T-206 | 検証：全画面のスクリーンショットと自己テスト | qa | T-203、T-204、T-205 | 完了 | ゲートに合格（T-205 の再検証で `node tools/shot.mjs` 全体 144枚・全画面の自己テストが合格、`--no-minify` との画像の一致も確認。PO が完了とした。コミット c7bcdc5） |
 
-## M3 統合と保存
+## M3 統合と保存（PO 受け入れ：2026-12-05）
 
 | ID | タスク | 担当 | 依存 | 状態 | 完了条件 |
 | --- | --- | --- | --- | --- | --- |
@@ -70,15 +70,15 @@ T-201 の仮のエンジン（`src/ui/fake-engine.js`）は、本物のエンジ
 | T-303 | 選手名鑑とチームメイト選択を本物のデータで動かす | dev-ui | T-302 | 完了 | 保存した選手を連れていける（QA合格。名鑑・チームメイト選択の保存の知らせと見本〔roster-dropped・nosave・locked、teammates-locked、title-nosave、result-unsaved〕。コミット 4e347c7） |
 | T-304 | 通しプレイの自動テスト1万回 | qa | T-108 | 完了 | 例外なし、不変の性質がすべて保たれる（QA合格。`tests/flow/mass.test.js`：既定600回、`DOPA_FLOW_N=10000` で1万回。実測 1万回で例外0・違反0、約55秒。本物の localStorage の往復は `tests/flow/eval/real-storage.eval.js`。コミット cd83a70） |
 | T-309 | T-302・T-303・T-301 の QA の指摘と D-039。(1) T-301 の自己テストの seed 指定の不具合：タイトルの「はじめる」が `ui.params.seed` を毎回 `startNewGame` に渡すため、1回目と2回目が同じ id になって上書きされ、「遊んだ選手を次のチームメイトに」が必ず不合格になる。2回目の前に `ui.params.seed` を変えるか null にする。(2) PO の暫定の決定 D-039：読めなかった選手がいる（dropped>0）とき、最初に上書きする前に元の文字列を `dopadama.v1.bak` に1回だけ控える（すでに .bak があれば上書きしない）。知らせの文言もそれに合わせる。自己テストを足す。(3) 軽微：結果画面の「名鑑が200人を超えました」の帯の見本と画像、往復の自己テストが空でない本物のキーでも汚さないことを確かめられる形、teammates-locked の本文を版違いの場合に合わせる、`selftest-save.js` の getItem/removeItem も try/catch で包む | dev-ui | T-302、T-303 | 完了 | `node tools/shot.mjs title --seed 5 --details` で合格。(2) の自己テストが通る。`node tools/shot.mjs` 全合格、`node --test tests/` と `node tools/check.mjs` が合格（QA合格。(1) タイトルの「はじめる」は `ui.nextStartSeed()`〔D-043〕で、seed 5・0・7・42・31337・-5・4294967295 と seed なしで title 14/14 合格。(2) `storage.js` の控え〔`<key>.bak`〕と自己テスト「読めなかった選手を控える」、`tests/flow/eval/real-storage.eval.js` で本物の localStorage でも確認、不具合入りのコピー5種を検出。(3) 見本 `result:over`・`roster:dropped-kept`・`roster:backupfail`・`create:badchar`、チームメイト選択の空の説明 `ui.saveEmptyLines`。`node --test tests/` 423本・`node tools/check.mjs` 11項目・`node tools/shot.mjs` 166枚すべて合格。コミット 4b8fe63。気づき2件〔seed 付きの URL の保存、既にある .bak の文言〕は T-406 へ） |
-| T-310 | 段階の終わりの `milestone.run` への配線のテスト（T-308 の QA の指摘）：`game.js` の `endStage` で `schoolType` を常に `'public'` にしても、`inheritHook` の `stage` や `year` をずらしても、どのテストも落ちない。`tests/engine/game-wiring.test.js` に `checkEndStage` を足し、`step` の結果と `milestone.run` 単体の結果の一致で確かめる | dev-engine | T-308 | 作業中 | 上の突然変異（`schoolType` を常に `'public'`、`inheritHook` の `stage`・`year` のずれ）を検出する。`node --test tests/` と `node tools/check.mjs` が合格 |
-| T-305 | 検証：統合後の全ゲート（M3 の完了条件：通しプレイ1万回で例外なし、保存と読み込みが往復できる、localStorage が使えなくても遊べる） | qa | T-303、T-304、T-308、T-309、T-310 | 未着手 | 全ゲートに合格 |
+| T-310 | 段階の終わりの `milestone.run` への配線のテスト（T-308 の QA の指摘）：`game.js` の `endStage` で `schoolType` を常に `'public'` にしても、`inheritHook` の `stage` や `year` をずらしても、どのテストも落ちない。`tests/engine/game-wiring.test.js` に `checkEndStage` を足し、`step` の結果と `milestone.run` 単体の結果の一致で確かめる | dev-engine | T-308 | 完了 | 上の突然変異（`schoolType` を常に `'public'`、`inheritHook` の `stage`・`year` のずれ）を検出する。`node --test tests/` と `node tools/check.mjs` が合格（QA合格。`checkEndStage` を追加し、指定の突然変異3件をすべて検出、追加を含め18件中17件を検出〔残る1件は同値の変更〕） |
+| T-305 | 検証：統合後の全ゲート（M3 の完了条件：通しプレイ1万回で例外なし、保存と読み込みが往復できる、localStorage が使えなくても遊べる） | qa | T-303、T-304、T-308、T-309、T-310 | 完了 | 全ゲートに合格（QA合格。HEAD 6eef750 に T-310 を重ねて別の場所で検証。`node --test tests/` 423本、通しプレイ1万回 51.8秒・例外0・違反0、`node tools/check.mjs` 11項目、`node tools/shot.mjs` 166枚と real-storage.eval.js 合格。D-044） |
 
 ## M4 演出
 
 | ID | タスク | 担当 | 依存 | 状態 | 完了条件 |
 | --- | --- | --- | --- | --- | --- |
-| T-406 | T-309 の QA の気づきと D-043。(1) D-043：`?seed` 付きの URL は確認用なので localStorage に保存しない（`ui.usesBrowserStorage` の条件に `seed` を加える）。自己テストと `tools/shot.mjs` の `--seed` の経路、「遊んだ選手を次のチームメイトに」の自己テストが、seed 付きで localStorage に保存することを前提にしていないか再確認する。(2) すでに `.bak` があるときに新しく読めなかった選手が出た場合、知らせ「データは控えに残しています」は不正確（新しく読めなかった分は控えにない）なので、「以前の控えが残っています」など正確な文言にする | dev-ui | T-309 | 未着手 | `?seed=N` で開くと localStorage を読みも書きもしない（自己テストか `tests/flow/eval/real-storage.eval.js` で確認）。すでに .bak がある場合の文言が正確。api.md 13節と合う。`node tools/shot.mjs` 全合格、`node --test tests/` と `node tools/check.mjs` が合格 |
-| T-401 | リールの回転と順に止まる動き、上位の役ほど溜める | dev-ui | T-305 | 未着手 | 状態ごとのスクリーンショット |
+| T-406 | T-309 の QA の気づきと D-043。(1) D-043：`?seed` 付きの URL は確認用なので localStorage に保存しない（`ui.usesBrowserStorage` の条件に `seed` を加える）。自己テストと `tools/shot.mjs` の `--seed` の経路、「遊んだ選手を次のチームメイトに」の自己テストが、seed 付きで localStorage に保存することを前提にしていないか再確認する。(2) すでに `.bak` があるときに新しく読めなかった選手が出た場合、知らせ「データは控えに残しています」は不正確（新しく読めなかった分は控えにない）なので、「以前の控えが残っています」など正確な文言にする | dev-ui | T-309 | 作業中 | `?seed=N` で開くと localStorage を読みも書きもしない（自己テストか `tests/flow/eval/real-storage.eval.js` で確認）。すでに .bak がある場合の文言が正確。api.md 13節と合う。`node tools/shot.mjs` 全合格、`node --test tests/` と `node tools/check.mjs` が合格 |
+| T-401 | リールの回転と順に止まる動き、上位の役ほど溜める | dev-ui | T-305 | 作業中 | 状態ごとのスクリーンショット |
 | T-402 | ドパゾーン、本塁打以上の光、振動、効果音（Web Audio） | dev-ui | T-401 | 未着手 | 演出の状態のスクリーンショット |
 | T-403 | 天才型、レギュラー発表、大会の勝ち上がり、全国優勝、貧乏校の当たり年、継承、ドラフト会議の演出 | dev-ui | T-401 | 未着手 | 演出の状態のスクリーンショット |
 | T-404 | 長押しの早送り、`prefers-reduced-motion`、遊び方の本文 | dev-ui | T-402、T-403 | 未着手 | 自己テストで確認 |
@@ -88,7 +88,7 @@ T-201 の仮のエンジン（`src/ui/fake-engine.js`）は、本物のエンジ
 
 | ID | タスク | 担当 | 依存 | 状態 | 完了条件 |
 | --- | --- | --- | --- | --- | --- |
-| T-501 | バランス段階2：不変条件I1〜I10を満たすよう `config.js` を調整（3回まで） | dev-engine | T-405 | 未着手 | `node tools/sim.mjs` で全項目合格 |
+| T-501 | バランス段階2：不変条件I1〜I10を満たすよう `config.js` を調整（3回まで） | dev-engine | T-405 | 作業中（前倒し） | `node tools/sim.mjs` で全項目合格 |
 | T-502 | 企画書の数値を調整後の値に合わせる案を作る（反映はPO） | pm | T-501 | 未着手 | 差分の一覧がPOに渡っている |
 | T-503 | 総合テストと最終の静的チェック、全画面のスクリーンショット | qa | T-501 | 未着手 | 全ゲートに合格 |
 | T-504 | リリース：`dist/index.html` のコミット、最終の `docs/status.md`、最終報告の下書き | pm、pmo | T-503 | 未着手 | POに受け入れ依頼が出ている |
