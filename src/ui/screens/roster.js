@@ -1,0 +1,200 @@
+// 選手名鑑（T-205。本物の保存データは T-302・T-303）。
+// 保存した選手の一覧（評価ランク、名前、作成モードの印は通常も含めて付ける D-032、ポジション、ルートと指名順位、総合、特殊能力）、
+// 並べ替え（Dopa.view.sortPlayers）、削除（押すと確かめてから消す）、カードを押すと結果カードで詳しく見る。
+// 上限（config.save.maxPlayers、D-008）を超えたら、古い順に削除を促す帯を出す。
+// 長い一覧は .scroll の中だけが動く（画面は data-allow-scroll）。
+(function () {
+  'use strict';
+  var Dopa = globalThis.Dopa;
+  var ui = Dopa.ui;
+  var el = ui.el;
+
+  var SORTS = [
+    { by: 'new', label: '新しい順' },
+    { by: 'old', label: '古い順' },
+    { by: 'eval', label: '評価順' },
+    { by: 'overall', label: '総合順' },
+  ];
+
+  function maxPlayers() {
+    return Dopa.config.save.maxPlayers;
+  }
+
+  function outcomeText(p) {
+    if (!p.drafted) return Dopa.view.routeLabel(p.route, false);
+    return Dopa.view.routeLabel(p.route, true) + ' ' + (p.draftRank === 'development' ? '育成' : Dopa.view.draftRankLabel(p.draftRank));
+  }
+
+  function renderDetail(root, ctx, player) {
+    var confirm = false;
+    var del = ui.button('この選手を削除', function () {
+      if (!confirm) {
+        confirm = true;
+        del.textContent = 'もう一度押すと削除します';
+        del.classList.add('btn--danger');
+        return;
+      }
+      ui.removePlayer(player.id);
+      ui.show('roster', ui.context({ sortBy: ctx.sortBy }));
+    }, { action: 'delete' });
+    root.appendChild(
+      el('section', { class: 'screen roster', 'data-step': 'detail' }, [
+        ui.head(player.name, '選手名鑑', { back: function () { ui.show('roster', ui.context({ sortBy: ctx.sortBy })); } }),
+        el('div', { class: 'body' }, [ui.scrollBox([ui.resultCard(player)], { allowScroll: true })]),
+        ui.foot([del]),
+      ]),
+    );
+  }
+
+  function renderList(root, ctx) {
+    var sortBy = ctx.sortBy || 'new';
+    var armed = null; // 削除を確かめている選手の id
+    var listBox = el('div', { class: 'card-list roster__list' });
+    var countText = el('span', { class: 'roster__count' });
+    var warnBox = el('div', { class: 'roster__warn-box' });
+
+    var sortButtons = SORTS.map(function (s) {
+      return el('button', {
+        class: 'seg__btn',
+        type: 'button',
+        'data-sort': s.by,
+        'aria-pressed': String(s.by === sortBy),
+        onclick: function () {
+          sortBy = s.by;
+          armed = null;
+          draw();
+        },
+        text: s.label,
+      });
+    });
+
+    function card(p) {
+      var ev = Dopa.engine.teammateEval(p);
+      var isArmed = armed === p.id;
+      var open = el('button', {
+        class: 'pcard__open',
+        type: 'button',
+        'aria-label': p.name + 'の結果カードを見る',
+        'data-action': 'open',
+        onclick: function () {
+          renderDetailFrom(p);
+        },
+      }, [
+        el('span', { class: 'pcard__rank' }, [ui.rankBadge(ev.rank, 'rank--big'), el('span', { class: 'pcard__rank-label', 'data-nowrap': true, text: '評価' })]),
+        el('span', { class: 'pcard__main' }, [
+          el('span', { class: 'pcard__top' }, [
+            el('span', { class: 'pcard__name', text: p.name }),
+            ui.modeMark(p.mode, { always: true }),
+            p.genius ? el('span', { class: 'mini-tag mini-tag--gold', 'data-nowrap': true, text: '天才型' }) : null,
+          ]),
+          el('span', { class: 'pcard__meta', text: ui.positionLabel(p.position) + '・総合 ' + Dopa.view.statValue(p.overall) + '・' + outcomeText(p) }),
+          ui.abilityChips(p.abilities),
+        ]),
+      ]);
+      var del = el('button', {
+        class: 'icon-btn icon-btn--danger' + (isArmed ? ' icon-btn--armed' : ''),
+        type: 'button',
+        'aria-label': isArmed ? p.name + 'を削除する（確定）' : p.name + 'を削除',
+        'data-action': 'delete',
+        onclick: function () {
+          if (!isArmed) {
+            armed = p.id;
+            draw();
+            return;
+          }
+          ui.removePlayer(p.id);
+          armed = null;
+          draw();
+        },
+      }, [isArmed ? el('span', { class: 'icon-btn__text', text: '消す' }) : ui.icon('trash')]);
+      return el('div', { class: 'card pcard pcard--roster' + (isArmed ? ' pcard--armed' : ''), 'data-player': p.id }, [open, del]);
+    }
+
+    function draw() {
+      sortButtons.forEach(function (b) { b.setAttribute('aria-pressed', String(b.getAttribute('data-sort') === sortBy)); });
+      var all = ui.players();
+      var max = maxPlayers();
+      countText.textContent = all.length + ' / ' + max + '人';
+      countText.classList.toggle('roster__count--over', all.length > max);
+      warnBox.textContent = '';
+      if (all.length > max) {
+        warnBox.appendChild(
+          el('div', { class: 'warn roster__warn', role: 'status' }, [
+            el('span', { text: '保存できるのは' + max + '人まで。' + (all.length - max) + '人多いので、古い選手から消してください' }),
+            sortBy !== 'old'
+              ? ui.button('古い順に並べる', function () {
+                  sortBy = 'old';
+                  draw();
+                }, { small: true, action: 'sort-old' })
+              : null,
+          ]),
+        );
+      }
+      listBox.textContent = '';
+      var players = Dopa.view.sortPlayers(all, sortBy);
+      if (players.length === 0) {
+        var art = el('span', { class: 'empty__art' }, [ui.ballSvg('empty__ball')]);
+        listBox.appendChild(
+          el('div', { class: 'empty--box' }, [
+            art,
+            el('p', { class: 'empty__title', text: 'まだ選手がいません' }),
+            el('p', { class: 'empty__text', text: '1プレイを終えると、結果がここに残ります。残した選手は次からチームメイトにできます' }),
+          ]),
+        );
+        return;
+      }
+      players.forEach(function (p) {
+        listBox.appendChild(card(p));
+      });
+    }
+
+    function renderDetailFrom(p) {
+      root.textContent = '';
+      renderDetail(root, { sortBy: sortBy }, p);
+    }
+
+    draw();
+
+    root.appendChild(
+      el('section', { class: 'screen roster', 'data-step': 'list' }, [
+        ui.head('選手名鑑', null, { back: function () { ui.show('title'); } }),
+        el('div', { class: 'roster__bar' }, [countText, el('span', { class: 'roster__hint', text: 'カードを押すと詳しく見られます' })]),
+        el('div', { class: 'seg', role: 'group', 'aria-label': '並べ替え' }, sortButtons),
+        warnBox,
+        el('div', { class: 'body' }, [ui.scrollBox([listBox], { allowScroll: true })]),
+      ]),
+    );
+  }
+
+  ui.registerScreen('roster', {
+    render: function (root, ctx) {
+      if (ctx.detailId) {
+        var p = Dopa.save.findPlayer(ui.store || Dopa.save.emptyStore(), ctx.detailId);
+        if (p) return renderDetail(root, ctx, p);
+      }
+      renderList(root, ctx);
+    },
+  });
+
+  // ---- 見本（?screen=roster&preset=…） ----
+
+  ui.registerPreset('roster', 'empty', function () {
+    ui.setPlayers([]);
+    return null;
+  });
+
+  // 上限を超えた名鑑（D-008）。見本の選手を上限+1人ぶん作る
+  ui.registerPreset('roster', 'full', function (params) {
+    var seed = params.seed === null || params.seed === undefined ? 1 : params.seed;
+    ui.setPlayers(Dopa.fixtures.samplePlayers(seed, maxPlayers() + 1));
+    return null;
+  });
+
+  // 1人を押して結果カードで詳しく見た形
+  ui.registerPreset('roster', 'detail', function () {
+    var list = Dopa.view.sortPlayers(ui.players(), 'eval');
+    return list.length ? { detailId: list[0].id } : null;
+  });
+
+  // 削除を確かめている形（×を1回押したところ）は自己テストで確かめる
+})();
