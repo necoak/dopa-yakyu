@@ -1,0 +1,517 @@
+/* プレイ画面のリールの演出（T-401、src/ui/play-fx.js）。描き終えたリールの上に回る絵柄（.reel__roll）を重ね、
+   左上から順に外す。止まるまでは役の色・光・伸び・印を見せず、台の色も役の色にしない。
+   目印：.play[data-fx="spin"|"end"] [data-fx-hold="段階"]、.reel[data-fx="spin"|"hold"|"land"] [data-fx-level]、.pstat[data-fx] */
+
+/* ---- 回っている（溜めを含む）リール：役の色と光を消し、絵柄・役名・伸び・印を隠す ---- */
+.reel[data-fx="spin"],
+.reel[data-fx="hold"] {
+  --oc-ink: #e6ecfa;
+  border-color: rgba(255, 255, 255, 0.14);
+  background: linear-gradient(180deg, #0d1a33 0%, #22396a 50%, #0d1a33 100%);
+  color: #e6ecfa;
+  box-shadow: inset 0 -4px 0 rgba(0, 0, 0, 0.25);
+}
+
+.reel[data-fx="spin"]::before,
+.reel[data-fx="hold"]::before {
+  display: none;
+}
+
+.reel[data-fx="spin"] > .reel__icon,
+.reel[data-fx="spin"] > .reel__face,
+.reel[data-fx="spin"] > .reel__gain,
+.reel[data-fx="spin"] > .reel__talent,
+.reel[data-fx="hold"] > .reel__icon,
+.reel[data-fx="hold"] > .reel__face,
+.reel[data-fx="hold"] > .reel__gain,
+.reel[data-fx="hold"] > .reel__talent {
+  visibility: hidden;
+}
+
+/* 能力名は回る絵柄の上に出す */
+.reel[data-fx="spin"] .reel__stat,
+.reel[data-fx="hold"] .reel__stat {
+  z-index: 2;
+  padding: 0 6px;
+  border-radius: 999px;
+  background: rgba(5, 12, 28, 0.78);
+  color: #fff;
+  opacity: 1;
+}
+
+/* 回る絵柄。帯は役の絵柄2周分で、半分動かすと切れ目なくつながる */
+.reel > .reel__roll {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  overflow: hidden;
+  pointer-events: none;
+  -webkit-mask-image: linear-gradient(180deg, transparent 0%, #000 22%, #000 78%, transparent 100%);
+  mask-image: linear-gradient(180deg, transparent 0%, #000 22%, #000 78%, transparent 100%);
+}
+
+.reel__strip {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 0;
+  display: flex;
+  flex-direction: column;
+  height: 700%;
+  animation: fx-roll 0.42s linear infinite;
+  will-change: transform;
+}
+
+.reel__roll-item {
+  flex: 1 1 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: #c9d6f2;
+  opacity: 0.85;
+}
+
+.reel__roll-item svg {
+  width: auto;
+  height: 62%;
+  max-width: 70%;
+  filter: blur(0.6px);
+}
+
+@keyframes fx-roll {
+  from { transform: translateY(0); }
+  to { transform: translateY(-50%); }
+}
+
+/* ---- 溜め：そのリールだけ光って回りが遅くなり、止まったリールは少し暗くなる ---- */
+.reel[data-fx="hold"] {
+  --fx-hold-c: #ff5a6e;
+  border-color: var(--fx-hold-c);
+  animation: fx-hold 0.36s ease-in-out infinite alternate;
+}
+
+.reel[data-fx="hold"][data-fx-level="2"] { --fx-hold-c: #ffcf3f; }
+.reel[data-fx="hold"][data-fx-level="3"] { --fx-hold-c: #ff4f9a; }
+
+.reel[data-fx="hold"] .reel__strip {
+  animation-duration: 0.9s;
+}
+
+@keyframes fx-hold {
+  from { box-shadow: inset 0 -4px 0 rgba(0, 0, 0, 0.25), 0 0 0 1px var(--fx-hold-c), 0 0 6px var(--fx-hold-c); }
+  to { box-shadow: inset 0 -4px 0 rgba(0, 0, 0, 0.25), 0 0 0 3px var(--fx-hold-c), 0 0 20px var(--fx-hold-c); }
+}
+
+.play[data-fx-hold] .reel[data-fx="land"] {
+  filter: brightness(0.62) saturate(0.7);
+  transition: filter 0.2s;
+}
+
+/* ---- 止まる瞬間：絵柄・役名・伸びが上から落ちて小さく弾む。溜めた役は光る ----
+   リールの箱そのものは動かさない（大きさが変わると、はみ出しの検査と隣のリールに響く）。中身はリールの枠で切れる */
+.reel[data-fx="land"] > .reel__icon,
+.reel[data-fx="land"] > .reel__face,
+.reel[data-fx="land"] > .reel__gain {
+  animation: fx-drop 0.26s cubic-bezier(0.3, 1.5, 0.5, 1) both;
+}
+
+.reel[data-fx="land"][data-fx-level] > .reel__icon {
+  animation-name: fx-drop-big;
+  animation-duration: 0.32s;
+}
+
+.reel[data-fx="land"][data-fx-level] {
+  animation: fx-flash 0.45s ease-out;
+}
+
+@keyframes fx-drop {
+  0% { transform: translateY(-45%); opacity: 0.4; }
+  60% { transform: translateY(6%); opacity: 1; }
+  100% { transform: translateY(0); }
+}
+
+@keyframes fx-drop-big {
+  0% { transform: translateY(-45%) scale(1.35); opacity: 0.4; }
+  55% { transform: translateY(4%) scale(0.95); opacity: 1; }
+  100% { transform: translateY(0) scale(1); }
+}
+
+@keyframes fx-flash {
+  0% { filter: brightness(1.9) saturate(1.3); }
+  100% { filter: none; }
+}
+
+/* ---- 演出中の台と、結果を先に明かす部分 ---- */
+/* 役の色の台（本塁打以上）は止まるまで出さない（ドパゾーンの台は、スピンした年がゾーンならそのまま） */
+.play[data-fx="spin"]:not([data-zone-years]):not([data-zone-fx="on"]) .play__machine,
+.play[data-fx="spin"][data-zone-fx="off"] .play__machine {
+  border-color: rgba(255, 255, 255, 0.08);
+  background: linear-gradient(180deg, #102445, #0c1c38);
+}
+
+.play[data-fx="spin"] .pcap__tags,
+.play[data-fx="spin"] .pcap__mult,
+.play[data-fx="spin"] .pnews,
+.play[data-fx="spin"] .pabil .chip--new,
+.play[data-fx="spin"] .play__hint {
+  visibility: hidden;
+}
+
+/* 止まっていないリールの能力は、UP を隠して値を薄くする */
+.pstat[data-fx="wait"] .pstat__up {
+  visibility: hidden;
+}
+
+.pstat[data-fx="wait"] .pstat__value,
+.pstat[data-fx="wait"] .pstat__kmh,
+.pstat[data-fx="wait"] .rank {
+  opacity: 0.3;
+}
+
+.pstat[data-fx="land"] {
+  animation: fx-row 0.4s ease-out;
+}
+
+@keyframes fx-row {
+  from { background-color: rgba(255, 255, 255, 0.22); }
+}
+
+/* 終わったら、隠していたものを出す */
+.play[data-fx="end"] .pcap__tags,
+.play[data-fx="end"] .pnews,
+.play[data-fx="end"] .play__hint {
+  animation: fx-show 0.25s ease-out;
+}
+
+@keyframes fx-show {
+  from { opacity: 0; }
+}
+
+/* 動きを減らす設定：絵柄は回さず「？」だけ。止まる動きもなし（時刻は play-fx.js の reduce で短い） */
+@media (prefers-reduced-motion: reduce) {
+  .reel__strip {
+    display: none;
+  }
+
+  .reel > .reel__roll::after {
+    content: "？";
+    position: absolute;
+    inset: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    color: #c9d6f2;
+    font-size: 26px;
+    font-weight: 900;
+  }
+
+  .reel[data-fx="land"][data-fx-level],
+  .reel[data-fx="land"] > .reel__icon,
+  .reel[data-fx="land"] > .reel__face,
+  .reel[data-fx="land"] > .reel__gain,
+  .reel[data-fx="hold"],
+  .pstat[data-fx="land"] {
+    animation: none;
+  }
+
+  .reel[data-fx="hold"] {
+    box-shadow: inset 0 -4px 0 rgba(0, 0, 0, 0.25), 0 0 0 3px var(--fx-hold-c), 0 0 14px var(--fx-hold-c);
+  }
+}
+
+/* ==== T-402：ドパゾーンの背景、ゾーンの帯、画面全体の光、効果音のボタン（src/ui/fx.js、src/ui/play-fx.js） ==== */
+
+/* ---- ドパゾーンの背景：.app の後ろに紫の層を重ね、出入りは濃さの transition で移る ----
+   ゾーン中（.app[data-zone]、app.js）は濃く。演出の間はスピンした年に合わせる（.play[data-zone-fx]）。
+   :has() が使えない端末では、演出の間も新しい年の背景になるだけ */
+.app {
+  isolation: isolate;
+}
+
+.app::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  opacity: 0;
+  background:
+    radial-gradient(90% 50% at 50% -5%, rgba(214, 92, 255, 0.5), transparent 70%),
+    radial-gradient(110% 55% at 50% 108%, rgba(255, 79, 200, 0.38), transparent 70%),
+    linear-gradient(180deg, #2b1052, #160a33 55%, #200b40);
+  transition: opacity 0.8s ease;
+}
+
+.app[data-zone="1"]::before,
+.app:has(.play[data-zone-fx="on"])::before {
+  opacity: 1;
+}
+
+.app:has(.play[data-zone-fx="off"])::before {
+  opacity: 0;
+}
+
+/* 3年目はいちばん濃く */
+.app:has(.play[data-zone-years="3"]:not([data-zone-fx]))::before {
+  filter: saturate(1.35) brightness(1.18);
+}
+
+/* 突入の瞬間：背景が一度明るく弾む */
+.app:has(.zone-banner[data-zone-banner="enter"]:not([data-held]))::before {
+  animation: zone-burst 1.2s ease-out;
+}
+
+@keyframes zone-burst {
+  0% { filter: brightness(2.4) saturate(1.6); }
+  100% { filter: none; }
+}
+
+/* 突入の年は、止まるまでゾーンの印を見せない */
+.play[data-zone-fx="off"] .flag--zone {
+  visibility: hidden;
+}
+
+/* ---- ゾーンの帯（止まりきったあと台の上に短く出す。突入・継続 N年目・終了） ---- */
+.play__machine {
+  position: relative;
+}
+
+.zone-banner-layer {
+  position: absolute;
+  inset: 0;
+  z-index: 3;
+  overflow: hidden;
+  border-radius: inherit;
+  pointer-events: none;
+}
+
+.zone-banner {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0;
+  padding: 10px 26px 12px;
+  border-radius: 16px;
+  background: linear-gradient(135deg, rgba(123, 44, 255, 0.94), rgba(208, 77, 255, 0.94));
+  box-shadow: 0 0 0 2px rgba(255, 255, 255, 0.5), 0 0 30px rgba(200, 90, 255, 0.85);
+  color: #fff;
+  text-align: center;
+  white-space: nowrap;
+  pointer-events: none;
+  transform: translate(-50%, -50%);
+  animation: zone-banner 1.2s ease-out both;
+  /* 台より広くならない（狭い画面で帯が切れないように） */
+  max-width: 96%;
+}
+
+.zone-banner__main {
+  font-size: 15px;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+}
+
+.zone-banner__sub {
+  font-size: 30px;
+  font-weight: 900;
+  line-height: 1.1;
+  letter-spacing: 0.06em;
+  text-shadow: 0 2px 0 rgba(60, 0, 110, 0.6), 0 0 16px rgba(255, 180, 255, 0.9);
+}
+
+.zone-banner[data-zone-banner="enter"] {
+  padding: 14px 30px 16px;
+  animation-name: zone-banner-enter;
+  animation-duration: 1.7s;
+}
+
+.zone-banner[data-zone-banner="enter"] .zone-banner__sub {
+  font-size: 40px;
+  color: #fff6b0;
+}
+
+.zone-banner[data-zone-banner="end"] {
+  background: linear-gradient(135deg, rgba(40, 30, 80, 0.94), rgba(80, 60, 120, 0.94));
+  box-shadow: 0 0 0 2px rgba(255, 255, 255, 0.25);
+}
+
+.zone-banner[data-zone-banner="end"] .zone-banner__sub {
+  font-size: 24px;
+  color: #d9cff2;
+  text-shadow: none;
+}
+
+.zone-banner[data-held] {
+  animation: none;
+}
+
+@keyframes zone-banner {
+  0% { opacity: 0; transform: translate(-50%, -50%) scale(0.85); }
+  15% { opacity: 1; transform: translate(-50%, -50%) scale(1); }
+  80% { opacity: 1; }
+  100% { opacity: 0; }
+}
+
+@keyframes zone-banner-enter {
+  0% { opacity: 0; transform: translate(-50%, -50%) scale(2.2) rotate(-6deg); }
+  14% { opacity: 1; transform: translate(-50%, -50%) scale(0.92) rotate(-3deg); }
+  24% { transform: translate(-50%, -50%) scale(1.05) rotate(-3deg); }
+  32%, 82% { opacity: 1; transform: translate(-50%, -50%) scale(1) rotate(-3deg); }
+  100% { opacity: 0; transform: translate(-50%, -50%) scale(1.1) rotate(-3deg); }
+}
+
+/* ---- 画面全体の光（本塁打・満塁弾・全国優勝）。表示領域いっぱいに重ね、タップは通す ---- */
+.fx-flash {
+  position: fixed;
+  inset: 0;
+  z-index: 50;
+  overflow: hidden;
+  pointer-events: none;
+  opacity: 0;
+  animation: fx-flash-hr 0.7s ease-out both;
+}
+
+.fx-flash--homeRun {
+  background: radial-gradient(circle at 50% 42%, rgba(255, 252, 230, 0.95), rgba(255, 214, 80, 0.7) 40%, rgba(255, 170, 0, 0.18) 85%);
+}
+
+.fx-flash--grandSlam,
+.fx-flash--champion {
+  background: radial-gradient(circle at 50% 42%, rgba(255, 255, 255, 1), rgba(255, 120, 210, 0.72) 38%, rgba(255, 200, 60, 0.4) 70%, rgba(120, 40, 255, 0.25));
+  animation-name: fx-flash-gs;
+}
+
+.fx-flash--champion {
+  background: radial-gradient(circle at 50% 42%, rgba(255, 255, 255, 1), rgba(255, 220, 90, 0.8) 40%, rgba(255, 150, 0, 0.35) 80%);
+}
+
+/* 満塁弾・優勝は光の筋が回る */
+.fx-flash--grandSlam::before,
+.fx-flash--champion::before {
+  content: "";
+  position: absolute;
+  left: 50%;
+  top: 42%;
+  width: 260vmax;
+  height: 260vmax;
+  margin: -130vmax 0 0 -130vmax;
+  background: repeating-conic-gradient(rgba(255, 255, 255, 0.55) 0deg 7deg, transparent 7deg 22deg);
+  animation: fx-rays 1.2s linear both;
+}
+
+@keyframes fx-flash-hr {
+  0% { opacity: 0; }
+  8% { opacity: 0.92; }
+  100% { opacity: 0; }
+}
+
+@keyframes fx-flash-gs {
+  0% { opacity: 0; }
+  5% { opacity: 1; }
+  18% { opacity: 0.35; }
+  30% { opacity: 0.95; }
+  100% { opacity: 0; }
+}
+
+@keyframes fx-rays {
+  from { transform: rotate(0deg); }
+  to { transform: rotate(40deg); }
+}
+
+/* 撮影用に止めた光（強さの途中の見た目） */
+.fx-flash[data-held] {
+  animation: none;
+  opacity: 0.62;
+}
+
+.fx-flash--grandSlam[data-held],
+.fx-flash--champion[data-held] {
+  opacity: 0.74;
+}
+
+.fx-flash[data-held]::before {
+  animation: none;
+  transform: rotate(12deg);
+}
+
+/* 動きを減らす設定：弱く短く、点滅も回る筋もなし */
+.fx-flash[data-soft] {
+  animation-name: fx-flash-soft;
+  animation-timing-function: ease-out;
+}
+
+.fx-flash[data-soft]::before {
+  display: none;
+}
+
+.fx-flash[data-soft][data-held] {
+  opacity: 0.4;
+}
+
+@keyframes fx-flash-soft {
+  0% { opacity: 0; }
+  25% { opacity: 0.42; }
+  100% { opacity: 0; }
+}
+
+/* ---- 効果音のオン・オフ（タイトルの右上） ---- */
+.title {
+  position: relative;
+}
+
+.sound-toggle {
+  position: absolute;
+  top: 0;
+  right: 0;
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: var(--tap-min);
+  height: var(--tap-min);
+  padding: 0;
+  border: 1px solid var(--c-line);
+  border-radius: 999px;
+  background: rgba(19, 40, 77, 0.8);
+  color: var(--c-text);
+  cursor: pointer;
+}
+
+.sound-toggle[aria-pressed="false"] {
+  color: var(--c-text-dim);
+}
+
+.sound-toggle .icon svg {
+  display: block;
+  width: 24px;
+  height: 24px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .app::before {
+    transition-duration: 0.2s;
+  }
+
+  .app:has(.zone-banner[data-zone-banner="enter"]:not([data-held]))::before {
+    animation: none;
+  }
+
+  .zone-banner,
+  .zone-banner[data-zone-banner="enter"] {
+    animation-name: zone-banner-soft;
+    animation-duration: 0.8s;
+    transform: translate(-50%, -50%) rotate(0deg);
+  }
+
+  .zone-banner[data-held] {
+    animation: none;
+  }
+}
+
+@keyframes zone-banner-soft {
+  0% { opacity: 0; transform: translate(-50%, -50%); }
+  15%, 75% { opacity: 1; transform: translate(-50%, -50%); }
+  100% { opacity: 0; transform: translate(-50%, -50%); }
+}

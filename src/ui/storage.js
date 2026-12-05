@@ -2,7 +2,7 @@
 // 中身の形は Dopa.save（docs/api.md 11節）に任せ、UI は「どこに書くか」と「書けたか」だけを持つ。
 //
 // - 起動時（ui.start）：ふつうに開いたときだけ localStorage の config.save.storageKey を読む。
-//   ?screen=・?preset=・?selftest・?sim のどれかがあれば、見本の状態で開き、localStorage を読み書きしない（ui.closeStore）
+//   ?screen=・?preset=・?selftest・?sim・?seed= のどれかがあれば、localStorage を読み書きしない（ui.closeStore。?seed は D-043）
 // - 読めないとき（例外、プライベートモードなど）はメモリの上だけで遊べる（reason: 'unavailable'）
 // - parse の error が json・shape・version のときは、元のデータを上書きしない（D-031）。保存はメモリの上だけ
 // - 'empty'（まだ何もない）はふつうに保存する
@@ -13,11 +13,13 @@
 //
 // ui.saveBackend：書き込み先 { storage, key, backup }。null なら書かない。
 //   backup は、上書きの前に控える元の文字列（控える必要がない・もう控えたら null）
-// ui.saveStatus ：{ mode, reason, dropped, writeFailed, backup, backupFailed }
+// ui.saveStatus ：{ mode, reason, dropped, writeFailed, backup, backupFailed, backupOld }
 //   backup       null（控えは要らない）/ 'pending'（次の保存の前に控える）/ 'done'（控えがある）
 //   backupFailed 控えを書けず、上書きを見送った
-//   mode   'local'（書き込み先あり）/ 'memory'（メモリの上だけ）/ 'off'（見本・自己テスト。知らせない）
+//   backupOld    'done' のうち、控えが前からあって今回の元の文字列と違う（今回読めなかった分は控えにない。T-406）
+//   mode   'local'（書き込み先あり）/ 'memory'（メモリの上だけ）/ 'off'（見本・自己テスト・確認用の ?seed。知らせない）
 //   reason null / 'unavailable' / 'json' / 'shape' / 'version'（mode が 'memory' のときの理由）
+//          / 'seed'（mode が 'off' で、確認用の ?seed=N だけで開いた。保存しない。isPersisted は false。D-043）
 (function () {
   'use strict';
   var Dopa = globalThis.Dopa;
@@ -30,7 +32,7 @@
   };
 
   function offStatus() {
-    return { mode: 'off', reason: null, dropped: 0, writeFailed: false, backup: null, backupFailed: false };
+    return { mode: 'off', reason: null, dropped: 0, writeFailed: false, backup: null, backupFailed: false, backupOld: false };
   }
 
   ui.saveBackend = null;
@@ -46,15 +48,17 @@
     }
   };
 
-  // ふつうに開いたとき（見本・自己テスト・検証のどれでもない）だけ localStorage を使う
+  // ふつうに開いたとき（見本・自己テスト・検証・確認用の ?seed のどれでもない）だけ localStorage を使う。
+  // ?seed=N は確認用の URL なので、本物の保存を読みも書きもしない（D-043）
+  var NO_STORAGE_PARAMS = ['screen', 'preset', 'selftest', 'sim', 'seed'];
   ui.usesBrowserStorage = function (search) {
     var p = new URLSearchParams(search || '');
-    return !p.has('screen') && !p.has('preset') && !p.has('selftest') && !p.has('sim');
+    return !NO_STORAGE_PARAMS.some(function (name) { return p.has(name); });
   };
 
   // storage（getItem/setItem を持つもの。null なら使えない）の key を読み、ui.store にする
   ui.openStore = function (storage, key) {
-    var status = { mode: 'memory', reason: null, dropped: 0, writeFailed: false, backup: null, backupFailed: false };
+    var status = { mode: 'memory', reason: null, dropped: 0, writeFailed: false, backup: null, backupFailed: false, backupOld: false };
     var text = null;
     var readable = !!storage;
     if (readable) {
@@ -82,7 +86,12 @@
         ui.saveBackend.backup = text;
         status.backup = 'pending';
         try {
-          if (storage.getItem(ui.backupKeyOf(key)) !== null) status.backup = 'done';
+          var bak = storage.getItem(ui.backupKeyOf(key));
+          if (bak !== null) {
+            status.backup = 'done';
+            // 控えが今回の元の文字列と違えば、前からある控え（今回読めなかった分は入っていない。T-406）
+            status.backupOld = bak !== text;
+          }
         } catch (e) {
           // 控えの有無が分からなければ、保存のときにもう一度確かめる
         }
@@ -102,18 +111,29 @@
   };
 
   // 保存を使わない（見本・自己テスト）。メモリの Store はそのまま
-  ui.closeStore = function () {
+  // reason に 'seed' を渡すと、確認用の ?seed=N で開いた（D-043）印にする。結果カードが「保存しました」と言わない
+  ui.closeStore = function (reason) {
     ui.saveBackend = null;
     ui.saveStatus = offStatus();
+    if (reason === 'seed') ui.saveStatus.reason = 'seed';
+  };
+
+  // 確認用の ?seed=N だけで開いた（見本・自己テスト・検証ではない）か。D-043
+  ui.isSeedOnly = function (search) {
+    var p = new URLSearchParams(search || '');
+    return p.has('seed') && NO_STORAGE_PARAMS.every(function (name) { return name === 'seed' || !p.has(name); });
   };
 
   // 上書きの前の控え（D-039）。控えが要らない・控えがすでにある・いま書けたら true。
   // すでに控えがあれば書かない（最初の控えを残す）。読み書きで例外なら false
+  // 前からある控えが今回の元の文字列と違えば ui.saveStatus.backupOld を true にする（今回の分は控えにない。T-406）
   function ensureBackup(b) {
     if (b.backup === null || b.backup === undefined) return true;
     var bakKey = ui.backupKeyOf(b.key);
     try {
-      if (b.storage.getItem(bakKey) === null) b.storage.setItem(bakKey, b.backup);
+      var old = b.storage.getItem(bakKey);
+      if (old === null) b.storage.setItem(bakKey, b.backup);
+      else ui.saveStatus.backupOld = old !== b.backup;
     } catch (e) {
       return false;
     }
@@ -143,10 +163,44 @@
     }
   };
 
+  // ---- 設定（効果音のオン・オフなど。T-402） ----
+  // 選手の保存とは別のキー（config.save.storageKey + '.' + 名前。効果音は dopadama.v1.sound）に文字列で置く。
+  // 選手の保存と同じく、ふつうに開いたときだけ localStorage を使う（見本・自己テスト・確認用の ?seed では読み書きしない）。
+  // storage を渡すとそれを使う（自己テストは memoryStorage を渡す）。例外は受け止め、読めなければ null、書けなければ false
+  ui.prefStorage = function () {
+    return typeof location !== 'undefined' && ui.usesBrowserStorage(location.search) ? ui.browserStorage() : null;
+  };
+
+  ui.prefKeyOf = function (name) {
+    return Dopa.config.save.storageKey + '.' + name;
+  };
+
+  ui.readPref = function (name, storage) {
+    var s = storage === undefined ? ui.prefStorage() : storage;
+    if (!s) return null;
+    try {
+      return s.getItem(ui.prefKeyOf(name));
+    } catch (e) {
+      return null;
+    }
+  };
+
+  ui.writePref = function (name, value, storage) {
+    var s = storage === undefined ? ui.prefStorage() : storage;
+    if (!s) return false;
+    try {
+      s.setItem(ui.prefKeyOf(name), String(value));
+      return true;
+    } catch (e) {
+      return false;
+    }
+  };
+
   // いまの選手がこの端末に残っているか（結果カードの見出しに使う）。'off' は見本なので残っている扱い
   ui.isPersisted = function () {
     var s = ui.saveStatus;
-    return s.mode === 'off' || (s.mode === 'local' && !s.writeFailed);
+    if (s.mode === 'off') return s.reason !== 'seed';
+    return s.mode === 'local' && !s.writeFailed;
   };
 
   // 選べる選手が0人のときに、保存の状態に合わせて出す説明（チームメイト選択など）。
@@ -183,8 +237,15 @@
       out.push({ kind: 'memory', text: '保存に失敗しました（容量不足など）。いまの選手はページを閉じると消えます' });
     }
     if (s.dropped > 0) {
-      // 控え（D-039）：控えがあれば「残しています」、まだなら「次の保存で残します」。控えを書けなかったときは上の文で知らせる
-      var kept = s.backupFailed ? '' : s.backup === 'done' ? '（データは控えに残しています）' : '（データは次の保存で控えに残します）';
+      // 控え（D-039）：控えがあれば「残しています」、まだなら「次の保存で残します」。控えを書けなかったときは上の文で知らせる。
+      // 前からある控え（backupOld）には今回読めなかった分が入っていないので、そう書く（T-406）
+      var kept = s.backupFailed
+        ? ''
+        : s.backup === 'done'
+          ? s.backupOld
+            ? '（以前のデータは控えに残しています。今回読めなかった分は控えにありません）'
+            : '（データは控えに残しています）'
+          : '（データは次の保存で控えに残します）';
       out.push({ kind: 'dropped', text: '読めなかった選手が' + s.dropped + '人います' + kept });
     }
     return out;

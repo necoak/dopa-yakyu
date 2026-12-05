@@ -10,6 +10,8 @@
   var click = ui.selftestClick;
 
   var SELFTEST_SUFFIX = '.selftest';
+  // 前からある控えに今回の分が入っていないときの知らせ（storage.js の saveProblems。T-406）
+  var OLD_BACKUP_TEXT = '今回読めなかった分は控えにありません';
   // 往復の確認で使う見本の選手の数
   var ROUND_TRIP_PLAYERS = 3;
 
@@ -161,6 +163,7 @@
       if (read(storage, k) !== Dopa.save.serialize(ui.store)) bad.push(label + '1回目の保存が書かれていない');
       note = ui.saveNote();
       if (!note || note.textContent.indexOf('控えに残しています') < 0) bad.push(label + '保存のあとの知らせ：' + (note ? note.textContent : 'なし'));
+      if (ui.saveStatus.backupOld || note.textContent.indexOf(OLD_BACKUP_TEXT) >= 0) bad.push(label + '今回書いた控えを「以前の控え」と言った');
 
       ui.addPlayer(players[2]);
       ui.removePlayer(players[0].id);
@@ -171,8 +174,18 @@
       storage.setItem(k, raw2);
       st = ui.openStore(storage, k);
       if (st.dropped !== 1 || st.backup !== 'done') bad.push(label + '控えがあるとき開いて dropped=' + st.dropped + ' backup=' + st.backup);
+      // 前からある控えには今回読めなかった分が入っていない。知らせはそう言う（T-406）
+      note = ui.saveNote();
+      if (!st.backupOld || !note || note.textContent.indexOf(OLD_BACKUP_TEXT) < 0) bad.push(label + '前からある控えの知らせ：' + (note ? note.textContent : 'なし'));
       ui.addPlayer(players[0]);
       if (read(storage, bak) !== raw) bad.push(label + '控えがあるのに上書きした');
+      if (!ui.saveStatus.backupOld) bad.push(label + '保存のあと「以前の控え」の印が消えた');
+
+      // 控えが今回の元の文字列と同じ（控えは書けたが本体を書けなかった次の起動）：以前の控えとは言わない
+      storage.setItem(k, raw);
+      storage.setItem(bak, raw);
+      st = ui.openStore(storage, k);
+      if (st.backup !== 'done' || st.backupOld) bad.push(label + '同じ中身の控えで backup=' + st.backup + ' backupOld=' + st.backupOld);
 
       // 読めない選手がいなければ控えを作らない
       remove(storage, bak, bad);
@@ -384,6 +397,50 @@
         bad,
         '1回目（' + first.name + '）を保存して読み直し、名鑑に出て、2回目のチームメイトに選んで最後まで遊べた（2回目の結果に ' + first.id + '）',
       );
+    },
+    { screen: 'title' },
+  );
+  // (5) D-043：確認用の ?seed=N の URL では localStorage を読みも書きもしない。結果カードは「保存しました」と言わない
+  ui.registerSelfTest(
+    '確認用の URL では保存しない',
+    function (ctx) {
+      var saved = snapshot();
+      var bad = [];
+      var before = realValue();
+      var cases = [
+        ['', true],
+        ['?seed=5', false],
+        ['?seed=-3&x=1', false],
+        ['?screen=title', false],
+        ['?preset=a', false],
+        ['?selftest', false],
+        ['?sim=10', false],
+        ['?x=1', true],
+      ];
+      cases.forEach(function (c) {
+        if (ui.usesBrowserStorage(c[0]) !== c[1]) bad.push('usesBrowserStorage(' + (c[0] || '空') + ') が ' + !c[1]);
+      });
+      if (!ui.isSeedOnly('?seed=5') || ui.isSeedOnly('?screen=title&seed=5') || ui.isSeedOnly('')) bad.push('isSeedOnly の判定');
+      try {
+        ui.setPlayers([]);
+        ui.closeStore('seed');
+        if (ui.isPersisted()) bad.push('?seed だけで開いたのに isPersisted が true');
+        if (ui.saveProblems().length) bad.push('?seed だけで開いたのに保存の知らせが出る');
+        var play = ui.selftestPlay({ name: 'かくにん' });
+        if (!play.ok) bad.push('遊べない：' + play.error);
+        else {
+          var sec = document.querySelector('#app section.result');
+          var sub = sec && sec.querySelector('.head__sub');
+          var text = sub ? sub.textContent : '';
+          if (!sec || sec.getAttribute('data-saved') !== '0') bad.push('結果カードが保存済みになっている');
+          if (text.indexOf('保存しません') < 0) bad.push('結果カードの文：' + (text || 'なし'));
+          if (!ui.hasPlayer(ui.game.state.result.id)) bad.push('この回の名鑑（メモリ）に入っていない');
+        }
+      } finally {
+        restore(saved, ctx);
+      }
+      if (realValue() !== before) bad.push('本物の保存データが変わった');
+      return result(bad, cases.length + '通りの URL を判定し、?seed だけの状態で1プレイ遊んで結果カードは「保存しません」、本物の保存データは不変');
     },
     { screen: 'title' },
   );

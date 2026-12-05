@@ -425,11 +425,14 @@
 }
 
 /* ドパゾーン：台の縁と背景（年数が続くほど濃く）。画面全体の背景は .app[data-zone] */
-.play[data-zone-years] .phud {
+/* 演出の間は .play[data-zone-fx]（play-fx.js）が、スピンした年のゾーンの見た目に切り替える（on：ゾーン、off：ゾーンでない） */
+.play[data-zone-years]:not([data-zone-fx="off"]) .phud,
+.play[data-zone-fx="on"] .phud {
   background: linear-gradient(90deg, rgba(155, 61, 255, 0.35), var(--c-surface) 70%);
 }
 
-.play[data-zone-years] .play__machine {
+.play[data-zone-years]:not([data-zone-fx="off"]) .play__machine,
+.play[data-zone-fx="on"] .play__machine {
   border-color: rgba(196, 77, 255, 0.75);
   background:
     repeating-linear-gradient(135deg, rgba(196, 77, 255, 0.1) 0 10px, transparent 10px 20px),
@@ -446,7 +449,8 @@
   box-shadow: 0 0 26px rgba(255, 90, 240, 0.75);
 }
 
-.app[data-zone="1"] .play__lower {
+.app[data-zone="1"] .play:not([data-zone-fx="off"]) .play__lower,
+.play[data-zone-fx="on"] .play__lower {
   background: linear-gradient(180deg, rgba(180, 77, 255, 0.1), rgba(180, 77, 255, 0.3));
 }
 

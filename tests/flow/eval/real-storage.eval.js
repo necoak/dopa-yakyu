@@ -2,7 +2,7 @@
 // ui.start() の「ふつうに開く」経路（本物のキー dopadama.v1 を読む・書く）はこれで確かめる。
 //   node tools/shot.mjs title --no-presets --sizes 390x844 --eval tests/flow/eval/real-storage.eval.js
 // ページを開いたあと history.replaceState でクエリを消し、ui.start() を呼び直して「開き直し」にする。終わったら localStorage を空にする。
-// 確かめること：初回→1回目を遊ぶ→保存→開き直し→名鑑に残る→チームメイトに選んで2回目→名鑑で削除→壊れたデータ・版違いは上書きしない→一部不正は知らせ、最初の保存の前に .bak へ控える（D-039。控え済み・控え失敗・本体失敗・名鑑の削除・控え不要）→localStorage が使えない
+// 確かめること：初回→1回目を遊ぶ→保存→開き直し→名鑑に残る→チームメイトに選んで2回目→名鑑で削除→壊れたデータ・版違いは上書きしない→一部不正は知らせ、最初の保存の前に .bak へ控える（D-039。控え済み・控え失敗・本体失敗・名鑑の削除・控え不要）→localStorage が使えない→確認用の ?seed=N は読み書きしない（D-043）
 (async () => {
   const ui = Dopa.ui, K = Dopa.config.save.storageKey, out = [], bad = [];
   const reopen = (q) => { history.replaceState(null, '', location.pathname + (q || '')); ui.start(); };
@@ -98,17 +98,27 @@
     if (localStorage.getItem(BAK) !== raw6) bad.push('2回目以降の保存で .bak が変わった');
     if (ui.saveStatus.dropped !== 0 || ui.saveStatus.backup !== null || ui.saveProblems().length !== 0) bad.push('控えを書いたあとの再起動でも知らせが残る ' + JSON.stringify(ui.saveStatus));
     out.push('2回目の保存と開き直しで .bak は不変、知らせは消える');
-    // 6c. すでに .bak がある（別の内容）→ 上書きしない。本体は更新される
+    // 6c. すでに .bak がある（別の内容）→ 上書きしない。本体は更新される。
+    //     前からある控えは今回読めなかった分を含まないので、backupOld と「今回読めなかった分は控えにありません」で知らせる（T-406）
     localStorage.clear();
     localStorage.setItem(BAK, 'むかしの控え');
     localStorage.setItem(K, raw6);
     reopen('');
     if (ui.saveStatus.backup !== 'done') bad.push('控えがあるのに backup=' + ui.saveStatus.backup);
-    if (!/控えに残しています/.test(noteText())) bad.push('控えがあるときの知らせ「' + noteText() + '」');
+    if (ui.saveStatus.backupOld !== true) bad.push('前からある別の控えなのに backupOld=' + ui.saveStatus.backupOld);
+    if (!/以前のデータは控えに残しています。今回読めなかった分は控えにありません/.test(noteText())) bad.push('前からある控えの知らせ「' + noteText() + '」');
     ui.selftestPlay({ name: 'ぶぶん3' });
     if (localStorage.getItem(BAK) !== 'むかしの控え') bad.push('すでにある .bak を上書きした');
     if (Dopa.save.parse(localStorage.getItem(K)).store.players.length !== 3) bad.push('控えがあるとき本体が更新されない');
-    out.push('すでに .bak があれば上書きしない（本体は更新される）');
+    out.push('すでに .bak があれば上書きしない（本体は更新される）。前からある別の控えは backupOld=true と「今回読めなかった分は控えにありません」');
+    // 6c2. .bak が今回の元の文字列と同じ（前回開いただけで控えた後、保存せずに開き直した）→ backupOld は false、「以前の」とは言わない
+    localStorage.clear();
+    localStorage.setItem(BAK, raw6);
+    localStorage.setItem(K, raw6);
+    reopen('');
+    if (ui.saveStatus.backup !== 'done' || ui.saveStatus.backupOld !== false) bad.push('控えが元と同じ backupOld=' + ui.saveStatus.backupOld);
+    if (!/データは控えに残しています/.test(noteText()) || /以前|控えにありません/.test(noteText())) bad.push('控えが元と同じときの知らせ「' + noteText() + '」');
+    out.push('.bak が元の文字列と同じなら backupOld=false、「データは控えに残しています」のまま');
     // 6d. 控えを書けない（.bak だけ setItem が例外）→ 本体を上書きしない。遊びは止まらない。知らせる。直ったら次の保存で控えて保存
     localStorage.clear();
     localStorage.setItem(K, raw6);
@@ -176,6 +186,70 @@
     ui.selftestPlay({ name: 'こわれ2' });
     if (localStorage.getItem(BAK) !== null || localStorage.getItem(K) !== '{"v":1,"players":[') bad.push('壊れたデータで .bak が書かれた／本体が変わった');
     out.push('壊れたデータは .bak も本体も触らない');
+    // 8. 確認用の ?seed=N（D-043）：本物の localStorage を読みも書きもしない。保存の状態は 'off'・reason 'seed'。結果カードは「保存しません」
+    {
+      const BAK8 = ui.backupKeyOf(K);
+      const stored = Dopa.fixtures.samplePlayers(77, 2);
+      const storedIds = stored.map((x) => x.id);
+      const raw8 = Dopa.save.serialize({ v: Dopa.config.save.storeVersion, players: stored });
+      const calls = [];
+      const proto = Storage.prototype, orig = { getItem: proto.getItem, setItem: proto.setItem, removeItem: proto.removeItem };
+      const watch = () => ['getItem', 'setItem', 'removeItem'].forEach((m) => { proto[m] = function (k) { if (k === K || k === BAK8) calls.push(m + ':' + k); return orig[m].apply(this, arguments); }; });
+      const unwatch = () => Object.assign(proto, orig);
+      const snap = () => localStorage.getItem(K) + '|' + localStorage.getItem(BAK8);
+      const cases = [['?seed=5', raw8, null], ['?seed=5', raw6, null], ['?seed=0', raw8, 'むかしの控え'], ['?seed=abc', raw8, null], ['?seed', raw8, null]];
+      for (const [q, body, bak] of cases) {
+        localStorage.clear();
+        localStorage.setItem(K, body);
+        if (bak !== null) localStorage.setItem(BAK8, bak);
+        const before = snap();
+        calls.length = 0;
+        watch();
+        try {
+          reopen(q);
+          const st = ui.saveStatus;
+          if (st.mode !== 'off' || st.reason !== 'seed') bad.push(q + ' の保存の状態 ' + st.mode + '/' + st.reason);
+          if (ui.isPersisted()) bad.push(q + ' で isPersisted が true');
+          if (ui.saveProblems().length !== 0) bad.push(q + ' で保存の知らせが出る ' + JSON.stringify(ui.saveProblems()));
+          if (ui.players().some((x) => storedIds.includes(x.id))) bad.push(q + ' で本物の保存の選手を読んでいる');
+          const p8 = ui.selftestPlay({ name: 'かくにんよう' });
+          if (!p8.ok) bad.push(q + ' で遊べない ' + p8.error);
+          const rid = ui.game.state.result && ui.game.state.result.id;
+          const card = document.querySelector('#app .result');
+          const sub = (document.querySelector('#app .head__sub') || {}).textContent || '';
+          if (!card || card.getAttribute('data-saved') !== '0') bad.push(q + ' の結果カード data-saved=' + (card && card.getAttribute('data-saved')));
+          if (!/名鑑に入れました（確認用の URL なので保存しません）/.test(sub)) bad.push(q + ' の結果カードの文言「' + sub + '」');
+          if (/保存しました/.test(sub)) bad.push(q + ' の結果カードが「保存しました」と言う');
+          if (!rid || !ui.hasPlayer(rid)) bad.push(q + ' でメモリの名鑑に入らない');
+          // 名鑑を開いて、いまの選手を消しても保存に触れない
+          document.querySelector('[data-action="roster"]') || ui.show('title');
+          ui.show('title');
+          document.querySelector('[data-action="roster"]').click();
+          const d = () => document.querySelector('#app [data-player="' + rid + '"] [data-action="delete"]');
+          if (d()) { d().click(); d().click(); }
+        } finally {
+          unwatch();
+        }
+        if (calls.length) bad.push(q + ' で localStorage に触れた ' + calls.slice(0, 4).join(','));
+        if (snap() !== before) bad.push(q + ' で保存が変わった');
+      }
+      out.push('?seed=…（5・0・abc・値なし。控えあり・一部不正も）：Storage の getItem/setItem/removeItem が本物のキーに0回、本体と .bak は不変、mode=off reason=seed、結果カードは「確認用の URL なので保存しません」data-saved=0、名鑑の削除でも保存に触れない');
+      // そのあとクエリなしで開けば、保存は今までどおり読み書きされる
+      localStorage.clear();
+      localStorage.setItem(K, raw8);
+      reopen('?seed=5');
+      ui.selftestPlay({ name: 'a' });
+      reopen('');
+      if (ui.saveStatus.mode !== 'local' || !storedIds.every((id) => ui.hasPlayer(id)) || ui.players().length !== 2) bad.push('?seed のあとクエリなしで保存を読めない ' + ui.saveStatus.mode + '/' + ui.players().length);
+      ui.selftestPlay({ name: 'b' });
+      const after = Dopa.save.parse(localStorage.getItem(K));
+      if (!after.ok || after.store.players.length !== 3 || !storedIds.every((id) => after.store.players.some((x) => x.id === id))) bad.push('?seed のあとクエリなしで保存できない');
+      out.push('?seed のあとクエリなしで開く→保存の2人を読み、1回遊ぶと3人に（今までどおり）');
+      // ?seed と ?screen の組み合わせも保存しない（見本の経路）
+      reopen('?screen=title&seed=3');
+      if (ui.saveStatus.mode !== 'off' || ui.saveStatus.reason === 'seed') bad.push('?screen=…&seed の状態 ' + ui.saveStatus.mode + '/' + ui.saveStatus.reason);
+      out.push('?screen=title&seed=3 は mode=off（reason は seed ではない）');
+    }
     // 7. localStorage が使えない（プロパティの参照で例外）→ メモリで遊べる
     localStorage.clear();
     let unavailable = 'skip';

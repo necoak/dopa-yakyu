@@ -150,9 +150,11 @@
       // 名鑑に入っていても、この端末に書けていなければ（storage.js）そう書く
       var sub = !saved
         ? '選手名鑑には保存していません'
-        : ui.isPersisted()
-          ? '選手名鑑に保存しました（' + count + '人目）'
-          : '名鑑に入れました（保存はできていません）';
+        : ui.saveStatus.reason === 'seed'
+          ? '名鑑に入れました（確認用の URL なので保存しません）'
+          : ui.isPersisted()
+            ? '選手名鑑に保存しました（' + count + '人目）'
+            : '名鑑に入れました（保存はできていません）';
       root.appendChild(
         el('section', { class: 'screen result', 'data-drafted': r.drafted ? '1' : '0', 'data-saved': saved && ui.isPersisted() ? '1' : '0' }, [
           ui.head(r.drafted ? 'ドラフト指名！' : '現役引退', sub),

@@ -1,0 +1,538 @@
+// プレイ画面のリールの演出（T-401）。ui.playFx.onResult に入れ、スピンした直後の描画に重ねる。
+//
+// 見た目だけの演出で、規則は持たない。結果（役・伸び）はエンジンのイベントで決まっていて、画面はすでに描き終えている。
+// ここでは描いたリールの上に回る絵柄を重ね、左上から順に外していく。止める時刻は描いたリールの役（[data-outcome]）と
+// 役の並び（config.slot.outcomes の順と、本塁打以上の先頭 homeRunOrBetterFrom）から決める。上位の役ほど止まる前に溜める。
+//
+// 時刻の数値は見た目の値なので、ここの FX_TIMING にまとめる（normal と、動きを減らす設定の reduce）。
+// - リール i が止まる時刻：stop[0] = firstStop + 溜め(0)、stop[i] = stop[i-1] + step + 溜め(i)
+// - 溜め(i)：役が本塁打以上の先頭より HOLD_FROM_BELOW 個手前（三塁打）から上を段階 1, 2, 3…にして hold[段階] ミリ秒
+// - 溜めている間（stop[i] - 溜め(i) から stop[i] まで）はそのリールが光って回りが遅くなり、台の残りが少し暗くなる
+// - 全部止まってから land ミリ秒（止まる瞬間の動き）で終わる
+//
+// 目印（CSS は src/styles/fx.css）：
+//   .play[data-fx="spin"]（演出中）→ [data-fx="end"]（終わった）、.play[data-fx-hold="段階"]（溜めている間）
+//   .reel[data-fx="spin" | "hold" | "land"]、.reel[data-fx-level="段階"]、.reel > .reel__roll（回る絵柄）
+//   .pstat[data-fx="wait" | "land"]（そのリールが止まるまで伸びた値と UP を見せない）
+//
+// 早送りと後片付け：play.js が info.signal（AbortSignal の形）を渡す。中断されたら残りをすぐに止めて終わりの見た目にし、
+// Promise を解決する（ui.playFx.skip()、画面を離れるとき）。
+// 見本の撮影：info.freeze（'spin' | 'partial' | 'hold' | 'landed'）を渡すと、その時刻の見た目で止めて進めない
+// （Promise は中断されるまで解決しない）。ui.playFx.freezeTime(timeline, name) がその時刻を決める。
+//
+// T-402 で足したもの（光・振動・音は src/ui/fx.js の ui.fx と ui.sound）：
+// - 止まった瞬間の効果：同じフレームで止まったリールのうち一番上の役で決める（ui.playFx.landingEffect）。
+//   本塁打以上なら画面全体の光・振動・音（ui.fx.celebrate。満塁弾はより強い）、三塁打は高い音、ほかは止まる音
+// - 回っている間は回る音（溜めている間は高さが上がる音）。スピンがドパゾーン中（spin.zone）なら音を変える
+// - ドパゾーン：.play[data-zone-status]（play.js。その step の zone イベントの enter | continue | end）。
+//   回っている間は .play[data-zone-fx="on" | "off"] で、背景と台をスピンした年のゾーンの見た目にする（突入の年は止まるまで
+//   ゾーンにしない、終わる年は止まるまでゾーンのまま）。止まりきったら外し、背景は新しい年の見た目へ移る（CSS の transition）。
+//   続けて台の上に .zone-banner[data-zone-banner=状態]（突入・継続 N年目・終了）を短く出し、ゾーンの音を鳴らす
+// - 効果はフレームの処理のあとに回し（setTimeout 0）、画面がもう外れていたら（離れたとき）何もしない。早送りでは出す
+// - 見本：info.freeze が 'flash' なら一番上の本塁打以上が止まった直後で止め、光を止めたまま出す。'zone' なら止まりきった
+//   時刻でゾーンの帯を止めたまま出す。ほかの見本と自己テストでは、光・振動・音を出さない
+(function () {
+  'use strict';
+  var Dopa = globalThis.Dopa;
+  var ui = Dopa.ui;
+  var el = ui.el;
+
+  ui.playFx = ui.playFx || {};
+
+  // 見た目の時刻（ミリ秒）。hold は溜めの段階 0, 1, 2, 3 ごと
+  var FX_TIMING = {
+    normal: { firstStop: 480, step: 150, hold: [0, 380, 760, 1150], land: 360 },
+    reduce: { firstStop: 60, step: 40, hold: [0, 50, 100, 150], land: 0 },
+  };
+  ui.playFx.TIMING = FX_TIMING;
+  // 溜めを始める役：本塁打以上の先頭（config.slot.homeRunOrBetterFrom）からこの数だけ手前の役（三塁打）
+  var HOLD_FROM_BELOW = 1;
+  // 回る絵柄の帯をずらす間隔（秒。リールごとに帯の位置をずらし、そろって見えないようにする）
+  var ROLL_OFFSET_S = 0.07;
+  // 見本の「途中まで止まった」：この本数が止まったあと
+  var PARTIAL_RATIO = 0.5;
+
+  // 回る音の間隔（ミリ秒。溜めている間は長い）、見本 'flash' で止める時刻（止まってから）、ゾーンの帯を出す長さ
+  var TICK_MS = 85;
+  var HOLD_TICK_MS = 150;
+  var FLASH_SHOT_MS = 90;
+  var ZONE_BANNER_MS = { normal: { enter: 1700, continue: 1200, end: 1200 }, reduce: { enter: 1000, continue: 800, end: 800 } };
+  // 本塁打以上の先頭から上へ、光の名前（ui.fx.BIG）。これより上の役は最後の名前
+  var BIG_FLASH = ['homeRun', 'grandSlam'];
+  var ZONE_SOUND = { enter: 'zoneEnter', continue: 'zoneContinue', end: 'zoneEnd' };
+
+  var REDUCE_QUERY = '(prefers-reduced-motion: reduce)';
+
+  function motion() {
+    return globalThis.matchMedia && globalThis.matchMedia(REDUCE_QUERY).matches ? 'reduce' : 'normal';
+  }
+
+  function outcomeIds() {
+    return Dopa.config.slot.outcomes.map(function (o) { return o.id; });
+  }
+
+  // 役の溜めの段階（0 は溜めない）。役の並び順だけで決める（見せ方の区別）
+  function holdLevel(id, maxLevel) {
+    var ids = outcomeIds();
+    var i = ids.indexOf(id);
+    var from = ids.indexOf(Dopa.config.slot.homeRunOrBetterFrom);
+    if (i < 0 || from < 0) return 0;
+    var level = i - (from - HOLD_FROM_BELOW) + 1;
+    if (level < 0) level = 0;
+    return Math.min(level, maxLevel);
+  }
+
+  function outcomeRank(id) {
+    return outcomeIds().indexOf(id);
+  }
+
+  // 止まった役の効果（見せ方の区別。役の並び順と本塁打以上の先頭だけで決める）。
+  // { flash: 光の名前（本塁打以上だけ）| null, sound: 音の名前 }
+  ui.playFx.landingEffect = function (id) {
+    var i = outcomeRank(id);
+    var from = outcomeRank(Dopa.config.slot.homeRunOrBetterFrom);
+    if (i >= 0 && from >= 0 && i >= from) {
+      var name = BIG_FLASH[Math.min(i - from, BIG_FLASH.length - 1)];
+      return { flash: name, sound: name };
+    }
+    return { flash: null, sound: holdLevel(id, FX_TIMING.normal.hold.length - 1) > 0 ? 'bigStop' : 'stop' };
+  };
+
+  // events のうち最後の zone イベント（なければ null）
+  ui.playFx.zoneEvent = function (events) {
+    var found = null;
+    (events || []).forEach(function (ev) {
+      if (ev && ev.type === 'zone') found = ev;
+    });
+    return found;
+  };
+
+  // ゾーンの帯の文字（状態と、続いている年数）
+  function zoneBannerText(ev) {
+    if (ev.status === 'enter') return ['ドパゾーン', '突入！'];
+    if (ev.status === 'continue') return ['ドパゾーン継続', ev.years + '年目'];
+    return ['ドパゾーン', '終了'];
+  }
+
+  // 時刻表。outcomes はリールの番号の順（左上から）の役。
+  // 戻り値 { motion, reels: [{ index, outcome, level, holdFrom, stopAt }], end }
+  ui.playFx.timeline = function (outcomes, mode) {
+    var m = mode === 'reduce' || mode === 'normal' ? mode : motion();
+    var T = FX_TIMING[m];
+    var t = 0;
+    var reels = (outcomes || []).map(function (outcome, i) {
+      var level = holdLevel(outcome, T.hold.length - 1);
+      var hold = T.hold[level] || 0;
+      var stopAt = (i === 0 ? T.firstStop : t + T.step) + hold;
+      t = stopAt;
+      return { index: i, outcome: outcome, level: level, holdFrom: stopAt - hold, stopAt: stopAt };
+    });
+    return { motion: m, reels: reels, end: t + T.land };
+  };
+
+  // 見本で止める時刻。合わない（溜めるリールがないのに 'hold' など）なら null
+  ui.playFx.freezeTime = function (tl, name) {
+    var r = tl.reels;
+    if (!r.length) return null;
+    var T = FX_TIMING[tl.motion];
+    if (name === 'spin') return Math.floor(r[0].holdFrom / 2);
+    if (name === 'partial') {
+      var k = Math.max(1, Math.floor(r.length * PARTIAL_RATIO)) - 1;
+      // k 本目が止まった直後。次のリールが溜めに入る前
+      return r[k].stopAt + Math.floor(Math.min(T.step, (r[k + 1] ? r[k + 1].holdFrom : tl.end) - r[k].stopAt) / 2);
+    }
+    if (name === 'hold') {
+      var best = null;
+      r.forEach(function (x) {
+        if (x.level > 0 && (!best || x.level > best.level)) best = x;
+      });
+      return best ? best.holdFrom + Math.floor((best.stopAt - best.holdFrom) * 0.6) : null;
+    }
+    if (name === 'landed' || name === 'zone') return tl.end;
+    if (name === 'flash') {
+      // 一番上の本塁打以上（同じ役なら左上）が止まった直後
+      var top = null;
+      r.forEach(function (x) {
+        if (ui.playFx.landingEffect(x.outcome).flash && (!top || outcomeRank(x.outcome) > outcomeRank(top.outcome))) top = x;
+      });
+      return top ? Math.min(top.stopAt + FLASH_SHOT_MS, tl.end) : null;
+    }
+    return null;
+  };
+
+  // 回る絵柄の帯（役の絵柄を2周分。半分ずらすと切れ目なくつながる）
+  function roll(index) {
+    var ids = outcomeIds();
+    var items = ids.concat(ids).map(function (id) {
+      return el('span', { class: 'reel__roll-item' }, [ui.outcomeSvg(id)]);
+    });
+    var strip = el('span', { class: 'reel__strip' }, items);
+    strip.style.animationDelay = -(index * ROLL_OFFSET_S) + 's';
+    // 帯はリールの枠で切れるので、はみ出しの検査から外す（data-allow-overflow）
+    return el('span', { class: 'reel__roll', 'aria-hidden': 'true', 'data-allow-overflow': true }, [strip]);
+  }
+
+  // 描いたプレイ画面に演出を重ねる。終わったら（中断されたら）解決する Promise を返す
+  function run(root, info) {
+    var section = root.querySelector('.play');
+    var nodes = Array.prototype.slice.call(root.querySelectorAll('.reel[data-reel]'));
+    nodes.sort(function (a, b) { return Number(a.getAttribute('data-reel')) - Number(b.getAttribute('data-reel')); });
+    if (!section || !nodes.length) return null;
+    var tl = ui.playFx.timeline(
+      nodes.map(function (n) { return n.getAttribute('data-outcome'); }),
+      motion(),
+    );
+    var reels = nodes.map(function (node) {
+      var stat = node.getAttribute('data-stat');
+      return { node: node, row: stat ? root.querySelector('.pstat[data-stat="' + stat + '"]') : null, roll: null, phase: null };
+    });
+    var signal = info && info.signal;
+    var frozenAt = info && info.freeze ? ui.playFx.freezeTime(tl, info.freeze) : null;
+
+    var finished = false;
+    var resolveDone;
+    var done = new Promise(function (resolve) { resolveDone = resolve; });
+    var timer = null;
+    var started = null;
+
+    // T-402：光・振動・音とドパゾーンの見た目
+    var live = frozenAt === null; // 時計で進めている（見本で止めていない）
+    var spinZone = !!(info && info.spin && info.spin.zone);
+    var zoneEv = ui.playFx.zoneEvent(info && info.events);
+    var nextTick = TICK_MS;
+    var held = null; // 見本で止めた光
+
+    // 効果はフレームの処理のあとに出す。画面がもう外れていたら（離れたとき）出さない
+    function later(fn) {
+      setTimeout(function () {
+        if (section.isConnected) fn();
+      }, 0);
+    }
+
+    // 同じフレームで止まったリール（番号の配列）の効果
+    function landed(list) {
+      var top = null;
+      list.forEach(function (i) {
+        var o = tl.reels[i].outcome;
+        if (top === null || outcomeRank(o) > outcomeRank(top)) top = o;
+      });
+      var eff = ui.playFx.landingEffect(top);
+      if (!live && !(eff.flash && info.freeze === 'flash')) return;
+      later(function () {
+        if (!live) {
+          if (held) held.remove();
+          held = ui.fx.flash(eff.flash, { hold: true });
+        } else if (eff.flash) {
+          ui.fx.celebrate(eff.flash, { zone: spinZone });
+        } else {
+          ui.sound.play(eff.sound, { zone: spinZone });
+        }
+      });
+    }
+
+    // 止まりきったあとのドパゾーン（背景を新しい年へ、帯と音）
+    function zoneAfter() {
+      section.removeAttribute('data-zone-fx');
+      if (!zoneEv || !(live || info.freeze === 'zone')) return;
+      later(function () {
+        var machine = section.querySelector('.play__machine');
+        if (!machine) return;
+        var text = zoneBannerText(zoneEv);
+        var banner = el(
+          'div',
+          { class: 'zone-banner', 'data-zone-banner': zoneEv.status, 'data-held': live ? null : '1' },
+          [el('span', { class: 'zone-banner__main', text: text[0] }), el('span', { class: 'zone-banner__sub', text: text[1] })],
+        );
+        var ms = ZONE_BANNER_MS[tl.motion][zoneEv.status] || 0;
+        if (live) banner.style.animationDuration = ms + 'ms';
+        // 台と同じ大きさの層で切り、大きく出る動きが台の外へはみ出さないようにする
+        var layer = el('div', { class: 'zone-banner-layer', 'aria-hidden': 'true', 'data-allow-overflow': true }, [banner]);
+        machine.appendChild(layer);
+        if (!live) return;
+        ui.sound.play(ZONE_SOUND[zoneEv.status]);
+        setTimeout(function () { layer.remove(); }, ms);
+      });
+    }
+
+    function dropHeld() {
+      if (held) held.remove();
+      held = null;
+    }
+
+    function setPhase(r, i, phase) {
+      if (r.phase === phase) return;
+      r.phase = phase;
+      r.node.setAttribute('data-fx', phase);
+      if (phase === 'land') {
+        if (r.roll) r.roll.remove();
+        r.roll = null;
+        if (r.row) r.row.setAttribute('data-fx', 'land');
+      } else if (!r.roll) {
+        r.roll = roll(i);
+        r.node.appendChild(r.roll);
+        if (r.row) r.row.setAttribute('data-fx', 'wait');
+      }
+    }
+
+    // 時刻 t の見た目にする
+    function apply(t) {
+      var holding = 0;
+      var spinning = false;
+      var justLanded = [];
+      reels.forEach(function (r, i) {
+        var x = tl.reels[i];
+        var phase = t >= x.stopAt ? 'land' : t >= x.holdFrom && x.level > 0 ? 'hold' : 'spin';
+        if (phase === 'land' && r.phase !== 'land') justLanded.push(i);
+        setPhase(r, i, phase);
+        if (phase === 'hold') holding = Math.max(holding, x.level);
+        if (phase !== 'land') spinning = true;
+      });
+      if (holding > 0) section.setAttribute('data-fx-hold', String(holding));
+      else section.removeAttribute('data-fx-hold');
+      if (justLanded.length) landed(justLanded);
+      else if (live && spinning && t >= nextTick) {
+        // 回る音（溜めている間は間をあけて高さを上げる）
+        ui.sound.play(holding ? 'holdTick' : 'tick', { zone: spinZone, level: holding });
+        nextTick = t + (holding ? HOLD_TICK_MS : TICK_MS);
+      }
+      if (t >= tl.end) finish();
+    }
+
+    function stopClock() {
+      if (timer === null) return;
+      if (typeof cancelAnimationFrame === 'function') cancelAnimationFrame(timer);
+      clearTimeout(timer);
+      timer = null;
+    }
+
+    function finish() {
+      if (finished) return;
+      finished = true;
+      stopClock();
+      var rest = [];
+      reels.forEach(function (r, i) {
+        if (r.phase !== 'land') rest.push(i);
+        setPhase(r, i, 'land');
+      });
+      if (rest.length) landed(rest);
+      section.removeAttribute('data-fx-hold');
+      section.setAttribute('data-fx', 'end');
+      zoneAfter();
+      if (signal && signal.removeEventListener) signal.removeEventListener('abort', finish);
+      resolveDone();
+    }
+
+    function now() {
+      return globalThis.performance && performance.now ? performance.now() : Date.now();
+    }
+
+    function tick() {
+      timer = null;
+      if (finished) return;
+      apply(now() - started);
+      if (!finished) schedule();
+    }
+
+    function schedule() {
+      timer = typeof requestAnimationFrame === 'function' ? requestAnimationFrame(tick) : setTimeout(tick, 16);
+    }
+
+    reels.forEach(function (r, i) {
+      if (tl.reels[i].level > 0) r.node.setAttribute('data-fx-level', String(tl.reels[i].level));
+    });
+    section.setAttribute('data-fx', 'spin');
+    section.setAttribute('data-zone-fx', spinZone ? 'on' : 'off');
+    if (signal) {
+      if (signal.aborted) {
+        finish();
+        return done;
+      }
+      signal.addEventListener('abort', finish);
+      // 見本で止めた光は、画面を離れる・描き直すときに消す
+      if (!live) signal.addEventListener('abort', dropHeld);
+    }
+    if (frozenAt !== null) {
+      // 見本：その時刻の見た目で止める（中断されるまで終わらない）
+      section.setAttribute('data-fx-frozen', info.freeze);
+      apply(frozenAt);
+      return done;
+    }
+    ui.sound.play('start', { zone: spinZone });
+    apply(0);
+    started = now();
+    schedule();
+    return done;
+  }
+
+  ui.playFx.onResult = function (root, info) {
+    return run(root, info);
+  };
+})();
+
+// ---- 自己テスト（?screen=play&selftest） ----
+(function () {
+  'use strict';
+  var Dopa = globalThis.Dopa;
+  var ui = Dopa.ui;
+
+  // 止まる瞬間の動きが終わるのを待つ余り（ミリ秒）
+  var SETTLE_EXTRA_MS = 120;
+
+  function attrs(root, sel, name) {
+    return Array.prototype.map.call(root.querySelectorAll(sel), function (n) { return n.getAttribute(name); });
+  }
+
+  // 時刻表：左上から順に止まり、止まる間隔は「間隔＋溜め」。溜めは上位の役ほど長い。動きを減らす設定では短い
+  function checkTimeline(bad) {
+    var ids = Dopa.config.slot.outcomes.map(function (o) { return o.id; });
+    var levels = {};
+    ['normal', 'reduce'].forEach(function (mode) {
+      var T = ui.playFx.TIMING[mode];
+      var tl = ui.playFx.timeline(ids.slice().reverse(), mode);
+      tl.reels.forEach(function (x, i) {
+        var gap = i === 0 ? x.stopAt - T.firstStop : x.stopAt - tl.reels[i - 1].stopAt - T.step;
+        if (gap !== T.hold[x.level]) bad.push(mode + ' ' + i + '本目の溜め ' + gap);
+        if (i > 0 && !(x.stopAt > tl.reels[i - 1].stopAt)) bad.push(mode + ' ' + i + '本目が前より先に止まる');
+        levels[x.outcome] = x.level;
+      });
+    });
+    // 役の並びの上ほど溜めの段階が下がらない。最上位は溜める、最下位は溜めない
+    for (var i = 1; i < ids.length; i++) if (levels[ids[i]] < levels[ids[i - 1]]) bad.push(ids[i] + ' の溜めが ' + ids[i - 1] + ' より短い');
+    if (!(levels[ids[ids.length - 1]] > 0) || levels[ids[0]] !== 0) bad.push('溜めの段階 ' + JSON.stringify(levels));
+    var big = ids.slice(-1).concat(ids.slice(0, 5));
+    var n = ui.playFx.timeline(big, 'normal');
+    var r = ui.playFx.timeline(big, 'reduce');
+    if (!(r.end * 3 <= n.end)) bad.push('動きを減らす設定で短くならない（' + r.end + 'ms / ' + n.end + 'ms）');
+    return levels;
+  }
+
+  ui.registerSelfTest(
+    'リールの演出（順に止まる・溜め・早送り）',
+    function (ctx) {
+      var bad = [];
+      var levels = checkTimeline(bad);
+      var root = ctx.root;
+      var c = ui.currentContext();
+      var section = root.querySelector('.play');
+      var frozen = section && section.getAttribute('data-fx-frozen');
+      var note = '、早送りと後片付けも効く';
+      var settleMs = 0;
+      var reelSel = '.reel[data-reel]';
+      if (!c || !c.fresh || !root.querySelector('.reel[data-outcome]')) {
+        // スピンの直後ではない：演出は動かない
+        if (root.querySelector('[data-fx]')) bad.push('スピンの直後ではないのに演出の印がある');
+        note = '（スピンの直後ではないので演出なし）';
+      } else {
+        var outcomes = attrs(root, reelSel, 'data-outcome');
+        var tl = ui.playFx.timeline(outcomes);
+        if (frozen) {
+          // 見本で止めた時刻の見た目が時刻表どおり
+          var at = ui.playFx.freezeTime(tl, frozen);
+          var want = tl.reels.map(function (x) { return at >= x.stopAt ? 'land' : at >= x.holdFrom && x.level > 0 ? 'hold' : 'spin'; });
+          var got = attrs(root, reelSel, 'data-fx');
+          if (want.join() !== got.join()) bad.push(frozen + ' の見た目 ' + got.join() + '（' + want.join() + ' のはず）');
+          var rolls = root.querySelectorAll(reelSel + ' > .reel__roll').length;
+          if (rolls !== want.filter(function (x) { return x !== 'land'; }).length) bad.push('回る絵柄が ' + rolls + '本');
+          note += '（' + frozen + '：' + got.join(',') + '）';
+        } else {
+          // 演出は終わっている（自己テストは ui.screenBusy を待ってから測る）
+          if (section.getAttribute('data-fx') !== 'end') bad.push('演出が終わっていない（data-fx=' + section.getAttribute('data-fx') + '）');
+          if (root.querySelector('.reel__roll, [data-fx-hold]')) bad.push('終わったあとに回る絵柄・溜めの印が残る');
+          if (attrs(root, reelSel, 'data-fx').some(function (x) { return x !== 'land'; })) bad.push('止まっていないリールがある');
+        }
+        // 早送り：描き直して演出を始め、タップは止まり、skip() で全部止まってすぐタップできる
+        var game = ui.game;
+        var state = game.state;
+        try {
+          var plain = {};
+          Object.keys(c).forEach(function (k) { if (k !== 'fxFreeze') plain[k] = c[k]; });
+          ui.show('play', plain);
+          var board = root.querySelector('.play__board');
+          if (!ui.playFx.running() || !root.querySelector('.reel__roll')) bad.push('描き直しても演出が始まらない');
+          board.click();
+          if (ui.game.state !== state || ui.currentScreen() !== 'play') bad.push('演出の間にタップが通った');
+          if (!ui.playFx.skip()) bad.push('skip() が演出を見つけない');
+          if (ui.playFx.running() || root.querySelector('.reel__roll')) bad.push('skip() のあとも回っている');
+          if (root.querySelector('.play').getAttribute('data-fx') !== 'end') bad.push('skip() のあと終わりの見た目でない');
+          if (ui.screenBusy) bad.push('skip() のあと ui.screenBusy が残る');
+          // 画面を離れると後片付け（演出の印と ui.screenBusy が残らない）
+          ui.show('play', plain);
+          ui.show('title');
+          if (ui.playFx.running() || ui.screenBusy) bad.push('画面を離れても演出が残る');
+        } finally {
+          ui.game = game;
+          ui.show('play', c);
+          if (!frozen) ui.playFx.skip();
+        }
+        // 描き直して止めた直後は止まる瞬間の動きの途中なので、終わるまで待つ（スクリーンショットは自己テストのあと）
+        settleMs = ui.playFx.TIMING[tl.motion].land + SETTLE_EXTRA_MS;
+      }
+      var res = {
+        ok: bad.length === 0,
+        detail: bad.length
+          ? bad.slice(0, 5).join(' / ')
+          : '時刻表は左上から順に止まり、溜めの段階 ' + Dopa.config.slot.outcomes.map(function (o) { return levels[o.id]; }).join('') + note,
+      };
+      if (!settleMs) return res;
+      return new Promise(function (resolve) {
+        setTimeout(function () { resolve(res); }, settleMs);
+      });
+    },
+    { screen: 'play' },
+  );
+})();
+
+// ---- 自己テスト（?screen=play&selftest）：光は本塁打以上だけ、ドパゾーンの目印（T-402）。上の項目のあとに走る ----
+(function () {
+  'use strict';
+  var Dopa = globalThis.Dopa;
+  var ui = Dopa.ui;
+
+  ui.registerSelfTest(
+    '光は本塁打以上だけ・ドパゾーンの目印（T-402）',
+    function (ctx) {
+      var bad = [];
+      var slot = Dopa.config.slot;
+      var ids = slot.outcomes.map(function (o) { return o.id; });
+      var from = ids.indexOf(slot.homeRunOrBetterFrom);
+      // 役ごとの効果：光は本塁打以上だけで、上の役ほど強い（光の名前の並び）。光らない役は止まる音
+      var big = Object.keys(ui.fx.BIG);
+      ids.forEach(function (id, i) {
+        var e = ui.playFx.landingEffect(id);
+        if (!!e.flash !== i >= from) bad.push(id + ' の光 ' + e.flash);
+        if (e.flash && big.indexOf(e.flash) !== Math.min(i - from, 1)) bad.push(id + ' の光の強さ ' + e.flash);
+        if (!e.flash && ui.sound.NAMES.indexOf(e.sound) < 0) bad.push(id + ' の音 ' + e.sound);
+      });
+      var root = ctx.root;
+      var section = root.querySelector('.play');
+      var c = ui.currentContext() || {};
+      var frozen = section && section.getAttribute('data-fx-frozen');
+      var flashes = document.querySelectorAll('.fx-flash');
+      var banner = root.querySelector('.zone-banner');
+      var status = section && section.getAttribute('data-zone-status');
+      var years = c.state ? c.state.career.zoneYears : 0;
+      // ドパゾーンの目印：状態は出来事の zone と合い、突入・継続ならゾーン中、終了ならゾーン外
+      var ev = ui.playFx.zoneEvent(c.events);
+      if (status && (!ev || ['enter', 'continue', 'end'].indexOf(status) < 0)) bad.push('ゾーンの状態 ' + status);
+      if (status && (status === 'end') === years > 0) bad.push('ゾーンの状態 ' + status + ' と年数 ' + years);
+      if (section && section.getAttribute('data-fx') === 'end' && section.hasAttribute('data-zone-fx')) bad.push('止まったあともスピンした年のゾーンの見た目');
+      if (frozen === 'flash') {
+        // 見本：一番上の役の光が止めたまま1つ
+        var sp = ui.findEvent(c.events, 'spin');
+        var top = null;
+        sp.reels.forEach(function (r) { if (top === null || ids.indexOf(r.outcome) > ids.indexOf(top)) top = r.outcome; });
+        var want = ui.playFx.landingEffect(top).flash;
+        if (flashes.length !== 1 || flashes[0].getAttribute('data-fx-flash') !== want || !flashes[0].hasAttribute('data-held')) bad.push('見本の光が ' + flashes.length + '個（' + want + ' のはず）');
+      } else if (frozen === 'zone') {
+        if (!banner || banner.getAttribute('data-zone-banner') !== status) bad.push('見本のゾーンの帯 ' + (banner && banner.getAttribute('data-zone-banner')) + '（' + status + ' のはず）');
+      } else if (frozen && (flashes.length || banner)) {
+        bad.push('止めた見本 ' + frozen + ' に光・帯が出た');
+      }
+      // スクリーンショットのため、早送りで出た光と帯（止めていないもの）は消す
+      ui.fx.clear();
+      Array.prototype.forEach.call(root.querySelectorAll('.zone-banner:not([data-held])'), function (n) { n.parentNode.remove(); });
+      return { ok: !bad.length, detail: bad.slice(0, 5).join(' / ') || '光は ' + ids.slice(from).join('・') + '、ゾーン ' + (status || 'なし') + (frozen ? '（' + frozen + '）' : '') };
+    },
+    { screen: 'play' },
+  );
+})();

@@ -6,7 +6,9 @@
 // その局面の画面（レギュラー発表・大会・進学先・ドラフト）へ進む。
 //
 // 演出（M4：T-401〜T-404）の差し込み口：ui.playFx.onResult(root, info) を入れると、スピンした直後の描画のあとに呼ぶ。
-// Promise を返せば、終わるまでタップを受け付けない。リールの要素は [data-reel]（左上から順の番号）、
+// Promise を返せば、終わるまでタップを受け付けない（その間は ui.screenBusy にも置き、自己テストは終わってから測る）。
+// info.signal（AbortSignal の形）は、ui.playFx.skip()（早送り）と画面を離れるときに中断する。info.freeze は見本の止める時刻の名前。
+// リールの演出そのものは src/ui/play-fx.js。リールの要素は [data-reel]（左上から順の番号）、
 // 役は [data-outcome]、画面は .play[data-best]（いちばん上の役）・[data-zone-years]・[data-luck] で選べる。
 // [data-reel] の番号は config.player.stats[野手/投手] の並びと同じ（自己テストで確かめる）。
 //
@@ -343,6 +345,15 @@
     result: '結果へ',
   };
 
+  // 見せる出来事のうち、最後の zone イベントの状態（なければ null）
+  function zoneStatus(events) {
+    var status = null;
+    (events || []).forEach(function (ev) {
+      if (ev && ev.type === 'zone') status = ev.status;
+    });
+    return status;
+  }
+
   // 見せる出来事。スピンした直後（ctx.fresh）は、その step の出来事をすべて。
   // それ以外（年の始めの画面から来たときなど）は、最後の yearStarted より後だけにする。
   // 前の年のスピンは年の始めの画面で見せ済みなので、新しい年の帯のまま出し直さない（まだ回していないリールにする）
@@ -419,6 +430,8 @@
           'data-best': best,
           'data-big': best && isBig(best) ? '1' : null,
           'data-zone-years': state.career.zoneYears > 0 ? String(state.career.zoneYears) : null,
+          // 見せる出来事のドパゾーンの出入り（enter | continue | end。なければ付けない）。演出（play-fx.js、T-402）が使う
+          'data-zone-status': zoneStatus(events),
           'data-luck': state.career.luck,
           'data-fresh': ctx.fresh ? '1' : null,
           'data-allow-scroll': window.matchMedia && window.matchMedia(SCROLL_BELOW_QUERY).matches ? '1' : null,
@@ -427,20 +440,81 @@
       );
       root.appendChild(section);
 
-      // 演出の差し込み口（M4）。スピンした直後だけ
+      // 演出の差し込み口（M4）。スピンした直後だけ。
+      // info.signal（AbortSignal の形）が中断されたら、演出は残りをすぐに止めて終わりの見た目にする（早送り・画面を離れる）。
+      // info.freeze は見本が演出を途中の時刻で止めて撮るための印（ctx.fxFreeze。play-fx.js）
       if (ctx.fresh && spinEvent && ui.playFx && typeof ui.playFx.onResult === 'function') {
         busy = true;
-        var done = function () {
+        var ctl = fxController();
+        var waiting = null;
+        var settle = function () {
+          if (current !== ctl) return;
+          current = null;
           busy = false;
+          if (ui.screenBusy === waiting) ui.screenBusy = null;
         };
+        ctl.settleNow = settle;
+        current = ctl;
         try {
-          Promise.resolve(ui.playFx.onResult(root, { state: state, events: events, spin: spinEvent, best: best, next: next })).then(done, done);
+          var info = { state: state, events: events, spin: spinEvent, best: best, next: next, signal: ctl.signal, freeze: ctx.fxFreeze || null };
+          waiting = Promise.resolve(ui.playFx.onResult(root, info)).then(settle, settle);
+          // 自己テストとスクリーンショットは演出が終わってから測る（selftest.js の ui.screenBusy）。途中で止める見本は待たない
+          if (current === ctl && !ctx.fxFreeze) ui.screenBusy = waiting;
         } catch (e) {
-          done();
+          settle();
         }
+        // 画面を離れるとき（ui.show が呼ぶ）：演出を止めて後片付け
+        return function () {
+          if (current !== ctl) return;
+          ctl.abort();
+          settle();
+        };
       }
     },
   });
+
+  // ---- 演出の早送りと後片付け ----
+  // いま動いている演出（1つだけ）。ui.playFx.skip() で残りをすぐに止め、その場でタップを受け付ける（長押しの早送り T-404、自己テスト）
+  var current = null;
+
+  // AbortController があれば使い、なければ同じ形の小さな代わり（signal.aborted と 'abort' の知らせ）
+  function fxController() {
+    if (typeof AbortController === 'function') return new AbortController();
+    var listeners = [];
+    var signal = {
+      aborted: false,
+      addEventListener: function (type, fn) {
+        if (type === 'abort') listeners.push(fn);
+      },
+      removeEventListener: function (type, fn) {
+        var i = listeners.indexOf(fn);
+        if (i >= 0) listeners.splice(i, 1);
+      },
+    };
+    return {
+      signal: signal,
+      abort: function () {
+        if (signal.aborted) return;
+        signal.aborted = true;
+        listeners.slice().forEach(function (fn) { fn({ type: 'abort' }); });
+      },
+    };
+  }
+
+  // 動いている演出を早送りする（残りのリールをすぐ止める）。止めたら true、なければ false。
+  // 演出の Promise の解決を待たず、この場でタップを受け付ける状態に戻す
+  ui.playFx.skip = function () {
+    var ctl = current;
+    if (!ctl) return false;
+    ctl.abort();
+    ctl.settleNow();
+    return true;
+  };
+
+  // 演出が動いているか
+  ui.playFx.running = function () {
+    return !!current;
+  };
 
   // ---- 見本（?screen=play&preset=…） ----
   // seed から順に1プレイを自動で進め、条件に合う場面を探す（見本を作るためだけ。規則は持たない）。
@@ -550,6 +624,68 @@
       match: function (prev, r, a) {
         return a.type === 'spin' && hasOutcome(r, ['grandSlam']);
       },
+    });
+  });
+
+  // 演出（T-401、play-fx.js）の途中の見た目：本塁打以上が3本目以降のリールに出た野手のスピンで、演出の時計を止めて撮る。
+  // fx-spin（全部回っている）、fx-partial（左上から半分止まった）、fx-hold（本塁打以上のリールを溜めている）、fx-landed（全部止まった）
+  var FX_FREEZES = ['spin', 'partial', 'hold', 'landed'];
+  var FX_BIG_FROM_REEL = 2;
+  FX_FREEZES.forEach(function (name) {
+    ui.registerPreset('play', 'fx-' + name, function (params) {
+      var extra = findScene(params, {
+        position: 'third',
+        match: function (prev, r, a) {
+          var sp = spinOf(r);
+          if (a.type !== 'spin' || !sp || ui.screenFor(r.state, r.events) !== 'play') return false;
+          var keys = cfg().player.stats[r.state.player.kind];
+          return sp.reels.some(function (x) { return isBig(x.outcome) && keys.indexOf(x.stat) >= FX_BIG_FROM_REEL; });
+        },
+      });
+      if (!extra) return { presetMissing: '本塁打の場面が見つかりませんでした（ふつうの状態を表示）' };
+      extra.fxFreeze = name;
+      return extra;
+    });
+  });
+
+  // 光とドパゾーンの演出（T-402、play-fx.js と fx.js）の見本。演出の時計を止めて撮る。
+  // fx-flash-homerun / fx-flash-grandslam：いちばん上の役が本塁打・満塁弾のリールが3本目以降で止まった直後（画面全体の光）
+  // fx-zone-enter / fx-zone-end：スピンのあと次の年にドパゾーンへ入る・ゾーンが終わる場面で、止まりきったあとの帯
+  function bigFreeze(params, outcome) {
+    var extra = findScene(params, {
+      position: 'third',
+      match: function (prev, r, a) {
+        var sp = spinOf(r);
+        if (a.type !== 'spin' || !sp || ui.screenFor(r.state, r.events) !== 'play' || bestOutcome(sp) !== outcome) return false;
+        var keys = cfg().player.stats[r.state.player.kind];
+        return sp.reels.some(function (x) { return x.outcome === outcome && keys.indexOf(x.stat) >= FX_BIG_FROM_REEL; });
+      },
+    });
+    if (!extra) return { presetMissing: outcomeLabel(outcome) + 'の場面が見つかりませんでした（ふつうの状態を表示）' };
+    extra.fxFreeze = 'flash';
+    return extra;
+  }
+
+  ui.registerPreset('play', 'fx-flash-homerun', function (params) {
+    return bigFreeze(params, cfg().slot.homeRunOrBetterFrom);
+  });
+
+  ui.registerPreset('play', 'fx-flash-grandslam', function (params) {
+    var list = outcomeList();
+    return bigFreeze(params, list[list.length - 1].id);
+  });
+
+  ['enter', 'end'].forEach(function (status) {
+    ui.registerPreset('play', 'fx-zone-' + status, function (params) {
+      var extra = findScene(params, {
+        position: 'outfield',
+        match: function (prev, r, a) {
+          return a.type === 'spin' && !!spinOf(r) && zoneStatus(r.events) === status && ui.screenFor(r.state, r.events) === 'play';
+        },
+      });
+      if (!extra) return { presetMissing: 'ドパゾーンの場面が見つかりませんでした（ふつうの状態を表示）' };
+      extra.fxFreeze = 'zone';
+      return extra;
     });
   });
 

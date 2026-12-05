@@ -47,6 +47,8 @@
       } else if (screen === 'school') {
         click('[data-offer]');
       }
+      // プレイ画面の演出（T-401）が動いていれば早送りしてから押す（長押しの早送りと同じ口。演出の間はタップを受け付けない）
+      if (screen === 'play' && ui.playFx && typeof ui.playFx.skip === 'function') ui.playFx.skip();
       if (!click('[data-primary]')) return { ok: false, clicks: clicks, error: screen + ' で主ボタンが押せません' };
       clicks++;
       onStep();

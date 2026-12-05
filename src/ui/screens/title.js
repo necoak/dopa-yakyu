@@ -30,7 +30,8 @@
 
   ui.registerScreen('title', {
     render: function (root) {
-      var art = el('div', { class: 'title__art' });
+      // 回るボールの絵は、回転の角度によって箱からはみ出して測られるので、はみ出しの検査から外す（飾り）
+      var art = el('div', { class: 'title__art', 'data-allow-overflow': true });
       art.innerHTML = FIELD_SVG;
       art.appendChild(ui.ballSvg('title__ball', 'ボール'));
 
@@ -55,7 +56,8 @@
       ]);
 
       // 保存できない状態などは、控えめに1行だけ知らせる（詳しくは名鑑。storage.js）
-      root.appendChild(el('section', { class: 'screen title' }, [hero, menu, ui.saveNote({ compact: true })]));
+      // 右上の隅に効果音のオン・オフ（fx.js。T-402）
+      root.appendChild(el('section', { class: 'screen title' }, [ui.sound.toggleButton(), hero, menu, ui.saveNote({ compact: true })]));
     },
   });
 

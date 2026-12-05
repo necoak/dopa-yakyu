@@ -241,10 +241,10 @@
     ui.params = params;
     try {
       var extra = null;
-      // ふつうに開いたときだけ localStorage を読む。見本・自己テスト・検証では読み書きしない（storage.js）
+      // ふつうに開いたときだけ localStorage を読む。見本・自己テスト・検証・確認用の ?seed では読み書きしない（storage.js、D-043）
       var persistent = ui.usesBrowserStorage(location.search);
       if (persistent) ui.openBrowserStore();
-      else ui.closeStore();
+      else ui.closeStore(ui.isSeedOnly(location.search) ? 'seed' : null);
       if (screens[params.screen] && !persistent) {
         ui.loadFixture(params.screen, params.seed);
         var preset = params.preset ? presets[params.screen + ':' + params.preset] : null;
