@@ -7,9 +7,15 @@
 // - parse の error が json・shape・version のときは、元のデータを上書きしない（D-031）。保存はメモリの上だけ
 // - 'empty'（まだ何もない）はふつうに保存する
 // - 書き込みの失敗（容量超えなど）も受け止め、遊びは止めない（writeFailed）
+// - 読めなかった選手がいる（parse の dropped が1以上）ときは、最初に上書きする前に元の文字列を
+//   key + BACKUP_SUFFIX（dopadama.v1.bak）に1回だけ控える（D-039）。控えがすでにあれば書かない。
+//   控えを書けない（例外）ときは、元のデータを失わないよう上書きしない（writeFailed・backupFailed。次の保存でまた試す）
 //
-// ui.saveBackend：書き込み先 { storage, key }。null なら書かない
-// ui.saveStatus ：{ mode, reason, dropped, writeFailed }
+// ui.saveBackend：書き込み先 { storage, key, backup }。null なら書かない。
+//   backup は、上書きの前に控える元の文字列（控える必要がない・もう控えたら null）
+// ui.saveStatus ：{ mode, reason, dropped, writeFailed, backup, backupFailed }
+//   backup       null（控えは要らない）/ 'pending'（次の保存の前に控える）/ 'done'（控えがある）
+//   backupFailed 控えを書けず、上書きを見送った
 //   mode   'local'（書き込み先あり）/ 'memory'（メモリの上だけ）/ 'off'（見本・自己テスト。知らせない）
 //   reason null / 'unavailable' / 'json' / 'shape' / 'version'（mode が 'memory' のときの理由）
 (function () {
@@ -17,8 +23,14 @@
   var Dopa = globalThis.Dopa;
   var ui = Dopa.ui;
 
+  // 控えのキーは保存のキーにこれを足したもの（D-039：dopadama.v1.bak）
+  var BACKUP_SUFFIX = '.bak';
+  ui.backupKeyOf = function (key) {
+    return key + BACKUP_SUFFIX;
+  };
+
   function offStatus() {
-    return { mode: 'off', reason: null, dropped: 0, writeFailed: false };
+    return { mode: 'off', reason: null, dropped: 0, writeFailed: false, backup: null, backupFailed: false };
   }
 
   ui.saveBackend = null;
@@ -42,7 +54,7 @@
 
   // storage（getItem/setItem を持つもの。null なら使えない）の key を読み、ui.store にする
   ui.openStore = function (storage, key) {
-    var status = { mode: 'memory', reason: null, dropped: 0, writeFailed: false };
+    var status = { mode: 'memory', reason: null, dropped: 0, writeFailed: false, backup: null, backupFailed: false };
     var text = null;
     var readable = !!storage;
     if (readable) {
@@ -64,7 +76,17 @@
     status.dropped = r.dropped || 0;
     if (r.ok || r.error === 'empty') {
       status.mode = 'local';
-      ui.saveBackend = { storage: storage, key: key };
+      ui.saveBackend = { storage: storage, key: key, backup: null };
+      if (status.dropped > 0) {
+        // 上書きすると読めなかった選手が消えるので、最初の保存の前に元の文字列を控える（D-039）
+        ui.saveBackend.backup = text;
+        status.backup = 'pending';
+        try {
+          if (storage.getItem(ui.backupKeyOf(key)) !== null) status.backup = 'done';
+        } catch (e) {
+          // 控えの有無が分からなければ、保存のときにもう一度確かめる
+        }
+      }
     } else {
       // 壊れたデータ・版違い：元のデータを残すため、書き込み先を持たない（D-031）
       status.reason = r.error;
@@ -85,10 +107,32 @@
     ui.saveStatus = offStatus();
   };
 
-  // いまの Store を書く。書き込み先がなければ何もしない。書けたら true
+  // 上書きの前の控え（D-039）。控えが要らない・控えがすでにある・いま書けたら true。
+  // すでに控えがあれば書かない（最初の控えを残す）。読み書きで例外なら false
+  function ensureBackup(b) {
+    if (b.backup === null || b.backup === undefined) return true;
+    var bakKey = ui.backupKeyOf(b.key);
+    try {
+      if (b.storage.getItem(bakKey) === null) b.storage.setItem(bakKey, b.backup);
+    } catch (e) {
+      return false;
+    }
+    b.backup = null;
+    return true;
+  }
+
+  // いまの Store を書く。書き込み先がなければ何もしない。書けたら true。
+  // 読めなかった選手がいるときは先に控えを書き、控えを書けなければ上書きしない（D-039）
   ui.persistStore = function () {
     var b = ui.saveBackend;
     if (!b) return false;
+    if (!ensureBackup(b)) {
+      ui.saveStatus.writeFailed = true;
+      ui.saveStatus.backupFailed = true;
+      return false;
+    }
+    if (ui.saveStatus.backup === 'pending') ui.saveStatus.backup = 'done';
+    ui.saveStatus.backupFailed = false;
     try {
       b.storage.setItem(b.key, Dopa.save.serialize(ui.store || Dopa.save.emptyStore()));
       ui.saveStatus.writeFailed = false;
@@ -105,6 +149,23 @@
     return s.mode === 'off' || (s.mode === 'local' && !s.writeFailed);
   };
 
+  // 選べる選手が0人のときに、保存の状態に合わせて出す説明（チームメイト選択など）。
+  // 保存データを読めない・保存できないときは「次から呼べます」とは言わない
+  ui.saveEmptyLines = function () {
+    var s = ui.saveStatus;
+    if (s.mode === 'memory') {
+      var why =
+        s.reason === 'version'
+          ? '保存データが新しい版のため読めません。'
+          : s.reason === 'json' || s.reason === 'shape'
+            ? '保存データが壊れていて読めません。'
+            : 'この端末では保存できません。';
+      return [why, 'この回に遊んだ選手だけ呼べます。'];
+    }
+    if (s.dropped > 0) return ['読めなかった選手は呼べません。', '遊び終えた選手は、次からここで呼べます。'];
+    return ['遊び終えた選手は、次からここで呼べます。', '今回はひとりで始めましょう。'];
+  };
+
   // 知らせる文の一覧（なければ空）。[{ kind, text }]、kind は 'memory'（保存できていない）か 'dropped'
   ui.saveProblems = function () {
     var s = ui.saveStatus;
@@ -116,11 +177,15 @@
       out.push({ kind: 'memory', text: '新しい版の保存データがあり読めません。元のデータを残すため、今回は保存しません' });
     } else if (s.reason) {
       out.push({ kind: 'memory', text: '保存データが壊れていて読めません。元のデータを残すため、今回は保存しません' });
+    } else if (s.backupFailed) {
+      out.push({ kind: 'memory', text: '読めなかった選手の控えを残せないため、保存しません。ページを閉じると消えます' });
     } else if (s.writeFailed) {
       out.push({ kind: 'memory', text: '保存に失敗しました（容量不足など）。いまの選手はページを閉じると消えます' });
     }
     if (s.dropped > 0) {
-      out.push({ kind: 'dropped', text: '読めなかった選手が' + s.dropped + '人います。名鑑には出せず、次に保存すると消えます' });
+      // 控え（D-039）：控えがあれば「残しています」、まだなら「次の保存で残します」。控えを書けなかったときは上の文で知らせる
+      var kept = s.backupFailed ? '' : s.backup === 'done' ? '（データは控えに残しています）' : '（データは次の保存で控えに残します）';
+      out.push({ kind: 'dropped', text: '読めなかった選手が' + s.dropped + '人います' + kept });
     }
     return out;
   };
@@ -144,7 +209,8 @@
   };
 
   // ---- 見本・自己テスト用の入れ物 ----
-  // getItem/setItem/removeItem を持つ、メモリの上だけの入れ物。opts.failGet / opts.failSet で例外を投げる
+  // getItem/setItem/removeItem を持つ、メモリの上だけの入れ物。opts.failGet / opts.failSet で例外を投げる。
+  // opts.failSetKey を渡すと、そのキーへの setItem だけ例外を投げる（控えを書けない場合の確認用）
   ui.memoryStorage = function (initial, opts) {
     var data = {};
     var writes = 0;
@@ -157,7 +223,7 @@
       },
       setItem: function (k, v) {
         writes++;
-        if (opts.failSet) throw new Error('容量がいっぱいです（見本）');
+        if (opts.failSet || (opts.failSetKey !== undefined && k === opts.failSetKey)) throw new Error('容量がいっぱいです（見本）');
         data[k] = String(v);
       },
       removeItem: function (k) {
@@ -165,6 +231,9 @@
       },
       writes: function () {
         return writes;
+      },
+      keys: function () {
+        return Object.keys(data).sort();
       },
       raw: function (k) {
         return Object.prototype.hasOwnProperty.call(data, k) ? data[k] : null;

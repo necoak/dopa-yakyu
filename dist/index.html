@@ -4645,6 +4645,16 @@ return state.phase;
 };
 
 
+
+
+var startCount = 0;
+ui.nextStartSeed = function () {
+var base = ui.params ? ui.params.seed : null;
+if (base === null || base === undefined) return null;
+return base + startCount++;
+};
+
+
 ui.startNewGame = function (seed) {
 if (seed === null || seed === undefined) seed = Math.floor(Math.random() * 4294967296);
 var r = globalThis.Dopa.engine.newGame({ seed: seed, now: Date.now() });
@@ -4865,13 +4875,25 @@ return node;
 
 
 
+
+
+
+
+
+
 (function () {
 'use strict';
 var Dopa = globalThis.Dopa;
 var ui = Dopa.ui;
 
+
+var BACKUP_SUFFIX = '.bak';
+ui.backupKeyOf = function (key) {
+return key + BACKUP_SUFFIX;
+};
+
 function offStatus() {
-return { mode: 'off', reason: null, dropped: 0, writeFailed: false };
+return { mode: 'off', reason: null, dropped: 0, writeFailed: false, backup: null, backupFailed: false };
 }
 
 ui.saveBackend = null;
@@ -4895,7 +4917,7 @@ return !p.has('screen') && !p.has('preset') && !p.has('selftest') && !p.has('sim
 
 
 ui.openStore = function (storage, key) {
-var status = { mode: 'memory', reason: null, dropped: 0, writeFailed: false };
+var status = { mode: 'memory', reason: null, dropped: 0, writeFailed: false, backup: null, backupFailed: false };
 var text = null;
 var readable = !!storage;
 if (readable) {
@@ -4917,7 +4939,17 @@ ui.store = r.store;
 status.dropped = r.dropped || 0;
 if (r.ok || r.error === 'empty') {
 status.mode = 'local';
-ui.saveBackend = { storage: storage, key: key };
+ui.saveBackend = { storage: storage, key: key, backup: null };
+if (status.dropped > 0) {
+
+ui.saveBackend.backup = text;
+status.backup = 'pending';
+try {
+if (storage.getItem(ui.backupKeyOf(key)) !== null) status.backup = 'done';
+} catch (e) {
+
+}
+}
 } else {
 
 status.reason = r.error;
@@ -4939,9 +4971,31 @@ ui.saveStatus = offStatus();
 };
 
 
+
+function ensureBackup(b) {
+if (b.backup === null || b.backup === undefined) return true;
+var bakKey = ui.backupKeyOf(b.key);
+try {
+if (b.storage.getItem(bakKey) === null) b.storage.setItem(bakKey, b.backup);
+} catch (e) {
+return false;
+}
+b.backup = null;
+return true;
+}
+
+
+
 ui.persistStore = function () {
 var b = ui.saveBackend;
 if (!b) return false;
+if (!ensureBackup(b)) {
+ui.saveStatus.writeFailed = true;
+ui.saveStatus.backupFailed = true;
+return false;
+}
+if (ui.saveStatus.backup === 'pending') ui.saveStatus.backup = 'done';
+ui.saveStatus.backupFailed = false;
 try {
 b.storage.setItem(b.key, Dopa.save.serialize(ui.store || Dopa.save.emptyStore()));
 ui.saveStatus.writeFailed = false;
@@ -4959,6 +5013,23 @@ return s.mode === 'off' || (s.mode === 'local' && !s.writeFailed);
 };
 
 
+
+ui.saveEmptyLines = function () {
+var s = ui.saveStatus;
+if (s.mode === 'memory') {
+var why =
+s.reason === 'version'
+? '保存データが新しい版のため読めません。'
+: s.reason === 'json' || s.reason === 'shape'
+? '保存データが壊れていて読めません。'
+: 'この端末では保存できません。';
+return [why, 'この回に遊んだ選手だけ呼べます。'];
+}
+if (s.dropped > 0) return ['読めなかった選手は呼べません。', '遊び終えた選手は、次からここで呼べます。'];
+return ['遊び終えた選手は、次からここで呼べます。', '今回はひとりで始めましょう。'];
+};
+
+
 ui.saveProblems = function () {
 var s = ui.saveStatus;
 var out = [];
@@ -4969,11 +5040,15 @@ out.push({ kind: 'memory', text: 'この端末では保存できません。遊�
 out.push({ kind: 'memory', text: '新しい版の保存データがあり読めません。元のデータを残すため、今回は保存しません' });
 } else if (s.reason) {
 out.push({ kind: 'memory', text: '保存データが壊れていて読めません。元のデータを残すため、今回は保存しません' });
+} else if (s.backupFailed) {
+out.push({ kind: 'memory', text: '読めなかった選手の控えを残せないため、保存しません。ページを閉じると消えます' });
 } else if (s.writeFailed) {
 out.push({ kind: 'memory', text: '保存に失敗しました（容量不足など）。いまの選手はページを閉じると消えます' });
 }
 if (s.dropped > 0) {
-out.push({ kind: 'dropped', text: '読めなかった選手が' + s.dropped + '人います。名鑑には出せず、次に保存すると消えます' });
+
+var kept = s.backupFailed ? '' : s.backup === 'done' ? '（データは控えに残しています）' : '（データは次の保存で控えに残します）';
+out.push({ kind: 'dropped', text: '読めなかった選手が' + s.dropped + '人います' + kept });
 }
 return out;
 };
@@ -4998,6 +5073,7 @@ return el('p', { class: 'save-note__line' }, [ui.icon('info'), el('span', { text
 
 
 
+
 ui.memoryStorage = function (initial, opts) {
 var data = {};
 var writes = 0;
@@ -5010,7 +5086,7 @@ return Object.prototype.hasOwnProperty.call(data, k) ? data[k] : null;
 },
 setItem: function (k, v) {
 writes++;
-if (opts.failSet) throw new Error('容量がいっぱいです（見本）');
+if (opts.failSet || (opts.failSetKey !== undefined && k === opts.failSetKey)) throw new Error('容量がいっぱいです（見本）');
 data[k] = String(v);
 },
 removeItem: function (k) {
@@ -5018,6 +5094,9 @@ delete data[k];
 },
 writes: function () {
 return writes;
+},
+keys: function () {
+return Object.keys(data).sort();
 },
 raw: function (k) {
 return Object.prototype.hasOwnProperty.call(data, k) ? data[k] : null;
@@ -5822,7 +5901,7 @@ el('span', { class: 'title__tagline-em', text: 'めざせドラフト指名' }),
 ]);
 
 var menu = el('nav', { class: 'title__menu', 'aria-label': 'メニュー' }, [
-menuButton('はじめる', 'play', function () { ui.startNewGame(ui.params && ui.params.seed); }, { primary: true, action: 'start', className: 'btn--big' }),
+menuButton('はじめる', 'play', function () { ui.startNewGame(ui.nextStartSeed()); }, { primary: true, action: 'start', className: 'btn--big' }),
 el('div', { class: 'title__sub-menu' }, [
 menuButton('選手名鑑', 'book', function () { ui.show('roster'); }, { action: 'roster' }),
 menuButton('遊び方', 'help', function () { ui.show('howto'); }, { action: 'howto' }),
@@ -6038,15 +6117,17 @@ function update() {
 var v = Dopa.engine.validateName(nameInput.value);
 var len = Array.from(v.name).length;
 count.textContent = len + '/' + max;
+
+var wrong = v.error === 'tooLong' || v.error === 'badChar';
 count.classList.toggle('field__count--over', v.error === 'tooLong');
-help.textContent = v.error === 'tooLong' ? max + '文字をこえています' : max + '文字まで';
-help.classList.toggle('field__help--error', v.error === 'tooLong');
-nameInput.setAttribute('aria-invalid', v.error === 'tooLong' ? 'true' : 'false');
+help.textContent = v.error === 'tooLong' ? max + '文字をこえています' : v.error === 'badChar' ? '使えない文字（改行・タブなど）が入っています' : max + '文字まで';
+help.classList.toggle('field__help--error', wrong);
+nameInput.setAttribute('aria-invalid', wrong ? 'true' : 'false');
 kindButtons.forEach(function (b) { b.setAttribute('aria-pressed', String(b.getAttribute('data-kind') === kind)); });
 posButtons.forEach(function (b) { b.setAttribute('aria-pressed', String(b.getAttribute('data-position') === chosen)); });
 posGroups.forEach(function (g) { g.classList.toggle('pos-group--dim', kind !== null && g.getAttribute('data-group') !== kind); });
 if (!chosen) pick.textContent = kind ? '守備位置を選んでください' : '投手か野手かを選んでください';
-else if (!v.ok) pick.textContent = ui.positionLabel(chosen) + '。名前を入れてください';
+else if (!v.ok) pick.textContent = ui.positionLabel(chosen) + '。' + (wrong ? '名前を直してください' : '名前を入れてください');
 else pick.textContent = v.name + '（' + ui.positionLabel(chosen) + '）';
 pick.classList.toggle('create__pick--ready', !!(v.ok && chosen));
 submit.disabled = !(v.ok && chosen);
@@ -6156,6 +6237,13 @@ ui.registerPreset('create', 'filled', function () {
 var state = ui.game.state;
 var batter = state.pending.positions.filter(function (pos) { return kindOf(pos) === 'batter'; });
 return { formName: SAMPLE_NAME, formPosition: batter[batter.length - 1] || state.pending.positions[0] };
+});
+
+
+ui.registerPreset('create', 'badchar', function () {
+var state = ui.game.state;
+var batter = state.pending.positions.filter(function (pos) { return kindOf(pos) === 'batter'; });
+return { formName: 'ドパ\t太郎', formPosition: batter[0] || state.pending.positions[0] };
 });
 
 
@@ -6355,9 +6443,10 @@ el('div', { class: 'empty empty--box' }, [
 art,
 
 el('p', { class: 'empty__title', text: ui.saveProblems().length ? '選べる選手がいません' : '保存した選手はまだいません' }),
-el('p', { class: 'empty__text', text: '遊び終えた選手は、次からここで呼べます。' }),
-el('p', { class: 'empty__text', text: '今回はひとりで始めましょう。' }),
-]),
+].concat(
+
+ui.saveEmptyLines().map(function (t) { return el('p', { class: 'empty__text', text: t }); }),
+)),
 ui.saveNote({ compact: true }),
 ]);
 }
@@ -8310,6 +8399,15 @@ return !r.drafted;
 });
 
 
+ui.registerPreset('result', 'over', function (params) {
+var seed = params.seed === null || params.seed === undefined ? 1 : params.seed;
+ui.setPlayers(Dopa.fixtures.samplePlayers(seed + 1000, cfg().save.maxPlayers));
+return resultScene(params, '引退', function (r) {
+return !r.drafted;
+});
+});
+
+
 ui.registerPreset('result', 'genius', function (params) {
 return resultScene(params, '超接待の天才型', function (r) {
 return r.genius;
@@ -8531,10 +8629,27 @@ ui.openStore(ui.memoryStorage(init, opts), key);
 }
 
 
-ui.registerPreset('roster', 'dropped', function () {
+function droppedText() {
 var players = ui.players();
 var raw = players.concat([{ v: 1, id: 'broken', name: '' }, players[0]]);
-openSample(Dopa.save.serialize({ v: 1, players: raw }));
+return Dopa.save.serialize({ v: 1, players: raw });
+}
+ui.registerPreset('roster', 'dropped', function () {
+openSample(droppedText());
+return null;
+});
+
+
+ui.registerPreset('roster', 'dropped-kept', function () {
+openSample(droppedText());
+ui.persistStore();
+return null;
+});
+
+
+ui.registerPreset('roster', 'backupfail', function () {
+openSample(droppedText(), { failSetKey: ui.backupKeyOf(Dopa.config.save.storageKey) });
+ui.persistStore();
 return null;
 });
 
@@ -9043,6 +9158,7 @@ detail: (bad.length ? bad.slice(0, 6).join(' / ') + '。' : '') + clicks + '回�
 
 
 
+
 (function () {
 'use strict';
 var Dopa = globalThis.Dopa;
@@ -9091,54 +9207,179 @@ return { ok: bad.length === 0, detail: bad.length ? bad.join(' / ') : okText };
 }
 
 
-function realValue() {
-var s = ui.browserStorage();
-if (!s) return '(読めない)';
+function read(storage, k) {
 try {
-return s.getItem(key());
+return storage.getItem(k);
 } catch (e) {
 return '(読めない)';
 }
 }
 
 
+function remove(storage, k, bad) {
+try {
+storage.removeItem(k);
+} catch (e) {
+bad.push(k + ' を消せない');
+}
+}
+
+
+function realValue() {
+var s = ui.browserStorage();
+if (!s) return '(読めない)';
+return JSON.stringify([read(s, key()), read(s, ui.backupKeyOf(key()))]);
+}
+
+
+
+function roundTrip(storage, testKey, players, label, bad) {
+try {
+remove(storage, testKey, bad);
+var st = ui.openStore(storage, testKey);
+if (st.mode !== 'local' || ui.players().length !== 0) bad.push(label + '空のキーを開いて mode=' + st.mode + '、' + ui.players().length + '人');
+players.forEach(function (p) {
+var r = ui.addPlayer(p);
+if (!r || !r.persisted) bad.push(label + p.name + ' を書けなかった');
+});
+if (read(storage, testKey) !== Dopa.save.serialize(ui.store)) bad.push(label + '書いた文字列が serialize と違う');
+st = ui.openStore(storage, testKey);
+if (st.mode !== 'local' || st.reason || st.dropped) bad.push(label + '読み直して mode=' + st.mode + ' reason=' + st.reason + ' dropped=' + st.dropped);
+if (!same(ui.players(), players)) bad.push(label + '読み直した選手が書いたものと違う（' + ui.players().length + '人）');
+ui.removePlayer(players[1].id);
+ui.openStore(storage, testKey);
+var ids = ui.players().map(function (p) { return p.id; });
+if (!same(ids, [players[0].id, players[2].id])) bad.push(label + '削除のあと読み直すと ' + ids.join(','));
+} catch (e) {
+bad.push(label + '例外 ' + ((e && e.message) || e));
+} finally {
+remove(storage, testKey, bad);
+}
+}
+
+
+
 ui.registerSelfTest(
 '保存と読み込みの往復',
 function (ctx) {
-var storage = ui.browserStorage();
-if (!storage) return 'localStorage が使えません（この環境では往復を確かめられない）';
 var testKey = key() + SELFTEST_SUFFIX;
 var before = realValue();
 var saved = snapshot();
 var bad = [];
+var notes = [];
 var players = Dopa.fixtures.samplePlayers(seedOf(ctx), ROUND_TRIP_PLAYERS);
 try {
-storage.removeItem(testKey);
-var st = ui.openBrowserStore(testKey);
-if (st.mode !== 'local' || ui.players().length !== 0) bad.push('空のキーを開いて mode=' + st.mode + '、' + ui.players().length + '人');
-players.forEach(function (p) {
-var r = ui.addPlayer(p);
-if (!r || !r.persisted) bad.push(p.name + ' を書けなかった');
-});
-var text = storage.getItem(testKey);
-if (text !== Dopa.save.serialize(ui.store)) bad.push('書いた文字列が serialize と違う');
-st = ui.openBrowserStore(testKey);
-if (st.mode !== 'local' || st.reason || st.dropped) bad.push('読み直して mode=' + st.mode + ' reason=' + st.reason + ' dropped=' + st.dropped);
-if (!same(ui.players(), players)) bad.push('読み直した選手が書いたものと違う（' + ui.players().length + '人）');
-ui.removePlayer(players[1].id);
-ui.openBrowserStore(testKey);
-var ids = ui.players().map(function (p) { return p.id; });
-if (!same(ids, [players[0].id, players[2].id])) bad.push('削除のあと読み直すと ' + ids.join(','));
-} finally {
-try {
-storage.removeItem(testKey);
-} catch (e) {
-bad.push('テスト用のキーを消せない');
+
+var realText = Dopa.save.serialize({ v: Dopa.config.save.storeVersion, players: Dopa.fixtures.samplePlayers(seedOf(ctx) + 100, 2) });
+var init = {};
+init[key()] = realText;
+init[ui.backupKeyOf(key())] = 'ひかえ';
+var mem = ui.memoryStorage(init);
+roundTrip(mem, testKey, players, '見本の入れ物：', bad);
+if (mem.raw(key()) !== realText || mem.raw(ui.backupKeyOf(key())) !== 'ひかえ') bad.push('見本の入れ物：本物のキーにあったデータが変わった');
+if (!same(mem.keys(), [key(), ui.backupKeyOf(key())].sort())) bad.push('見本の入れ物：キーが ' + mem.keys().join(','));
+notes.push('本物のキーにデータがある見本の入れ物');
+
+var storage = ui.browserStorage();
+if (storage) {
+roundTrip(storage, testKey, players, 'localStorage：', bad);
+notes.push('localStorage');
+} else {
+notes.push('localStorage は使えない（この環境では見本の入れ物だけ）');
 }
+} finally {
 restore(saved, ctx);
 }
-if (realValue() !== before) bad.push('本物の ' + key() + ' が変わった');
-return result(bad, ROUND_TRIP_PLAYERS + '人を書いて読み直すと同じ。削除も残る（テスト用のキー。本物の ' + key() + ' は変わらない）');
+if (realValue() !== before) bad.push('本物の ' + key() + ' か控えが変わった');
+return result(bad, ROUND_TRIP_PLAYERS + '人を書いて読み直すと同じ。削除も残る（' + notes.join('・') + '。テスト用のキーだけを使い、本物の ' + key() + ' は変わらない）');
+},
+{ screen: 'title' },
+);
+
+
+
+function backupCase(storage, k, players, label, bad) {
+var bak = ui.backupKeyOf(k);
+var ver = Dopa.config.save.storeVersion;
+var raw = Dopa.save.serialize({ v: ver, players: [players[0], { v: 1, id: 'broken' }, players[0]] });
+try {
+remove(storage, bak, bad);
+storage.setItem(k, raw);
+var st = ui.openStore(storage, k);
+if (st.mode !== 'local' || st.dropped !== 2 || st.backup !== 'pending') bad.push(label + '開いて mode=' + st.mode + ' dropped=' + st.dropped + ' backup=' + st.backup);
+if (read(storage, bak) !== null) bad.push(label + '保存の前に控えができた');
+var note = ui.saveNote();
+if (!note || note.textContent.indexOf('次の保存で控えに残します') < 0) bad.push(label + '保存の前の知らせ：' + (note ? note.textContent : 'なし'));
+
+var r = ui.addPlayer(players[1]);
+if (!r || !r.persisted) bad.push(label + '1回目の保存ができない');
+if (read(storage, bak) !== raw) bad.push(label + '控えが元の文字列と違う');
+if (read(storage, k) !== Dopa.save.serialize(ui.store)) bad.push(label + '1回目の保存が書かれていない');
+note = ui.saveNote();
+if (!note || note.textContent.indexOf('控えに残しています') < 0) bad.push(label + '保存のあとの知らせ：' + (note ? note.textContent : 'なし'));
+
+ui.addPlayer(players[2]);
+ui.removePlayer(players[0].id);
+if (read(storage, bak) !== raw) bad.push(label + '2回目の保存で控えが変わった');
+
+
+var raw2 = Dopa.save.serialize({ v: ver, players: [players[1], { v: 1, id: 'broken2' }] });
+storage.setItem(k, raw2);
+st = ui.openStore(storage, k);
+if (st.dropped !== 1 || st.backup !== 'done') bad.push(label + '控えがあるとき開いて dropped=' + st.dropped + ' backup=' + st.backup);
+ui.addPlayer(players[0]);
+if (read(storage, bak) !== raw) bad.push(label + '控えがあるのに上書きした');
+
+
+remove(storage, bak, bad);
+storage.setItem(k, Dopa.save.serialize({ v: ver, players: [players[0]] }));
+st = ui.openStore(storage, k);
+ui.addPlayer(players[1]);
+if (st.backup !== null || read(storage, bak) !== null) bad.push(label + '読めない選手がいないのに控えを作った');
+} catch (e) {
+bad.push(label + '例外 ' + ((e && e.message) || e));
+} finally {
+remove(storage, k, bad);
+remove(storage, bak, bad);
+}
+}
+
+
+
+ui.registerSelfTest(
+'読めなかった選手を控える',
+function (ctx) {
+var testKey = key() + SELFTEST_SUFFIX;
+var before = realValue();
+var saved = snapshot();
+var bad = [];
+var notes = [];
+var players = Dopa.fixtures.samplePlayers(seedOf(ctx), 3);
+try {
+backupCase(ui.memoryStorage(), key(), players, '見本の入れ物：', bad);
+notes.push('見本の入れ物');
+var storage = ui.browserStorage();
+if (storage) {
+backupCase(storage, testKey, players, 'localStorage（テスト用のキー）：', bad);
+notes.push('localStorage のテスト用のキー');
+}
+
+
+var raw = Dopa.save.serialize({ v: Dopa.config.save.storeVersion, players: [players[0], { v: 1, id: 'broken' }] });
+var failing = storageWith(raw, { failSetKey: ui.backupKeyOf(key()) });
+ui.openStore(failing, key());
+var r = ui.addPlayer(players[1]);
+if (!r || r.persisted) bad.push('控えを書けないのに保存できた扱い');
+if (failing.raw(key()) !== raw) bad.push('控えを書けないのに元のデータを上書きした');
+if (!ui.saveStatus.backupFailed || ui.isPersisted()) bad.push('控えを書けないときの状態 backupFailed=' + ui.saveStatus.backupFailed);
+var note = ui.saveNote();
+if (!note || note.getAttribute('data-save-note').indexOf('memory') < 0 || note.textContent.indexOf('控えを残せない') < 0) bad.push('控えを書けないときの知らせ：' + (note ? note.textContent : 'なし'));
+if (!ui.hasPlayer(players[1].id)) bad.push('控えを書けないとき、メモリの名鑑に入っていない');
+} finally {
+restore(saved, ctx);
+}
+if (realValue() !== before) bad.push('本物の ' + key() + ' か控えが変わった');
+return result(bad, notes.join('・') + 'で、最初の保存の前に元の文字列を .bak に控え、2回目の保存・開き直しでは変わらない。控えを書けなければ上書きせず知らせる');
 },
 { screen: 'title' },
 );
@@ -9349,8 +9590,14 @@ if (!submit.disabled) bad.push('名前が空なのに決定できる');
 type(new Array(max + 2).join('球'));
 if (!submit.disabled) bad.push(max + 1 + '文字で決定できる');
 if (!q(root, '.field__help--error')) bad.push(max + 1 + '文字でエラーの表示がない');
+
+type('ドパ\t太郎');
+if (!submit.disabled) bad.push('タブを含む名前で決定できる');
+var help = q(root, '.field__help--error');
+if (!help || help.textContent.indexOf('使えない文字') < 0) bad.push('タブを含む名前で文言がない（' + (help ? help.textContent : 'なし') + '）');
 type(new Array(max + 1).join('球'));
 if (submit.disabled) bad.push(max + '文字と守備位置で決定できない');
+if (q(root, '.field__help--error')) bad.push(max + '文字でエラーの表示が残る');
 if (q(root, '[data-kind="batter"]').getAttribute('aria-pressed') !== 'true') bad.push('守備位置を押しても野手にならない');
 pitcher.click();
 if (submit.disabled) bad.push('投手で決定できない');
@@ -9360,7 +9607,7 @@ if (!submit.disabled) bad.push('野手に切り替えた直後（守備位置な
 } finally {
 redraw('create');
 }
-return { ok: bad.length === 0, detail: bad.length ? bad.join(' / ') : '空・' + (state.pending.nameMaxLength + 1) + '文字・守備位置なしで押せず、そろうと押せる' };
+return { ok: bad.length === 0, detail: bad.length ? bad.join(' / ') : '空・' + (state.pending.nameMaxLength + 1) + '文字・タブ入り（使えない文字の文言）・守備位置なしで押せず、そろうと押せる' };
 },
 { screen: 'create' },
 );
@@ -9477,8 +9724,11 @@ if (step && step.getAttribute('data-step') !== 'list') return { ok: true, detail
 var before = ui.players().length;
 if (before === 0) return { ok: !!q(root, '.empty--box'), detail: '0人。空の表示がある' };
 var saved = ui.store;
+var backend = ui.saveBackend;
 var bad = [];
 try {
+
+ui.saveBackend = null;
 var del = q(root, '[data-player] [data-action="delete"]');
 var id = del.closest('[data-player]').getAttribute('data-player');
 del.click();
@@ -9490,6 +9740,7 @@ if (ui.players().length !== before - 1) bad.push('2回押しても消えない�
 if (q(root, '[data-player="' + id + '"]')) bad.push('消した選手が一覧に残っている');
 } finally {
 ui.store = saved;
+ui.saveBackend = backend;
 redraw('roster');
 }
 return { ok: bad.length === 0, detail: bad.length ? bad.join(' / ') : '1回目は確かめ、2回目で削除（' + before + '人 → ' + (before - 1) + '人）' };

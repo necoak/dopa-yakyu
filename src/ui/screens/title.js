@@ -47,7 +47,7 @@
       ]);
 
       var menu = el('nav', { class: 'title__menu', 'aria-label': 'メニュー' }, [
-        menuButton('はじめる', 'play', function () { ui.startNewGame(ui.params && ui.params.seed); }, { primary: true, action: 'start', className: 'btn--big' }),
+        menuButton('はじめる', 'play', function () { ui.startNewGame(ui.nextStartSeed()); }, { primary: true, action: 'start', className: 'btn--big' }),
         el('div', { class: 'title__sub-menu' }, [
           menuButton('選手名鑑', 'book', function () { ui.show('roster'); }, { action: 'roster' }),
           menuButton('遊び方', 'help', function () { ui.show('howto'); }, { action: 'howto' }),

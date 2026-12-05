@@ -208,11 +208,28 @@
     ui.openStore(ui.memoryStorage(init, opts), key);
   }
 
-  // 読めなかった選手がいる（形の正しくない選手と、同じ id の2人目）
-  ui.registerPreset('roster', 'dropped', function () {
+  // 読めなかった選手がいる（形の正しくない選手と、同じ id の2人目）。まだ保存していないので、控え（D-039）は次の保存で作る
+  function droppedText() {
     var players = ui.players();
     var raw = players.concat([{ v: 1, id: 'broken', name: '' }, players[0]]);
-    openSample(Dopa.save.serialize({ v: 1, players: raw }));
+    return Dopa.save.serialize({ v: 1, players: raw });
+  }
+  ui.registerPreset('roster', 'dropped', function () {
+    openSample(droppedText());
+    return null;
+  });
+
+  // 読めなかった選手がいて、1回保存したあと（元の文字列を .bak に控えた。D-039）
+  ui.registerPreset('roster', 'dropped-kept', function () {
+    openSample(droppedText());
+    ui.persistStore();
+    return null;
+  });
+
+  // 読めなかった選手がいて、控えを書けなかった（上書きを見送った。D-039）
+  ui.registerPreset('roster', 'backupfail', function () {
+    openSample(droppedText(), { failSetKey: ui.backupKeyOf(Dopa.config.save.storageKey) });
+    ui.persistStore();
     return null;
   });
 

@@ -105,6 +105,16 @@
     return state.phase;
   };
 
+  // タイトルの「はじめる」で使う seed（T-309）。?seed=N で開いたら、そのページで1回目は N、2回目は N+1、… と1つずつずらす。
+  // 毎回 N を渡すと同じ選手ID（同じ seed なら同じID）になり、2回目の選手が名鑑に入らない（1回目と区別できない）。
+  // ?seed がなければ null（startNewGame がその場で決める。ふつうの利用の振る舞いは変えない）
+  var startCount = 0;
+  ui.nextStartSeed = function () {
+    var base = ui.params ? ui.params.seed : null;
+    if (base === null || base === undefined) return null;
+    return base + startCount++;
+  };
+
   // 新しい1プレイを始める。seed を渡さなければその場で決める（乱数の種を選ぶだけで、規則ではない）
   ui.startNewGame = function (seed) {
     if (seed === null || seed === undefined) seed = Math.floor(Math.random() * 4294967296);

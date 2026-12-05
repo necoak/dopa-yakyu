@@ -1,6 +1,7 @@
-// 保存の自己テスト（T-302、T-303、T-301 の残り）。?screen=title&selftest のときだけ動く。
-// 本物の localStorage の dopadama.v1 は読み書きしない：往復の確認はテスト用のキー（storageKey + SELFTEST_SUFFIX）を使い、
-// 終わったら消す。ほかの項目はメモリの上の入れ物（ui.memoryStorage）を使う。
+// 保存の自己テスト（T-302、T-303、T-301 の残り、T-309）。?screen=title&selftest のときだけ動く。
+// 本物の localStorage の dopadama.v1（と控えの dopadama.v1.bak）は読み書きしない：往復と控えの確認は
+// テスト用のキー（storageKey + SELFTEST_SUFFIX と、その .bak）を使い、終わったら消す。
+// ほかの項目はメモリの上の入れ物（ui.memoryStorage）を使う。localStorage の getItem/removeItem も例外を受け止める。
 // どの項目も、終わったら ui.game・ui.store・書き込み先・保存の状態を元に戻し、タイトルを描き直す。
 (function () {
   'use strict';
@@ -49,55 +50,180 @@
     return { ok: bad.length === 0, detail: bad.length ? bad.join(' / ') : okText };
   }
 
-  // 本物の dopadama.v1 を読む（読めなければ '(読めない)'）。自己テストの前後で変わっていないことを確かめる
-  function realValue() {
-    var s = ui.browserStorage();
-    if (!s) return '(読めない)';
+  // storage の k を読む。読めなければ '(読めない)'（getItem が例外の環境でも自己テストを止めない）
+  function read(storage, k) {
     try {
-      return s.getItem(key());
+      return storage.getItem(k);
     } catch (e) {
       return '(読めない)';
     }
   }
 
-  // (1) 保存と読み込みの往復：localStorage のテスト用のキーに書いて読み直すと同じ。削除も残る
+  // storage の k を消す。消せなければ bad に書く
+  function remove(storage, k, bad) {
+    try {
+      storage.removeItem(k);
+    } catch (e) {
+      bad.push(k + ' を消せない');
+    }
+  }
+
+  // 本物の dopadama.v1 と控え（.bak）を読む（読めなければ '(読めない)'）。自己テストの前後で変わっていないことを確かめる
+  function realValue() {
+    var s = ui.browserStorage();
+    if (!s) return '(読めない)';
+    return JSON.stringify([read(s, key()), read(s, ui.backupKeyOf(key()))]);
+  }
+
+  // 往復の手順：storage のテスト用のキー（testKey）だけを使って、書いて読み直すと同じ、削除も残る。
+  // 途中の誤りは bad に足す。終わったらテスト用のキーを消す
+  function roundTrip(storage, testKey, players, label, bad) {
+    try {
+      remove(storage, testKey, bad);
+      var st = ui.openStore(storage, testKey);
+      if (st.mode !== 'local' || ui.players().length !== 0) bad.push(label + '空のキーを開いて mode=' + st.mode + '、' + ui.players().length + '人');
+      players.forEach(function (p) {
+        var r = ui.addPlayer(p);
+        if (!r || !r.persisted) bad.push(label + p.name + ' を書けなかった');
+      });
+      if (read(storage, testKey) !== Dopa.save.serialize(ui.store)) bad.push(label + '書いた文字列が serialize と違う');
+      st = ui.openStore(storage, testKey);
+      if (st.mode !== 'local' || st.reason || st.dropped) bad.push(label + '読み直して mode=' + st.mode + ' reason=' + st.reason + ' dropped=' + st.dropped);
+      if (!same(ui.players(), players)) bad.push(label + '読み直した選手が書いたものと違う（' + ui.players().length + '人）');
+      ui.removePlayer(players[1].id);
+      ui.openStore(storage, testKey);
+      var ids = ui.players().map(function (p) { return p.id; });
+      if (!same(ids, [players[0].id, players[2].id])) bad.push(label + '削除のあと読み直すと ' + ids.join(','));
+    } catch (e) {
+      bad.push(label + '例外 ' + ((e && e.message) || e));
+    } finally {
+      remove(storage, testKey, bad);
+    }
+  }
+
+  // (1) 保存と読み込みの往復：テスト用のキーに書いて読み直すと同じ。削除も残る。
+  // 本物の localStorage のほかに、本物のキーにデータが入っている見本の入れ物でも回し、本物のキーを汚さないことを確かめる
   ui.registerSelfTest(
     '保存と読み込みの往復',
     function (ctx) {
-      var storage = ui.browserStorage();
-      if (!storage) return 'localStorage が使えません（この環境では往復を確かめられない）';
       var testKey = key() + SELFTEST_SUFFIX;
       var before = realValue();
       var saved = snapshot();
       var bad = [];
+      var notes = [];
       var players = Dopa.fixtures.samplePlayers(seedOf(ctx), ROUND_TRIP_PLAYERS);
       try {
-        storage.removeItem(testKey);
-        var st = ui.openBrowserStore(testKey);
-        if (st.mode !== 'local' || ui.players().length !== 0) bad.push('空のキーを開いて mode=' + st.mode + '、' + ui.players().length + '人');
-        players.forEach(function (p) {
-          var r = ui.addPlayer(p);
-          if (!r || !r.persisted) bad.push(p.name + ' を書けなかった');
-        });
-        var text = storage.getItem(testKey);
-        if (text !== Dopa.save.serialize(ui.store)) bad.push('書いた文字列が serialize と違う');
-        st = ui.openBrowserStore(testKey);
-        if (st.mode !== 'local' || st.reason || st.dropped) bad.push('読み直して mode=' + st.mode + ' reason=' + st.reason + ' dropped=' + st.dropped);
-        if (!same(ui.players(), players)) bad.push('読み直した選手が書いたものと違う（' + ui.players().length + '人）');
-        ui.removePlayer(players[1].id);
-        ui.openBrowserStore(testKey);
-        var ids = ui.players().map(function (p) { return p.id; });
-        if (!same(ids, [players[0].id, players[2].id])) bad.push('削除のあと読み直すと ' + ids.join(','));
-      } finally {
-        try {
-          storage.removeItem(testKey);
-        } catch (e) {
-          bad.push('テスト用のキーを消せない');
+        // 見本の入れ物：本物のキー（と控え）に空でないデータがある
+        var realText = Dopa.save.serialize({ v: Dopa.config.save.storeVersion, players: Dopa.fixtures.samplePlayers(seedOf(ctx) + 100, 2) });
+        var init = {};
+        init[key()] = realText;
+        init[ui.backupKeyOf(key())] = 'ひかえ';
+        var mem = ui.memoryStorage(init);
+        roundTrip(mem, testKey, players, '見本の入れ物：', bad);
+        if (mem.raw(key()) !== realText || mem.raw(ui.backupKeyOf(key())) !== 'ひかえ') bad.push('見本の入れ物：本物のキーにあったデータが変わった');
+        if (!same(mem.keys(), [key(), ui.backupKeyOf(key())].sort())) bad.push('見本の入れ物：キーが ' + mem.keys().join(','));
+        notes.push('本物のキーにデータがある見本の入れ物');
+
+        var storage = ui.browserStorage();
+        if (storage) {
+          roundTrip(storage, testKey, players, 'localStorage：', bad);
+          notes.push('localStorage');
+        } else {
+          notes.push('localStorage は使えない（この環境では見本の入れ物だけ）');
         }
+      } finally {
         restore(saved, ctx);
       }
-      if (realValue() !== before) bad.push('本物の ' + key() + ' が変わった');
-      return result(bad, ROUND_TRIP_PLAYERS + '人を書いて読み直すと同じ。削除も残る（テスト用のキー。本物の ' + key() + ' は変わらない）');
+      if (realValue() !== before) bad.push('本物の ' + key() + ' か控えが変わった');
+      return result(bad, ROUND_TRIP_PLAYERS + '人を書いて読み直すと同じ。削除も残る（' + notes.join('・') + '。テスト用のキーだけを使い、本物の ' + key() + ' は変わらない）');
+    },
+    { screen: 'title' },
+  );
+
+  // 読めなかった選手がいるときの控え（D-039）の手順。storage の k に読めない選手を2人含むデータを入れて始める。
+  // 最初の保存の前に元の文字列が k.bak に入り、2回目以降の保存・開き直しでは控えが変わらない
+  function backupCase(storage, k, players, label, bad) {
+    var bak = ui.backupKeyOf(k);
+    var ver = Dopa.config.save.storeVersion;
+    var raw = Dopa.save.serialize({ v: ver, players: [players[0], { v: 1, id: 'broken' }, players[0]] });
+    try {
+      remove(storage, bak, bad);
+      storage.setItem(k, raw);
+      var st = ui.openStore(storage, k);
+      if (st.mode !== 'local' || st.dropped !== 2 || st.backup !== 'pending') bad.push(label + '開いて mode=' + st.mode + ' dropped=' + st.dropped + ' backup=' + st.backup);
+      if (read(storage, bak) !== null) bad.push(label + '保存の前に控えができた');
+      var note = ui.saveNote();
+      if (!note || note.textContent.indexOf('次の保存で控えに残します') < 0) bad.push(label + '保存の前の知らせ：' + (note ? note.textContent : 'なし'));
+
+      var r = ui.addPlayer(players[1]);
+      if (!r || !r.persisted) bad.push(label + '1回目の保存ができない');
+      if (read(storage, bak) !== raw) bad.push(label + '控えが元の文字列と違う');
+      if (read(storage, k) !== Dopa.save.serialize(ui.store)) bad.push(label + '1回目の保存が書かれていない');
+      note = ui.saveNote();
+      if (!note || note.textContent.indexOf('控えに残しています') < 0) bad.push(label + '保存のあとの知らせ：' + (note ? note.textContent : 'なし'));
+
+      ui.addPlayer(players[2]);
+      ui.removePlayer(players[0].id);
+      if (read(storage, bak) !== raw) bad.push(label + '2回目の保存で控えが変わった');
+
+      // 控えがあるところへ、また読めない選手を含むデータ：控えは最初のまま（上書きしない）
+      var raw2 = Dopa.save.serialize({ v: ver, players: [players[1], { v: 1, id: 'broken2' }] });
+      storage.setItem(k, raw2);
+      st = ui.openStore(storage, k);
+      if (st.dropped !== 1 || st.backup !== 'done') bad.push(label + '控えがあるとき開いて dropped=' + st.dropped + ' backup=' + st.backup);
+      ui.addPlayer(players[0]);
+      if (read(storage, bak) !== raw) bad.push(label + '控えがあるのに上書きした');
+
+      // 読めない選手がいなければ控えを作らない
+      remove(storage, bak, bad);
+      storage.setItem(k, Dopa.save.serialize({ v: ver, players: [players[0]] }));
+      st = ui.openStore(storage, k);
+      ui.addPlayer(players[1]);
+      if (st.backup !== null || read(storage, bak) !== null) bad.push(label + '読めない選手がいないのに控えを作った');
+    } catch (e) {
+      bad.push(label + '例外 ' + ((e && e.message) || e));
+    } finally {
+      remove(storage, k, bad);
+      remove(storage, bak, bad);
+    }
+  }
+
+  // (1b) D-039：読めなかった選手がいるとき、最初に上書きする前に元の文字列を .bak に1回だけ控える。
+  // 控えを書けなければ上書きしない（データを失わない側）
+  ui.registerSelfTest(
+    '読めなかった選手を控える',
+    function (ctx) {
+      var testKey = key() + SELFTEST_SUFFIX;
+      var before = realValue();
+      var saved = snapshot();
+      var bad = [];
+      var notes = [];
+      var players = Dopa.fixtures.samplePlayers(seedOf(ctx), 3);
+      try {
+        backupCase(ui.memoryStorage(), key(), players, '見本の入れ物：', bad);
+        notes.push('見本の入れ物');
+        var storage = ui.browserStorage();
+        if (storage) {
+          backupCase(storage, testKey, players, 'localStorage（テスト用のキー）：', bad);
+          notes.push('localStorage のテスト用のキー');
+        }
+
+        // 控えを書けない（.bak への setItem だけ例外）：上書きせず、知らせる。元のデータはそのまま
+        var raw = Dopa.save.serialize({ v: Dopa.config.save.storeVersion, players: [players[0], { v: 1, id: 'broken' }] });
+        var failing = storageWith(raw, { failSetKey: ui.backupKeyOf(key()) });
+        ui.openStore(failing, key());
+        var r = ui.addPlayer(players[1]);
+        if (!r || r.persisted) bad.push('控えを書けないのに保存できた扱い');
+        if (failing.raw(key()) !== raw) bad.push('控えを書けないのに元のデータを上書きした');
+        if (!ui.saveStatus.backupFailed || ui.isPersisted()) bad.push('控えを書けないときの状態 backupFailed=' + ui.saveStatus.backupFailed);
+        var note = ui.saveNote();
+        if (!note || note.getAttribute('data-save-note').indexOf('memory') < 0 || note.textContent.indexOf('控えを残せない') < 0) bad.push('控えを書けないときの知らせ：' + (note ? note.textContent : 'なし'));
+        if (!ui.hasPlayer(players[1].id)) bad.push('控えを書けないとき、メモリの名鑑に入っていない');
+      } finally {
+        restore(saved, ctx);
+      }
+      if (realValue() !== before) bad.push('本物の ' + key() + ' か控えが変わった');
+      return result(bad, notes.join('・') + 'で、最初の保存の前に元の文字列を .bak に控え、2回目の保存・開き直しでは変わらない。控えを書けなければ上書きせず知らせる');
     },
     { screen: 'title' },
   );

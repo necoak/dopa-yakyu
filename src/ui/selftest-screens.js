@@ -40,8 +40,14 @@
         type(new Array(max + 2).join('球'));
         if (!submit.disabled) bad.push(max + 1 + '文字で決定できる');
         if (!q(root, '.field__help--error')) bad.push(max + 1 + '文字でエラーの表示がない');
+        // 制御文字（タブ）を含む名前は validateName が 'badChar' を返す（T-308）。その文言を出し、決定できない
+        type('ドパ\t太郎');
+        if (!submit.disabled) bad.push('タブを含む名前で決定できる');
+        var help = q(root, '.field__help--error');
+        if (!help || help.textContent.indexOf('使えない文字') < 0) bad.push('タブを含む名前で文言がない（' + (help ? help.textContent : 'なし') + '）');
         type(new Array(max + 1).join('球'));
         if (submit.disabled) bad.push(max + '文字と守備位置で決定できない');
+        if (q(root, '.field__help--error')) bad.push(max + '文字でエラーの表示が残る');
         if (q(root, '[data-kind="batter"]').getAttribute('aria-pressed') !== 'true') bad.push('守備位置を押しても野手にならない');
         pitcher.click();
         if (submit.disabled) bad.push('投手で決定できない');
@@ -51,7 +57,7 @@
       } finally {
         redraw('create');
       }
-      return { ok: bad.length === 0, detail: bad.length ? bad.join(' / ') : '空・' + (state.pending.nameMaxLength + 1) + '文字・守備位置なしで押せず、そろうと押せる' };
+      return { ok: bad.length === 0, detail: bad.length ? bad.join(' / ') : '空・' + (state.pending.nameMaxLength + 1) + '文字・タブ入り（使えない文字の文言）・守備位置なしで押せず、そろうと押せる' };
     },
     { screen: 'create' },
   );
@@ -168,8 +174,11 @@
       var before = ui.players().length;
       if (before === 0) return { ok: !!q(root, '.empty--box'), detail: '0人。空の表示がある' };
       var saved = ui.store;
+      var backend = ui.saveBackend;
       var bad = [];
       try {
+        // 削除の操作だけを確かめる。書き込み先を外し、見本の入れ物や保存の状態（控えの有無など）を変えない
+        ui.saveBackend = null;
         var del = q(root, '[data-player] [data-action="delete"]');
         var id = del.closest('[data-player]').getAttribute('data-player');
         del.click();
@@ -181,6 +190,7 @@
         if (q(root, '[data-player="' + id + '"]')) bad.push('消した選手が一覧に残っている');
       } finally {
         ui.store = saved;
+        ui.saveBackend = backend;
         redraw('roster');
       }
       return { ok: bad.length === 0, detail: bad.length ? bad.join(' / ') : '1回目は確かめ、2回目で削除（' + before + '人 → ' + (before - 1) + '人）' };

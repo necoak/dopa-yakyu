@@ -119,15 +119,17 @@
       var v = Dopa.engine.validateName(nameInput.value);
       var len = Array.from(v.name).length;
       count.textContent = len + '/' + max;
+      // 直してほしい誤り（空は「入れてください」で足りるので誤りの色にしない）。'badChar' は改行・タブなどの制御文字（T-308）
+      var wrong = v.error === 'tooLong' || v.error === 'badChar';
       count.classList.toggle('field__count--over', v.error === 'tooLong');
-      help.textContent = v.error === 'tooLong' ? max + '文字をこえています' : max + '文字まで';
-      help.classList.toggle('field__help--error', v.error === 'tooLong');
-      nameInput.setAttribute('aria-invalid', v.error === 'tooLong' ? 'true' : 'false');
+      help.textContent = v.error === 'tooLong' ? max + '文字をこえています' : v.error === 'badChar' ? '使えない文字（改行・タブなど）が入っています' : max + '文字まで';
+      help.classList.toggle('field__help--error', wrong);
+      nameInput.setAttribute('aria-invalid', wrong ? 'true' : 'false');
       kindButtons.forEach(function (b) { b.setAttribute('aria-pressed', String(b.getAttribute('data-kind') === kind)); });
       posButtons.forEach(function (b) { b.setAttribute('aria-pressed', String(b.getAttribute('data-position') === chosen)); });
       posGroups.forEach(function (g) { g.classList.toggle('pos-group--dim', kind !== null && g.getAttribute('data-group') !== kind); });
       if (!chosen) pick.textContent = kind ? '守備位置を選んでください' : '投手か野手かを選んでください';
-      else if (!v.ok) pick.textContent = ui.positionLabel(chosen) + '。名前を入れてください';
+      else if (!v.ok) pick.textContent = ui.positionLabel(chosen) + '。' + (wrong ? '名前を直してください' : '名前を入れてください');
       else pick.textContent = v.name + '（' + ui.positionLabel(chosen) + '）';
       pick.classList.toggle('create__pick--ready', !!(v.ok && chosen));
       submit.disabled = !(v.ok && chosen);
@@ -237,6 +239,13 @@
     var state = ui.game.state;
     var batter = state.pending.positions.filter(function (pos) { return kindOf(pos) === 'batter'; });
     return { formName: SAMPLE_NAME, formPosition: batter[batter.length - 1] || state.pending.positions[0] };
+  });
+
+  // 名前に使えない文字（タブ）が入った形。誤りの文言と、決定ボタンが押せないことを見る（T-308 の badChar）
+  ui.registerPreset('create', 'badchar', function () {
+    var state = ui.game.state;
+    var batter = state.pending.positions.filter(function (pos) { return kindOf(pos) === 'batter'; });
+    return { formName: 'ドパ\t太郎', formPosition: batter[0] || state.pending.positions[0] };
   });
 
   // 決定したあとの抽選結果

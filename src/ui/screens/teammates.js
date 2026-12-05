@@ -160,9 +160,10 @@
             art,
             // 保存データを読めないときは「まだいない」とは言い切らない（知らせは下の1行）
             el('p', { class: 'empty__title', text: ui.saveProblems().length ? '選べる選手がいません' : '保存した選手はまだいません' }),
-            el('p', { class: 'empty__text', text: '遊び終えた選手は、次からここで呼べます。' }),
-            el('p', { class: 'empty__text', text: '今回はひとりで始めましょう。' }),
-          ]),
+          ].concat(
+            // 保存データを読めないとき（版違い・壊れている・端末で保存できない）は、その理由に合った文にする（storage.js）
+            ui.saveEmptyLines().map(function (t) { return el('p', { class: 'empty__text', text: t }); }),
+          )),
           ui.saveNote({ compact: true }),
         ]);
       }

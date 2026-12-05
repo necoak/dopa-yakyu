@@ -214,6 +214,15 @@
     });
   });
 
+  // 名鑑が上限を超えた（D-008）：上限ちょうどの名鑑に、この回の選手を足した形。帯「名鑑が○人を超えました」を見る
+  ui.registerPreset('result', 'over', function (params) {
+    var seed = params.seed === null || params.seed === undefined ? 1 : params.seed;
+    ui.setPlayers(Dopa.fixtures.samplePlayers(seed + 1000, cfg().save.maxPlayers));
+    return resultScene(params, '引退', function (r) {
+      return !r.drafted;
+    });
+  });
+
   // 超接待の天才型（モードの印と天才型の印）
   ui.registerPreset('result', 'genius', function (params) {
     return resultScene(params, '超接待の天才型', function (r) {
