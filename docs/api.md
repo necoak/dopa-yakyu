@@ -124,6 +124,7 @@ State = {
   teammateBonus: 0.09,       // 成長ボーナスの合計（上限15%を適用したあと、0〜0.15）
   career: Career | null,     // 小1が始まる前は null
   result: SavedPlayer | null,// phase が 'result' になったら入る（11節の形）
+  setup: { playerId: 'p3k9x0a2', teammateBonus: null },  // エンジンだけが読む（下記）。UI は読まない
 }
 
 Player = {
@@ -208,7 +209,10 @@ DraftResult = {
 
 **大会の実績のスカウト点（`tournamentScout`）**：段階の中で一度でも大会に出たら「最高成績の段のスカウト点 × 下剋上の倍率（貧乏校だけ2倍）」。一度も出なかったら −3（D-016）。学校のスカウト補正はどちらの場合も別に足す（9節 `scoutBreakdown`）。ただし参照モードでは、一度も出なかったときに学校のスカウト補正を足さない（参照シミュレーションに合わせる。D-016）。
 
-**選手を作る前の選手ID**：`newGame` の `opts.id`（なければ乱数で決めた ID）を、選手を作る前（`phase` が `mode`・`create` の間）に state のどこに置くかは、T-108 で dev-engine が決めて、この節に追記する。UI はその置き場所を読まない（選手を作ったあとの `state.player.id` だけを使う）。
+**`setup`（エンジンだけが読む。D-033）**：`newGame` の opts から決めた値。UI は読まない（選手を作ったあとの `state.player.id` だけを使う）。
+
+- `playerId`：選手を作る前の選手ID。`newGame` の `opts.id`、なければ乱数で決めた ID。`createPlayer` でこの ID を使う
+- `teammateBonus`：sim 専用の成長ボーナスの固定値。`opts.teammateBonus` を 0〜0.15 に収めた値、指定がなければ `null`
 
 ## 5. 操作：`newGame` と `step`
 
@@ -216,10 +220,10 @@ DraftResult = {
 
 | opts のキー | 必須 | 中身 |
 | --- | --- | --- |
-| `seed` | 必須 | 整数。`>>> 0` で 0〜4294967295 に直して使う |
+| `seed` | 必須 | 整数。`>>> 0` で 0〜4294967295 に直して使う。有限の数でなければ `BAD_ACTION` |
 | `now` | 任意 | 作成日時（ミリ秒）。省略時は 0。UI は `Date.now()` を渡す |
-| `id` | 任意 | 選手のID。省略時は乱数で決める（同じ seed なら同じID） |
-| `teammateBonus` | 任意（sim 専用） | 成長ボーナスの合計を直接決める（0〜0.15）。指定すると、チームメイト選択で誰も選ばなくてもこの値を使う。UI は使わない |
+| `id` | 任意 | 選手のID。省略時は乱数で決める（同じ seed なら同じID）。`'p'` で始まる2文字以上の文字列でなければ `BAD_ACTION` |
+| `teammateBonus` | 任意（sim 専用） | 成長ボーナスの合計を直接決める（0〜0.15 に収める。有限の数でなければ `BAD_ACTION`）。指定すると、チームメイト選択で誰も選ばなくてもこの値を使う。UI は使わない |
 
 返す state は `phase: 'mode'`、`events` は空の配列。
 
@@ -339,6 +343,22 @@ SchoolOffer = {
     - 高校：`routeDecided`（総合が `draft.universityThreshold` 以上なら `university`、未満なら `workHigh`）→ `phase: 'school'`
     - 大学：`routeDecided`（`workUniv`）→ `phase: 'school'`
     - 社会人（`workHigh`、`workUniv`）：`gameEnded`（`drafted: false`、引退）→ `phase: 'result'`
+
+### 乱数を引く順番
+
+同じ seed と同じ行動で同じ結果にするための決まり。乱数は `state.rng` の1本だけを使う（詳細は `src/engine/game.js` の先頭のコメント）。
+
+| いつ | 順番 |
+| --- | --- |
+| `newGame` | 選手ID（`opts.id` がないときだけ） |
+| `chooseMode`、`chooseSchool` | 引かない（`chooseSchool` のあとは1年目の年の始めへ） |
+| `createPlayer` | 選手の抽選 |
+| `chooseTeammates` | 地元チームの名前 → 小1の年の始め |
+| 年の始め | レギュラー → ゾーン → 当たり年 |
+| `spin` | スロット（大会のない年・出られない年は、続けて年の終わりへ） |
+| `playTournament` | 大会 → 年の終わりへ |
+| 年の終わり（段階の最終年） | 節目（克服 → ひらめき → 継承）→ 次の段階の候補（ドラフトのある段階はドラフトを待つ） |
+| `draft` | 指名の判定 → 球団（指名されたとき）→ 次の段階の候補（指名漏れで次の段階があるとき） |
 
 ### 各行動の events の例
 
@@ -610,6 +630,8 @@ UI は `?screen=X&seed=N` で開いたら、`Dopa.fixtures.forScreen(X, N)` の�
 | `Dopa.ui.currentContext()` | いまの画面に渡した ctx（自己テストが描き直すときに使う）。なければ null |
 | `Dopa.ui.fitProblems(root)` | 縦に1画面に収まっているかを調べ、問題の一覧（文字列の配列。空なら問題なし）を返す。検査のしかたは下の「縦の検査」 |
 | `Dopa.ui.start()` | 起動。`src/ui/order.json` の最後の `boot.js` から呼ぶ |
+| `Dopa.ui.act(action, { stay, extra })` | 行動をエンジンの `step` に渡し、結果の局面の画面へ進む。`stay` に画面IDを渡すと、局面が変わってもその画面に残って結果を見せる（`extra` はそのときの ctx の追加分）。エンジンが例外を投げたら notice を出して `null` を返す（state は変えない）。`gameEnded` が出たら結果を名鑑に足す |
+| `Dopa.ui.playFx.onResult(root, info)` | 演出（M4）の差し込み口。プレイ画面でスピンした直後の描画のあとに呼ぶ。`info` は `{ state, events, spin, best, next }`。Promise を返すと、終わる（解決・拒否のどちらでも）までタップを受け付けない。例外を投げても次のタップで回せる。既定は `null`（何もしない） |
 
 ### DOM の目印
 
@@ -691,7 +713,13 @@ M1 の各タスクで dev-engine が足す。名前はこのとおりにする�
 | `tournament.names` | 段階ごとの `{ local, national }` の架空の大会名 | T-104 |
 | `draft.teams` | 架空の12球団の名前の配列（D-003） | T-105 |
 | `draft.routeLabels` | `{ high: '高卒', university: '大卒', workHigh: '高卒社会人', workUniv: '大卒社会人', undrafted: '引退' }` | T-105 |
-| `sim.browser` | `{ defaultN: 2000, screenN: 200 }` | T-109 |
+| `sim.browser` | `{ defaultN: 2000, screenN: 200 }`（T-108 で先に追加。既定の人数は T-109 で見直す） | T-109 |
+| `timeline.gradeLabels` | 段階ごとの `{ prefix, suffix }`。10節 `gradeLabel` が `prefix + 学年 + suffix`（'小1'、'社会人1年目'）を作る | T-108 |
+| `draft.rankSuffix`、`draft.noRankLabel` | 10節 `draftRankLabel` の表示：順位は `rank + '位'`、指名漏れは `'指名なし'` | T-108 |
+| `sim.autoPlayerName` | 自動プレイで作る選手の名前（`'ドパ太郎'`） | T-108 |
+| `sim.fixtureSampleCount` | `Dopa.fixtures.forScreen` の `teammates`・`roster` で返す見本の選手の数（6） | T-108 |
+| `sim.overviewTeammateBonuses` | `Dopa.sim.overview` の行のチームメイトボーナス `[0, 0.09, 0.15]` | T-108 |
+| `sim.quantiles` | `SimReport.finalOverall` の分位点 `{ p50: 0.5, p99: 0.99 }` | T-108 |
 | 参照モードの切り替え | 特殊能力・ポジションの初期ボーナス・継承を切る指定（`configPatches.reference` に足す） | T-109 |
 
 進学先の★（1〜3。0 は「毎年抽選」）：
@@ -711,3 +739,4 @@ M1 の各タスクで dev-engine が足す。名前はこのとおりにする�
 | 2026-12-05 | 7節：節目の抽選をドラフトより前に行う件を「POの確認待ち」から「D-026 で決定」に直す（PO受け入れ） | PM |
 | 2026-12-05 | 4節：選手を作る前の選手IDの置き場所は T-108 で dev-engine が決めて追記する、と書く。5節・11節：`chooseTeammates` の人数超過・形の誤りは `BAD_ACTION`。11節：`Dopa.save.parse` の戻り値に `dropped`（捨てた選手の数）と `error` の値（`'empty'`・`'json'`・`'shape'`・`'version'`）、`addPlayer` は同じ id をその場所で置き換え、形が正しくなければ `BAD_PLAYER`、壊れたデータのとき UI は上書き保存しない（D-031） | PM |
 | 2026-12-05 | 6節・12節：`regular` の画面を `poorLuck` の大当たり年・外れ年でも出すことと、見せる順（D-032）。13節：`parseParams` の戻り値に `sim` と `preset`、`registerPreset`・`listPresets`・`currentContext`・`fitProblems`、`html[data-preset]`・`html[data-preset-seed]`、縦の検査のしかた、`tools/shot.mjs` の `画面名:見本名` | PM |
+| 2026-12-05 | 4節：State に `setup: { playerId, teammateBonus }`（エンジンだけが読む。選手を作る前の選手IDの置き場所、D-033）。5節：`newGame` の seed が有限の数でない、`opts.id` が `'p'` で始まる2文字以上の文字列でない、`teammateBonus` が有限の数でないときは `BAD_ACTION`。7節：乱数を引く順番。13節：`Dopa.ui.act` と `Dopa.ui.playFx.onResult`。16節：`timeline.gradeLabels`、`draft.rankSuffix`・`draft.noRankLabel`、`sim.autoPlayerName`・`sim.fixtureSampleCount`・`sim.overviewTeammateBonuses`・`sim.browser`・`sim.quantiles`（T-108） | PM |
