@@ -76,7 +76,8 @@ function assertPlain(v, path, seen) {
 }
 
 // 1プレイを最後まで進める。
-//   opts：{ seed, mode, kind: 'pitcher'|'batter'|'any', policy: 'smart'|'random', teammates, freeze, resumeEvery, onStep }
+//   opts：{ seed, mode, kind: 'pitcher'|'batter'|'any', policy: 'smart'|'random', teammates, freeze, beforeStep, onStep }
+//   beforeStep(state, action)：engine.step を呼ぶ直前（state はまだ前の局面）。onStep(state, action, events)：呼んだ直後
 // 戻り値：{ state, log: [{action, events}] , steps }
 function playThrough(Dopa, opts) {
   const C = Dopa.config;
@@ -98,6 +99,7 @@ function playThrough(Dopa, opts) {
     if (state.pending.type === 'chooseTeammates' && opts.teammates) action = { type: 'chooseTeammates', teammates: opts.teammates };
     const before = JSON.stringify(state);
     if (opts.freeze) deepFreeze(state);
+    if (opts.beforeStep) opts.beforeStep(state, action);
     let r = Dopa.engine.step(state, action);
     assert.equal(JSON.stringify(state), before, '入力の state が書き換わった');
     // 同じ入力なら同じ結果
