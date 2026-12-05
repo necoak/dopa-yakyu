@@ -617,8 +617,10 @@
     return rows.find((r) => r.mode === mode && sameBonus(r.teammateBonus, bonus)) || null;
   }
 
-  // 段階2で回す条件。opts：{ seed, n, nBig, nSchool, scale }（省くと config.sim.cli.stage2）。
-  // 戻り値 { overview: RunSpec[]（9行。I4・I8・I9 に使う行は nBig 人）, schools: RunSpec[]（4種類、nSchool 人） }
+  // 段階2で回す条件。opts：{ seed, n, nBig, nSchool, nI9, scale }（省くと config.sim.cli.stage2）。
+  // 戻り値 { overview: RunSpec[]（9行。I4・I8 に使う行は nBig 人、I9 に使う行は nI9 人〔nBig 未満なら nBig〕）,
+  //          schools: RunSpec[]（4種類、nSchool 人） }
+  // I9 の行は I8 と同じ条件（通常 +9%）なので、別に回さず1行を大きくする（同じ seed の先頭 nBig 人は共通）
   function stage2Plan(opts, config) {
     const C = cfg(config);
     const o = opts || {};
@@ -628,10 +630,13 @@
     const n = size(o.n, d.n);
     const nBig = size(o.nBig, d.nBig);
     const nSchool = size(o.nSchool, d.nSchool);
+    const nI9 = size(o.nI9, d.nI9);
     const I = inv(C);
     const big = I.I4.modes.map((m) => [m, I.I4.bonus]).concat([[I.I8.mode, I.I8.bonus], [I.I9.mode, I.I9.bonus]]);
     const isBig = (s) => big.some(([m, b]) => s.mode === m && sameBonus(s.teammateBonus, b));
-    const overviewList = overviewSpecs({ n, seed: o.seed }, C).map((s) => Object.assign(s, { n: isBig(s) ? nBig : n }));
+    const isI9 = (s) => s.mode === I.I9.mode && sameBonus(s.teammateBonus, I.I9.bonus);
+    const sizeOf = (s) => (isI9(s) ? Math.max(nBig, nI9) : isBig(s) ? nBig : n);
+    const overviewList = overviewSpecs({ n, seed: o.seed }, C).map((s) => Object.assign(s, { n: sizeOf(s) }));
     const schoolList = schoolSpecs({ n: nSchool, seed: o.seed, mode: I.I1.mode, teammateBonus: 0 }, C);
     return { overview: overviewList, schools: schoolList };
   }

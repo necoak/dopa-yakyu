@@ -65,7 +65,7 @@ test('確率：補正なしは学校の種類の表そのまま（小学は普�
   // 企画書の表
   assert.deepEqual(json(C.tournament.dist.elite), [0.3, 0.3, 0.25, 0.1, 0.05]);
   assert.deepEqual(json(C.tournament.dist.public), [0.55, 0.3, 0.12, 0.025, 0.005]);
-  assert.deepEqual(json(C.tournament.dist.rising), [0.5, 0.32, 0.14, 0.03, 0.01]);
+  assert.deepEqual(json(C.tournament.dist.rising), [0.45, 0.32, 0.16, 0.05, 0.02]); // T-501 で調整（D-045）
   assert.deepEqual(json(C.tournament.dist.poor), [0.65, 0.25, 0.08, 0.015, 0.005]);
 });
 
@@ -114,7 +114,7 @@ test('確率：強豪で上位の合計が1を超えたら、上位だけで割�
 test('確率：参照モードは全体を合計で割り戻す（balance_sim.py の roll_tier）', () => {
   for (const type of SCHOOL_TYPES) {
     for (const b of [0, B3, CAP]) {
-      const base = C.tournament.dist[type];
+      const base = REF.tournament.dist[type]; // 参照モードの表（新設は T-501 の調整前の値。D-045）
       const raw = [base[0]].concat(base.slice(1).map((p) => p * (1 + 4 * b)));
       const s = sum(raw);
       const d = T.distFor({ schoolType: type, teammateBonus: b, abilities: [] }, REF);

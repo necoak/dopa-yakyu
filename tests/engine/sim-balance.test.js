@@ -254,7 +254,15 @@ test('参照モード：D-009・D-015・D-016 の値と、全機能より指名�
   assert.equal(R.teammates.tournament.normalize, 'renormalize');
   assert.equal(R.scout.noTournamentAddsSchoolScout, false);
   assert.equal(R.schools.clampTournamentFromYear, false);
-  const full = SIM.run({ n: 300, seed: 11 });
+  // D-045：参照モードは T-501 で調整した値（指名ラインなど）を調整前に戻すので、全機能の側も同じ値にそろえて
+  // 「特殊能力などを切った分」だけを比べる
+  const pre = Dopa.createConfig({
+    draft: { lines: R.draft.lines },
+    modes: { easy: { draftLineShift: R.modes.easy.draftLineShift }, veryEasy: { draftLineShift: R.modes.veryEasy.draftLineShift } },
+    schools: { types: { rising: { growthRegular: R.schools.types.rising.growthRegular, growthBench: R.schools.types.rising.growthBench } }, poorLuck: R.schools.poorLuck },
+    tournament: { dist: { rising: R.tournament.dist.rising } },
+  });
+  const full = SIM.run({ n: 300, seed: 11 }, pre);
   const ref = SIM.run({ n: 300, seed: 11 }, R);
   assert.ok(ref.draftRate < full.draftRate, '特殊能力などを切ると指名率が下がる: ' + ref.draftRate + ' / ' + full.draftRate);
 });
@@ -334,13 +342,15 @@ test('judge.I8・I9・I10：上位0.1%の割合の倍率、3連覇の人数、�
 });
 
 test('stage2Plan・stage2：9行と4種類を回し、I1〜I10 をすべて判定する', () => {
-  const plan = SIM.stage2Plan({ seed: 2, n: 20, nBig: 30, nSchool: 25 });
+  const plan = SIM.stage2Plan({ seed: 2, n: 20, nBig: 30, nSchool: 25, nI9: 40 });
   assert.equal(plan.overview.length, 9);
   const nOf = (m, b) => plan.overview.find((s) => s.mode === m && s.teammateBonus === b).n;
   assert.equal(nOf('normal', 0), 30);
   assert.equal(nOf('easy', 0), 30);
-  assert.equal(nOf('normal', 0.09), 30);
+  assert.equal(nOf('normal', 0.09), 40, 'I9（I8 と同じ行）は nI9 人（D-045）');
   assert.equal(nOf('veryEasy', 0), 20);
+  // nI9 が nBig より小さいときは nBig（I8 の人数を減らさない）
+  assert.equal(SIM.stage2Plan({ n: 20, nBig: 30, nSchool: 25, nI9: 10 }).overview.find((s) => s.mode === 'normal' && s.teammateBonus === 0.09).n, 30);
   deq(plan.schools.map((s) => [s.forcedSchools.high, s.forcedSchoolsStrict, s.n, s.mode, s.teammateBonus]), [
     ['public', true, 25, 'normal', 0], ['elite', true, 25, 'normal', 0], ['rising', true, 25, 'normal', 0], ['poor', true, 25, 'normal', 0],
   ]);
@@ -348,6 +358,8 @@ test('stage2Plan・stage2：9行と4種類を回し、I1〜I10 をすべて判�
   const d = SIM.stage2Plan({ scale: 0.5 });
   assert.equal(d.overview.find((s) => s.mode === 'veryEasy').n, C.sim.cli.stage2.n / 2);
   assert.equal(d.schools[0].n, C.sim.cli.stage2.nSchool / 2);
+  assert.equal(d.overview.find((s) => s.mode === 'normal' && s.teammateBonus === 0.09).n, C.sim.cli.stage2.nI9 / 2);
+  assert.ok(C.sim.cli.stage2.nI9 >= 500000, 'I9 は50万人以上で数える（D-045）');
 
   const overview = plan.overview.map((s) => core.sim.finish(s, core.sim.simulate(s, 0, s.n, C), C));
   const schools = {};

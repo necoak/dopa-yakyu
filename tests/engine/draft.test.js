@@ -176,9 +176,9 @@ test('スカウト評価：状態がまだないときはエラー', () => {
 // 指名ラインと確率
 // ---------------------------------------------------------------------------
 
-test('指名ライン：高校71・高卒社会人68・大学75・大卒社会人79。接待−10、超接待−16', () => {
-  const expect = { high: 71, workHigh: 68, university: 75, workUniv: 79 };
-  const shift = { normal: 0, easy: -10, veryEasy: -16 };
+test('指名ライン：高校77・高卒社会人73・大学81・大卒社会人86。接待−12、超接待−18（T-501、D-045）', () => {
+  const expect = { high: 77, workHigh: 73, university: 81, workUniv: 86 };
+  const shift = { normal: 0, easy: -12, veryEasy: -18 };
   for (const k of KINDS) for (const m of MODES) assert.equal(D.line(k, m, C), expect[k] + shift[m], k + ' ' + m);
   assert.equal(C.draft.ages.high, 18);
   assert.equal(C.draft.ages.workHigh, 21);
@@ -201,7 +201,7 @@ test('指名確率：ラインちょうど50%、+5で約90%、−5で約10%（�
     }
   }
   // 参照シミュレーションの lg(x, L, 2.5) と同じ
-  assert.ok(Math.abs(D.chance(76, 'high', 'normal', C) - 1 / (1 + Math.exp(-5 / 2.5))) < EPS);
+  assert.ok(Math.abs(D.chance(C.draft.lines.high + 5, 'high', 'normal', C) - 1 / (1 + Math.exp(-5 / 2.5))) < EPS);
   let prev = -1;
   for (let s = 50; s <= 100; s += 0.5) {
     const p = D.chance(s, 'university', 'normal', C);
@@ -211,15 +211,18 @@ test('指名確率：ラインちょうど50%、+5で約90%、−5で約10%（�
 });
 
 test('指名確率：モードの補正でラインが下がる（同じ評価なら接待・超接待のほうが指名されやすい）', () => {
-  // 評価61は接待の高校ラインちょうど、評価55は超接待の高校ラインちょうど
-  assert.ok(Math.abs(D.chance(61, 'high', 'easy', C) - 0.5) < EPS);
-  assert.ok(Math.abs(D.chance(55, 'high', 'veryEasy', C) - 0.5) < EPS);
+  // 高校のライン + 接待の補正ちょうどで50%、+ 超接待の補正ちょうどで50%（値は config から。T-501 で調整する値のため）
+  const easyShift = C.modes.easy.draftLineShift;
+  const veryEasyShift = C.modes.veryEasy.draftLineShift;
+  assert.ok(easyShift < 0 && veryEasyShift < easyShift);
+  assert.ok(Math.abs(D.chance(C.draft.lines.high + easyShift, 'high', 'easy', C) - 0.5) < EPS);
+  assert.ok(Math.abs(D.chance(C.draft.lines.high + veryEasyShift, 'high', 'veryEasy', C) - 0.5) < EPS);
   for (const k of KINDS) {
     const n = D.chance(70, k, 'normal', C);
     const e = D.chance(70, k, 'easy', C);
     const v = D.chance(70, k, 'veryEasy', C);
     assert.ok(n < e && e < v, k);
-    assert.ok(Math.abs(e - D.chance(80, k, 'normal', C)) < EPS, k);
+    assert.ok(Math.abs(e - D.chance(70 - easyShift, k, 'normal', C)) < EPS, k);
   }
 });
 
@@ -369,7 +372,7 @@ test('DraftResult：kind・age・scout・line・chance・drafted・rank・team�
     assert.deepEqual(json(Object.keys(r)), ['kind', 'age', 'scout', 'line', 'chance', 'drafted', 'rank', 'team']);
     assert.equal(r.kind, 'high');
     assert.equal(r.age, 18);
-    assert.equal(r.line, 71);
+    assert.equal(r.line, C.draft.lines.high);
     assert.ok(Math.abs(r.chance - D.chance(r.scout.total, 'high', 'normal', C)) < EPS);
     assert.deepEqual(json(res.events[0]), json(Object.assign({ type: 'draft' }, r)));
     // 記録に入る（入力の記録は変えない）

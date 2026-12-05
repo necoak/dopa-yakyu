@@ -380,14 +380,16 @@
         rising: {
           label: '急成長新設',
           regularOffset: null, // 1年から確定（部員が弱い）
-          growthRegular: 1.2,
-          growthBench: 1.2,
+          // T-501：1.2 → 1.3（企画書 バランス設計 ＞ 進学先の選び分け「新設の練習を1.3倍に戻す」。不変条件 I6・I7）
+          growthRegular: 1.3,
+          growthBench: 1.3,
           scout: 1,
           tournamentFromYear: 3, // 1・2年目は公式戦に出られない。3年目から
           // D-021：3年に満たない段階（大卒社会人の2年）では、その段階の最終年から出られる
           // （tournamentFromYear と段階の年数の小さいほうを使う。core.school.tournamentFromYear。
           //   schools.clampTournamentFromYear が false の参照モードでは切り詰めない）
-          stars: { regular: 3, growth: 2, tournament: 1, scout: 2 },
+          // T-501（D-045）：growth 2 → 3（練習1.3倍）、tournament 1 → 2（3年目の大会を強くした。出られる年の強さで付ける）
+          stars: { regular: 3, growth: 3, tournament: 2, scout: 2 },
         },
         poor: {
           label: '貧乏',
@@ -414,6 +416,15 @@
       // false は参照シミュレーション（debut 3 のまま。大卒社会人の新設は一度も出られない）に合わせる参照モード用（T-109）
       clampTournamentFromYear: true,
       // 進学先選択の★（docs/api.md 16節の表）は types.<type>.stars にある（1〜3。0 は「毎年抽選」）。
+      // ★の決め方（T-501、D-045。値を変えたらこの規則で付け直す。tests/engine/school.test.js で確かめる）：
+      // - regular（レギュラー）：regularOffset が null（1年から確定）→ 3、0 以下（基準以下で取れる）→ 2、0 より上 → 1
+      // - growth（練習の伸び）：レギュラーのときの倍率 growthRegular で付ける（控え・ベンチ外の損は regular の★で示す）。
+      //   1.3 以上 → 3、1.1 以上 → 2、それ未満 → 1。yearlyLuck（毎年抽選）は 0
+      // - tournament（大会）：出場した1年あたりの勝ち上がりの強さ ＝ Σ tournament.dist[種類][i] × tiers[i].growth
+      //   （チームメイト・特殊能力・下剋上の倍率は入れない）。1.2 以上 → 3、0.6 以上 → 2、それ未満 → 1。
+      //   出られない年（新設の「公式戦は3年目から」）は★に入れず、画面の注記で示す（段階ごとに年数が違うため）
+      //   いまの値：強豪 1.55、新設 0.98、普通 0.675、貧乏 0.505（下剋上の2倍は入れない。企画書「弱いが、勝てば下剋上」）
+      // - scout（スカウト）：1 + scout（±0 → 1、+1 → 2、+2 → 3）
       //
       // 学校の架空の名前の材料（docs/api.md 16節 schools.namePool、D-011）。
       // 名前 = prefixes から1つ + suffixes[時期] から1つ。時期は timeline.growthPeriodOfStage と同じ
@@ -459,7 +470,8 @@
       poorLuck: [
         { id: 'jackpot', label: '大当たり年', prob: 0.15, growthMult: 1.8, zone: true },
         { id: 'normal', label: 'ふつうの年', prob: 0.45, growthMult: 1.0, zone: false },
-        { id: 'bust', label: '外れ年', prob: 0.40, growthMult: 0.6, zone: false },
+        // T-501：外れ年 0.6 → 0.5（企画書 バランス設計 ＞ 進学先の選び分け「外れ年を0.5倍にする」。不変条件 I6）
+        { id: 'bust', label: '外れ年', prob: 0.40, growthMult: 0.5, zone: false },
       ],
     },
 
@@ -479,7 +491,9 @@
       dist: {
         elite: [0.30, 0.30, 0.25, 0.10, 0.05],
         public: [0.55, 0.30, 0.12, 0.025, 0.005],
-        rising: [0.50, 0.32, 0.14, 0.03, 0.01], // 3年目から
+        // 3年目から。T-501：[0.50, 0.32, 0.14, 0.03, 0.01] → 下の値（企画書 バランス設計 ＞ 進学先の選び分け
+        // 「新設3年目の大会を強くする」。地方で敗退を5pt減らし、全国出場・ベスト8・優勝に回した。不変条件 I6・I7）
+        rising: [0.45, 0.32, 0.16, 0.05, 0.02],
         poor: [0.65, 0.25, 0.08, 0.015, 0.005],
         kids: [0.55, 0.30, 0.12, 0.025, 0.005],
       },
@@ -508,7 +522,9 @@
       // 高3の夏に指名漏れ：総合がこれ以上なら大学、未満なら社会人（高卒）
       universityThreshold: 50,
       // 指名ライン（スカウト評価）。モードの draftLineShift を足す
-      lines: { high: 71, workHigh: 68, university: 75, workUniv: 79 },
+      // T-501：企画書の仮の値 71・68・75・79 から引き上げた（全機能で通常・チームメイトなしの指名率を
+      // 試算値の約36%に戻す。不変条件 I1・I2。I4〔大学の境目〕と I10〔ルート間の評価〕の釣り合いを見て年齢ごとに決めた）
+      lines: { high: 77, workHigh: 73, university: 81, workUniv: 86 },
       // 指名時の年齢
       ages: { high: 18, workHigh: 21, university: 22, workUniv: 24 },
       // 高校ドラフトで指名漏れ：総合が universityThreshold 以上なら atOrAbove、未満なら below の段階へ（T-105）
@@ -561,10 +577,11 @@
     // growthMult：成長の補正（スロット・大会とも） / statCap：能力の上限 / draftLineShift：指名ラインの補正
     // 天才型の行は genius にある
     // =====================================================================
+    // T-501：指名ラインの補正を接待 −10 → −12、超接待 −16 → −18（不変条件 I2。指名ラインの引き上げに合わせた）
     modes: {
       normal: { label: '通常', tripleOrBetterMult: 1.0, zoneEnterProb: 0.12, growthMult: 1.0, statCap: 100, draftLineShift: 0 },
-      easy: { label: '接待', tripleOrBetterMult: 1.6, zoneEnterProb: 0.20, growthMult: 0.8, statCap: 85, draftLineShift: -10 },
-      veryEasy: { label: '超接待', tripleOrBetterMult: 2.5, zoneEnterProb: 0.30, growthMult: 0.65, statCap: 75, draftLineShift: -16 },
+      easy: { label: '接待', tripleOrBetterMult: 1.6, zoneEnterProb: 0.20, growthMult: 0.8, statCap: 85, draftLineShift: -12 },
+      veryEasy: { label: '超接待', tripleOrBetterMult: 2.5, zoneEnterProb: 0.30, growthMult: 0.65, statCap: 75, draftLineShift: -18 },
     },
 
     // =====================================================================
@@ -624,10 +641,13 @@
       },
       // tools/sim.mjs の既定の人数（T-109）。scale で全体を何倍かにできる（--scale）。
       // stage2.n は概要の各行、nBig は I4（通常・接待のチームメイトなし）と I8・I9（通常 +9%）の行、
-      // nSchool は I5〜I7 の高校の種類を固定した各種類
+      // nSchool は I5〜I7 の高校の種類を固定した各種類。
+      // nI9 は I9（通常 +9%）の行の人数（D-045：3連覇は10万人に数人のまれな出来事で、12万人では偶然の
+      // 不合格が出うるため、I9 だけ50万人で数えて10万人あたりに直す。I3・I8・上位の内訳も同じ行を使うので、
+      // それらもこの人数になる。nBig より小さいときは nBig）
       cli: {
         stage1: { n: 15000 },
-        stage2: { n: 20000, nBig: 120000, nSchool: 50000 },
+        stage2: { n: 20000, nBig: 120000, nSchool: 50000, nI9: 500000 },
       },
       // バランス検証の合格基準（docs/dev-plan.md 5節）。T-109
       stage1: {
@@ -671,12 +691,28 @@
   // - 能力の数：参照シミュレーションは能力6つなので、自動プレイの守備位置を野手（一塁手）に固定する
   // - 初期能力：参照シミュレーションと同じく 5〜25 の小数で引く
   // - D-021：新設の公式戦を段階の年数で切り詰めない（参照シミュレーションでは大卒社会人の新設は大会に出ない）
+  // - D-045：T-501 で調整した値は、調整前の値（企画書の試算の前提＝参照シミュレーションの値）に戻す。
+  //   段階1は「企画書の試算の前提で移植を確かめる検査」なので、参照モードは調整前の値で回す。
+  //   対象：指名ライン（71・68・75・79）、接待・超接待の指名ラインの補正（−10・−16）、新設の練習（1.2倍）、
+  //   新設の大会の確率（[.50, .32, .14, .03, .01]）、貧乏校の外れ年（0.6倍）
   const REFERENCE_PATCH = {
     player: { positionBonus: 0, initialStatInteger: false },
     genius: { normal: { startingRareCount: 0 }, easy: { startingRareCount: 0 }, veryEasy: { startingRareCount: 0 } },
     startingAbilities: { talentProb: 0, minusProb: 0 },
     acquisition: { homeRunTalentProb: 0, inspirationTalentProb: 0, inspirationRareProb: 0, overcomeProb: 0 },
-    schools: { types: { elite: { growthBench: 0.5 } }, clampTournamentFromYear: false },
+    schools: {
+      types: { elite: { growthBench: 0.5 }, rising: { growthRegular: 1.2, growthBench: 1.2 } },
+      // 配列は丸ごと置き換わるので、外れ年だけでなく3行とも書く（外れ年 0.6 以外は既定値と同じ）
+      poorLuck: [
+        { id: 'jackpot', label: '大当たり年', prob: 0.15, growthMult: 1.8, zone: true },
+        { id: 'normal', label: 'ふつうの年', prob: 0.45, growthMult: 1.0, zone: false },
+        { id: 'bust', label: '外れ年', prob: 0.40, growthMult: 0.6, zone: false },
+      ],
+      clampTournamentFromYear: false,
+    },
+    tournament: { dist: { rising: [0.50, 0.32, 0.14, 0.03, 0.01] } },
+    draft: { lines: { high: 71, workHigh: 68, university: 75, workUniv: 79 } },
+    modes: { easy: { draftLineShift: -10 }, veryEasy: { draftLineShift: -16 } },
     teammates: {
       tournament: { normalize: 'renormalize' },
       inherit: { baseProb: 0, samePositionAdd: 0, highSchoolDraftedAdd: 0 },

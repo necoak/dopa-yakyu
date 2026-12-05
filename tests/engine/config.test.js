@@ -165,7 +165,7 @@ test('進学先：候補は普通+ランダム2、全種類に段階ごとの呼
 test('貧乏校の当たり年：確率の合計が100%', () => {
   const l = C.schools.poorLuck;
   assert.ok(Math.abs(sum(l.map((x) => x.prob)) - 1) < EPS);
-  assert.deepEqual(json(l.map((x) => [x.prob, x.growthMult, x.zone])), [[0.15, 1.8, true], [0.45, 1, false], [0.4, 0.6, false]]);
+  assert.deepEqual(json(l.map((x) => [x.prob, x.growthMult, x.zone])), [[0.15, 1.8, true], [0.45, 1, false], [0.4, 0.5, false]]); // T-501：外れ年 0.6 → 0.5（D-045）
 });
 
 test('大会：5段階、学校ごとの確率の合計が100%', () => {
@@ -193,7 +193,7 @@ test('チームメイト：上限+15%、B評価3人で大会の倍率が約1.4�
 
 test('ドラフト：ラインと年齢が企画書どおり、確率の形と指名順位（D-002）', () => {
   const d = C.draft;
-  assert.deepEqual(json(d.lines), { high: 71, workHigh: 68, university: 75, workUniv: 79 });
+  assert.deepEqual(json(d.lines), { high: 77, workHigh: 73, university: 81, workUniv: 86 }); // T-501 で調整（D-045）
   assert.deepEqual(json(d.ages), { high: 18, workHigh: 21, university: 22, workUniv: 24 });
   assert.equal(d.universityThreshold, 50);
   assert.ok(Math.abs(logistic(5, d.logisticScale) - 0.9) < 0.03);
@@ -202,7 +202,7 @@ test('ドラフト：ラインと年齢が企画書どおり、確率の形と�
   assert.deepEqual(json(m), [8, 5, 3, 1, -1, -3]);
   assert.deepEqual(json(d.rankTiers.map((x) => x.rank)), [1, 2, 3, 4, 5, 6]);
   for (const k of Object.keys(d.lines)) assert.equal(C.timeline.stages[k].draft, k);
-  assert.deepEqual(json([C.modes.normal, C.modes.easy, C.modes.veryEasy].map((x) => x.draftLineShift)), [0, -10, -16]);
+  assert.deepEqual(json([C.modes.normal, C.modes.easy, C.modes.veryEasy].map((x) => x.draftLineShift)), [0, -12, -18]); // T-501 で調整（D-045）
 });
 
 test('保存の上限は200人（D-008）', () => {
@@ -236,7 +236,7 @@ test('createConfig：差分を重ねた別の config を作れ、既定値は変
   // 複数の差分を順に重ねる。配列は丸ごと置き換え
   const two = Dopa.createConfig(Dopa.configPatches.reference, { draft: { lines: { high: 70 } }, tournament: { dist: { poor: [0.7, 0.2, 0.07, 0.025, 0.005] } } });
   assert.equal(two.draft.lines.high, 70);
-  assert.equal(two.draft.lines.university, 75);
+  assert.equal(two.draft.lines.university, ref.draft.lines.university); // 触っていないラインは前の差分（参照モード）のまま
   assert.equal(two.schools.types.elite.growthBench, 0.5);
   assert.deepEqual(json(two.tournament.dist.poor), [0.7, 0.2, 0.07, 0.025, 0.005]);
 
@@ -244,6 +244,21 @@ test('createConfig：差分を重ねた別の config を作れ、既定値は変
   assert.throws(() => Dopa.createConfig({ draft: { lnes: {} } }), /draft\.lnes/);
   // 引数なしは既定値と同じ内容
   assert.equal(JSON.stringify(Dopa.createConfig()), JSON.stringify(C));
+});
+
+test('参照モードは T-501 で調整した値を調整前の値（参照シミュレーションの値）に戻す（D-045）', () => {
+  const ref = Dopa.createConfig(Dopa.configPatches.reference);
+  assert.deepEqual(json(ref.draft.lines), { high: 71, workHigh: 68, university: 75, workUniv: 79 });
+  assert.deepEqual(json([ref.modes.normal, ref.modes.easy, ref.modes.veryEasy].map((x) => x.draftLineShift)), [0, -10, -16]);
+  assert.equal(ref.schools.types.rising.growthRegular, 1.2);
+  assert.equal(ref.schools.types.rising.growthBench, 1.2);
+  assert.deepEqual(json(ref.tournament.dist.rising), [0.5, 0.32, 0.14, 0.03, 0.01]);
+  assert.deepEqual(json(ref.schools.poorLuck.map((x) => [x.prob, x.growthMult, x.zone])), [[0.15, 1.8, true], [0.45, 1, false], [0.4, 0.6, false]]);
+  // 外れ年以外の行は既定値と同じ（配列を丸ごと置き換えるので、書き写しの誤りを見る）
+  assert.deepEqual(json(ref.schools.poorLuck), json(C.schools.poorLuck.map((x) => (x.id === 'bust' ? Object.assign({}, x, { growthMult: 0.6 }) : x))));
+  // 既定値（本番値）は調整後のまま
+  assert.equal(C.draft.lines.high, 77);
+  assert.equal(C.schools.types.rising.growthRegular, 1.3);
 });
 
 test('参照モードの差分は凍結されていて書き換えられない', () => {

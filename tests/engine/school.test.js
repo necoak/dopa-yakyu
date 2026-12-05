@@ -113,10 +113,27 @@ test('★：docs/api.md 16節の表どおり（0 は貧乏校の練習「毎年�
   const expected = {
     public: { regular: 2, growth: 2, tournament: 2, scout: 1 },
     elite: { regular: 1, growth: 3, tournament: 3, scout: 3 },
-    rising: { regular: 3, growth: 2, tournament: 1, scout: 2 },
+    rising: { regular: 3, growth: 3, tournament: 2, scout: 2 }, // T-501（D-045）：growth 2 → 3、tournament 1 → 2
     poor: { regular: 3, growth: 0, tournament: 1, scout: 1 },
   };
   for (const type of Object.keys(expected)) assert.deepEqual(json(C.schools.types[type].stars), expected[type], type);
+});
+
+test('★：config.js のコメントの規則どおりに、各学校の値から付いている（T-501、D-045）', () => {
+  // 規則のしきい値は config.js の schools の「★の決め方」と同じ（表示の決め方で、ゲームの数値ではない）
+  const steps = (v, two, three) => (v >= three - EPS ? 3 : v >= two - EPS ? 2 : 1);
+  const tiers = C.tournament.tiers;
+  for (const type of Object.keys(C.schools.names)) {
+    const t = C.schools.types[type];
+    const strength = C.tournament.dist[type].reduce((a, p, i) => a + p * tiers[i].growth, 0);
+    const want = {
+      regular: t.regularOffset === null ? 3 : t.regularOffset <= 0 ? 2 : 1,
+      growth: t.yearlyLuck ? 0 : steps(t.growthRegular, 1.1, 1.3),
+      tournament: steps(strength, 0.6, 1.2),
+      scout: 1 + t.scout,
+    };
+    assert.deepEqual(json(t.stars), want, type + '（大会の強さ ' + strength.toFixed(3) + '）');
+  }
 });
 
 // ---------------------------------------------------------------------------
@@ -268,13 +285,14 @@ test('レギュラー判定：新設・貧乏は1年目だけ guaranteed のイ�
 // 練習の倍率
 // ---------------------------------------------------------------------------
 
-test('練習の倍率：普通 1.1/1.0、強豪 1.4/0.3、新設 1.2、小学 1.0（企画書の種類ごとの違い）', () => {
+test('練習の倍率：普通 1.1/1.0、強豪 1.4/0.3、新設 1.3、小学 1.0（企画書の種類ごとの違い。新設は T-501、D-045）', () => {
   const pm = (schoolType, regular) => SC.practiceMult({ schoolType, regular, luck: null });
   assert.equal(pm('public', true), 1.1);
   assert.equal(pm('public', false), 1.0);
   assert.equal(pm('elite', true), 1.4);
   assert.equal(pm('elite', false), 0.3);
-  assert.equal(pm('rising', true), 1.2);
+  assert.equal(pm('rising', true), 1.3);
+  assert.equal(pm('rising', false), 1.3);
   assert.equal(pm('kids', true), 1.0);
 });
 
@@ -284,10 +302,10 @@ test('練習の倍率：参照モードでは強豪のベンチ外が0.5倍（D-
   assert.equal(SC.practiceMult({ schoolType: 'elite', regular: true, luck: null }, ref), 1.4);
 });
 
-test('練習の倍率：貧乏校は当たり年の倍率（大当たり1.8・ふつう1.0・外れ0.6）', () => {
+test('練習の倍率：貧乏校は当たり年の倍率（大当たり1.8・ふつう1.0・外れ0.5。外れは T-501、D-045）', () => {
   assert.equal(SC.practiceMult({ schoolType: 'poor', regular: true, luck: 'jackpot' }), 1.8);
   assert.equal(SC.practiceMult({ schoolType: 'poor', regular: true, luck: 'normal' }), 1.0);
-  assert.equal(SC.practiceMult({ schoolType: 'poor', regular: true, luck: 'bust' }), 0.6);
+  assert.equal(SC.practiceMult({ schoolType: 'poor', regular: true, luck: 'bust' }), 0.5);
   assert.throws(() => SC.practiceMult({ schoolType: 'poor', regular: true, luck: 'unknown' }));
 });
 

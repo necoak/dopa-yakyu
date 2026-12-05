@@ -8,7 +8,8 @@
 //   --seed N        先頭のシード（i 人目は seed + i。既定 1）。同じシードなら同じ結果（並列の数によらない）
 //   --scale X       人数の倍率（既定 1。例：--scale 0.1 で約1/10の人数の試し回し）
 //   --n N           概要の各行の人数（既定 config.sim.cli.stage2.n、段階1は config.sim.cli.stage1.n）
-//   --n-big N       段階2で I4（通常・接待のチームメイトなし）と I8・I9（通常 +9%）に使う行の人数（既定 nBig）
+//   --n-big N       段階2で I4（通常・接待のチームメイトなし）と I8（通常 +9%）に使う行の人数（既定 nBig）
+//   --n-i9 N        段階2で I9（通常 +9%。I8 と同じ行）に使う行の人数（既定 nI9。nBig 未満なら nBig。D-045）
 //   --n-school N    段階2で高校の種類を固定する各種類の人数（既定 nSchool）
 //   --mode a,b      --overview の行のモード（normal,easy,veryEasy）
 //   --bonus a,b     --overview の行のチームメイトボーナス（例 0,0.09）
@@ -75,7 +76,7 @@ function parseArgs(argv) {
 }
 
 const FLAGS = ['stage1', 'stage2', 'overview', 'reference', 'json', 'help'];
-const VALUES = ['seed', 'scale', 'n', 'n-big', 'n-school', 'mode', 'bonus', 'workers'];
+const VALUES = ['seed', 'scale', 'n', 'n-big', 'n-school', 'n-i9', 'mode', 'bonus', 'workers'];
 
 function num(args, key, def) {
   if (args[key] === undefined) return def;
@@ -422,7 +423,7 @@ function invariantValue(C, item) {
 async function stage2(Dopa, args, workers) {
   const C = Dopa.config;
   const seed = seedArg(args);
-  const plan = Dopa.sim.stage2Plan({ seed, scale: num(args, 'scale', 1), n: num(args, 'n'), nBig: num(args, 'n-big'), nSchool: num(args, 'n-school') });
+  const plan = Dopa.sim.stage2Plan({ seed, scale: num(args, 'scale', 1), n: num(args, 'n'), nBig: num(args, 'n-big'), nSchool: num(args, 'n-school'), nI9: num(args, 'n-i9') });
   const jobs = plan.overview.concat(plan.schools).map((spec) => ({ spec, reference: false }));
   const t0 = Date.now();
   const reports = await runSpecs(Dopa, jobs, workers, makeProgress(!args.json && process.stderr.isTTY));
@@ -437,9 +438,10 @@ async function stage2(Dopa, args, workers) {
   }
   const I = C.sim.invariants;
   const big = overview.find((r) => r.mode === I.I8.mode && r.teammateBonus === I.I8.bonus);
+  const i4n = Math.min(...I.I4.modes.map((m) => overview.find((r) => r.mode === m && r.teammateBonus === I.I4.bonus).n));
   const out = [];
   out.push('ドパ球 バランス検証 段階2：全機能での不変条件（docs/dev-plan.md 5節）');
-  out.push('seed ' + seed + '・並列 ' + workers + '・人数：概要の各行 ' + Math.min(...plan.overview.map((x) => x.n)) + '人（I4・I8・I9 に使う行は ' + big.n + '人）、高校の種類の固定は各 ' + plan.schools[0].n + '人');
+  out.push('seed ' + seed + '・並列 ' + workers + '・人数：概要の各行 ' + Math.min(...plan.overview.map((x) => x.n)) + '人（I4 に使う行は ' + i4n + '人、I3・I8・I9 に使う行〔' + modeLabel(C, big.mode) + ' ' + bonusLabel(big.teammateBonus) + '〕は ' + big.n + '人）、高校の種類の固定は各 ' + plan.schools[0].n + '人');
   out.push('');
   out.push('[概要] モード × チームメイトの成長ボーナス（指名率、ルート別の指名率・指名時の平均総合・補正後の評価の平均、最終総合の分位）');
   out.push(overviewTable(C, overview));
