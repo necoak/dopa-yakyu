@@ -1,0 +1,695 @@
+# エンジンとUIの約束（API）
+
+更新日：2026-12-05（T-006、初版）
+
+この文書は、ゲームエンジン（dev-engine、`src/engine/`）と画面（dev-ui、`src/ui/`）のあいだの約束です。M1（本物のエンジン）と M2（仮のエンジン T-201 で作る画面）は、この文書だけを頼りに並行して進めます。
+
+- **変更にはPMの承認が要る。** 変えたい人はPMに「相談」を送る。PMはシニアPMに相談して決め、この文書と末尾の「変更の記録」を更新する（`docs/dev-plan.md` 6節）
+- 識別子（モード・段階・学校の種類・能力など）は `src/engine/config.js` の名前を正とする（D-025）。この文書と config.js が食い違ったら config.js が正で、この文書を直す
+- ここに書いていない内部の関数や名前（`Dopa.core.*` など）は dev-engine が自由に決めてよい。UI は使わない
+- ゲームの規則は企画書（`docs/game-design.md`）と `docs/decisions.md` に従う。この文書は形と順番を決める
+
+## 目次
+
+1. 全体の形
+2. 共通の決まり（config、乱数、数値、エラー）
+3. 識別子の一覧
+4. 状態（state）の形
+5. 操作：`newGame` と `step`
+6. 局面（phase）と入力待ち（pending）
+7. 1年の流れと、イベントが出る順番
+8. イベントの一覧
+9. 規則の補助関数（`Dopa.engine`）
+10. 表示の補助関数（`Dopa.view`）
+11. 保存データ（`Dopa.save`、`dopadama.v1`）
+12. 画面ID（`?screen=`）と仮の状態（`Dopa.fixtures`、`?seed=`）
+13. 画面の土台（`Dopa.ui`）と自己テスト（`?selftest`）の DOM の約束
+14. バランス検証の入口（`Dopa.sim`、`?sim`、`tools/sim.mjs`）
+15. 仮のエンジン（T-201）の決まり
+16. config.js に足すもの
+17. 変更の記録
+
+## 1. 全体の形
+
+ソースはモジュールではなく、`globalThis.Dopa` という1つの名前空間に登録する普通のスクリプトです（`docs/dev-plan.md` 8節）。読み込み順は `src/engine/order.json` → `src/ui/order.json`。
+
+| 名前 | 持ち主 | 中身 |
+| --- | --- | --- |
+| `Dopa.config`、`Dopa.createConfig`、`Dopa.configPatches` | dev-engine | ゲームの数値（T-007 で作成済み） |
+| `Dopa.engine` | dev-engine | 状態と操作（`newGame`、`step`）と、規則の補助関数 |
+| `Dopa.view` | dev-engine | 表示の補助関数（ランク、km/h、学年の呼び名など）。規則は持たない |
+| `Dopa.save` | dev-engine | 保存データの形の作成・読み込み・追加・削除（純粋な関数）。localStorage には触らない |
+| `Dopa.fixtures` | dev-engine | `?screen=` で画面を直接開くときの仮の状態 |
+| `Dopa.sim` | dev-engine | 多数回の自動プレイ（`?sim` と `tools/sim.mjs` で共通） |
+| `Dopa.ui` | dev-ui | 画面の登録と切り替え、自己テスト |
+
+UI の基本の動き：
+
+```js
+let { state, events } = Dopa.engine.newGame({ seed, now: Date.now() });
+// state.pending を見て入力を集め、行動（action）を作る
+({ state, events } = Dopa.engine.step(state, { type: 'chooseMode', mode: 'normal' }));
+// events を順に演出し、終わったら state.phase に対応する画面を描く
+```
+
+UI は `state` を読むだけで、書き換えない。localStorage の読み書き（try/catch で包む）は UI が受け持ち、形は `Dopa.save` に任せる。
+
+## 2. 共通の決まり
+
+### config の受け渡し
+
+- エンジンの関数（`Dopa.engine`、`Dopa.view`、`Dopa.save`、`Dopa.fixtures`、`Dopa.sim`）はすべて、**最後の引数**で config を受け取る。省略したら `Dopa.config`
+- 1回のプレイでは、`newGame` と、そのあとのすべての `step` に同じ config を渡す（state は config を持たない）
+- 参照モードは `Dopa.createConfig(Dopa.configPatches.reference)` で作った config を渡す
+- UI は通常、config を渡さない（`Dopa.config` を使う）。表示用の名前（`config.modes[id].label` など）は UI が `Dopa.config` から直接読んでよい
+
+### 純粋さと乱数
+
+- `newGame` と `step` は純粋な関数。引数の state を書き換えず、新しい state を返す。同じ state・同じ action・同じ config なら、必ず同じ結果（state と events）になる
+- 乱数の状態は `state.rng` に入れる（JSON にできる値。中身はエンジンだけが読む）。`Math.random` と時刻は使わない
+- state は `JSON.parse(JSON.stringify(state))` で写しても、そのまま続きを遊べる（関数、`undefined`、`NaN`、`Infinity`、循環参照を入れない）
+- 例外：作成日時。エンジンは時刻を読まないので、UI が `newGame({ now })` で渡す
+
+### 数値（D-022）
+
+- 能力は内部では小数のまま持つ。初期能力は整数
+- 規則（レギュラー判定、大学へ進む境目、スカウト評価、指名確率など）は小数のまま計算する
+- 画面に出すときは切り捨て（`Math.floor`）。ランクも切り捨てた値で決める（79.9 は A）
+- 確率と倍率は小数（12% は 0.12）
+
+### エラー
+
+- `step` に、いまの `state.pending.type` と違う種類の行動や、形の正しくない行動を渡すと、例外（`Error`）を投げる。state は変わらない
+- 例外には `code` を付ける：`'BAD_PHASE'`（いまは受け付けない種類）、`'BAD_ACTION'`（中身が正しくない。名前が長すぎる、候補にない番号など）
+- UI は `state.pending` に書かれた種類の行動だけを送る。名前の確かめには `Dopa.engine.validateName` を先に使う
+
+## 3. 識別子の一覧
+
+config.js の名前と同じ（D-025）。
+
+| 種類 | 識別子 | config.js の場所 |
+| --- | --- | --- |
+| モード | `normal` 通常 / `easy` 接待 / `veryEasy` 超接待 | `modes` |
+| 段階 | `elementary` 小学 / `junior` 中学 / `high` 高校 / `university` 大学 / `workHigh` 社会人（高卒） / `workUniv` 社会人（大卒） | `timeline.stages` |
+| 学校の種類 | `public` 普通 / `elite` 強豪 / `rising` 急成長新設 / `poor` 貧乏 / `kids` 小学校の地元チーム | `schools.types` |
+| 投手か野手か | `pitcher` / `batter` | `player.positions[*].kind` |
+| 守備位置 | `pitcher` 投手 / `catcher` 捕手 / `first` 一塁手 / `second` 二塁手 / `third` 三塁手 / `short` 遊撃手 / `outfield` 外野手 | `player.positions` |
+| 投手の型 | `power` 速球派 / `finesse` 技巧派 | `player.pitcherStyles` |
+| 能力（野手） | `contact` ミート / `power` パワー / `speed` 走力 / `arm` 肩力 / `defense` 守備 / `eye` 選球眼 | `player.stats.batter` |
+| 能力（投手） | `velocity` 球速 / `control` 制球 / `stamina` スタミナ / `breaking` 変化球 / `stuff` 球威 | `player.stats.pitcher` |
+| 成長型 | `early` 早熟 / `normal` 普通 / `late` 晩成 | `growthTypes` |
+| スロットの役 | `miss` 空振り / `grounder` ゴロ / `single` ヒット / `double` 二塁打 / `triple` 三塁打 / `homeRun` 本塁打 / `grandSlam` 満塁弾 | `slot.outcomes` |
+| 大会の結果（段） | 0 `localOut` 地方で敗退 / 1 `localTop8` 地方ベスト8 / 2 `localWin` 地方優勝 / 3 `nationalTop8` 全国ベスト8 / 4 `nationalWin` 全国優勝 | `tournament.tiers`（並びの番号が段） |
+| 貧乏校のその年 | `jackpot` 大当たり年 / `normal` ふつうの年 / `bust` 外れ年 | `schools.poorLuck` |
+| ドラフトの種類・ルート | `high` 高卒 / `university` 大卒 / `workHigh` 高卒社会人 / `workUniv` 大卒社会人 | `draft.lines` |
+| 特殊能力（通常） | `talent:<能力>`（例：`talent:power` 長打の才）。11種 | `abilities.talent.names` |
+| 特殊能力（レア） | `practiceDemon` 練習の鬼 / `bigStage` 大舞台の申し子 / `scoutFavorite` スカウト注目株 / `zoneBody` ゾーン体質 / `limitless` 伸びしろ無限 / `reliableSenior` 頼れる先輩 | `abilities.rare` |
+| 特殊能力（マイナス） | `injuryProne` ケガがち / `chokes` 本番に弱い / `streaky` 波が大きい / `plateau` 伸び悩み | `abilities.minus` |
+
+能力の並び（リールの並び、表示の並び）は `config.player.stats[kind]` の順。
+
+## 4. 状態（state）の形
+
+```js
+State = {
+  v: 1,                      // 状態の形の版
+  seed: 12345,               // newGame の seed（0〜4294967295 の整数に直したもの）
+  rng: { /* 乱数の状態。エンジンだけが読む */ },
+  createdAt: 1764900000000,  // newGame の now（ミリ秒）。省略時は 0
+  phase: 'spin',             // 6節
+  pending: { type: 'spin', reels: 6 },  // 6節。phase が 'result' のときは null
+  mode: 'normal',            // モード。モード選択の前は null
+  player: Player | null,     // 選手作成の前は null
+  teammates: TeammateEntry[],// 連れていくチームメイト（0〜3人）
+  teammateBonus: 0.09,       // 成長ボーナスの合計（上限15%を適用したあと、0〜0.15）
+  career: Career | null,     // 小1が始まる前は null
+  result: SavedPlayer | null,// phase が 'result' になったら入る（11節の形）
+}
+
+Player = {
+  id: 'p3k9x0a2',            // 'p' で始まる英数字。newGame の opts.id、なければ乱数で決める
+  name: 'ドパ太郎',
+  kind: 'batter',            // 'batter' | 'pitcher'
+  position: 'short',
+  pitcherStyle: null,        // 投手なら 'power' | 'finesse'、野手は null
+  growthType: 'late',        // 最初から決まっている。growthTypeRevealed が false の間、UI は見せない
+  growthTypeRevealed: false, // 中学の終わりに true になる
+  genius: false,             // 天才型か（超接待の天才型も true。中身の違いは mode で分かる）
+  initialStats: { contact: 17, power: 9, ... },   // 作成時の能力（整数）
+  stats: { contact: 23.4, power: 12.0, ... },     // いまの能力（小数あり、0〜モードの上限）
+  abilities: AbilityEntry[], // 持っている特殊能力（最大5つ、得た順）
+}
+
+AbilityEntry = {
+  id: 'talent:power',        // 3節の識別子
+  kind: 'talent',            // 'talent' | 'rare' | 'minus'
+  source: 'homeRun',         // 'start' 作成時 | 'homeRun' 本塁打以上 | 'inspiration' ひらめき | 'inherit' 継承
+  from: null,                // 継承なら { id, name }（チームメイト）、ほかは null
+  stage: 'junior', year: 2,  // 得た段階と学年（作成時は stage: null, year: 0）
+}
+
+TeammateEntry = {
+  id, name, kind, position,  // 保存データ（SavedPlayer）から写す
+  abilities: ['bigStage', 'talent:arm'],  // 保存データの特殊能力の識別子
+  highSchoolDrafted: true,   // 高卒で指名されたか（継承率+5%）
+  eval: TeammateEval,        // 9節 teammateEval の戻り値
+  inherited: null,           // このプレイで受け継いだ特殊能力の識別子。1人1つまで
+}
+
+Career = {
+  stage: 'high',             // いまの段階
+  year: 2,                   // その段階の何年目か（1始まり）
+  spin: 11,                  // 通算で何年目か（小1が1。いまの年を含む。最大18）
+  school: School,            // いまの所属
+  regular: true,             // レギュラーか（一度取れば段階の終わりまで外れない）
+  zoneYears: 0,              // ドパゾーンの続いている年数（0 はゾーン外、最大3）
+  luck: null,                // 今年の貧乏校の当たり年（'jackpot' | 'normal' | 'bust'）。貧乏校以外は null
+  stages: StageRecord[],     // 通った段階の記録。最後の要素がいまの段階
+}
+
+School = {
+  type: 'elite',             // 学校の種類
+  stage: 'high',
+  name: '青嵐学園',           // 架空の名前（乱数で決める。実在の名前は使わない）
+  label: '強豪私立高',        // config.schools.names の呼び名（kids は config.schools.types.kids.label）
+}
+
+StageRecord = {
+  stage: 'high',
+  school: School,
+  regularYear: 1,            // レギュラーを取った学年。取れていなければ null
+  years: YearRecord[],       // その段階で始まった年の記録
+  bestTier: 3,               // その段階の大会の最高成績（段 0〜4）。一度も出ていなければ -1
+  tournamentScout: null,     // 段階が終わったときに確定する「大会の実績」のスカウト点（下記）。終わるまで null
+  draft: DraftResult | null, // その段階の最後にドラフトがあれば、その結果
+}
+
+YearRecord = {
+  year: 1,
+  spin: 10,
+  regular: true,             // その年のスピンの時点でレギュラーだったか
+  luck: null,                // 貧乏校の当たり年
+  zone: false,               // その年がドパゾーン中だったか
+  injured: false,            // ケガがちで全リールが空振りになったか
+  tier: 2,                   // その年の大会の結果（段）。出ていなければ null
+}
+
+DraftResult = {
+  kind: 'high',              // ドラフトの種類
+  age: 18,
+  scout: ScoutBreakdown,     // 9節
+  line: 71,                  // 指名ライン（モードの補正を足したあと）
+  chance: 0.62,              // 指名される確率
+  drafted: true,
+  rank: 3,                   // 指名順位 1〜6、育成は 'development'、指名漏れは null（D-002）
+  team: { index: 4, name: '…' } | null,  // 指名した球団（config.draft.teams の番号と名前）。指名漏れは null
+}
+```
+
+**大会の実績のスカウト点（`tournamentScout`）**：段階の中で一度でも大会に出たら「最高成績の段のスカウト点 × 下剋上の倍率（貧乏校だけ2倍）」。一度も出なかったら −3（D-016）。学校のスカウト補正はどちらの場合も別に足す（9節 `scoutBreakdown`）。ただし参照モードでは、一度も出なかったときに学校のスカウト補正を足さない（参照シミュレーションに合わせる。D-016）。
+
+## 5. 操作：`newGame` と `step`
+
+### `Dopa.engine.newGame(opts, config?)` → `{ state, events }`
+
+| opts のキー | 必須 | 中身 |
+| --- | --- | --- |
+| `seed` | 必須 | 整数。`>>> 0` で 0〜4294967295 に直して使う |
+| `now` | 任意 | 作成日時（ミリ秒）。省略時は 0。UI は `Date.now()` を渡す |
+| `id` | 任意 | 選手のID。省略時は乱数で決める（同じ seed なら同じID） |
+| `teammateBonus` | 任意（sim 専用） | 成長ボーナスの合計を直接決める（0〜0.15）。指定すると、チームメイト選択で誰も選ばなくてもこの値を使う。UI は使わない |
+
+返す state は `phase: 'mode'`、`events` は空の配列。
+
+### `Dopa.engine.step(state, action, config?)` → `{ state, events }`
+
+行動（action）の種類は、`state.pending.type` と同じ名前です。
+
+| action | 形 | 受け付ける phase |
+| --- | --- | --- |
+| モードを選ぶ | `{ type: 'chooseMode', mode: 'normal' }` | `mode` |
+| 選手を作る | `{ type: 'createPlayer', name: 'ドパ太郎', position: 'short' }` | `create` |
+| チームメイトを選ぶ | `{ type: 'chooseTeammates', teammates: SavedPlayer[] }`（0〜3人。同じ選手を何人分入れてもよい） | `teammates` |
+| 進学先を選ぶ | `{ type: 'chooseSchool', index: 0 }`（`pending.offers` の番号） | `school` |
+| スピンする | `{ type: 'spin' }` | `spin` |
+| 大会を戦う | `{ type: 'playTournament' }` | `tournament` |
+| ドラフト会議 | `{ type: 'draft' }` | `draft` |
+
+- `createPlayer` の名前は `validateName` で整えたもの（前後の空白を除く）を使う。空、または `config.player.nameMaxLength`（8）文字を超えると `BAD_ACTION`。文字数は `Array.from(name).length` で数える
+- `chooseTeammates` の各要素は 11節の SavedPlayer。エンジンは必要な項目を `state.teammates` に写す（元の配列は保持しない）
+- `step` は、次にプレイヤーの入力が要るところまで進め、その間に起きたことを `events` に順に入れて返す
+
+## 6. 局面（phase）と入力待ち（pending）
+
+| phase | pending | 対応する画面 | 次へ |
+| --- | --- | --- | --- |
+| `mode` | `{ type: 'chooseMode', modes: ['normal', 'easy', 'veryEasy'] }` | `mode` | `create` |
+| `create` | `{ type: 'createPlayer', positions: ['pitcher', 'catcher', …], nameMaxLength: 8 }` | `create` | `teammates` |
+| `teammates` | `{ type: 'chooseTeammates', max: 3 }` | `teammates` | `spin`（小1が始まる） |
+| `school` | `{ type: 'chooseSchool', stage: 'high', offers: SchoolOffer[] }`（3つ） | `school` | `spin` |
+| `spin` | `{ type: 'spin', reels: 6 }`（野手6、投手5） | `play`（直前の events に `regularCheck` があれば先に `regular`） | `tournament` / `spin` / `school` / `draft` |
+| `tournament` | `{ type: 'playTournament', stage, year, localName, nationalName }` | `tournament` | `spin` / `school` / `draft` |
+| `draft` | `{ type: 'draft', kind: 'high', age: 18 }` | `draft` | `result` / `school` |
+| `result` | `null` | `result` | 終わり（もう一度遊ぶなら `newGame`） |
+
+```mermaid
+flowchart LR
+  mode --> create --> teammates --> spin
+  spin -->|大会のある年でレギュラー| tournament
+  spin -->|年の終わり| spin
+  tournament --> spin
+  spin -->|段階の終わり| school
+  tournament -->|段階の終わり| school
+  spin -->|ドラフトのある段階の終わり| draft
+  tournament -->|ドラフトのある段階の終わり| draft
+  school --> spin
+  draft -->|指名漏れで次の段階| school
+  draft -->|指名、または引退| result
+```
+
+```js
+SchoolOffer = {
+  index: 0,
+  school: School,                // 入学したらこの School になる（名前も決まっている）
+  regularBase: 50,               // レギュラーの基準の総合（段階の基準 + 学校の加減）。確定の学校は null
+  regularChance: 0.27,           // いまの総合でのレギュラー確率の目安（確定の学校は 1）。9節 regularChance と同じ値
+  growthRegular: 1.4,            // 練習での伸び（レギュラー）。貧乏校は null（毎年抽選）
+  growthBench: 0.3,              // 練習での伸び（控え）。貧乏校は null
+  scout: 2,                      // スカウト補正
+  tournamentFromYear: 1,         // 公式戦に出られる最初の学年（D-021 を当てはめたあと）
+  tournamentDist: [0.30, 0.30, 0.25, 0.10, 0.05],  // 勝ち上がりやすさ（チームメイト補正の前）
+  stars: { regular: 1, growth: 3, tournament: 3, scout: 3 },  // 表示用の★（16節。0 は「毎年抽選」）
+}
+```
+
+候補の並び順は、`public` が必ず先頭（index 0）、残り2つは乱数で決めた順。
+
+## 7. 1年の流れと、イベントが出る順番
+
+### 年の始め（エンジンが自動で行う）
+
+年が始まると、次の順でイベントを出してから `phase: 'spin'` で止まる。
+
+1. `yearStarted`
+2. `regularCheck`（下の条件のときだけ）
+3. `zone`（ドパゾーンの出入りがあったときだけ）
+4. `poorLuck`（貧乏校のときだけ）。大当たり年でゾーン外なら、続けて `zone`（`status: 'enter'`、`cause: 'jackpot'`）
+
+`regularCheck` を出す条件：
+
+- レギュラーの決まっていない学校（`regularOffset` が数値）で、まだレギュラーでない年は毎年
+- レギュラー確定の学校（`rising`、`poor`）は、1年目に1回だけ `guaranteed: true` で出す
+- 小学（`kids`）では出さない
+
+ドパゾーンの判定（参照シミュレーションと同じ）：ゾーン中なら 50% で続く（最長3年）、続かなければ終わる（その年は入り直しの判定をしない）。ゾーン外ならモードの確率（ゾーン体質なら2倍）で入る。
+
+### スピン（`spin`）
+
+1. `spin`（リールごとの役と伸び。ケガがちで全部空振りの年は `injured: true`）
+2. 本塁打以上のリールで「〇〇の才」を得たら `abilityGained`（`source: 'homeRun'`）。5つ持っていたら `abilityMissed`
+3. この年に大会があり、レギュラーで、出場できる学年なら `phase: 'tournament'` で止まる
+4. 大会がある年なのに出られないときは `tournamentSkipped` を出し、「年の終わり」へ
+5. 大会がない年（小1〜小5）は、そのまま「年の終わり」へ
+
+### 大会（`playTournament`）
+
+1. `tournament`（結果の段、伸び、下剋上、本番に弱いで下がったか）
+2. 「年の終わり」へ
+
+### 年の終わり（エンジンが自動で行う）
+
+段階の最終年でなければ、次の年の「年の始め」へ。最終年なら次の順：
+
+1. 節目の段階（`elementary`、`junior`、`high`、`university`）なら `milestone`、続いて
+    1. 克服：マイナス能力ごとに 20% で `abilityLost`（`reason: 'overcome'`）
+    2. ひらめき：通常（15%）、レア（5%）の順に独立に抽選し（D-019、貧乏校は2倍）、得たら `abilityGained`（`source: 'inspiration'`）
+    3. 継承：チームメイトの並び順に1人ずつ抽選し、得たら `abilityGained`（`source: 'inherit'`、`from` 付き）
+2. 中学の終わりなら `growthTypeRevealed`
+3. `stageEnded`（その段階の最高成績と大会の実績が確定）
+4. その段階にドラフトがあれば `phase: 'draft'` で止まる（節目の抽選はドラフトより前に済ませる。高3・大学4年の節目で得た特殊能力はスカウト評価に入る。D-026 で決定）
+5. ドラフトがなければ、次の段階の進学先を選ぶ `phase: 'school'` で止まる（小学の次は中学、中学の次は高校）
+
+### ドラフト（`draft`）
+
+1. `draft`（指名されたか、順位、球団、スカウト評価の内訳）
+2. 指名されたら `gameEnded`、`phase: 'result'`
+3. 指名漏れなら
+    - 高校：`routeDecided`（総合が `draft.universityThreshold` 以上なら `university`、未満なら `workHigh`）→ `phase: 'school'`
+    - 大学：`routeDecided`（`workUniv`）→ `phase: 'school'`
+    - 社会人（`workHigh`、`workUniv`）：`gameEnded`（`drafted: false`、引退）→ `phase: 'result'`
+
+### 各行動の events の例
+
+| 行動 | events の並び（例） |
+| --- | --- |
+| `chooseMode` | `modeChosen` |
+| `createPlayer` | `playerCreated`、（天才型なら）`geniusRevealed`、（最初から持つ特殊能力ごとに）`abilityGained` |
+| `chooseTeammates` | `teammatesJoined`、`stageStarted`（小学、`kids`）、`yearStarted`、（あれば）`zone` |
+| `chooseSchool` | `stageStarted`、`yearStarted`、`regularCheck`、`zone`、`poorLuck` |
+| `spin`（大会なしの年） | `spin`、`abilityGained`…、`yearStarted`、`zone`… |
+| `spin`（大会のある年） | `spin`、`abilityGained`…（ここで止まり、phase は `tournament`） |
+| `playTournament`（段階の最終年） | `tournament`、`milestone`、`abilityLost`…、`abilityGained`…、`growthTypeRevealed`、`stageEnded` |
+| `draft`（指名漏れ） | `draft`、`routeDecided` |
+| `draft`（指名） | `draft`、`gameEnded` |
+
+## 8. イベントの一覧
+
+すべてのイベントは `type` を持つ。UI は知らない `type` を読み飛ばす（エンジンが種類を足しても壊れないようにする）。
+
+| type | 中身 | いつ |
+| --- | --- | --- |
+| `modeChosen` | `mode` | モードを選んだ |
+| `playerCreated` | `player`（Player の写し） | 選手を作った。抽選演出に使う |
+| `geniusRevealed` | `mode`、`initialBonus`（初期能力の上乗せ） | 天才型が出た（金色の演出） |
+| `abilityGained` | `ability`（AbilityEntry）、`source`、`from`（継承なら `{ id, name }`、ほかは null） | 特殊能力を得た。継承の演出は `from` の名前を出す |
+| `abilityMissed` | `abilityId`、`source`、`reason: 'full'` | 得られるはずが、5つ持っていて得られなかった |
+| `abilityLost` | `abilityId`、`reason: 'overcome'` | マイナス能力を克服した |
+| `teammatesJoined` | `teammates: [{ id, name, evalRank, bonus }]`、`bonusTotal` | チームメイトが決まった（0人でも出す） |
+| `stageStarted` | `stage`、`school`（School） | 段階が始まった |
+| `yearStarted` | `stage`、`year`、`spin`、`grade`（`'小1'` など。10節 `gradeLabel`） | 年が始まった |
+| `regularCheck` | `chance`（0〜1）、`success`、`guaranteed` | レギュラー判定（7節の条件） |
+| `zone` | `status: 'enter' \| 'continue' \| 'end'`、`years`（続いている年数。end は 0）、`cause: 'roll' \| 'jackpot'`（enter のときだけ。ほかは null） | ドパゾーンに入った、続いた、終わった |
+| `poorLuck` | `luck`（`'jackpot' \| 'normal' \| 'bust'`）、`growthMult`、`zone`（大当たりでゾーン突入なら true） | 貧乏校のその年 |
+| `spin` | 下記 Reel の配列 `reels`、`injured`、`zone`、`mult`、`multParts` | スピンした |
+| `tournamentSkipped` | `reason: 'notRegular' \| 'notYet'`（notYet は新設で公式戦にまだ出られない） | 大会の年なのに出られなかった |
+| `tournament` | 下記 | 大会を戦った |
+| `milestone` | `stage` | 節目の抽選を始める（ひらめき・克服・継承の演出の区切り） |
+| `growthTypeRevealed` | `growthType` | 成長型が分かった（中学の終わり） |
+| `stageEnded` | `stage`、`bestTier`（-1〜4）、`tournamentScout` | 段階が終わった |
+| `draft` | DraftResult の全項目 | ドラフト判定をした |
+| `routeDecided` | `from`（`'high' \| 'university'`）、`next`（`'university' \| 'workHigh' \| 'workUniv'`）、`overall`（判定に使った総合）、`threshold`（高校のときだけ。大学は null） | 指名漏れのあと、次の進路が自動で決まった |
+| `gameEnded` | `route`（最後に受けたドラフトの種類）、`drafted`、`draftRank`（1〜6、`'development'`、null） | 1プレイが終わった。このあと `state.result` が入る |
+
+```js
+// spin イベント
+{
+  type: 'spin',
+  reels: [
+    {
+      stat: 'power',          // リールに対応する能力（config.player.stats[kind] の順）
+      outcome: 'homeRun',     // 役
+      roll: 11,               // 役の伸び（整数、倍率の前）
+      gain: 13.2,             // 実際に足した量（倍率、80以上の半減、上限を当てたあと。小数）
+      before: 61.5,
+      after: 74.7,
+      halved: false,          // 80以上の半減がかかったか
+      capped: false,          // モードの上限で切られたか
+    },
+    // …
+  ],
+  injured: false,             // ケガがちで全リール空振り
+  zone: true,                 // ドパゾーン中のスピンか
+  mult: 1.2,                  // 伸びにかかった倍率の積（80以上の半減は含まない）
+  multParts: {                // mult の内訳（すべて掛け算）
+    growthType: 1.0,          // 成長型（伸び悩みの −0.1 を引いたあと）
+    school: 1.1,              // 練習での伸び（レギュラー / 控え。貧乏校は当たり年の倍率）
+    teammates: 1.09,          // 1 + 成長ボーナス合計
+    mode: 1.0,                // モードの成長の補正
+  },
+}
+
+// tournament イベント
+{
+  type: 'tournament',
+  stage: 'high', year: 3,
+  localName: '…地方大会', nationalName: '…全国大会',   // 架空の大会名（16節）
+  tier: 3,                    // 結果の段（0〜4）
+  tierId: 'nationalTop8',
+  naturalTier: 4,             // 本番に弱いで下がる前の段（下がっていなければ tier と同じ）
+  choked: true,               // 本番に弱いで1段下がったか
+  upset: false,               // 下剋上（貧乏校）で伸びとスカウト点が2倍になったか（地方で敗退なら false）
+  growth: 4,                  // 全能力に足す前の伸び（段の伸び × 下剋上 × モードの補正）
+  gains: { contact: 4, power: 2, … },  // 能力ごとに実際に足した量（80以上の半減と上限のあと）
+  bestTier: 4,                // この段階の最高成績（この大会を含む）
+}
+```
+
+## 9. 規則の補助関数（`Dopa.engine`）
+
+| 関数 | 戻り値 | 用途 |
+| --- | --- | --- |
+| `newGame(opts, config?)` | `{ state, events }` | 5節 |
+| `step(state, action, config?)` | `{ state, events }` | 5節 |
+| `validateName(name, config?)` | `{ ok, name, error }`（`name` は整えた名前、`error` は `'empty' \| 'tooLong' \| null`） | 選手作成の入力欄 |
+| `teammateEval(savedPlayer, config?)` | TeammateEval（下記） | チームメイト選択のカード、選手名鑑 |
+| `teammateBonusTotal(savedPlayers, config?)` | 数（0〜0.15） | チームメイト選択の「合計」表示 |
+| `regularChance(overall, schoolType, stage, config?)` | 0〜1（確定の学校は 1） | 進学先カードの目安 |
+| `scoutBreakdown(state, config?)` | ScoutBreakdown | ドラフト会議・プレイ画面の内訳表示 |
+| `draftChance(scoutTotal, draftKind, mode, config?)` | 0〜1 | 内訳表示の「指名確率の目安」 |
+| `toSavedPlayer(state, config?)` | SavedPlayer | `phase: 'result'` の state から保存データを作る（`state.result` と同じもの） |
+| `kind` | `'real'` | 本物のエンジンの印（15節） |
+
+```js
+TeammateEval = {
+  overall: 64.3,         // 保存時の総合
+  potentialAdjust: 8,    // 伸びしろ補正（保存データの値）
+  score: 72.3,           // 総合 + 伸びしろ補正
+  rank: 'A',             // 評価ランク（score を切り捨ててランクにする）
+  bonus: 0.06,           // 1人あたりの成長ボーナス（ランクの値 + 頼れる先輩なら 0.02）
+}
+
+ScoutBreakdown = {
+  average: 58.2,         // 全能力の平均
+  top2: 71.5,            // 上位2能力の平均
+  base: 64.85,           // average × 0.5 + top2 × 0.5
+  tournament: 3,         // 大会の実績（その段階の最高成績のスカウト点 × 下剋上。未出場は −3）
+  school: 2,             // 学校のスカウト補正
+  abilities: 1.5,        // 特殊能力の補正の合計（スカウト注目株の+2を含む）
+  total: 71.35,          // 合計（ドラフト判定に使う値）
+}
+```
+
+- `teammateBonusTotal` は、各人の `bonus`（頼れる先輩の+2%を含む）を足して上限 `teammates.bonusCap` をかける（D-020）
+- `scoutBreakdown(state)` は、いまの段階（`state.career.stages` の最後）について計算する。段階の途中なら「その時点で一度も出ていなければ −3」として計算する
+- 伸びしろ補正は保存時に決まる（11節）。`teammateEval` は保存データの `potentialAdjust` をそのまま使う
+
+## 10. 表示の補助関数（`Dopa.view`）
+
+規則は持たない。数値の見せ方だけを決める。
+
+| 関数 | 戻り値 | 例 |
+| --- | --- | --- |
+| `statValue(v)` | 整数（切り捨て） | 79.9 → 79 |
+| `rank(v, config?)` | `'S'`〜`'G'`（切り捨てた値で決める） | 79.9 → `'A'` |
+| `overall(stats)` | 全能力の平均（小数。規則で使う値と同じ） | |
+| `overallRank(stats, config?)` | 総合のランク | |
+| `velocityKmh(v, config?)` | 整数 km/h。`Math.min(160, Math.floor(110 + v × 0.5))` | 40 → 130 |
+| `gradeLabel(stage, year, config?)` | `'小1'`〜`'小6'`、`'中1'`〜`'中3'`、`'高1'`〜`'高3'`、`'大1'`〜`'大4'`、`'社会人1年目'`〜 | |
+| `abilityLabel(id, config?)` | 特殊能力の名前（`talent:power` → `'長打の才'`） | |
+| `abilityKind(id, config?)` | `'talent' \| 'rare' \| 'minus'` | |
+| `routeLabel(route, drafted, config?)` | `'高卒'`、`'大卒'`、`'高卒社会人'`、`'大卒社会人'`。`drafted` が false なら `'引退'`（16節の `draft.routeLabels`） | |
+| `draftRankLabel(rank)` | `'1位'`〜`'6位'`、`'育成'`、null なら `'指名なし'` | |
+| `sortPlayers(players, by)` | 並べ替えた新しい配列。`by`：`'new'`（作成の新しい順）/ `'old'` / `'eval'`（評価の高い順）/ `'overall'`（総合の高い順） | 選手名鑑 |
+
+モード・段階・学校の種類・守備位置・成長型・役・大会の段の名前は、`Dopa.config` の各 `label` を UI が直接読む。
+
+## 11. 保存データ（`Dopa.save`、`dopadama.v1`）
+
+localStorage のキーは `config.save.storageKey`（`'dopadama.v1'`）の1つだけ。値は Store の JSON。
+
+```js
+Store = {
+  v: 1,
+  players: SavedPlayer[],   // 保存した順（古い順）
+}
+
+SavedPlayer = {
+  v: 1,
+  // 基本
+  id: 'p3k9x0a2',
+  name: 'ドパ太郎',
+  kind: 'batter',
+  position: 'short',
+  pitcherStyle: null,
+  createdAt: 1764900000000,   // newGame の now
+  // 能力
+  stats: { contact: 71.25, … },   // 小数第2位に丸めた値
+  overall: 66.4,                  // 丸めた stats から計算した総合（小数第2位に丸める）
+  abilities: ['talent:power', 'bigStage'],   // 特殊能力の識別子（得た順）
+  // 素質
+  growthType: 'late',
+  genius: true,
+  // 経歴
+  career: [
+    {
+      stage: 'high',
+      school: { type: 'elite', name: '青嵐学園' },
+      regularYear: 1,                // レギュラーを取った学年。取れなければ null
+      tiers: [2, 3, 4],              // 毎年の大会成績（段）。出ていない年は null。配列の長さはその段階の年数
+      bestTier: 4,                   // -1〜4
+      draft: { kind: 'high', scout: 74.2, line: 71, drafted: true, rank: 2 } | null,  // ドラフトがあった段階だけ
+    },
+    // elementary から最後の段階まで
+  ],
+  // 結果
+  mode: 'normal',
+  route: 'high',              // 最後に受けたドラフトの種類
+  drafted: true,
+  draftRank: 2,               // 1〜6、'development'、指名漏れは null
+  team: '…',                  // 指名した球団の名前。指名漏れは null
+  draftAge: 18,               // 最後に受けたドラフトの年齢
+  potentialAdjust: 8,         // 伸びしろ補正（下記）
+  // つながり
+  teammates: [ { id: 'p…', name: '…', evalRank: 'B', inherited: 'bigStage' } ],  // inherited は受け継いだ特殊能力。なければ null
+}
+```
+
+伸びしろ補正（`potentialAdjust`）：
+
+- 通常モードで作った選手：指名されたドラフトの種類で `config.teammates.potentialAdjust` の値（high +8、university +3、workHigh +3、workUniv 0）。指名されなかったら −5（D-001）
+- 接待・超接待で作った選手：常に 0（指名漏れの −5 も付けない。D-006、D-024）
+
+関数（すべて純粋。引数を書き換えない）：
+
+| 関数 | 戻り値 | 中身 |
+| --- | --- | --- |
+| `Dopa.save.emptyStore()` | Store | `{ v: 1, players: [] }` |
+| `Dopa.save.parse(text, config?)` | `{ store, ok, error }` | JSON の文字列を読む。`null`・空・壊れた JSON・`v` が違うときは `store` に空の Store、`ok: false`、`error` に理由。形の正しくない選手は捨てる |
+| `Dopa.save.serialize(store)` | 文字列 | JSON にする |
+| `Dopa.save.addPlayer(store, player, config?)` | `{ store, overLimit, excess }` | 末尾に足す。同じ `id` があれば置き換える。`overLimit` は `players.length > config.save.maxPlayers`、`excess` は超えた人数。超えても足す（削除を促すのは UI。D-008） |
+| `Dopa.save.removePlayer(store, id)` | Store | その `id` の選手を除く |
+| `Dopa.save.findPlayer(store, id)` | SavedPlayer または null | |
+
+UI の受け持ち（T-302）：起動時に `localStorage.getItem(key)` を try/catch で読み、`parse` に渡す。保存は `serialize` して `setItem`（try/catch）。localStorage が使えないときは、メモリ上の Store で遊べるようにし、保存できないことを画面に出す。
+
+## 12. 画面ID（`?screen=`）と仮の状態（`Dopa.fixtures`、`?seed=`）
+
+### 画面IDの一覧
+
+| 画面ID | 企画書の画面 | 描くもの | 直接開いたときの仮の状態 |
+| --- | --- | --- | --- |
+| `title` | タイトル | ロゴ、はじめる、選手名鑑、遊び方 | なし |
+| `mode` | モード選択 | `pending.modes` | `newGame` 直後 |
+| `create` | 選手作成 | 名前、投手か野手か、守備位置。`playerCreated`・`geniusRevealed` の演出 | `mode` で `normal` を選んだ直後 |
+| `teammates` | チームメイト選択 | 保存した選手のカード、評価ランク、特殊能力、ボーナスの合計 | `create` のあと。`players` に見本の選手 |
+| `school` | 進学先選択 | `pending.offers` の3枚 | 最初の `phase: 'school'`（中学） |
+| `regular` | レギュラー発表 | 直前の events の `regularCheck`（と `poorLuck`、`zone`） | 高校の `chooseSchool` で `elite`（なければ `public`）を選んだ直後（下記） |
+| `play` | プレイ | 学年・所属・レギュラー、リール、能力一覧。直前の events の `spin` を止まった形で見せる | 2回目の `spin` を待つ状態（events は1回目の `spin` の結果） |
+| `tournament` | 大会 | `pending` の大会名。行動のあとは `tournament` イベント | 最初の `phase: 'tournament'`（小6） |
+| `draft` | ドラフト会議 | `pending.kind`、`scoutBreakdown`。行動のあとは `draft` イベント | 最初の `phase: 'draft'`（高校） |
+| `result` | 結果カード | `state.result`（SavedPlayer） | `phase: 'result'` まで進めた状態 |
+| `roster` | 選手名鑑 | 保存した選手の一覧、並べ替え、削除 | `players` に見本の選手 |
+| `howto` | 遊び方 | 本文（接待・超接待は小粒になること、データ消去で保存が消えること） | なし |
+| `sim` | バランス検証（`?sim`） | `Dopa.sim.overview` の表 | なし（14節） |
+
+### `Dopa.fixtures`
+
+| 関数 | 戻り値 |
+| --- | --- |
+| `Dopa.fixtures.forScreen(screenId, seed, config?)` | `{ state, events, players }`。`state` は上の表の状態（なしなら null）、`events` はその状態を作った最後の `step` の events（なければ空）、`players` は見本の SavedPlayer の配列（`teammates`・`roster` では6人、ほかは空） |
+| `Dopa.fixtures.samplePlayers(seed, count, config?)` | SavedPlayer の配列。`Dopa.sim.playOne` を seed から順にずらした値で回して作る |
+
+- `?seed=` がなければ seed は 1
+- 仮の状態は、`newGame({ seed, now: 0 })` から `Dopa.sim.autoAction`（14節、`policy: 'smart'`）で目的の局面まで進めて作る。選手は名前 `'ドパ太郎'`、守備位置は `config.player.positions` のキーの並びの `seed % 7` 番目、チームメイトなし
+- `regular` は、高校の進学先選びで `elite` を選んで（候補になければ `public`）進めた直後。どちらもレギュラーが確定しない学校なので、`regularCheck` に本当の判定が出る
+- 同じ seed なら毎回同じ状態になる（スクリーンショットが揺れない）
+- 知らない画面IDなら `{ state: null, events: [], players: [] }`
+
+UI は `?screen=X&seed=N` で開いたら、`Dopa.fixtures.forScreen(X, N)` の結果で画面 X を描く。そこから先の操作は、ふつうに `step` で続けてよい。
+
+## 13. 画面の土台（`Dopa.ui`）と自己テスト（`?selftest`）の DOM の約束
+
+`tools/shot.mjs`（T-005）と qa のテストが読む約束です。T-003 と T-005 で実装済みのものを正とします。
+
+### 画面の土台
+
+| 名前 | 中身 |
+| --- | --- |
+| `Dopa.ui.registerScreen(id, { render(root, ctx) })` | 画面を登録する。`render` は後片付けの関数を返してよい |
+| `Dopa.ui.listScreens()` | 登録した画面IDの配列（名前順）。`tools/shot.mjs` はこれで全画面を撮る |
+| `Dopa.ui.show(id, ctx)` | 画面を切り替える |
+| `Dopa.ui.parseParams(search)` | `{ screen, seed, selftest }`（`screen` の既定は `'title'`、`seed` は整数か null） |
+| `Dopa.ui.start()` | 起動。`src/ui/order.json` の最後の `boot.js` から呼ぶ |
+
+### DOM の目印
+
+| 目印 | 意味 |
+| --- | --- |
+| `html[data-boot-errors]` | 起動時のエラーの数（`'0'` なら問題なし） |
+| `pre#boot-errors` | エラーの本文（hidden） |
+| `html[data-ready="1"]` | 最初の画面を描き終えた |
+| `#app[data-screen]` | いま描いている画面ID |
+| `#app[data-screen-unknown]` | 知らない画面IDが指定された（そのときはタイトルを描く） |
+| `html[data-selftest]` | `?selftest` のとき。実行中は `running`、終わると `pass`（全項目合格）か `fail` |
+| `pre#selftest-result` | 自己テストの結果の JSON（hidden）：`{ screen, viewport: { width, height }, passed, failed, results: [{ name, ok, detail }] }` |
+| `[data-allow-overflow]` | この要素と子孫を「はみ出しなし」の検査から外す |
+| `[data-allow-scroll]` | `#app` の中にあれば「縦に1画面に収まる」の検査を外す（名鑑、遊び方など） |
+| CSS 変数 `--tap-min` | タップ領域の最小値（px）。自己テストが読む |
+
+自己テストの項目は `Dopa.ui.registerSelfTest(name, fn, { screen })` で足す（`src/ui/selftest.js` の先頭の説明どおり）。
+
+## 14. バランス検証の入口（`Dopa.sim`、`?sim`、`tools/sim.mjs`）
+
+ブラウザの `?sim` と `node tools/sim.mjs` は、同じ `Dopa.sim` を使う。`tools/sim.mjs` は `src/engine/order.json` の順にエンジンを `vm` で読み込んで呼ぶ。
+
+| 関数 | 戻り値 | 中身 |
+| --- | --- | --- |
+| `Dopa.sim.autoAction(state, opts, config?)` | action | いまの `pending` に対する自動の行動。`opts.policy`：`'smart'`（進学先を `config.sim.schoolChoice` で選ぶ）/ `'random'`。`opts.forcedSchools`（例 `{ high: 'elite' }`、候補になければ smart で選ぶ）。モードは `opts.mode`、チームメイトは `opts.teammates`（SavedPlayer[]、既定は空） |
+| `Dopa.sim.playOne(opts, config?)` | `{ state, saved }` | `newGame({ seed: opts.seed, now: 0, teammateBonus: opts.teammateBonus })` から `autoAction` で最後まで進める。`saved` は SavedPlayer |
+| `Dopa.sim.run(opts, config?)` | SimReport | `opts`：`n`（人数）、`seed`（先頭の seed。i 人目は seed + i）、`mode`、`teammateBonus`、`policy`、`forcedSchools` |
+| `Dopa.sim.overview(opts, config?)` | `{ rows: SimReport[] }` | 3モード × チームメイトボーナス 0・0.09・0.15 の9行。`opts`：`n`、`seed` |
+
+```js
+SimReport = {
+  n: 15000, mode: 'normal', teammateBonus: 0.09, seed: 1,
+  draftRate: 0.60,                    // 指名率（0〜1）
+  routes: {                           // ルート別（指名されたもの）と指名漏れ
+    high:       { count, rate, meanOverall, meanEval },   // meanOverall は指名時の総合の平均、meanEval は補正後の評価の平均
+    university: { count, rate, meanOverall, meanEval },
+    workHigh:   { count, rate, meanOverall, meanEval },
+    workUniv:   { count, rate, meanOverall, meanEval },
+    undrafted:  { count, rate, meanOverall, meanEval },
+  },
+  finalOverall: { mean, p50, p99, max },   // 最終総合
+  extra: { },                              // 任意（不変条件の判定に使う集計など。dev-engine が自由に足す）
+}
+```
+
+- `tools/sim.mjs` の出力の形（不変条件ごとの合否など）は dev-engine が決める（T-109）
+- 参照モード：`Dopa.sim.run(opts, Dopa.createConfig(Dopa.configPatches.reference))`
+
+### ブラウザの `?sim`
+
+- `?sim` は `?screen=sim` と同じ画面を開く
+- 人数：`?sim=5000` のように値があればその人数、`?sim` だけなら `config.sim.browser.defaultN`、`?screen=sim` で開いたら `config.sim.browser.screenN`（スクリーンショット用に小さく）
+- `?seed=` があれば `opts.seed` に使う。なければ 1
+- 画面は `Dopa.sim.overview` の9行を表にする（指名率、ルート別、最終総合 p50・p99・max）
+
+## 15. 仮のエンジン（T-201）の決まり
+
+- 置き場所は `src/ui/fake-engine.js`（dev-ui の持ち場）。`src/ui/order.json` の先頭に置く
+- `Dopa.engine` がないか、`Dopa.engine.kind !== 'real'` のときだけ、`Dopa.engine`、`Dopa.view`、`Dopa.save`、`Dopa.fixtures`、`Dopa.sim` を仮のもので置き換える。仮のものは `Dopa.engine.kind = 'fake'`
+- dev-engine は、`step` が1プレイを最後まで進められるようになった時点（T-108）で `Dopa.engine.kind = 'real'` を付ける。それまでは付けない（ブラウザでは仮のエンジンが使われる）
+- 仮のエンジンは、この文書の形どおりの state・events・pending を返す。数値の正しさは問わないが、全画面へ進めること、同じ seed で同じ結果になることは守る
+- 仮のエンジンも `Dopa.config` の識別子と名前を使う
+- M3（T-301）で `src/ui/fake-engine.js` を消す
+
+## 16. config.js に足すもの
+
+M1 の各タスクで dev-engine が足す。名前はこのとおりにする（UI が読む）。値は架空の名前で、実在の大会名・球団名・既存の野球ゲームの能力名を使わない（D-011、D-003）。
+
+| キー | 中身 | タスク |
+| --- | --- | --- |
+| `schools.types.<type>.stars` | `{ regular, growth, tournament, scout }`。値は下の表 | T-103 |
+| `schools.namePool` | 学校の架空の名前を作る材料（形は dev-engine が決める）。小学のチームの名前も含む | T-103 |
+| `tournament.names` | 段階ごとの `{ local, national }` の架空の大会名 | T-104 |
+| `draft.teams` | 架空の12球団の名前の配列（D-003） | T-105 |
+| `draft.routeLabels` | `{ high: '高卒', university: '大卒', workHigh: '高卒社会人', workUniv: '大卒社会人', undrafted: '引退' }` | T-105 |
+| `sim.browser` | `{ defaultN: 2000, screenN: 200 }` | T-109 |
+| 参照モードの切り替え | 特殊能力・ポジションの初期ボーナス・継承を切る指定（`configPatches.reference` に足す） | T-109 |
+
+進学先の★（1〜3。0 は「毎年抽選」）：
+
+| 種類 | regular | growth | tournament | scout |
+| --- | --- | --- | --- | --- |
+| `public` | 2 | 2 | 2 | 1 |
+| `elite` | 1 | 3 | 3 | 3 |
+| `rising` | 3 | 2 | 1 | 2 |
+| `poor` | 3 | 0 | 1 | 1 |
+
+## 17. 変更の記録
+
+| 日付 | 変更 | 承認 |
+| --- | --- | --- |
+| 2026-12-05 | 初版（T-006） | PM |
+| 2026-12-05 | 7節：節目の抽選をドラフトより前に行う件を「POの確認待ち」から「D-026 で決定」に直す（PO受け入れ） | PM |

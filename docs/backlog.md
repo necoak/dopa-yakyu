@@ -9,13 +9,13 @@ D-013により、実行部隊はPOが直接起動する。割り当て順は下�
 | ID | タスク | 担当 | 依存 | 状態 | 完了条件 |
 | --- | --- | --- | --- | --- | --- |
 | T-000 | 体制の試運転：PMが実行部隊を1体起動できるか、定義の model と effort が効くか、許可の確認で止まらないかを確かめる（T-001をその1体にやらせる） | pm | — | 完了 | 結果が `docs/decisions.md` に記録され、だめなら「POが直接起動する」形に切り替え済み（D-013：PMに Agent ツールがなく起動不可。POが直接起動する形に切り替え） |
-| T-001 | 環境確認（Node、Python、`$CHROME_PATH`、`git push --dry-run`）を `docs/status.md` に記録 | pmo | — | 未着手 | 4項目の結果が書かれている |
-| T-002 | ファイル構成、`globalThis.Dopa` 名前空間、テスト用の読み込み関数、`node --test tests/` が動く | dev-engine | — | 未着手 | 空のテストが1本通る |
-| T-003 | `tools/build.mjs` と `src/index.html` の雛形。`dist/index.html` が1枚でできる | dev-ui | — | 未着手 | ファイルを直接開いて空の画面が出る |
-| T-004 | `tools/check.mjs`（1枚、外部URLなし、500KB以下、viewport、禁止語） | qa | T-003 | 未着手 | わざと外部URLを入れると失敗する |
-| T-005 | `tools/shot.mjs`（ヘッドレスChromeで `?screen=` ごとに2サイズ撮影、`?selftest` の結果を読む） | dev-ui | T-003 | 未着手 | 雛形の画面のスクリーンショットが撮れる |
-| T-006 | `docs/api.md`：状態の形、操作、イベント、画面の一覧 | pm（dev-engine、dev-ui と相談） | — | 未着手 | 企画書の1プレイの流れをすべて表せる |
-| T-007 | `src/engine/config.js`：企画書の全数値を1ファイルに | dev-engine | T-002 | 未着手 | 企画書の表ごとに対応がコメントで分かる |
+| T-001 | 環境確認（Node、Python、`$CHROME_PATH`、`git push --dry-run`）を `docs/status.md` に記録 | pmo | — | 完了 | 4項目の結果が書かれている（`docs/status.md` に記録済み） |
+| T-002 | ファイル構成、`globalThis.Dopa` 名前空間、テスト用の読み込み関数、`node --test tests/` が動く | dev-engine | — | 完了 | 空のテストが1本通る（QA合格。`docs/qa/log.md`） |
+| T-003 | `tools/build.mjs` と `src/index.html` の雛形。`dist/index.html` が1枚でできる | dev-ui | — | 完了 | ファイルを直接開いて空の画面が出る（QA合格。`docs/qa/log.md`） |
+| T-004 | `tools/check.mjs`（1枚、外部URLなし、500KB以下、viewport、禁止語） | qa | T-003 | 完了 | わざと外部URLを入れると失敗する（qa が作成。外部URL・禁止語を入れると失敗することを実演して合格。`docs/qa/log.md`） |
+| T-005 | `tools/shot.mjs`（ヘッドレスChromeで `?screen=` ごとに2サイズ撮影、`?selftest` の結果を読む） | dev-ui | T-003 | 完了 | 雛形の画面のスクリーンショットが撮れる（QA合格。title の2サイズとも OK。`docs/qa/log.md`） |
+| T-006 | `docs/api.md`：状態の形、操作、イベント、画面の一覧 | pm（dev-engine、dev-ui と相談） | — | 完了 | 企画書の1プレイの流れをすべて表せる（PO受け入れ：PO が読んで、1プレイの流れを表せていることを確認） |
+| T-007 | `src/engine/config.js`：企画書の全数値を1ファイルに | dev-engine | T-002 | 完了 | 企画書の表ごとに対応がコメントで分かる（QA合格。`docs/qa/log.md`） |
 
 ### M0の割り当て表（POが起動する順）
 
@@ -29,6 +29,8 @@ D-013により、実行部隊はPOが直接起動する。割り当て順は下�
 | 6 | PM：残りのコミット、M0完了報告 | |
 
 ## M1 エンジン
+
+`docs/api.md` の16節「config.js に足すもの」（★、学校名・大会名・球団名、ルートの呼び名、`sim.browser`、参照モードの切り替え）は、表の「タスク」の列のタスクで足す。`Dopa.engine.kind = 'real'` は T-108 で付ける（api.md 15節）。
 
 | ID | タスク | 担当 | 依存 | 状態 | 完了条件 |
 | --- | --- | --- | --- | --- | --- |
@@ -44,6 +46,8 @@ D-013により、実行部隊はPOが直接起動する。割り当て順は下�
 | T-110 | 検証：単体テストの見直しと、バランス段階1の判定 | qa | T-109 | 未着手 | 段階1の基準に合格 |
 
 ## M2 画面の骨格（M1と並行）
+
+T-201 の仮のエンジンは `src/ui/fake-engine.js` に置き、`src/ui/order.json` の先頭に入れる（api.md 15節）。画面IDと仮の状態は api.md 12節。
 
 | ID | タスク | 担当 | 依存 | 状態 | 完了条件 |
 | --- | --- | --- | --- | --- | --- |
