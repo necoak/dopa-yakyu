@@ -14,10 +14,21 @@
 //
 // 高校・大学のドラフトで指名されると、その先の段階に進まない。超接待では大学・大卒社会人までほとんど進まないので、
 // 3回に2回のプレイでは、ドラフトの前の state の乱数だけを差し替えて指名漏れを選ぶ（規則の入力は乱数以外そのまま）
+//
+// T-310：段階の終わり（その段階の最後の spin か playTournament）も同じ考え方で確かめる（checkEndStage）。
+// 期待は操作の前の state から組み立てる（docs/api.md 7節「年の終わり」、D-026）：
+//   - core.milestone.run({ player, stage, year: 最終学年, schoolType: その段階の学校の種類,
+//       inherit: core.teammates.inheritHook(操作の前の teammates, stage, 最終学年) })（克服 → ひらめき → 継承）
+//   - core.milestone.revealGrowthType → core.tournament.endStage（stageEnded）→ ドラフトか、次の段階の候補
+//   - 操作のあとの player・teammates（継承の印）・最後の段階の記録・乱数
+// 引数の違いが結果に出ない回もあるので、「引数をずらすと milestone.run の結果が変わる回」の回数の下限を確かめる
+// （貧乏校 → 'public'、継承の stage・year のずれ、ひらめきの year のずれ）。
+// 継承が起きるように、2回に1回のプレイはチームメイト（TEAMMATES）を連れていく
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const { loadEngine } = require('./helpers/load-engine.js');
 const { json } = require('./helpers/stats.js');
+const { makeSaved } = require('./helpers/saved.js');
 
 const Dopa = loadEngine();
 const C = Dopa.config;
@@ -30,6 +41,14 @@ const BONUS = C.teammates.bonusCap; // 0 より大きければ、チームメイ
 const SEEDS_PER_MODE = 90;
 const STEER_TRIES = 400; // 指名漏れを探すときに乱数を差し替える回数の上限
 const deq = (a, b, msg) => assert.deepEqual(json(a), json(b), msg);
+const POOR = 'poor'; // 貧乏校（ひらめき2倍）の識別子。schools.types にあることはテストで確かめる
+
+// チームメイト（継承の候補になる特殊能力を持たせる。野手・投手の両方の「〇〇の才」とレア能力）
+const TEAMMATES = [
+  makeSaved(C, { id: 'pwire01', name: '先輩一', position: 'short', abilities: ['bigStage', 'practiceDemon', 'talent:power', 'talent:velocity'] }),
+  makeSaved(C, { id: 'pwire02', name: '先輩二', kind: 'pitcher', abilities: ['zoneBody', 'limitless', 'talent:control', 'talent:contact'] }),
+  makeSaved(C, { id: 'pwire03', name: '先輩三', position: 'first', abilities: ['scoutFavorite', 'reliableSenior', 'talent:speed', 'talent:stamina'] }),
+];
 
 const lastRecord = (s) => s.career.stages[s.career.stages.length - 1];
 const overallOf = (player) => core.draft.overall(player.stats);
@@ -39,8 +58,8 @@ const spinsOf = (stage) => C.timeline.stages[stage].spins;
 // 1プレイを記録する（必要なら高校・大学のドラフトで指名漏れを選ぶ）
 // ---------------------------------------------------------------------------
 
-function playLog(seed, mode, steer) {
-  const opts = { seed, mode, teammateBonus: BONUS, policy: 'random' };
+function playLog(seed, mode, steer, teammates) {
+  const opts = { seed, mode, teammateBonus: BONUS, policy: 'random', teammates };
   let state = E.newGame({ seed, now: 0, teammateBonus: BONUS }).state;
   const steps = [];
   for (let i = 0; state.phase !== 'result'; i++) {
@@ -136,7 +155,13 @@ function checkSpin(ctx, label) {
     deq(events[at], entry.event, label + '：tournamentSkipped');
     at++;
   }
-  if (c.year < spinsOf(c.stage)) checkNextYear(ctx, c, exp.player, exp.rng, at, label);
+  if (c.year < spinsOf(c.stage)) {
+    checkNextYear(ctx, c, exp.player, exp.rng, at, label);
+    return;
+  }
+  const record = json(lastRecord(before));
+  record.years[record.years.length - 1].injured = exp.events[0].injured;
+  checkEndStage(ctx, c, exp.player, exp.rng, record, at, label);
 }
 
 function checkTournament(ctx, label) {
@@ -156,7 +181,66 @@ function checkTournament(ctx, label) {
     C
   );
   deq(events[0], exp.event, label + '：tournament の event（tournament.play）');
-  if (c.year < spinsOf(c.stage)) checkNextYear(ctx, c, exp.player, exp.rng, 1, label);
+  if (c.year < spinsOf(c.stage)) {
+    checkNextYear(ctx, c, exp.player, exp.rng, 1, label);
+    return;
+  }
+  checkEndStage(ctx, c, exp.player, exp.rng, core.tournament.recordResult(lastRecord(before), exp.event.tier), 1, label);
+}
+
+// 段階の終わり（T-310）。c は操作の前の career、player・rng・record はその段階の最後の操作（スピンか大会）のあと、
+// at は events の中で段階の終わりが始まる位置。ctx.tally(key) で、確かめた場面を数える
+function checkEndStage(ctx, c, player, rng, record, at, label) {
+  const { before, events, after } = ctx;
+  const stage = c.stage;
+  const year = c.year;
+  assert.equal(year, spinsOf(stage), label + '：最終学年');
+  const input = { player, stage, year, schoolType: c.school.type, inherit: core.teammates.inheritHook(before.teammates, stage, year) };
+  const m = core.milestone.run(input, rng, C);
+  deq(events.slice(at, at + m.events.length), m.events, label + '：節目の events（milestone.run）');
+  at += m.events.length;
+  const g = core.milestone.revealGrowthType(m.player, stage, C);
+  if (g.event) {
+    deq(events[at], g.event, label + '：growthTypeRevealed');
+    at++;
+  }
+  const ended = core.tournament.endStage(record, C);
+  deq(events[at], ended.event, label + '：stageEnded');
+  at++;
+  assert.equal(events.length, at, label + '：段階の終わりのあとに余分な event がない');
+  deq(after.player, g.player, label + '：段階の終わりの選手');
+  deq(after.teammates, m.teammates !== undefined ? m.teammates : before.teammates, label + '：チームメイト（継承の印）');
+  deq(lastRecord(after), ended.record, label + '：段階の記録');
+  deq(after.career.stages.slice(0, -1), before.career.stages.slice(0, -1), label + '：前の段階の記録');
+
+  const kind = C.timeline.stages[stage].draft;
+  if (kind) {
+    deq(after.pending, { type: 'draft', kind, age: C.draft.ages[kind] }, label + '：ドラフト待ち');
+    deq(after.rng, m.rng, label + '：乱数');
+  } else {
+    const list = C.timeline.commonStages;
+    const next = list[list.indexOf(stage) + 1];
+    assert.ok(next, label + '：次の段階');
+    const offers = core.school.rollOffers({ stage: next, overall: overallOf(g.player) }, m.rng, C);
+    deq(after.pending, { type: 'chooseSchool', stage: next, offers: offers.offers }, label + '：次の段階の候補（school.rollOffers）');
+    deq(after.rng, offers.rng, label + '：乱数');
+  }
+
+  // 数える：段階の終わり、節目、継承・ひらめきが起きた回と、引数をずらすと milestone.run の結果が変わる回
+  const tally = ctx.tally;
+  tally(ctx.mode + ':' + stage + ':endStage');
+  if (!core.milestone.isMilestone(stage, C)) return;
+  tally('milestone:' + c.school.type);
+  const got = m.events.filter((e) => e.type === 'abilityGained');
+  if (got.some((e) => e.source === 'inherit')) tally('inherit:' + stage);
+  if (got.some((e) => e.source === 'inspiration')) tally('inspiration');
+  const differs = (over) => JSON.stringify(json(core.milestone.run(Object.assign({}, input, over), rng, C))) !== JSON.stringify(json(m));
+  if (c.school.type === POOR && differs({ schoolType: C.schools.alwaysOffered })) tally('sensitive:poorSchool');
+  const otherStage = C.acquisition.milestoneStages.find((x) => x !== stage);
+  if (differs({ inherit: core.teammates.inheritHook(before.teammates, otherStage, year) })) tally('sensitive:inheritStage');
+  if (differs({ inherit: core.teammates.inheritHook(before.teammates, stage, year + 1) })) tally('sensitive:inheritYear');
+  if (differs({ inherit: core.teammates.inheritHook(before.teammates, stage, year - 1) })) tally('sensitive:inheritYearMinus');
+  if (differs({ year: year - 1 })) tally('sensitive:milestoneYear');
 }
 
 function checkDraft(ctx, label) {
@@ -211,7 +295,7 @@ const CHECKS = { spin: checkSpin, playTournament: checkTournament, draft: checkD
 // テスト
 // ---------------------------------------------------------------------------
 
-test('配線：6段階 × 3モードで、step の結果が規則の関数を単体で呼んだ結果と同じ（チームメイト +15%）', () => {
+test('配線：6段階 × 3モードで、step の結果が規則の関数を単体で呼んだ結果と同じ（チームメイト +15%、段階の終わりを含む）', () => {
   const count = {};
   const add = (key) => (count[key] = (count[key] || 0) + 1);
   const uniTypes = {};
@@ -219,7 +303,8 @@ test('配線：6段階 × 3モードで、step の結果が規則の関数を単
     uniTypes[mode] = new Set();
     for (let i = 0; i < SEEDS_PER_MODE; i++) {
       const seed = 7000 + i;
-      const steps = playLog(seed, mode, i % 3 !== 0);
+      const withMates = i % 2 === 1;
+      const steps = playLog(seed, mode, i % 3 !== 0, withMates ? TEAMMATES : []);
       for (const x of steps) {
         const check = CHECKS[x.action.type];
         if (!check) continue;
@@ -227,7 +312,8 @@ test('配線：6段階 × 3モードで、step の結果が規則の関数を単
         if (x.before.mode !== null) assert.equal(x.before.mode, mode);
         const stage = x.action.type === 'chooseSchool' ? x.before.pending.stage : x.before.career ? x.before.career.stage : '-';
         const label = mode + ' seed ' + seed + ' ' + stage + ' ' + (x.before.career ? x.before.career.year + '年 ' : '') + x.action.type;
-        check({ before: x.before, action: x.action, events: x.events, after: x.after, mode }, label);
+        if (x.before.career) assert.equal(x.before.teammates.length, withMates ? TEAMMATES.length : 0, label);
+        check({ before: x.before, action: x.action, events: x.events, after: x.after, mode, tally: add }, label + (withMates ? '（チームメイトあり）' : ''));
         add(mode + ':' + stage + ':' + x.action.type);
         if (x.action.type === 'playTournament' && stage === 'university') uniTypes[mode].add(x.before.career.school.type);
       }
@@ -238,7 +324,7 @@ test('配線：6段階 × 3モードで、step の結果が規則の関数を単
   const short = [];
   for (const mode of MODES) {
     for (const stage of STAGES) {
-      const need = { spin: 20, playTournament: 10 };
+      const need = { spin: 20, playTournament: 10, endStage: 10 };
       if (C.timeline.stages[stage].draft) need.draft = 5;
       if (C.timeline.stages[stage].chooseSchool) need.chooseSchool = 5;
       for (const type of Object.keys(need)) {
@@ -248,6 +334,22 @@ test('配線：6段階 × 3モードで、step の結果が規則の関数を単
     }
     // 大学の大会は、普通校以外の種類でも確かめた
     assert.ok([...uniTypes[mode]].filter((t) => t !== C.schools.alwaysOffered).length >= 2, mode + ' の大学の種類: ' + [...uniTypes[mode]]);
+  }
+  // 段階の終わり（T-310）：貧乏校の節目と継承を十分な回数確かめ、引数をずらすと結果が変わる回が十分にある
+  assert.ok(C.schools.types[POOR] && C.schools.types[POOR].inspirationMult > 1, '貧乏校はひらめきの倍率が1より大きい');
+  const needEnd = {
+    'milestone:poor': 50,
+    'sensitive:poorSchool': 10,
+    inspiration: 50,
+    'sensitive:inheritStage': 50,
+    'sensitive:inheritYear': 50,
+    'sensitive:inheritYearMinus': 50,
+    'sensitive:milestoneYear': 50,
+  };
+  for (const stage of C.acquisition.milestoneStages) needEnd['inherit:' + stage] = 5;
+  for (const key of Object.keys(needEnd)) {
+    const got = count[key] || 0;
+    if (got < needEnd[key]) short.push(key + ' ' + got + '回（' + needEnd[key] + '回以上ほしい）');
   }
   deq(short, [], '回数の足りない組');
 });
