@@ -1,0 +1,627 @@
+/* 画面ごとの見た目（骨格。作り込みは T-203〜T-205） */
+
+/* ドパゾーン中は背景の色を変える */
+.app[data-zone="1"] {
+  background:
+    radial-gradient(120% 70% at 50% 0%, rgba(180, 77, 255, 0.35), transparent 65%),
+    radial-gradient(120% 60% at 50% 100%, rgba(255, 207, 63, 0.18), transparent 70%),
+    #1a0f33;
+}
+
+/* ---- モード選択 ---- */
+.mode-list {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.mode-btn {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  min-height: 88px;
+  padding: 14px 16px;
+  border: 0;
+  border-radius: var(--radius);
+  background: var(--c-surface-2);
+  color: var(--c-text);
+  text-align: left;
+  cursor: pointer;
+  touch-action: manipulation;
+  box-shadow: 0 4px 0 rgba(0, 0, 0, 0.35);
+}
+
+.mode-btn:focus-visible {
+  outline: 3px solid var(--c-accent);
+  outline-offset: 2px;
+}
+
+.mode-btn:active {
+  transform: translateY(2px);
+  box-shadow: 0 2px 0 rgba(0, 0, 0, 0.35);
+}
+
+.mode-btn__body {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.mode-btn__label {
+  font-size: 26px;
+  font-weight: 900;
+  line-height: 1.2;
+}
+
+.mode-btn__text {
+  font-size: 13px;
+  color: rgba(255, 255, 255, 0.82);
+  overflow-wrap: anywhere;
+}
+
+/* 右のボール：育つ大きさの目安（大・中・小） */
+.mode-btn__ball {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex: 0 0 auto;
+  width: 50px;
+  height: 50px;
+}
+
+.mode-btn__ball svg {
+  filter: drop-shadow(0 3px 4px rgba(0, 0, 0, 0.35));
+}
+
+.mode-btn__ball--l svg { width: 50px; }
+.mode-btn__ball--m svg { width: 34px; }
+.mode-btn__ball--s svg { width: 20px; }
+
+.mode-btn--normal { background: linear-gradient(135deg, #1c3766, #23508f); }
+.mode-btn--easy { background: linear-gradient(135deg, #1f5a3a, #2f9e5a); }
+.mode-btn--veryEasy { background: linear-gradient(135deg, #6b2a7a, #b44dff); }
+
+.mode-note {
+  display: flex;
+  gap: 10px;
+  align-items: flex-start;
+  margin-top: 4px;
+  padding: 12px;
+  border-radius: var(--radius);
+  background: rgba(255, 207, 63, 0.1);
+  border: 1px solid rgba(255, 207, 63, 0.35);
+  color: var(--c-accent);
+}
+
+.mode-note__icon {
+  margin-top: 1px;
+}
+
+.mode-note__text {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin: 0;
+  min-width: 0;
+  font-size: 14px;
+  line-height: 1.5;
+}
+
+.mode-note__text strong {
+  color: var(--c-text);
+  overflow-wrap: anywhere;
+}
+
+.mode-note__sub {
+  font-size: 12px;
+  color: var(--c-text-dim);
+  overflow-wrap: anywhere;
+}
+
+/* ---- 選手作成 ---- */
+/* 入力の部分は、表示が低いとき（キーボードが出ているときなど）だけ中で縦に動く。決定ボタンの帯は動かない */
+.create__body {
+  gap: 14px;
+  padding: 0 0 4px;
+}
+
+/* 中で動く箱は枠の外を切るので、焦点の枠は内側に描く */
+.create__body .kind-btn:focus-visible,
+.create__body .pos-btn:focus-visible {
+  outline-offset: -4px;
+}
+
+.kind-row {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.kind-btn {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 52px;
+  padding: 6px;
+  border: 2px solid transparent;
+  border-radius: 12px;
+  background: var(--c-surface);
+  color: var(--c-text);
+  font-size: 18px;
+  font-weight: 800;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+
+.pos-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 6px;
+}
+
+.pos-btn {
+  min-height: var(--tap-min);
+  padding: 4px 2px;
+  border: 2px solid transparent;
+  border-radius: 10px;
+  background: var(--c-surface);
+  color: var(--c-text);
+  font-size: 15px;
+  font-weight: 700;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+
+.kind-btn[aria-pressed="true"],
+.pos-btn[aria-pressed="true"] {
+  border-color: var(--c-accent);
+  background: var(--c-surface-2);
+  color: var(--c-accent);
+}
+
+.kind-btn:focus-visible,
+.pos-btn:focus-visible,
+.slot:focus-visible,
+button.card:focus-visible {
+  outline: 3px solid var(--c-accent);
+  outline-offset: 2px;
+}
+
+/* 投手を選んでいる間、野手の守備位置は薄くする（押せば野手に切り替わる） */
+.pos-group--dim .pos-btn {
+  opacity: 0.45;
+}
+
+.create__pick {
+  margin: 0;
+  text-align: center;
+  font-size: 14px;
+  color: var(--c-text-dim);
+  overflow-wrap: anywhere;
+}
+
+.create__pick--ready {
+  color: var(--c-text);
+  font-weight: 700;
+}
+
+/* キーボードが出ている間は、説明を隠して決定ボタンを見えやすくする */
+html[data-keyboard] .create__note,
+html[data-keyboard] .create .head__sub {
+  display: none;
+}
+
+/* 抽選の結果。カードは縦の真ん中に置く（はみ出すときは上から並べて .scroll の中だけ動く） */
+.reveal-box {
+  display: flex;
+  flex-direction: column;
+  padding: 10px 6px;
+}
+
+.reveal-box > .reveal {
+  margin: auto 0;
+}
+
+.reveal .stats {
+  text-align: left;
+}
+
+.reveal {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  text-align: center;
+}
+
+.reveal__id {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+}
+
+.reveal__name {
+  margin: 0;
+  font-size: 26px;
+  font-weight: 900;
+  line-height: 1.2;
+  overflow-wrap: anywhere;
+}
+
+.reveal__meta {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 6px;
+  margin: 0;
+}
+
+.reveal__meta .tag {
+  margin: 0;
+}
+
+.tag--pos {
+  background: var(--c-surface-2);
+  color: var(--c-text);
+}
+
+.reveal__overall {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: 10px;
+  font-weight: 800;
+}
+
+.reveal__overall-label {
+  font-size: 15px;
+  color: var(--c-text-dim);
+}
+
+.reveal__overall-value {
+  font-size: 28px;
+  font-variant-numeric: tabular-nums;
+}
+
+.reveal__abilities {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+}
+
+.reveal .chips {
+  justify-content: center;
+}
+
+/* 天才型：金色の枠、帯、星の飾り（凝った動きは M4） */
+.app:has(.create[data-genius="1"]) {
+  background:
+    radial-gradient(120% 55% at 50% 0%, rgba(255, 207, 63, 0.32), transparent 65%),
+    var(--c-bg);
+}
+
+.reveal--genius {
+  border-color: var(--c-accent);
+  background: linear-gradient(180deg, rgba(255, 207, 63, 0.22), var(--c-surface) 45%);
+  box-shadow: 0 0 0 1px rgba(255, 207, 63, 0.4), 0 0 10px rgba(255, 207, 63, 0.45);
+}
+
+.reveal__banner {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  min-height: 72px;
+  padding: 8px;
+  border-radius: 10px;
+  background: linear-gradient(135deg, #fff2a8, #ffcf3f 45%, #ff9f1c);
+  color: #3a2200;
+  overflow: hidden;
+}
+
+.reveal__burst {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 150px;
+  height: 150px;
+  transform: translate(-50%, -50%);
+  fill: rgba(255, 255, 255, 0.45);
+}
+
+.reveal__genius {
+  position: relative;
+  margin: 0;
+  font-size: 30px;
+  font-weight: 900;
+  line-height: 1.1;
+  letter-spacing: 0.2em;
+  padding-left: 0.2em;
+  text-shadow: 0 2px 0 rgba(255, 255, 255, 0.6);
+}
+
+.reveal__genius-sub {
+  position: relative;
+  margin: 2px 0 0;
+  font-size: 13px;
+  font-weight: 800;
+}
+
+.reveal--genius .reveal__name {
+  color: var(--c-accent);
+}
+
+/* ---- チームメイト選択 ---- */
+.tm__body {
+  gap: 10px;
+}
+
+.slots {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 6px;
+}
+
+.slot {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  min-width: 0;
+  min-height: 52px;
+  padding: 4px 14px 4px 6px;
+  border: 2px dashed var(--c-line);
+  border-radius: 12px;
+  background: transparent;
+  color: var(--c-text-dim);
+  font-size: 13px;
+  font-weight: 700;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+
+.slot--filled {
+  justify-content: flex-start;
+  border-style: solid;
+  border-color: var(--c-accent);
+  background: var(--c-surface-2);
+  color: var(--c-text);
+}
+
+.slot .rank {
+  flex: 0 0 auto;
+  font-size: 12px;
+}
+
+/* 名前は全角8文字まで。狭い枠では2行に折り返す */
+.slot__name {
+  flex: 1 1 auto;
+  min-width: 0;
+  font-size: 12px;
+  line-height: 1.25;
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+
+/* 右上の×（押すと外せる目印） */
+.slot__x {
+  position: absolute;
+  top: 3px;
+  right: 3px;
+  width: 12px;
+  height: 12px;
+  color: var(--c-text-dim);
+}
+
+.bonus {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 6px 12px 10px;
+  border-radius: 12px;
+  background: var(--c-surface);
+}
+
+.bonus__row {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 8px;
+}
+
+.bonus__label {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  column-gap: 8px;
+  min-width: 0;
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--c-text-dim);
+}
+
+.bonus__value {
+  font-size: 22px;
+  font-weight: 900;
+  font-variant-numeric: tabular-nums;
+  color: var(--rank-D);
+}
+
+.bonus__meter {
+  display: block;
+  height: 6px;
+  border-radius: 3px;
+  background: rgba(255, 255, 255, 0.1);
+  overflow: hidden;
+}
+
+.bonus__fill {
+  display: block;
+  height: 100%;
+  border-radius: 3px;
+  background: var(--rank-D);
+  transition: width 0.2s ease-out;
+}
+
+.bonus__note {
+  font-size: 11px;
+  font-weight: 400;
+  color: var(--c-text-dim);
+}
+
+.bonus--cap .bonus__value,
+.bonus--cap .bonus__note {
+  color: var(--c-accent);
+}
+
+.bonus--cap .bonus__fill {
+  background: var(--c-accent);
+}
+
+.tm__hint {
+  margin: 0;
+  font-size: 12px;
+  text-align: center;
+  color: var(--c-text-dim);
+}
+
+.tm__hint--warn {
+  color: var(--c-minus);
+  font-weight: 700;
+}
+
+/* ---- 選手のカード（チームメイト選択、名鑑） ---- */
+.pcard {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.pcard__rank {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  flex: 0 0 auto;
+}
+
+.pcard__rank-label {
+  font-size: 10px;
+  font-weight: 700;
+  color: var(--c-text-dim);
+}
+
+.pcard__main {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.pcard__top {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 6px;
+  min-width: 0;
+}
+
+.pcard__name {
+  font-size: 16px;
+  font-weight: 800;
+  line-height: 1.3;
+  overflow-wrap: anywhere;
+}
+
+.pcard__meta {
+  font-size: 12px;
+  color: var(--c-text-dim);
+  overflow-wrap: anywhere;
+}
+
+.pcard__side {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 4px;
+  flex: 0 0 auto;
+}
+
+.pcard__bonus {
+  flex: 0 0 auto;
+  font-weight: 800;
+  color: var(--rank-D);
+}
+
+.pcard__count {
+  min-height: 1.5em;
+  font-size: 13px;
+  font-weight: 900;
+  color: var(--c-accent);
+}
+
+.pcard--full {
+  opacity: 0.55;
+}
+
+/* ---- 進学先・レギュラー発表・大会・ドラフト・結果カード・名鑑・遊び方：src/styles/stages.css ---- */
+
+/* ---- プレイ：src/styles/play.css ---- */
+
+/* ---- バランス検証 ---- */
+.simrow__title {
+  margin: 0 0 6px;
+  font-size: 15px;
+}
+
+.simrow__grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 2px 14px;
+  margin: 0;
+}
+
+/* 低い画面（360×640 など）では余白を詰める */
+@media (max-height: 700px) {
+  .app {
+    padding-top: calc(var(--safe-top) + 12px);
+    padding-bottom: calc(var(--safe-bottom) + 12px);
+  }
+
+  .head {
+    margin-bottom: 8px;
+  }
+
+  .announce {
+    padding: 8px;
+  }
+
+  .mode-btn {
+    min-height: 72px;
+    padding: 10px 14px;
+  }
+
+  .mode-btn__label {
+    font-size: 22px;
+  }
+
+  .mode-note {
+    padding: 8px 10px;
+  }
+
+  .create__body {
+    gap: 10px;
+  }
+
+  .kind-btn {
+    min-height: var(--tap-min);
+  }
+}

@@ -1,0 +1,634 @@
+/* 共通の部品：見出し、本文、下のボタン列、カード、ランク、能力の一覧、特殊能力の札、★、出来事の文 */
+:root {
+  --rank-S: #ffcf3f;
+  --rank-A: #ff6b6b;
+  --rank-B: #ff9f43;
+  --rank-C: #f6e05e;
+  --rank-D: #7bd88f;
+  --rank-E: #4fd1c5;
+  --rank-F: #63a4ff;
+  --rank-G: #8a97b3;
+
+  --c-talent: #63a4ff;
+  --c-rare: #ffcf3f;
+  --c-minus: #ff6b6b;
+  --c-zone: #b44dff;
+}
+
+/* ---- 画面の骨組み：head / body / foot ---- */
+.head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: var(--tap-min);
+  margin-bottom: var(--gap);
+}
+
+.head__text {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.head__title {
+  margin: 0;
+  font-size: 20px;
+  font-weight: 800;
+  line-height: 1.3;
+  overflow-wrap: anywhere;
+}
+
+.head__sub {
+  margin: 2px 0 0;
+  font-size: 13px;
+  color: var(--c-text-dim);
+  overflow-wrap: anywhere;
+}
+
+.body {
+  flex: 1 1 auto;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--gap);
+}
+
+.body--center {
+  justify-content: center;
+}
+
+.foot {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: var(--gap);
+}
+
+/* 長い中身の箱。この中だけ縦にスクロールする */
+.scroll {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-x: hidden;
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+  overscroll-behavior: contain;
+  padding-bottom: 4px;
+}
+
+.card-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.card {
+  display: block;
+  width: 100%;
+  margin: 0;
+  padding: 12px;
+  border: 2px solid transparent;
+  border-radius: var(--radius);
+  background: var(--c-surface);
+  color: var(--c-text);
+  text-align: left;
+  font: inherit;
+}
+
+button.card {
+  cursor: pointer;
+  touch-action: manipulation;
+}
+
+button.card[aria-pressed="true"] {
+  border-color: var(--c-accent);
+  background: var(--c-surface-2);
+  box-shadow: 0 0 0 3px rgba(255, 207, 63, 0.2);
+}
+
+.icon-btn {
+  flex: 0 0 auto;
+  width: var(--tap-min);
+  height: var(--tap-min);
+  border: 0;
+  border-radius: 50%;
+  background: var(--c-surface);
+  color: var(--c-text);
+  font-size: 26px;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.icon-btn--danger {
+  color: var(--c-minus);
+}
+
+.btn--small {
+  font-size: 15px;
+  padding: 8px 12px;
+}
+
+.note,
+.empty {
+  margin: 0;
+  font-size: 13px;
+  color: var(--c-text-dim);
+}
+
+.empty {
+  padding: 24px 8px;
+  text-align: center;
+}
+
+.total {
+  margin: 0;
+  text-align: center;
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--c-accent);
+}
+
+.notice {
+  position: absolute;
+  left: 16px;
+  right: 16px;
+  bottom: calc(var(--safe-bottom) + 80px);
+  margin: 0;
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: #5a1b25;
+  color: #ffd9de;
+  font-size: 14px;
+}
+
+/* ---- ランク ---- */
+.rank {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 1.6em;
+  height: 1.6em;
+  padding: 0 4px;
+  border-radius: 6px;
+  font-weight: 900;
+  font-size: 14px;
+  line-height: 1;
+  color: #10131c;
+  background: var(--rank-G);
+}
+
+.rank--S { background: linear-gradient(135deg, #fff2a8, var(--rank-S) 60%, #ff9f1c); }
+.rank--A { background: var(--rank-A); }
+.rank--B { background: var(--rank-B); }
+.rank--C { background: var(--rank-C); }
+.rank--D { background: var(--rank-D); }
+.rank--E { background: var(--rank-E); }
+.rank--F { background: var(--rank-F); }
+.rank--G { background: var(--rank-G); }
+
+.rank--big {
+  font-size: 22px;
+  min-width: 44px;
+  height: 44px;
+  border-radius: 10px;
+}
+
+/* ---- 能力の一覧 ---- */
+.stats {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px 12px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.stat {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  padding: 4px 8px;
+  border-radius: 8px;
+  background: rgba(255, 255, 255, 0.05);
+  font-size: 14px;
+}
+
+/* 能力名は1行で見せる（縮めない。入りきらなければ自己テストの「はみ出しなし」で分かる） */
+.stat__label {
+  flex: 1 0 auto;
+  white-space: nowrap;
+}
+
+/* km/h を添える能力（球速）は横いっぱいの1行 */
+.stat--wide {
+  grid-column: 1 / -1;
+}
+
+.stat__kmh {
+  margin-left: auto;
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--c-text-dim);
+  white-space: nowrap;
+}
+
+.stat__value {
+  min-width: 2ch;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+  font-weight: 700;
+}
+
+.stat__gain {
+  font-size: 12px;
+  color: var(--rank-D);
+}
+
+.stats--compact .stat {
+  padding: 2px 6px;
+}
+
+/* ---- 特殊能力の札 ---- */
+.chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.chip {
+  max-width: 100%;
+  padding: 2px 8px;
+  border-radius: 999px;
+  border: 1px solid currentColor;
+  font-size: 12px;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+
+.chip--talent { color: var(--c-talent); }
+.chip--rare { color: var(--c-rare); }
+.chip--minus { color: var(--c-minus); }
+.chip--none { color: var(--c-text-dim); border-style: dashed; }
+
+/* ---- ★ ---- */
+.stars {
+  color: var(--c-accent);
+  letter-spacing: 0.08em;
+  white-space: nowrap;
+}
+
+.stars--luck {
+  color: var(--c-zone);
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0;
+}
+
+/* ---- バッジと札 ---- */
+.badge,
+.tag {
+  display: inline-block;
+  padding: 2px 8px;
+  border-radius: 6px;
+  font-size: 12px;
+  font-weight: 700;
+  background: rgba(255, 255, 255, 0.1);
+  color: var(--c-text-dim);
+  white-space: nowrap;
+}
+
+.badge--on {
+  background: var(--c-field);
+  color: #fff;
+}
+
+.badge--zone {
+  background: var(--c-zone);
+  color: #fff;
+}
+
+.tag {
+  margin: 4px auto 0;
+}
+
+.tag--gold { background: var(--c-accent); color: #2a1a00; }
+.tag--minus { background: var(--c-minus); color: #fff; }
+.tag--mode { flex: 0 0 auto; }
+
+/* ---- 上の帯（学年・所属・レギュラー） ---- */
+.status {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  grid-template-rows: auto auto;
+  column-gap: 10px;
+  align-items: center;
+  padding: 8px 12px;
+  border-radius: var(--radius);
+  background: var(--c-surface);
+}
+
+.status__grade {
+  grid-row: 1 / span 2;
+  font-size: 24px;
+  font-weight: 900;
+  color: var(--c-accent);
+  white-space: nowrap;
+}
+
+.status__school {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  column-gap: 6px;
+  gap: 6px;
+  min-width: 0;
+}
+
+.status__name {
+  font-weight: 700;
+  overflow-wrap: anywhere;
+  min-width: 0;
+}
+
+.status__label {
+  font-size: 12px;
+  color: var(--c-text-dim);
+  white-space: nowrap;
+}
+
+.status__badges {
+  display: flex;
+  gap: 4px;
+}
+
+/* ---- 出来事の文 ---- */
+.log {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 14px;
+}
+
+.log__item {
+  padding: 4px 10px;
+  border-left: 3px solid var(--c-line);
+  overflow-wrap: anywhere;
+}
+
+.log__item--abilityGained { border-color: var(--c-rare); }
+.log__item--abilityLost { border-color: var(--rank-D); }
+.log__item--zone { border-color: var(--c-zone); }
+.log__item--poorLuck { border-color: var(--c-accent-2); }
+
+/* ---- 発表（大きな一言） ---- */
+.announce {
+  text-align: center;
+  padding: 16px 8px;
+}
+
+.announce__big {
+  margin: 0;
+  font-size: clamp(28px, 9vw, 38px);
+  font-weight: 900;
+  line-height: 1.2;
+  overflow-wrap: anywhere;
+}
+
+.announce--win .announce__big {
+  color: var(--c-accent);
+  text-shadow: 0 3px 0 #b37400;
+}
+
+.announce--lose .announce__big {
+  color: var(--c-text-dim);
+}
+
+.announce__team {
+  margin: 0 0 4px;
+  font-size: 18px;
+  font-weight: 700;
+}
+
+.announce__sub {
+  margin: 6px 0 0;
+  font-size: 14px;
+  color: var(--c-text-dim);
+}
+
+/* ---- キーと値の表 ---- */
+.kvs {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.kv {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 14px;
+}
+
+.kv dt {
+  color: var(--c-text-dim);
+  min-width: 0;
+}
+
+.kv dd {
+  margin: 0;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.kv--total {
+  margin-top: 4px;
+  padding-top: 6px;
+  border-top: 1px solid var(--c-line);
+  font-size: 17px;
+}
+
+.kv--total dt {
+  color: var(--c-text);
+}
+
+/* ---- 入力欄 ---- */
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.field__label {
+  margin: 0;
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--c-text-dim);
+}
+
+.input {
+  width: 100%;
+  min-height: var(--tap-min);
+  padding: 10px 12px;
+  border: 2px solid var(--c-line);
+  border-radius: 10px;
+  background: var(--c-surface);
+  color: var(--c-text);
+  font: inherit;
+  font-size: 18px;
+}
+
+.input:focus {
+  outline: none;
+  border-color: var(--c-accent);
+}
+
+.field__help {
+  margin: 0;
+  font-size: 12px;
+  color: var(--c-text-dim);
+}
+
+.field__help--error {
+  color: var(--c-minus);
+}
+
+/* ---- 切り替えボタンの列 ---- */
+.seg {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 4px;
+  margin-bottom: var(--gap);
+}
+
+.seg__btn {
+  min-height: var(--tap-min);
+  padding: 4px;
+  border: 0;
+  border-radius: 10px;
+  background: var(--c-surface);
+  color: var(--c-text-dim);
+  font-size: 13px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.seg__btn[aria-pressed="true"] {
+  background: var(--c-accent);
+  color: #2a1a00;
+}
+
+/* ---- 小さな絵とボール ---- */
+.icon {
+  display: inline-flex;
+  flex: 0 0 auto;
+  width: 1.25em;
+  height: 1.25em;
+}
+
+.icon svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.ball {
+  display: inline-block;
+  flex: 0 0 auto;
+}
+
+.ball svg {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+
+.btn--big {
+  min-height: 56px;
+  font-size: 20px;
+}
+
+/* ---- 作成モードの印（D-005）と小さな札 ---- */
+.mode-mark,
+.mini-tag {
+  display: inline-flex;
+  align-items: center;
+  flex: 0 0 auto;
+  padding: 0 6px;
+  border-radius: 4px;
+  font-size: 11px;
+  font-weight: 800;
+  line-height: 1.6;
+  white-space: nowrap;
+}
+
+.mode-mark--easy { background: #2f9e5a; color: #fff; }
+.mode-mark--veryEasy { background: var(--c-zone); color: #fff; }
+.mini-tag--gold { background: var(--c-accent); color: #2a1a00; }
+
+/* ---- 入力欄の行（ラベルと文字数） ---- */
+.field__row {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 8px;
+}
+
+.field__count {
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+  color: var(--c-text-dim);
+}
+
+.field__count--over {
+  color: var(--c-minus);
+  font-weight: 800;
+}
+
+.input[aria-invalid="true"] {
+  border-color: var(--c-minus);
+}
+
+/* ---- 空の表示（絵と文） ---- */
+.empty--box {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  padding: 24px 16px;
+  border: 2px dashed var(--c-line);
+  border-radius: var(--radius);
+}
+
+.empty__art {
+  opacity: 0.5;
+}
+
+.empty__ball {
+  width: 56px;
+}
+
+.empty__title {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 800;
+  color: var(--c-text);
+}
+
+.empty__text {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.6;
+  color: var(--c-text-dim);
+  text-wrap: balance;
+}
+
+/* 大会成績の文字（ui.tierText）。狭いときは括弧の前でだけ折れる */
+.tier-text__seg {
+  white-space: nowrap;
+}

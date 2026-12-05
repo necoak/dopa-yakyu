@@ -15,6 +15,7 @@
 // 画面側の目印
 //   data-allow-overflow : この要素とその子孫は「はみ出し」の検査から外す（意図した飾りなど）
 //   data-allow-scroll   : #app の中にこの属性があれば「縦に1画面に収まる」の検査を外す
+//   .scroll             : 中だけが縦に動く箱。箱の中の要素は「縦に1画面に収まる」で比べない（箱そのものは比べる）
 (function () {
   'use strict';
   var Dopa = (globalThis.Dopa = globalThis.Dopa || {});
@@ -95,12 +96,40 @@
     return { ok: sw <= vw, detail: 'scrollWidth=' + sw + ' innerWidth=' + vw };
   });
 
+  // 縦に1画面に収まっているかを調べ、問題の一覧を返す（全画面へ進める の自己テストでも使う）。
+  // .app は高さが表示領域ちょうどで overflow:hidden なので、html の scrollHeight だけでは
+  // はみ出しが見えない。そこで #app の中の要素の上端・下端を、#app が中身を切る枠（と表示領域）と比べる。
+  // .scroll（中だけが動く箱）と [data-allow-overflow] の中の要素は比べない（箱そのものは比べる）
+  ui.fitProblems = function (root) {
+    var bad = [];
+    var html = document.documentElement;
+    if (html.scrollHeight > window.innerHeight + EPSILON_PX) {
+      bad.push('scrollHeight=' + html.scrollHeight + ' > innerHeight=' + window.innerHeight);
+    }
+    if (!root) return bad;
+    var box = root.getBoundingClientRect();
+    var style = getComputedStyle(root);
+    var top = Math.max(0, box.top + (parseFloat(style.borderTopWidth) || 0)) - EPSILON_PX;
+    var bottom = Math.min(window.innerHeight, box.bottom - (parseFloat(style.borderBottomWidth) || 0)) + EPSILON_PX;
+    var nodes = root.querySelectorAll('*');
+    for (var i = 0; i < nodes.length; i++) {
+      var node = nodes[i];
+      if (node.parentElement && node.parentElement.closest('.scroll')) continue;
+      if (node.closest('[data-allow-overflow]') || !isVisible(node)) continue;
+      var r = node.getBoundingClientRect();
+      if (r.bottom > bottom || r.top < top) {
+        bad.push(describe(node) + ' 縦位置 ' + Math.round(r.top) + '〜' + Math.round(r.bottom) + '（枠 ' + Math.round(top) + '〜' + Math.round(bottom) + '）');
+      }
+    }
+    return bad;
+  };
+
   ui.registerSelfTest('縦に1画面に収まる', function (ctx) {
     var sh = document.documentElement.scrollHeight;
     var vh = window.innerHeight;
     var detail = 'scrollHeight=' + sh + ' innerHeight=' + vh;
     if (ctx.root && ctx.root.querySelector('[data-allow-scroll]')) return { ok: true, detail: detail + '（スクロール許可の画面）' };
-    return { ok: sh <= vh, detail: detail };
+    return listResult(ui.fitProblems(ctx.root), detail + '、要素はすべて #app の枠の中');
   });
 
   ui.registerSelfTest('はみ出しなし', function (ctx) {
@@ -124,6 +153,43 @@
       }
     }
     return listResult(bad, '枠 ' + Math.round(box.left) + '〜' + Math.round(box.right));
+  });
+
+  // 1行で見せるべき文字（能力名など。目印は data-nowrap）が折り返していないかを調べ、問題の一覧を返す。
+  // 「はみ出しなし」は枠の外に出たものしか見つけられず、狭い枠で1文字ずつ折れた崩れを見逃すので、別に調べる。
+  // プレイ画面の能力名（.pstat__label）も同じ考えで調べる。
+  // 折れたかどうか：行の箱が2つ以上ある（インライン）か、中身の高さが1行分（line-height）の LINE_SLACK 倍を超える
+  var NOWRAP_SELECTOR = '[data-nowrap], .pstat__label';
+  var LINE_SLACK = 1.5;
+  ui.nowrapProblems = function (root) {
+    var bad = [];
+    if (!root) return bad;
+    var nodes = root.querySelectorAll(NOWRAP_SELECTOR);
+    for (var i = 0; i < nodes.length; i++) {
+      var node = nodes[i];
+      if (!isVisible(node)) continue;
+      var cs = getComputedStyle(node);
+      var fontSize = parseFloat(cs.fontSize) || 16;
+      var line = parseFloat(cs.lineHeight);
+      if (!isFinite(line)) line = fontSize * 1.25; // line-height: normal
+      var r = node.getBoundingClientRect();
+      var inner =
+        r.height -
+        (parseFloat(cs.paddingTop) || 0) -
+        (parseFloat(cs.paddingBottom) || 0) -
+        (parseFloat(cs.borderTopWidth) || 0) -
+        (parseFloat(cs.borderBottomWidth) || 0);
+      var boxes = cs.display === 'inline' ? node.getClientRects().length : 1;
+      if (boxes > 1 || inner > line * LINE_SLACK + EPSILON_PX) {
+        bad.push(describe(node) + ' 高さ ' + Math.round(inner) + 'px（1行 ' + Math.round(line) + 'px）');
+      }
+    }
+    return bad;
+  };
+
+  ui.registerSelfTest('1行の文字が折れていない', function (ctx) {
+    var count = ctx.root ? ctx.root.querySelectorAll(NOWRAP_SELECTOR).length : 0;
+    return listResult(ui.nowrapProblems(ctx.root), count + '個');
   });
 
   ui.registerSelfTest('タップ領域が最小値以上', function (ctx) {

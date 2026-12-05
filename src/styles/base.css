@@ -61,13 +61,13 @@ button {
   color: inherit;
 }
 
-/* 画面の枠。幅は最大430px、PCでは中央に置く。高さは表示領域いっぱい */
+/* 画面の枠。幅は最大430px、PCでは中央に置く。高さは表示領域ちょうど（長い中身は .scroll の中だけが動く） */
 .app {
   position: relative;
   width: 100%;
   max-width: var(--app-max-width);
-  min-height: 100vh;
-  min-height: 100dvh;
+  height: 100vh;
+  height: 100dvh;
   margin: 0 auto;
   overflow: hidden;
   background: var(--c-bg);
@@ -75,6 +75,11 @@ button {
   flex-direction: column;
   padding: calc(var(--safe-top) + 16px) calc(var(--safe-right) + 16px) calc(var(--safe-bottom) + 16px)
     calc(var(--safe-left) + 16px);
+}
+
+/* スマホのキーボードが出ている間は、見えている高さに合わせる（app.js の watchKeyboard が --app-h を入れる） */
+html[data-keyboard] .app {
+  height: var(--app-h);
 }
 
 @media (min-width: 431px) {
