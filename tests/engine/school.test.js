@@ -465,3 +465,81 @@ test('年の始め：貧乏校で大当たりの年の割合と、そのとき�
   }
   assertRate(jackpot, n, 0.15, '大当たり年');
 });
+
+// ---------------------------------------------------------------------------
+// T-108（QA から持ち越し）：ゾーン突入と大当たりの重なり、モード別のゾーン入り率
+// ---------------------------------------------------------------------------
+
+// 条件に合う年の始めが出るまで乱数を進めて探す
+function findYearStart(input, match, seed) {
+  let rng = R.create(seed);
+  for (let i = 0; i < 200000; i++) {
+    const res = SC.yearStart(input, rng);
+    if (match(res)) return res;
+    rng = res.rng;
+  }
+  throw new Error('条件に合う年の始めが見つかりません');
+}
+
+const zoneEvents = (res) => res.events.filter((e) => e.type === 'zone');
+
+test('年の始め：同じ年にゾーン突入（抽選）と大当たりが重なっても、zone の enter は1回だけ（cause: roll）', () => {
+  const input = yearInput({ schoolType: 'poor', zoneYears: 0, regular: true, mode: 'veryEasy' });
+  const res = findYearStart(input, (r) => r.luck === 'jackpot' && zoneEvents(r).some((e) => e.cause === 'roll'), 101);
+  const zones = zoneEvents(res);
+  assert.equal(zones.length, 1);
+  assert.deepEqual(json(zones[0]), { type: 'zone', status: 'enter', years: 1, cause: 'roll' });
+  const luck = res.events.find((e) => e.type === 'poorLuck');
+  assert.equal(luck.luck, 'jackpot');
+  assert.equal(luck.zone, false, 'すでにゾーンに入っているので、大当たりによる突入ではない');
+  assert.equal(res.zoneYears, 1);
+  assert.equal(res.schoolMult, 1.8);
+  assert.deepEqual(json(res.events.map((e) => e.type)), ['regularCheck', 'zone', 'poorLuck']);
+});
+
+test('年の始め：ゾーンが終わった年に大当たりなら、end のあとに enter（cause: jackpot）', () => {
+  const input = yearInput({ schoolType: 'poor', zoneYears: 2, regular: true });
+  const res = findYearStart(input, (r) => r.luck === 'jackpot' && zoneEvents(r).some((e) => e.status === 'end'), 102);
+  const steps = res.events.map((e) => e.type + (e.status ? ':' + e.status : '') + (e.luck ? ':' + e.luck : ''));
+  assert.deepEqual(json(steps), ['regularCheck', 'zone:end', 'poorLuck:jackpot', 'zone:enter']);
+  const zones = zoneEvents(res);
+  assert.deepEqual(json(zones[1]), { type: 'zone', status: 'enter', years: 1, cause: 'jackpot' });
+  assert.equal(res.events.find((e) => e.type === 'poorLuck').zone, true);
+  assert.equal(res.zoneYears, 1);
+});
+
+test('年の始め：ゾーンが続いた年の大当たりでは enter を出さない（continue だけ）', () => {
+  const input = yearInput({ schoolType: 'poor', zoneYears: 1, regular: true });
+  const res = findYearStart(input, (r) => r.luck === 'jackpot' && zoneEvents(r).some((e) => e.status === 'continue'), 103);
+  const zones = zoneEvents(res);
+  assert.equal(zones.length, 1);
+  assert.deepEqual(json(zones[0]), { type: 'zone', status: 'continue', years: 2, cause: null });
+  assert.equal(res.events.find((e) => e.type === 'poorLuck').zone, false);
+  assert.equal(res.zoneYears, 2);
+});
+
+test('年の始め経由：ゾーン外から入る割合はモードの確率（通常12%・接待20%・超接待30%）、ゾーン体質で2倍', () => {
+  const n = 30000;
+  const zoneBody = [{ id: 'zoneBody', kind: 'rare', source: 'start', from: null, stage: null, year: 0 }];
+  for (const mode of Object.keys(C.modes)) {
+    for (const abilities of [[], zoneBody]) {
+      let rng = R.create(200 + abilities.length);
+      let entered = 0;
+      for (let i = 0; i < n; i++) {
+        // 普通の学校でレギュラー済み（レギュラー判定の乱数を引かない）、ゾーン外
+        const res = SC.yearStart(yearInput({ schoolType: 'public', regular: true, zoneYears: 0, mode, abilities }), rng);
+        rng = res.rng;
+        const z = zoneEvents(res);
+        if (z.length > 0) {
+          assert.deepEqual(json(z), [{ type: 'zone', status: 'enter', years: 1, cause: 'roll' }]);
+          assert.equal(res.zoneYears, 1);
+          entered++;
+        } else assert.equal(res.zoneYears, 0);
+      }
+      const p = Math.min(1, C.modes[mode].zoneEnterProb * (abilities.length ? C.abilities.rare.zoneBody.zoneEnterMult : 1));
+      assertRate(entered, n, p, mode + (abilities.length ? '（ゾーン体質）' : ''));
+    }
+  }
+  assert.deepEqual(json(Object.keys(C.modes).map((m) => C.modes[m].zoneEnterProb)), [0.12, 0.2, 0.3]);
+  assert.equal(C.abilities.rare.zoneBody.zoneEnterMult, 2);
+});

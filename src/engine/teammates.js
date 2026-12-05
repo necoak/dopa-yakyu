@@ -127,9 +127,11 @@
     if (savedPlayers.length > C.teammates.maxCount) {
       throw actionError('チームメイトは' + C.teammates.maxCount + '人までです');
     }
+    // 保存データは normalizePlayer で正規の形にしてから写す（知らない特殊能力の識別子や余計な項目を持ち込まない。T-108）
     const teammates = savedPlayers.map((s) => {
-      if (!core.save.isValidPlayer(s, C)) throw actionError('チームメイトの保存データの形が正しくありません');
-      return toEntry(s, C);
+      const normalized = core.save.normalizePlayer(s, C);
+      if (!normalized) throw actionError('チームメイトの保存データの形が正しくありません');
+      return toEntry(normalized, C);
     });
     const total = capTotal(teammates.map((t) => t.eval.bonus), C);
     const event = {

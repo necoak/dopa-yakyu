@@ -488,3 +488,37 @@ test('乱数の引き方：指名の判定に1つ（float）、指名された�
   }
   assert.ok(drafted > 0 && undrafted > 0);
 });
+
+// ---------------------------------------------------------------------------
+// T-108（QA から持ち越し）：高校で指名漏れの行き先はスカウト評価ではなく総合で決まる（D-030）
+// ---------------------------------------------------------------------------
+
+test('進路：スカウト評価は50以上でも総合が50未満なら高卒社会人（行き先は総合で決まる。D-030）', () => {
+  // 上位2つが高く、ほかが低い選手：総合 48.67、スカウト評価 69.33 + 大会の実績
+  const stats = batterStats([90, 90, 28, 28, 28, 28]);
+  const player = makePlayer(stats, []);
+  const record = makeRecord('high', 'public', 1);
+  const res = D.decide({ kind: 'high', mode: 'normal', player, record }, R.create(7), SHARP);
+  assert.equal(res.result.drafted, false, 'ライン71に届かないので指名漏れ');
+  assert.ok(res.result.scout.total >= C.draft.universityThreshold, 'スカウト評価は50以上: ' + res.result.scout.total);
+  assert.ok(D.overall(stats) < C.draft.universityThreshold, '総合は50未満');
+  assert.equal(res.next, 'workHigh');
+  const ev = json(res.events[1]);
+  assert.equal(ev.type, 'routeDecided');
+  assert.equal(ev.next, 'workHigh');
+  assert.ok(Math.abs(ev.overall - D.overall(stats)) < EPS, 'routeDecided の overall は総合（スカウト評価ではない）');
+  assert.equal(ev.threshold, C.draft.universityThreshold);
+});
+
+test('進路：総合が50以上ならスカウト評価が50未満でも大学（行き先は総合で決まる。D-030）', () => {
+  // 総合 51 の平らな選手に、大会に出ていない −3 とマイナス能力4つの −4 → スカウト評価 44
+  const stats = flatStats('batter', 51);
+  const player = makePlayer(stats, ['injuryProne', 'chokes', 'streaky', 'plateau']);
+  const record = makeRecord('high', 'public', -1);
+  const res = D.decide({ kind: 'high', mode: 'normal', player, record }, R.create(8), SHARP);
+  assert.equal(res.result.drafted, false);
+  assert.ok(res.result.scout.total < C.draft.universityThreshold, 'スカウト評価は50未満: ' + res.result.scout.total);
+  assert.ok(D.overall(stats) >= C.draft.universityThreshold, '総合は50以上');
+  assert.equal(res.next, 'university');
+  assert.deepEqual(json(res.events[1]), { type: 'routeDecided', from: 'high', next: 'university', overall: 51, threshold: 50 });
+});

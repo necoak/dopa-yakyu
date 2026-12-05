@@ -34,6 +34,15 @@
         workHigh: { label: '社会人（高卒）', spins: 3, chooseSchool: true, tournamentYears: [1, 2, 3], draft: 'workHigh' },
         workUniv: { label: '社会人（大卒）', spins: 2, chooseSchool: true, tournamentYears: [1, 2], draft: 'workUniv' },
       },
+      // 学年の呼び名（docs/api.md 10節 gradeLabel）：prefix + 学年 + suffix（'小1'、'社会人1年目' など）（T-108）
+      gradeLabels: {
+        elementary: { prefix: '小', suffix: '' },
+        junior: { prefix: '中', suffix: '' },
+        high: { prefix: '高', suffix: '' },
+        university: { prefix: '大', suffix: '' },
+        workHigh: { prefix: '社会人', suffix: '年目' },
+        workUniv: { prefix: '社会人', suffix: '年目' },
+      },
       // 小1〜高3は全員が通る（12スピン）。そのあとは draft.universityThreshold で分かれる
       commonStages: ['elementary', 'junior', 'high'],
       // 企画書：概要の表「1プレイの長さ 12〜18スピン」
@@ -475,8 +484,9 @@
       // 大会名（docs/api.md 16節。D-011：すべて架空。実在の大会名は使わない）。
       // 段階ごとの { local: 地方大会, national: 全国大会 }。社会人は高卒・大卒で同じ大会
       names: {
-        elementary: { local: 'わかば杯 地区大会', national: 'わかば杯 全国大会' },
-        junior: { local: 'あおば杯 地区大会', national: 'あおば杯 全国大会' },
+        // D-029：小学・中学は一般的な語（わかば・あおば）をやめ、実在しにくい造語にした（T-108）
+        elementary: { local: 'ドパっ子杯 地区大会', national: 'ドパっ子杯 全国大会' },
+        junior: { local: '翔球旗 地区大会', national: '翔球旗 全国大会' },
         high: { local: '白陽旗 地方大会', national: '白陽旗 全国大会' },
         university: { local: '星彩杯 地区リーグ', national: '星彩杯 全国大会' },
         workHigh: { local: '鋼星杯 地区予選', national: '鋼星杯 全国大会' },
@@ -514,6 +524,9 @@
         { minMargin: -3, rank: 6 },
       ],
       developmentLabel: '育成',
+      // 指名順位の表示（docs/api.md 10節 draftRankLabel）：数の順位は rank + rankSuffix、指名漏れは noRankLabel（T-108）
+      rankSuffix: '位',
+      noRankLabel: '指名なし',
       // D-003：架空の12球団（docs/api.md 16節）。実在の球団名（現在・過去・独立リーグ・海外）や既存作品の
       // 球団名と重ならないように、架空の地名と、球団の愛称に使われにくい語を組み合わせた。
       // 指名されたら等確率で1つ選ぶ（DraftResult.team の index はこの配列の番号）
@@ -565,6 +578,16 @@
     // 優先し、候補にない場合は preference の順で次に合うものを選ぶ（参照シミュレーションの POL と choose）
     // =====================================================================
     sim: {
+      // 自動プレイ（Dopa.sim.autoAction）で作る選手の名前（docs/api.md 12節「選手は名前 'ドパ太郎'」）（T-108）
+      autoPlayerName: 'ドパ太郎',
+      // Dopa.fixtures.forScreen の teammates・roster で返す見本の選手の数（docs/api.md 12節）（T-108）
+      fixtureSampleCount: 6,
+      // Dopa.sim.overview の行：チームメイトの成長ボーナス 0・0.09・0.15（企画書：難易度モード ＞ 試算の結果）
+      overviewTeammateBonuses: [0, 0.09, 0.15],
+      // ブラウザの ?sim の人数（docs/api.md 14節・16節）。defaultN は ?sim、screenN は ?screen=sim
+      browser: { defaultN: 2000, screenN: 200 },
+      // 分位点（docs/api.md 14節 SimReport.finalOverall の p50・p99）
+      quantiles: { p50: 0.5, p99: 0.99 },
       schoolChoice: {
         thresholds: { elite: 12, rising: -2, public: -7 },
         preference: {

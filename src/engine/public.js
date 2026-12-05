@@ -1,0 +1,46 @@
+// 公開名をつなぐ（T-108）。docs/api.md 1節・9〜12節・14節・15節
+//
+// Dopa.engine・Dopa.view・Dopa.save・Dopa.fixtures・Dopa.sim を、Dopa.core の中身につなぐ。
+// Dopa.engine.kind = 'real' を付ける（UI の仮のエンジン src/ui/fake-engine.js は、これがあれば何もしない）。
+// このファイルは src/engine/order.json の最後に置く
+(function (Dopa) {
+  'use strict';
+
+  const core = Dopa.core;
+
+  Dopa.engine = Object.freeze({
+    kind: 'real',
+    newGame: core.game.newGame,
+    step: core.game.step,
+    validateName: core.player.validateName,
+    teammateEval: core.teammates.evalOf,
+    teammateBonusTotal: core.teammates.bonusTotal,
+    regularChance: core.school.regularChance,
+    scoutBreakdown: core.draft.scoutBreakdownOfState,
+    draftChance: core.draft.chance,
+    toSavedPlayer: core.save.toSavedPlayer,
+  });
+
+  Dopa.view = Object.freeze(Object.assign({}, core.view));
+
+  Dopa.save = Object.freeze({
+    emptyStore: core.save.emptyStore,
+    parse: core.save.parse,
+    serialize: core.save.serialize,
+    addPlayer: core.save.addPlayer,
+    removePlayer: core.save.removePlayer,
+    findPlayer: core.save.findPlayer,
+  });
+
+  Dopa.fixtures = Object.freeze({
+    forScreen: core.fixtures.forScreen,
+    samplePlayers: core.fixtures.samplePlayers,
+  });
+
+  Dopa.sim = Object.freeze({
+    autoAction: core.sim.autoAction,
+    playOne: core.sim.playOne,
+    run: core.sim.run,
+    overview: core.sim.overview,
+  });
+})(globalThis.Dopa);

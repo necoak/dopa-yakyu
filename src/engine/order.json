@@ -1,1 +1,1 @@
-["namespace.js", "config.js", "rng.js", "abilities.js", "player.js", "slot.js", "zone.js", "school.js", "milestone.js", "tournament.js", "draft.js", "teammates.js", "save.js"]
+["namespace.js", "config.js", "rng.js", "abilities.js", "player.js", "slot.js", "zone.js", "school.js", "milestone.js", "tournament.js", "draft.js", "teammates.js", "save.js", "view.js", "game.js", "sim.js", "fixtures.js", "public.js"]

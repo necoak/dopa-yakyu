@@ -435,3 +435,13 @@ test('再現性：同じ乱数と入力なら同じ結果。入力と乱数の�
     r = res.rng;
   }
 });
+
+test('join：保存データは normalizePlayer の結果を写す（知らない特殊能力の識別子・重なりは落とす。T-108）', () => {
+  const s = saved({ id: 'pnorm', abilities: ['bigStage', 'unknownAbility', 'bigStage', 'talent:arm'] });
+  s.extraField = 'x';
+  const j = T.join([s]);
+  deq(j.teammates[0].abilities, ['bigStage', 'talent:arm']);
+  deq(j.teammates[0].abilities, Dopa.core.save.normalizePlayer(s).abilities);
+  assert.equal(j.teammates[0].extraField, undefined);
+  deq(j.teammates[0].eval, T.evalOf(Dopa.core.save.normalizePlayer(s)));
+});

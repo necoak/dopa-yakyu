@@ -11,7 +11,7 @@
 //     error：'empty'（null・空文字）/ 'json'（壊れた JSON）/ 'shape'（Store の形でない）/ 'version'（知らない版）
 //   Store として読めたら ok: true。形の正しくない選手と、同じ id の2人目以降は捨て、その人数を dropped に入れる
 //   選手の中の知らない特殊能力の識別子は捨てる（選手は残す）
-// - 公開名 Dopa.save は T-108 でつなぐ（UI の仮のエンジンの Dopa.save とぶつからないように、いまは Dopa.core.save）
+// - 公開名 Dopa.save は public.js でつなぐ（T-108。emptyStore・parse・serialize・addPlayer・removePlayer・findPlayer）
 (function (Dopa) {
   'use strict';
 

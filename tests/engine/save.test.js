@@ -360,3 +360,85 @@ test('再現性：同じ state なら同じ SavedPlayer、同じ Store なら同
   deq(a, b);
   assert.equal(S.serialize(storeOf(5)), S.serialize(storeOf(5)));
 });
+
+// ---------------------------------------------------------------------------
+// T-108（QA から持ち越し）：経歴の範囲検査、総合の計算、継承の候補の重複除外
+// ---------------------------------------------------------------------------
+
+// 経歴の1段階目（小学）だけを差し替えた選手
+function withCareer0(over) {
+  const p = saved();
+  p.career[0] = Object.assign({}, p.career[0], over);
+  return p;
+}
+
+test('経歴の範囲：bestTier は −1〜4 だけ読む（範囲外・小数・文字は選手ごと捨てる）', () => {
+  const top = C.tournament.tiers.length - 1;
+  assert.equal(top, 4);
+  for (const ok of [-1, 0, 1, 2, 3, 4]) {
+    const n = S.normalizePlayer(withCareer0({ bestTier: ok }));
+    assert.ok(n, 'bestTier ' + ok + ' は読める');
+    assert.equal(n.career[0].bestTier, ok);
+  }
+  for (const bad of [-2, 5, 1.5, '2', null, undefined]) {
+    assert.equal(S.normalizePlayer(withCareer0({ bestTier: bad })), null, 'bestTier ' + bad + ' は捨てる');
+  }
+  const r = S.parse(JSON.stringify({ v: 1, players: [withCareer0({ bestTier: 5 }), saved({ id: 'pok' })] }));
+  assert.equal(r.dropped, 1);
+  deq(r.store.players.map((p) => p.id), ['pok']);
+});
+
+test('経歴の範囲：regularYear は 1〜その段階の年数か null だけ読む', () => {
+  const spins = C.timeline.stages.elementary.spins;
+  assert.equal(spins, 6);
+  for (const ok of [null, 1, spins]) {
+    const n = S.normalizePlayer(withCareer0({ regularYear: ok }));
+    assert.ok(n, 'regularYear ' + ok + ' は読める');
+    assert.equal(n.career[0].regularYear, ok);
+  }
+  for (const bad of [0, -1, spins + 1, 2.5, '1', undefined]) {
+    assert.equal(S.normalizePlayer(withCareer0({ regularYear: bad })), null, 'regularYear ' + bad + ' は捨てる');
+  }
+  // 段階ごとの年数で決まる（大卒社会人は2年まで、大学は4年まで）
+  const p = saved();
+  p.career.push({ stage: 'workUniv', school: { type: 'public', name: 'x' }, regularYear: 3, tiers: [null, null], bestTier: -1, draft: null });
+  assert.equal(S.normalizePlayer(p), null, '大卒社会人の regularYear 3 は捨てる');
+  p.career[p.career.length - 1].regularYear = 2;
+  assert.ok(S.normalizePlayer(p));
+});
+
+test('toSavedPlayer：overall は丸めた stats から計算する（丸める前の能力の平均ではない）', () => {
+  // 丸める前の平均は 50.00508…（丸めると 50.01）、丸めた能力（50.00×5、50.01）の平均は 50.0016…（丸めると 50.00）
+  const values = [50.0045, 50.0045, 50.0045, 50.0045, 50.0045, 50.008];
+  const stats = {};
+  C.player.stats.batter.forEach((s, i) => (stats[s] = values[i]));
+  const st = makeResultState(C, { stats });
+  const out = S.toSavedPlayer(st);
+  deq(Object.values(out.stats), [50, 50, 50, 50, 50, 50.01]);
+  const rawMean = values.reduce((a, b) => a + b, 0) / values.length;
+  assert.equal(S.round(rawMean), 50.01, '丸める前の平均から作るとこうなる');
+  assert.equal(out.overall, 50, '丸めた stats の平均を丸める');
+  const fromStats = Object.values(out.stats).reduce((a, b) => a + b, 0) / values.length;
+  assert.equal(out.overall, S.round(fromStats));
+});
+
+test('継承の候補（inheritCandidates）：チームメイトの特殊能力に同じものが重なっていても1つにする', () => {
+  const me = { kind: 'batter', position: 'short', abilities: [] };
+  const entry = { id: 'pdup', name: '重複', kind: 'batter', position: 'first', abilities: ['bigStage', 'bigStage', 'talent:power', 'talent:power', 'zoneBody'], highSchoolDrafted: false, inherited: null };
+  deq(T.inheritCandidates(me, entry), ['bigStage', 'talent:power', 'zoneBody']);
+  // 持っているものは除く
+  const me2 = Object.assign({}, me, { abilities: [{ id: 'bigStage', kind: 'rare', source: 'start', from: null, stage: null, year: 0 }] });
+  deq(T.inheritCandidates(me2, entry), ['talent:power', 'zoneBody']);
+  // 重なりがあっても、抽選は重ならない候補から等確率（3つなら各1/3）
+  const counts = {};
+  let rng = R.create(9);
+  const sure = Dopa.createConfig({ teammates: { inherit: { baseProb: 1 } } });
+  for (let i = 0; i < 9000; i++) {
+    const r = T.rollInherit({ player: Object.assign({ id: 'pme', name: 'me' }, me), teammates: [entry], stage: 'high', year: 3 }, rng, sure);
+    rng = r.rng;
+    const id = r.teammates[0].inherited;
+    counts[id] = (counts[id] || 0) + 1;
+  }
+  deq(Object.keys(counts).sort(), ['bigStage', 'talent:power', 'zoneBody']);
+  for (const k of Object.keys(counts)) assert.ok(Math.abs(counts[k] / 9000 - 1 / 3) < 0.03, k + ': ' + counts[k]);
+});
