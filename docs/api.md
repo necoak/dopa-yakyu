@@ -630,7 +630,7 @@ UI は `?screen=X&seed=N` で開いたら、`Dopa.fixtures.forScreen(X, N)` の�
 | `Dopa.ui.currentContext()` | いまの画面に渡した ctx（自己テストが描き直すときに使う）。なければ null |
 | `Dopa.ui.fitProblems(root)` | 縦に1画面に収まっているかを調べ、問題の一覧（文字列の配列。空なら問題なし）を返す。検査のしかたは下の「縦の検査」 |
 | `Dopa.ui.start()` | 起動。`src/ui/order.json` の最後の `boot.js` から呼ぶ |
-| `Dopa.ui.act(action, { stay, extra })` | 行動をエンジンの `step` に渡し、結果の局面の画面へ進む。`stay` に画面IDを渡すと、局面が変わってもその画面に残って結果を見せる（`extra` はそのときの ctx の追加分）。エンジンが例外を投げたら notice を出して `null` を返す（state は変えない）。`gameEnded` が出たら結果を名鑑に足す |
+| `Dopa.ui.act(action, { stay, extra })` | 行動をエンジンの `step` に渡し、結果の局面の画面へ進む。`stay` に画面IDを渡すと、局面が変わってもその画面に残って結果を見せる（`extra` はそのときの ctx の追加分）。エンジンが例外を投げたら notice を出して `null` を返す（state は変えない）。`gameEnded` が出たら結果を名鑑に足して保存する（`ui.addPlayer`。下の「保存」） |
 | `Dopa.ui.playFx.onResult(root, info)` | 演出（M4）の差し込み口。プレイ画面でスピンした直後の描画のあとに呼ぶ。`info` は `{ state, events, spin, best, next }`。Promise を返すと、終わる（解決・拒否のどちらでも）までタップを受け付けない。例外を投げても次のタップで回せる。既定は `null`（何もしない） |
 
 ### DOM の目印
@@ -673,6 +673,40 @@ UI は `?screen=X&seed=N` で開いたら、`Dopa.fixtures.forScreen(X, N)` の�
 | `--dist PATH` | 撮る HTML を指定する（既定 `dist/index.html`）。指定したときはビルドしない。一時コピーに不具合を入れて自己テストが気づくかを確かめるときに使う。Chrome の起動と通信止めの設定は既定と同じ。存在しない HTML や値なしは終了コード2 |
 | `--out DIR` | 画像の保存先（既定 `docs/qa/shots`。`--dist` を指定したときの既定は、その HTML と同じ場所の `shots/`） |
 | `--eval FILE` | 撮ったあと、各ページで FILE の JavaScript（式）を評価して結果を出す。結果が `{ ok: false, ... }` なら問題として数える |
+
+### 保存（`localStorage`、T-302・T-303）
+
+`localStorage` の読み書きは `src/ui/storage.js` だけが行い、すべて try/catch で包む。中身の形は `Dopa.save`（11節）に任せ、UI は「どこに書くか」と「書けたか」だけを持つ。
+
+**localStorage を使う条件**：URL のクエリに `screen`・`preset`・`selftest`・`sim` が1つもない（ふつうに開いた）ときだけ。`Dopa.ui.start()` がこれを `Dopa.ui.usesBrowserStorage(location.search)` で判定し、使うときは `openBrowserStore()`（`config.save.storageKey` を読む。仮の状態は読み込まない）、使わないときは `closeStore()`（見本・自己テスト・検証。localStorage を読みも書きもしない）を呼ぶ。
+
+| 名前 | 中身 |
+| --- | --- |
+| `Dopa.ui.usesBrowserStorage(search)` | 上の条件を満たせば true |
+| `Dopa.ui.browserStorage()` | ブラウザの `localStorage`（プロパティを読むだけで例外を投げる環境もあるので包む）。使えなければ null |
+| `Dopa.ui.openStore(storage, key)` | `storage`（`getItem`・`setItem` を持つもの。null なら使えない）の `key` を読み、`Dopa.save.parse` の結果を `ui.store` にして `ui.saveStatus` を返す。読めない（null・例外）なら `mode: 'memory'`・`reason: 'unavailable'` で空の Store。`parse` が `ok` か `error: 'empty'` なら `mode: 'local'` で書き込み先 `ui.saveBackend = { storage, key }` を持つ。`error` が `'json'`・`'shape'`・`'version'` なら元のデータを上書きしないため書き込み先を持たない（`mode: 'memory'`、`reason` にその error。D-031）。`dropped`（読めなかった選手の数）はそのまま写す |
+| `Dopa.ui.openBrowserStore(key?)` | `openStore(browserStorage(), key || config.save.storageKey)`。自己テストはテスト用のキーを渡す |
+| `Dopa.ui.closeStore()` | 書き込み先をなくし、`saveStatus` を `mode: 'off'` にする。メモリの Store はそのまま |
+| `Dopa.ui.persistStore()` | いまの Store を `Dopa.save.serialize` して書き込み先に書く。書き込み先がなければ何もせず false。書けたら true。書き込みの例外（容量超えなど）は受け止めて `saveStatus.writeFailed = true` にし、false を返す（遊びは止めない） |
+| `Dopa.ui.saveBackend` | 書き込み先 `{ storage, key }`。null なら書かない |
+| `Dopa.ui.saveStatus` | `{ mode, reason, dropped, writeFailed }`。`mode` は `'local'`（書き込み先あり）／`'memory'`（メモリの上だけ）／`'off'`（見本・自己テスト。知らせない）。`reason` は null／`'unavailable'`／`'json'`／`'shape'`／`'version'`（`mode: 'memory'` の理由） |
+| `Dopa.ui.isPersisted()` | いまの選手がこの端末に残っているか。`mode: 'off'`（見本）は残っている扱い。`'local'` で `writeFailed` でなければ true |
+| `Dopa.ui.saveProblems()` | 知らせる文の一覧 `[{ kind, text }]`（なければ空。`mode: 'off'` なら常に空）。`kind` は `'memory'`（保存できていない。`reason` か `writeFailed` ごとの文）か `'dropped'`（読めなかった選手がいる） |
+| `Dopa.ui.saveNote(opts?)` | 上の知らせの箱（`.save-note`、`role="status"`、`[data-save-note]` に kind）。なければ null。`opts.compact` なら1行目だけを短く（タイトルとチームメイト選択） |
+| `Dopa.ui.memoryStorage(initial?, opts?)` | 見本・自己テスト用の、メモリの上だけの入れ物（`getItem`・`setItem`・`removeItem`・`writes()`・`raw(key)`）。`opts.failGet`・`opts.failSet` でその操作が例外を投げる。見本はこれを `openStore` に渡し、localStorage には触らない |
+| `Dopa.ui.addPlayer(player)` | 名鑑に足して `persistStore()` する。戻り値は `{ overLimit, excess, persisted }`（同じ id がいて足さなかったら null） |
+| `Dopa.ui.removePlayer(id)` | 名鑑から消して `persistStore()` する |
+| `Dopa.ui.setPlayers(players)` | 見本と自己テストが選手を並べる（書き込みはしない） |
+
+**自己テストの決まり**：自己テスト（`?selftest`）は本物の `dopadama.v1` を読み書きしない。「保存と読み込みの往復」はテスト用のキー（`storageKey + '.selftest'`）に書いて読み直し、終わったら消す。ほかの保存の項目は `memoryStorage` を使う。どの項目も、終わったら `ui.game`・`ui.store`・`saveBackend`・`saveStatus` を元に戻して画面を描き直す。本物の localStorage の通し確認は `tests/flow/eval/real-storage.eval.js`（`node tools/shot.mjs title --no-presets --sizes 390x844 --eval tests/flow/eval/real-storage.eval.js`）。
+
+| 名前 | 中身 |
+| --- | --- |
+| `Dopa.ui.selftestPlay(opts)` | 自己テスト用。タイトルから画面のボタンだけを押して、1プレイを結果カードまで進める。`opts.name`（選手作成で入れる名前）、`opts.pickTeammates(root)`（チームメイト選択で押す。なければ先頭の1枚）、`opts.onStep()`（画面が変わるたびに呼ぶ）。戻り値 `{ ok, clicks, error }`。タイトルの「はじめる」は `ui.params.seed` を使う（T-309 の(1)を参照） |
+| `Dopa.ui.selftestClick(selector)` | 自己テスト用。`#app` の中で selector に最初に当たる要素を押す。押せたら true（ない・無効なら false） |
+| `Dopa.ui.screenBusy` | 画面が分けて計算している途中なら、終わると解決する Promise を置く（いまは `?sim`／`sim` 画面だけ）。自己テストは描いたあと、これが解決するのを最大8秒待ってから測る。画面は終わったときと離れたときに null に戻す |
+
+**`tools/shot.mjs` と保存**：どのページも、ページのスクリプトより先に `localStorage.clear()` を実行してから開く（前の撮影の保存が次に響かない）。撮ったあとに `localStorage` にキーが1つでも残っていたら、そのページを問題（NG）として数える（見本と自己テストは本物の保存を書かない約束を確かめる）。
 
 ## 14. バランス検証の入口（`Dopa.sim`、`?sim`、`tools/sim.mjs`）
 
@@ -803,3 +837,4 @@ M1 の各タスクで dev-engine が足す。名前はこのとおりにする�
 | 2026-12-05 | 4節：State に `setup: { playerId, teammateBonus }`（エンジンだけが読む。選手を作る前の選手IDの置き場所、D-033）。5節：`newGame` の seed が有限の数でない、`opts.id` が `'p'` で始まる2文字以上の文字列でない、`teammateBonus` が有限の数でないときは `BAD_ACTION`。7節：乱数を引く順番。13節：`Dopa.ui.act` と `Dopa.ui.playFx.onResult`。16節：`timeline.gradeLabels`、`draft.rankSuffix`・`draft.noRankLabel`、`sim.autoPlayerName`・`sim.fixtureSampleCount`・`sim.overviewTeammateBonuses`・`sim.browser`・`sim.quantiles`（T-108） | PM |
 | 2026-12-05 | 13節：1行で見せる文字（`[data-nowrap]`、`Dopa.ui.nowrapProblems`）、`Dopa.ui.tierText`、プレイ画面の `data-reel` の並び（`config.player.stats` の順）、`tools/shot.mjs` の追加サイズ（play の 360x560）・`--dist`・`--out`・`--eval`。15節：仮のエンジンは M2 中に削除した（T-301 の前倒し、D-036） | PM |
 | 2026-12-05 | 14節：`Dopa.sim` に `runJob`・`overviewJob`（Job の `step`・`done`・`total`・`finished`・`result`）、`schools`、`stage2Plan`、`stage2`、`stage1`、`judge` を足す。`opts.forcedSchoolsStrict`、`SimReport.extra` の中身、`tools/sim.mjs` の使い方、ブラウザの `?sim` を `overviewJob` で分けて進めること。16節：`sim.browser`（既定 1000人、`stepN`）、`sim.quantiles`（p95・p999）、`sim.sampleNames`・`autoPosition`・`entryBandEdges`・`boundaryWidth`・`topShares`・`cli`・`stage1`・`invariants`、`player.initialStatInteger`、`schools.clampTournamentFromYear`、`configPatches.reference` の中身（T-109） | PM |
+| 2026-12-05 | 13節：保存（T-302・T-303）。localStorage を使う条件（URL に `screen`・`preset`・`selftest`・`sim` が1つもないときだけ）、`Dopa.ui.usesBrowserStorage`・`browserStorage`・`openStore`・`openBrowserStore`・`closeStore`・`persistStore`・`saveBackend`・`saveStatus`・`isPersisted`・`saveProblems`・`saveNote`・`memoryStorage`、`addPlayer` の戻り値に `persisted`、`removePlayer` は保存する、`ui.act` は結果を名鑑に足して保存する。自己テストの決まり（テスト用のキー `.selftest`）と `selftestPlay`・`selftestClick`。`screenBusy`（T-306）。`tools/shot.mjs` が撮影前に localStorage を消し、撮影後に残りがあれば NG にすること。D-039（読めなかった選手がいるときの控え `dopadama.v1.bak`）は T-309 で実装したら追記する | PM |
