@@ -1,57 +1,98 @@
 #!/usr/bin/env node
 // 画面のスクリーンショットと自己テスト。dist/index.html をヘッドレスChromeで file:// として開き、
 // ?screen= ごとに決まったサイズで撮って docs/qa/shots/<画面>-<幅>x<高さ>.png に保存する。
+// UI が登録した見本（Dopa.ui.listPresets、?screen=X&preset=名前）も撮り、<画面>-<見本>-<幅>x<高さ>.png に保存する。
 // あわせて横スクロール、起動エラー、コンソールのエラー、外部への通信、?selftest の結果を読んで表にする。
 // Node.js の標準機能だけを使う。Chrome とは DevTools Protocol（--remote-debugging-pipe）で直接話す。
 //
 // 使い方:
-//   node tools/shot.mjs                 全画面（UI に登録された画面の一覧から取る）
-//   node tools/shot.mjs title           指定した画面だけ（複数可）
+//   node tools/shot.mjs                 全画面と全部の見本（UI に登録された一覧から取る）
+//   node tools/shot.mjs title           指定した画面とその見本だけ（複数可）
+//   node tools/shot.mjs create:genius   指定した見本だけ（画面名:見本名）
 // オプション:
 //   --no-build          先に node tools/build.mjs を呼ばない
 //   --seed N            各画面の URL に &seed=N を付ける
 //   --sizes WxH,WxH     撮るサイズ（既定 390x844,360x640）
 //   --motion normal     動きを減らす設定をやめる（既定は reduce。撮るたびに絵が変わらないようにする）
+//   --details           合格した項目も含め、自己テストの全項目の detail を表のあとに出す
+//   --no-presets        見本を撮らない（画面そのものだけ）
+//   --eval FILE         撮ったあと、各ページで FILE の JavaScript（式）を評価し、結果を出す（多数の seed を通しで回す検査など）。
+//                       結果が { ok: false, ... } なら問題として数える。文字列ならそのまま出す
+//   --no-extra          画面ごとの追加サイズ（EXTRA_SIZES。play の 360x560 など）を撮らない
+//   --dist PATH         撮る HTML を指定する（既定 dist/index.html）。一時コピーに不具合を入れて、自己テストが気づくかを
+//                       確かめるときに使う。Chrome の起動と通信止めの設定は既定と同じ。指定したときはビルドしない
+//   --out DIR           画像の保存先（既定 docs/qa/shots。--dist を指定したときの既定は、その HTML と同じ場所の shots/）
 //   --help
 //
 // Chrome の場所: 環境変数 CHROME_PATH、なければ /usr/bin/google-chrome
 // 終了コード: 0 全部合格 / 1 問題あり（横スクロール、起動エラー、自己テスト不合格など）/ 2 Chrome がない・道具の失敗
 
 import { spawn, spawnSync } from 'node:child_process';
-import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join, relative, resolve, sep } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
-const DIST = join(ROOT, 'dist', 'index.html');
-const OUT_DIR = join(ROOT, 'docs', 'qa', 'shots');
+const DEFAULT_DIST = join(ROOT, 'dist', 'index.html');
+const DEFAULT_OUT_DIR = join(ROOT, 'docs', 'qa', 'shots');
+// 撮る HTML と画像の保存先（--dist / --out で変わる。main の最初に決める）
+let DIST = DEFAULT_DIST;
+let OUT_DIR = DEFAULT_OUT_DIR;
 const DEFAULT_SIZES = '390x844,360x640';
+// 画面ごとに既定へ足すサイズ（--sizes を指定したときと --no-extra のときは足さない）。
+// プレイ画面は高さ560以上でどの局面でも1画面に収める（POの暫定の決定）ので、下限の高さも撮る
+const EXTRA_SIZES = { play: ['360x560'] };
 const DEFAULT_CHROME = '/usr/bin/google-chrome';
 
 // 待ち時間（ミリ秒）
-const TOTAL_TIMEOUT_MS = 90_000; // 全体の上限。超えたら Chrome を止めて終わる
+const TOTAL_TIMEOUT_MS = 180_000; // 全体の上限。超えたら Chrome を止めて終わる
 const COMMAND_TIMEOUT_MS = 15_000; // DevTools の1命令の上限
 const PAGE_TIMEOUT_MS = 10_000; // 1画面の読み込みと自己テストの上限
+const EVAL_TIMEOUT_MS = 300_000; // --eval の1回の上限
+const EVAL_TOTAL_TIMEOUT_MS = 900_000; // --eval を使うときの全体の上限
 const POLL_MS = 50;
 const CLOSE_GRACE_MS = 2_000;
 
-const rel = (p) => relative(ROOT, p).split(sep).join('/');
+// リポジトリの中はリポジトリからの相対パス、外（一時コピーなど）は絶対パスで出す
+const rel = (p) => {
+  const r = relative(ROOT, p);
+  return r.startsWith('..') || resolve(r) === r ? p : r.split(sep).join('/');
+};
 
 // ---- 引数 ----
 
 function usage() {
   console.log(
     [
-      '使い方: node tools/shot.mjs [画面名 ...] [--no-build] [--seed N] [--sizes 390x844,360x640] [--motion normal|reduce]',
-      '  画面名を省くと、UI に登録された全画面を撮ります。',
-      '  出力: docs/qa/shots/<画面>-<幅>x<高さ>.png',
+      '使い方: node tools/shot.mjs [画面名 | 画面名:見本名 ...] [--no-build] [--seed N] [--sizes 390x844,360x640] [--motion normal|reduce] [--details] [--no-presets] [--no-extra] [--eval FILE] [--dist PATH] [--out DIR]',
+      '  画面名を省くと、UI に登録された全画面と全部の見本を撮ります。',
+      '  出力: docs/qa/shots/<画面>-<幅>x<高さ>.png、見本は docs/qa/shots/<画面>-<見本>-<幅>x<高さ>.png',
+      '  --dist PATH で別の HTML（一時コピーなど）を撮ります（ビルドはしません）。画像はその HTML と同じ場所の shots/ に保存します（--out で変更）。',
+      `  既定のサイズ ${DEFAULT_SIZES} に、画面ごとの追加 ${Object.entries(EXTRA_SIZES).map(([k, v]) => `${k}=${v.join('/')}`).join(', ')} を足します（--sizes か --no-extra で足さない）。`,
     ].join('\n'),
   );
 }
 
+function parseSize(s) {
+  const m = /^\s*(\d+)x(\d+)\s*$/.exec(s);
+  if (!m) throw new Error(`--sizes は 幅x高さ をカンマでつなげてください: ${s}`);
+  return { width: Number(m[1]), height: Number(m[2]) };
+}
+
+// その画面で撮るサイズ（既定のサイズ＋画面ごとの追加）
+function sizesFor(opts, screen) {
+  if (opts.sizesGiven || !opts.extra || !EXTRA_SIZES[screen]) return opts.sizeList;
+  const list = opts.sizeList.slice();
+  for (const s of EXTRA_SIZES[screen]) {
+    const size = parseSize(s);
+    if (!list.some((x) => x.width === size.width && x.height === size.height)) list.push(size);
+  }
+  return list;
+}
+
 function parseArgs(argv) {
-  const opts = { screens: [], build: true, seed: null, sizes: DEFAULT_SIZES, motion: 'reduce' };
+  const opts = { screens: [], build: true, dist: null, out: null, seed: null, sizes: DEFAULT_SIZES, sizesGiven: false, extra: true, evalFile: null, motion: 'reduce', details: false, presets: true };
   for (let i = 0; i < argv.length; i++) {
     let arg = argv[i];
     let value = null;
@@ -67,24 +108,29 @@ function parseArgs(argv) {
     };
     if (arg === '--help' || arg === '-h') opts.help = true;
     else if (arg === '--no-build') opts.build = false;
+    else if (arg === '--details') opts.details = true;
+    else if (arg === '--no-presets') opts.presets = false;
+    else if (arg === '--no-extra') opts.extra = false;
+    else if (arg === '--eval') opts.evalFile = takeValue();
+    else if (arg === '--dist') opts.dist = takeValue();
+    else if (arg === '--out') opts.out = takeValue();
     else if (arg === '--seed') {
       const v = takeValue();
       if (!/^-?\d+$/.test(v)) throw new Error(`--seed は整数にしてください: ${v}`);
       opts.seed = v;
-    } else if (arg === '--sizes') opts.sizes = takeValue();
+    } else if (arg === '--sizes') {
+      opts.sizes = takeValue();
+      opts.sizesGiven = true;
+    }
     else if (arg === '--motion') {
       const v = takeValue();
       if (v !== 'normal' && v !== 'reduce') throw new Error(`--motion は normal か reduce: ${v}`);
       opts.motion = v;
     } else if (arg.startsWith('-')) throw new Error(`知らないオプションです: ${arg}`);
-    else if (!/^[A-Za-z0-9_-]+$/.test(arg)) throw new Error(`画面名に使えない文字があります: ${arg}`);
+    else if (!/^[A-Za-z0-9_-]+(:[A-Za-z0-9_-]+)?$/.test(arg)) throw new Error(`画面名に使えない文字があります: ${arg}`);
     else opts.screens.push(arg);
   }
-  opts.sizeList = opts.sizes.split(',').map((s) => {
-    const m = /^\s*(\d+)x(\d+)\s*$/.exec(s);
-    if (!m) throw new Error(`--sizes は 幅x高さ をカンマでつなげてください: ${s}`);
-    return { width: Number(m[1]), height: Number(m[2]) };
-  });
+  opts.sizeList = opts.sizes.split(',').map(parseSize);
   return opts;
 }
 
@@ -168,7 +214,7 @@ class Browser {
     if (msg.method) for (const fn of this.listeners) fn(msg);
   }
 
-  send(method, params = {}, sessionId) {
+  send(method, params = {}, sessionId, timeoutMs = COMMAND_TIMEOUT_MS) {
     if (this.exited) return Promise.reject(new Error('Chrome が動いていません'));
     const id = this.nextId++;
     const msg = { id, method, params };
@@ -176,8 +222,8 @@ class Browser {
     return new Promise((resolvePromise, reject) => {
       const timer = setTimeout(() => {
         this.pending.delete(id);
-        reject(new Error(`${method} が ${COMMAND_TIMEOUT_MS}ms で返りませんでした`));
-      }, COMMAND_TIMEOUT_MS);
+        reject(new Error(`${method} が ${timeoutMs}ms で返りませんでした`));
+      }, timeoutMs);
       this.pending.set(id, { resolve: resolvePromise, reject, timer, method });
       this.writer.write(JSON.stringify(msg) + '\0');
     });
@@ -233,7 +279,7 @@ async function openPage(browser) {
   let targetId = target ? target.targetId : null;
   if (!targetId) ({ targetId } = await browser.send('Target.createTarget', { url: 'about:blank' }));
   const { sessionId } = await browser.send('Target.attachToTarget', { targetId, flatten: true });
-  const page = (method, params) => browser.send(method, params, sessionId);
+  const page = (method, params, timeoutMs) => browser.send(method, params, sessionId, timeoutMs);
 
   // ページで起きたことを集める
   const events = { consoleErrors: [], exceptions: [], external: [] };
@@ -259,8 +305,8 @@ async function openPage(browser) {
   return { page, events };
 }
 
-async function evaluate(page, expression) {
-  const res = await page('Runtime.evaluate', { expression, returnByValue: true, awaitPromise: true });
+async function evaluate(page, expression, timeoutMs) {
+  const res = await page('Runtime.evaluate', { expression, returnByValue: true, awaitPromise: true }, timeoutMs);
   if (res.exceptionDetails) {
     throw new Error(`評価に失敗: ${(res.exceptionDetails.exception && res.exceptionDetails.exception.description) || res.exceptionDetails.text}`);
   }
@@ -327,6 +373,7 @@ const MEASURE = `(() => {
     scrollWidth: h.scrollWidth,
     scrollHeight: h.scrollHeight,
     ready: h.getAttribute('data-ready'),
+    preset: h.getAttribute('data-preset'),
     bootErrors: Number(h.getAttribute('data-boot-errors')),
     bootErrorText: box ? box.textContent : '',
     screen: app ? app.getAttribute('data-screen') : null,
@@ -336,10 +383,11 @@ const MEASURE = `(() => {
   };
 })()`;
 
-function buildUrl(screen, seed) {
+function buildUrl(screen, seed, preset) {
   const base = pathToFileURL(DIST).href;
   let q = `?screen=${encodeURIComponent(screen)}`;
   if (seed !== null) q += `&seed=${encodeURIComponent(seed)}`;
+  if (preset) q += `&preset=${encodeURIComponent(preset)}`;
   q += '&selftest';
   return base + q;
 }
@@ -376,6 +424,13 @@ async function main() {
     return 0;
   }
 
+  if (opts.dist !== null) {
+    DIST = resolve(opts.dist);
+    opts.build = false; // 指定した HTML を撮る。リポジトリの dist は作り直さない
+  }
+  if (opts.out !== null) OUT_DIR = resolve(opts.out);
+  else if (opts.dist !== null) OUT_DIR = join(dirname(DIST), 'shots');
+
   if (opts.build) {
     const r = spawnSync(process.execPath, [join(ROOT, 'tools', 'build.mjs')], { stdio: 'inherit' });
     if (r.status !== 0) {
@@ -383,8 +438,17 @@ async function main() {
       return 2;
     }
   }
+  let evalSource = null;
+  if (opts.evalFile) {
+    try {
+      evalSource = readFileSync(resolve(opts.evalFile), 'utf8');
+    } catch (e) {
+      console.error(`--eval のファイルを読めません: ${e.message}`);
+      return 2;
+    }
+  }
   if (!existsSync(DIST)) {
-    console.error(`${rel(DIST)} がありません。先に node tools/build.mjs を実行してください。`);
+    console.error(`${rel(DIST)} がありません。${opts.dist !== null ? '--dist のパスを確かめてください。' : '先に node tools/build.mjs を実行してください。'}`);
     return 2;
   }
 
@@ -397,11 +461,12 @@ async function main() {
 
   const started = Date.now();
   const browser = new Browser(chromePath);
+  const totalTimeout = evalSource ? EVAL_TOTAL_TIMEOUT_MS : TOTAL_TIMEOUT_MS;
   const watchdog = setTimeout(() => {
-    console.error(`全体が ${TOTAL_TIMEOUT_MS / 1000} 秒を超えたため、Chrome を止めて終わります。`);
+    console.error(`全体が ${totalTimeout / 1000} 秒を超えたため、Chrome を止めて終わります。`);
     browser.killNow();
     process.exit(2);
-  }, TOTAL_TIMEOUT_MS);
+  }, totalTimeout);
   const onSignal = () => {
     browser.killNow();
     process.exit(130);
@@ -412,6 +477,8 @@ async function main() {
 
   const rows = [];
   const problems = [];
+  const details = [];
+  const evalOutputs = [];
   try {
     await sleep(0);
     if (browser.spawnError) throw new Error(`Chrome を起動できません: ${browser.spawnError.message}`);
@@ -430,25 +497,45 @@ async function main() {
         `画面の一覧を取れませんでした（Dopa.ui.listScreens）${listLoad.timedOut ? '。起動が終わっていません' : ''}`,
       );
     }
-    const screens = opts.screens.length > 0 ? opts.screens : known;
-    for (const s of screens) {
-      if (!known.includes(s)) throw Object.assign(new Error(`知らない画面名です: ${s}（登録済み: ${known.join(', ')}）`), { usage: true });
+    const presetList = await evaluate(
+      page,
+      `(globalThis.Dopa && Dopa.ui && typeof Dopa.ui.listPresets === 'function') ? Dopa.ui.listPresets() : []`,
+    );
+    const knownPresets = Array.isArray(presetList) ? presetList.map((p) => `${p.screen}:${p.preset}`) : [];
+    // 撮るもの: { screen, preset, name }（name はファイル名と表に使う）
+    const targets = [];
+    // 同じものを2回撮らない（「school:kids-win school」のように重なって指定したとき）
+    const addTarget = (screen, preset) => {
+      const name = preset ? `${screen}-${preset}` : screen;
+      if (!targets.some((t) => t.name === name)) targets.push({ screen, preset, name });
+    };
+    const wanted = opts.screens.length > 0 ? opts.screens : known;
+    for (const w of wanted) {
+      const [screen, preset] = w.split(':');
+      if (!known.includes(screen)) throw Object.assign(new Error(`知らない画面名です: ${screen}（登録済み: ${known.join(', ')}）`), { usage: true });
+      if (preset) {
+        if (!knownPresets.includes(w)) throw Object.assign(new Error(`知らない見本です: ${w}（登録済み: ${knownPresets.join(', ') || 'なし'}）`), { usage: true });
+        addTarget(screen, preset);
+        continue;
+      }
+      addTarget(screen, null);
+      if (opts.presets) for (const k of knownPresets) if (k.split(':')[0] === screen) addTarget(screen, k.split(':')[1]);
     }
 
     mkdirSync(OUT_DIR, { recursive: true });
-    for (const screen of screens) {
-      for (const size of opts.sizeList) {
-        const label = `${screen} ${size.width}x${size.height}`;
+    for (const { screen, preset, name } of targets) {
+      for (const size of sizesFor(opts, screen)) {
+        const label = `${name} ${size.width}x${size.height}`;
         events.consoleErrors.length = 0;
         events.exceptions.length = 0;
         events.external.length = 0;
 
         await setViewport(page, size, opts.motion);
-        const url = buildUrl(screen, opts.seed);
+        const url = buildUrl(screen, opts.seed, preset);
         const loaded = await load(page, url, true);
         const m = await evaluate(page, MEASURE);
         const shot = await page('Page.captureScreenshot', { format: 'png', captureBeyondViewport: false });
-        const file = join(OUT_DIR, `${screen}-${size.width}x${size.height}.png`);
+        const file = join(OUT_DIR, `${name}-${size.width}x${size.height}.png`);
         writeFileSync(file, Buffer.from(shot.data, 'base64'));
 
         const issues = [];
@@ -462,6 +549,7 @@ async function main() {
         if (m.ready !== '1') issues.push('起動が終わっていません（html[data-ready] が 1 でない）');
         if (m.screenUnknown !== null) issues.push(`知らない画面名として扱われました: ${m.screenUnknown}`);
         else if (m.screen !== screen) issues.push(`出た画面が違います: ${m.screen}`);
+        if (preset && m.preset !== preset) issues.push(`見本が読み込まれていません: ${preset}（html[data-preset]=${m.preset}）`);
         for (const t of events.exceptions) issues.push(`例外: ${t}`);
         for (const t of events.consoleErrors) issues.push(`console.error: ${t}`);
         for (const u of events.external) issues.push(`外部への通信: ${u}`);
@@ -478,8 +566,20 @@ async function main() {
           issues.push('自己テストの結果が DOM にありません');
         }
 
+        if (evalSource) {
+          let out;
+          try {
+            out = await evaluate(page, evalSource, EVAL_TIMEOUT_MS);
+          } catch (e) {
+            out = { ok: false, text: e.message };
+          }
+          const text = out && typeof out === 'object' ? String(out.text ?? JSON.stringify(out)) : String(out);
+          evalOutputs.push({ label, text });
+          if (out && typeof out === 'object' && out.ok === false) issues.push(`--eval の結果が不合格: ${text.split('\n')[0]}`);
+        }
+
         rows.push([
-          screen,
+          name,
           `${size.width}x${size.height}`,
           hscroll ? `あり(${m.scrollWidth})` : 'なし',
           String(m.bootErrors),
@@ -488,6 +588,7 @@ async function main() {
           rel(file),
         ]);
         if (issues.length > 0) problems.push({ label, issues, selftest: st });
+        if (st && Array.isArray(st.results)) details.push({ label, results: st.results });
       }
     }
   } catch (e) {
@@ -508,11 +609,19 @@ async function main() {
 
   console.log('');
   printTable(['画面', 'サイズ', '横スクロール', '起動エラー', '自己テスト', '判定', '画像'], rows);
+  if (opts.details) {
+    for (const d of details) {
+      console.log(`\n[自己テスト] ${d.label}`);
+      for (const r of d.results) console.log(`  ${r.ok ? '○' : '×'} ${r.name}: ${r.detail}`);
+    }
+  }
+  for (const o of evalOutputs) console.log(`\n[eval] ${o.label}\n${o.text}`);
   for (const p of problems) {
     console.log(`\n[NG] ${p.label}`);
     for (const i of p.issues) console.log(`  - ${i}`);
   }
   const secs = ((Date.now() - started) / 1000).toFixed(1);
+  if (DIST !== DEFAULT_DIST) console.log(`\n撮った HTML: ${rel(DIST)}（画像: ${rel(OUT_DIR)}）`);
   console.log(`\n${rows.length}枚を撮影（${secs}秒、動きを減らす設定: ${opts.motion}${opts.seed !== null ? `、seed=${opts.seed}` : ''}）`);
   console.log(problems.length === 0 ? '結果: すべて合格' : `結果: 問題あり（${problems.length}件）`);
   return problems.length === 0 ? 0 : 1;
