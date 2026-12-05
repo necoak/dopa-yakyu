@@ -1,7 +1,7 @@
 // 公開名をつなぐ（T-108）。docs/api.md 1節・9〜12節・14節・15節
 //
 // Dopa.engine・Dopa.view・Dopa.save・Dopa.fixtures・Dopa.sim を、Dopa.core の中身につなぐ。
-// Dopa.engine.kind = 'real' を付ける（UI の仮のエンジン src/ui/fake-engine.js は、これがあれば何もしない）。
+// Dopa.engine.kind = 'real' を付ける（本物のエンジンの印。UI の仮のエンジンは M2 中に削除した。D-036、docs/api.md 15節）。
 // このファイルは src/engine/order.json の最後に置く
 (function (Dopa) {
   'use strict';

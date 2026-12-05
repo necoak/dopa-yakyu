@@ -28,12 +28,17 @@
     return err;
   }
 
-  // 名前を整えて確かめる（docs/api.md 9節 validateName）。文字数は Array.from で数える
+  // 名前に入れられない文字：制御文字（改行・タブなど。Unicode の Cc）と、行・段落の区切り（U+2028・U+2029）（T-308）
+  const CONTROL_CHAR = /[\p{Cc}\u2028\u2029]/u;
+
+  // 名前を整えて確かめる（docs/api.md 9節 validateName）。文字数は Array.from で数える。
+  // error：'empty'（空）/ 'tooLong'（nameMaxLength を超える）/ 'badChar'（制御文字を含む。T-308）
   function validateName(name, config) {
     const C = cfg(config);
     const trimmed = typeof name === 'string' ? name.trim() : '';
     if (trimmed.length === 0) return { ok: false, name: trimmed, error: 'empty' };
     if (Array.from(trimmed).length > C.player.nameMaxLength) return { ok: false, name: trimmed, error: 'tooLong' };
+    if (CONTROL_CHAR.test(trimmed)) return { ok: false, name: trimmed, error: 'badChar' };
     return { ok: true, name: trimmed, error: null };
   }
 

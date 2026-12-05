@@ -751,7 +751,10 @@
         if (k === 'undrafted') continue;
         const ec = e.routes[k].count;
         const rc = r.routes[k] ? r.routes[k].count : 0;
+        // 両方が minRouteCount 以上なら平均を比べる。両方とも少なければ対象外（pass: null）。
+        // 片方だけ少ないときは、ルートの人数が大きくずれている（片方でルートがほとんど消えた）ので不合格（T-308）
         const counted = ec >= T.minRouteCount && rc >= T.minRouteCount;
+        const oneSided = !counted && (ec >= T.minRouteCount || rc >= T.minRouteCount);
         const diff = counted ? e.routes[k].meanOverall - r.routes[k].meanOverall : null;
         out.routeOverall.push(
           Object.assign({}, key, {
@@ -761,7 +764,7 @@
             engine: ec > 0 ? e.routes[k].meanOverall : null,
             ref: rc > 0 ? r.routes[k].meanOverall : null,
             diff,
-            pass: counted ? Math.abs(diff) <= T.routeOverallDiff + EPS : null,
+            pass: counted ? Math.abs(diff) <= T.routeOverallDiff + EPS : oneSided ? false : null,
           })
         );
       }

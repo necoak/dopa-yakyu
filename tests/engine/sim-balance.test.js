@@ -386,12 +386,27 @@ test('stage1：3基準の境目（指名率2pt、ルート別の平均総合1.5�
   deq([r.pass.draftRate, r.pass.routeOverall, r.pass.p99, r.pass.all], [false, false, false, false]);
   r = SIM.stage1([row('normal', 0, 0.33, 76, routes(62.5))], ref);
   deq([r.pass.draftRate, r.pass.routeOverall, r.pass.p99], [true, true, true], '負の差も同じ幅');
-  // 人数の少ないルートは対象外（null）で、合否に入れない
-  const few = { high: { count: many - 1, meanOverall: 99 }, university: { count: many, meanOverall: 68 } };
-  r = SIM.stage1([row('normal', 0, 0.35, 78, few)], ref);
-  const hi = r.routeOverall.find((x) => x.route === 'high');
+  // 両方とも人数の少ないルートは対象外（null）で、合否に入れない
+  const fewRoutes = (n) => ({ high: { count: n, meanOverall: 99 }, university: { count: many, meanOverall: 68 } });
+  const fewRef = [row('normal', 0, 0.35, 78, fewRoutes(many - 1))];
+  r = SIM.stage1([row('normal', 0, 0.35, 78, fewRoutes(many - 1))], fewRef);
+  let hi = r.routeOverall.find((x) => x.route === 'high');
   assert.equal(hi.pass, null);
   assert.equal(hi.diff, null);
+  assert.equal(r.pass.routeOverall, true);
+  // 片方だけ少ない（エンジン側でルートがほとんど消えた、または参照側が少ない）は不合格（T-308）
+  for (const [engineCount, refCount] of [[many - 1, many], [0, many], [many, many - 1], [many, 0]]) {
+    const label = 'エンジン ' + engineCount + '人・参照 ' + refCount + '人';
+    r = SIM.stage1([row('normal', 0, 0.35, 78, fewRoutes(engineCount))], [row('normal', 0, 0.35, 78, fewRoutes(refCount))]);
+    hi = r.routeOverall.find((x) => x.route === 'high');
+    assert.equal(hi.pass, false, label);
+    assert.equal(hi.diff, null, label);
+    assert.equal(r.pass.routeOverall, false, label);
+    assert.equal(r.pass.all, false, label);
+  }
+  // 両方とも0人（そのルートに誰もいない）は対象外
+  r = SIM.stage1([row('normal', 0, 0.35, 78, fewRoutes(0))], [row('normal', 0, 0.35, 78, fewRoutes(0))]);
+  assert.equal(r.routeOverall.find((x) => x.route === 'high').pass, null);
   assert.equal(r.pass.routeOverall, true);
   assert.throws(() => SIM.stage1([row('easy', 0, 0.5, 70)], ref), /参照シミュレーションの行がありません/);
 });

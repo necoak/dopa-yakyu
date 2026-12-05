@@ -442,3 +442,79 @@ test('継承の候補（inheritCandidates）：チームメイトの特殊能力
   deq(Object.keys(counts).sort(), ['bigStage', 'talent:power', 'zoneBody']);
   for (const k of Object.keys(counts)) assert.ok(Math.abs(counts[k] / 9000 - 1 / 3) < 0.03, k + ': ' + counts[k]);
 });
+
+// ---------------------------------------------------------------------------
+// normalizePlayer の範囲の検査（T-308。T-107 の軽微な指摘）
+// ---------------------------------------------------------------------------
+
+const link = (i) => ({ id: 'pt' + i, name: '仲間' + i, evalRank: 'B', inherited: null });
+const stage = (name) => ({ stage: name, school: { type: 'public', name: 'x' }, regularYear: null, tiers: [], bestTier: -1, draft: null });
+
+test('normalizePlayer の範囲：能力と総合は config.stats.min〜max（0〜100）。範囲外は選手ごと捨てる', () => {
+  assert.equal(C.stats.min, 0);
+  assert.equal(C.stats.max, 100);
+  for (const v of [0, 0.01, 50, 99.99, 100]) {
+    assert.ok(S.normalizePlayer(saved({ statValue: v })), '能力・総合 ' + v + ' は読める');
+  }
+  for (const v of [-0.01, -1, 100.01, 101, 1e9]) {
+    assert.equal(S.normalizePlayer(saved({ stats: Object.assign(saved().stats, { power: v }) })), null, '能力 ' + v + ' は捨てる');
+    assert.equal(S.normalizePlayer(saved({ overall: v })), null, '総合 ' + v + ' は捨てる');
+  }
+});
+
+test('normalizePlayer の範囲：名前は validateName を通るもの（空・nameMaxLength 超え・制御文字・前後の空白は捨てる）', () => {
+  const max = C.player.nameMaxLength;
+  assert.equal(max, 8);
+  assert.ok(S.normalizePlayer(saved({ name: 'あ'.repeat(max) })));
+  assert.ok(S.normalizePlayer(saved({ name: '😀'.repeat(max) })), 'サロゲートペアは1文字');
+  for (const bad of ['あ'.repeat(max + 1), 'ドパ\n太郎', 'ドパ\t太郎', 'ドパ\u0000', 'ドパ 太郎', ' ドパ', 'ドパ ', '　', '', 7, null]) {
+    assert.equal(S.normalizePlayer(saved({ name: bad })), null, JSON.stringify(bad) + ' は捨てる');
+  }
+});
+
+test('normalizePlayer の範囲：配列の長さ（経歴 ≤ 段階の数、tiers ≤ その段階の年数、特殊能力 ≤ 5、チームメイト ≤ 3）', () => {
+  const stageCount = Object.keys(C.timeline.stages).length;
+  assert.equal(stageCount, 6);
+  // 経歴：段階の数ちょうどまで
+  const full = saved();
+  full.career = Object.keys(C.timeline.stages).map(stage);
+  assert.ok(S.normalizePlayer(full));
+  full.career.push(stage('workUniv'));
+  assert.equal(S.normalizePlayer(full), null, '経歴が段階の数を超えたら捨てる');
+  // tiers：その段階の年数まで
+  const spins = C.timeline.stages.elementary.spins;
+  assert.ok(S.normalizePlayer(withCareer0({ tiers: Array(spins).fill(null) })));
+  assert.equal(S.normalizePlayer(withCareer0({ tiers: Array(spins + 1).fill(null) })), null, 'tiers が年数を超えたら捨てる');
+  // 特殊能力：abilities.maxCount まで（知らない識別子も数に入れる）
+  assert.equal(C.abilities.maxCount, 5);
+  const five = ['bigStage', 'talent:power', 'talent:speed', 'talent:contact', 'zoneBody'];
+  assert.equal(S.normalizePlayer(saved({ abilities: five })).abilities.length, 5);
+  assert.equal(S.normalizePlayer(saved({ abilities: five.concat(['talent:arm']) })), null, '6つは捨てる');
+  assert.equal(S.normalizePlayer(saved({ abilities: five.concat(['futureAbility']) })), null, '知らない識別子を入れて6つも捨てる');
+  // チームメイト：teammates.maxCount まで
+  assert.equal(C.teammates.maxCount, 3);
+  assert.equal(S.normalizePlayer(saved({ teammates: [1, 2, 3].map(link) })).teammates.length, 3);
+  assert.equal(S.normalizePlayer(saved({ teammates: [1, 2, 3, 4].map(link) })), null, '4人は捨てる');
+});
+
+test('parse：範囲外の選手は捨てて dropped に数える。チームメイトに選ぶと BAD_ACTION、addPlayer は BAD_PLAYER', () => {
+  const bad = [
+    saved({ id: 'pr1', overall: 101 }),
+    saved({ id: 'pr2', stats: Object.assign(saved().stats, { eye: -5 }) }),
+    saved({ id: 'pr3', name: 'ながいながいなまえです' }),
+    saved({ id: 'pr4', name: 'a\nb' }),
+    saved({ id: 'pr5', teammates: [1, 2, 3, 4].map(link) }),
+    saved({ id: 'pr6', abilities: ['bigStage', 'zoneBody', 'talent:power', 'talent:speed', 'talent:contact', 'talent:arm'] }),
+  ];
+  const r = S.parse(JSON.stringify({ v: 1, players: [saved({ id: 'pok1' }), ...bad, saved({ id: 'pok2' })] }));
+  assert.equal(r.ok, true);
+  assert.equal(r.dropped, bad.length);
+  deq(r.store.players.map((p) => p.id), ['pok1', 'pok2']);
+  for (const p of bad) {
+    assert.throws(() => S.addPlayer(S.emptyStore(), p), (e) => e.code === 'BAD_PLAYER', p.id);
+    let s = Dopa.engine.newGame({ seed: 1 }).state;
+    s = Dopa.engine.step(s, { type: 'chooseMode', mode: 'normal' }).state;
+    s = Dopa.engine.step(s, { type: 'createPlayer', name: 'a', position: 'short' }).state;
+    assert.throws(() => Dopa.engine.step(s, { type: 'chooseTeammates', teammates: [p] }), (e) => e.code === 'BAD_ACTION', p.id);
+  }
+});

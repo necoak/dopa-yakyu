@@ -107,6 +107,15 @@ test('newGame：seed は >>> 0 で直す。now の既定は 0。seed がなけ�
   assert.equal(codeOf(() => E.newGame({ seed: Infinity })), 'BAD_ACTION');
 });
 
+test('newGame：seed は number 型の有限の数だけ。\'\'・true・数字の文字列・配列なども BAD_ACTION（T-308）', () => {
+  for (const bad of ['', ' ', true, false, '12', [], [5], {}, NaN, -Infinity, 10n]) {
+    assert.equal(codeOf(() => E.newGame({ seed: bad })), 'BAD_ACTION', typeof bad + ' ' + String(bad));
+  }
+  assert.equal(codeOf(() => E.newGame(null)), 'BAD_ACTION');
+  assert.equal(E.newGame({ seed: 0 }).state.seed, 0);
+  assert.equal(E.newGame({ seed: 2.7 }).state.seed, 2, '小数は切り捨て（これまでどおり）');
+});
+
 test('選手を作る前の選手ID：state.setup.playerId に置き、createPlayer でその ID を使う（opts.id、なければ乱数）', () => {
   const a = E.newGame({ seed: 77 }).state;
   assert.match(a.setup.playerId, /^p[0-9a-z]{8}$/);
@@ -205,6 +214,8 @@ test('名前：前後の空白を除き、8文字ちょうどは通る。文字�
   deq(E.validateName('  a  '), { ok: true, name: 'a', error: null });
   deq(E.validateName(''), { ok: false, name: '', error: 'empty' });
   deq(E.validateName('123456789'), { ok: false, name: '123456789', error: 'tooLong' });
+  deq(E.validateName('ドパ\n太郎'), { ok: false, name: 'ドパ\n太郎', error: 'badChar' });
+  assert.equal(codeOf(() => E.step(E.step(E.newGame({ seed: 1 }).state, { type: 'chooseMode', mode: 'normal' }).state, { type: 'createPlayer', name: 'a\nb', position: 'short' })), 'BAD_ACTION');
 });
 
 // ---------------------------------------------------------------------------

@@ -26,6 +26,8 @@
   const isFiniteNumber = (v) => typeof v === 'number' && Number.isFinite(v);
   const isNonEmptyString = (v) => typeof v === 'string' && v.length > 0;
   const isIntIn = (v, min, max) => Number.isInteger(v) && v >= min && v <= max;
+  // 能力・総合の範囲（config.stats.min〜max。T-308）
+  const isStatValue = (v, C) => isFiniteNumber(v) && v >= C.stats.min && v <= C.stats.max;
 
   // 小数第 statDecimals 位に丸める
   function round(v, config) {
@@ -63,7 +65,7 @@
     const spins = C.timeline.stages[e.stage].spins;
     const topTier = C.tournament.tiers.length - 1;
     if (!(e.regularYear === null || isIntIn(e.regularYear, 1, spins))) return null;
-    if (!Array.isArray(e.tiers) || !e.tiers.every((t) => t === null || isIntIn(t, 0, topTier))) return null;
+    if (!Array.isArray(e.tiers) || e.tiers.length > spins || !e.tiers.every((t) => t === null || isIntIn(t, 0, topTier))) return null;
     if (!isIntIn(e.bestTier, -1, topTier)) return null;
     const draft = normalizeStageDraft(e.draft === undefined ? null : e.draft, C);
     if (draft === undefined) return null;
@@ -89,7 +91,7 @@
     if (Object.keys(stats).length !== keys.length) return null;
     const out = {};
     for (const k of keys) {
-      if (!isFiniteNumber(stats[k])) return null;
+      if (!isStatValue(stats[k], C)) return null;
       out[k] = stats[k];
     }
     return out;
@@ -106,22 +108,33 @@
     return out;
   }
 
-  // SavedPlayer として読めれば、正規の形の新しいオブジェクト。読めなければ null
+  // 名前として保存できる文字列か（選手作成と同じ決まりで、整えたあとの形のまま）
+  function isValidName(name, C) {
+    if (typeof name !== 'string') return false;
+    const v = core.player.validateName(name, C);
+    return v.ok && v.name === name;
+  }
+
+  // SavedPlayer として読めれば、正規の形の新しいオブジェクト。読めなければ null。
+  // 範囲の検査（T-308）：能力と総合は config.stats.min〜max、名前は validateName を通る（空でなく
+  // nameMaxLength 文字以内、制御文字なし、前後に空白なし）、配列の長さは 経歴 ≤ 段階の数、
+  // 各段階の tiers ≤ その段階のスピン数、特殊能力 ≤ abilities.maxCount、チームメイト ≤ teammates.maxCount
   function normalizePlayer(p, config) {
     const C = cfg(config);
     if (!isObject(p) || p.v !== C.save.playerVersion) return null;
-    if (!isNonEmptyString(p.id) || !p.id.startsWith(C.player.id.prefix) || !isNonEmptyString(p.name)) return null;
+    if (!isNonEmptyString(p.id) || !p.id.startsWith(C.player.id.prefix) || !isValidName(p.name, C)) return null;
     if (!has(C.player.stats, p.kind)) return null;
     const pos = has(C.player.positions, p.position) ? C.player.positions[p.position] : null;
     if (!pos || pos.kind !== p.kind) return null;
     if (p.kind === 'pitcher' ? !(p.pitcherStyle === null || has(C.player.pitcherStyles, p.pitcherStyle)) : p.pitcherStyle !== null) return null;
     if (!isFiniteNumber(p.createdAt)) return null;
     const stats = normalizeStats(p.stats, p.kind, C);
-    if (!stats || !isFiniteNumber(p.overall)) return null;
+    if (!stats || !isStatValue(p.overall, C)) return null;
+    if (Array.isArray(p.abilities) && p.abilities.length > C.abilities.maxCount) return null;
     const abilities = normalizeAbilities(p.abilities, C);
     if (!abilities) return null;
     if (!has(C.growthTypes, p.growthType) || typeof p.genius !== 'boolean') return null;
-    if (!Array.isArray(p.career)) return null;
+    if (!Array.isArray(p.career) || p.career.length > Object.keys(C.timeline.stages).length) return null;
     const career = p.career.map((e) => normalizeCareerEntry(e, C));
     if (career.some((e) => e === null)) return null;
     if (!has(C.modes, p.mode) || !has(C.draft.lines, p.route) || typeof p.drafted !== 'boolean') return null;
@@ -129,7 +142,7 @@
     if (draftRank === undefined || (!p.drafted && draftRank !== null) || (p.drafted && draftRank === null)) return null;
     if (!(p.team === null || typeof p.team === 'string')) return null;
     if (!isFiniteNumber(p.draftAge) || !isFiniteNumber(p.potentialAdjust)) return null;
-    if (!Array.isArray(p.teammates)) return null;
+    if (!Array.isArray(p.teammates) || p.teammates.length > C.teammates.maxCount) return null;
     const teammates = p.teammates.map(normalizeTeammateLink);
     if (teammates.some((t) => t === null)) return null;
     return {

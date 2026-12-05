@@ -470,7 +470,7 @@ async function stage2(Dopa, args, workers) {
 // 参照シミュレーションと合わせられない前提（段階1の表のあとに出す）
 const UNMATCHED = [
   '乱数の生成器が違う（エンジンは sfc32、参照は Python の random）。比べられるのは分布だけで、1人ずつは一致しない',
-  'ルート別の平均総合は、両方の指名人数が config.sim.stage1.minRouteCount 人以上の組だけ判定する（少ない組は「対象外」）',
+  'ルート別の平均総合は、両方の指名人数が config.sim.stage1.minRouteCount 人以上の組だけ判定する（両方とも少ない組は「対象外」、片方だけ少ない組は不合格）',
 ];
 
 async function stage1(Dopa, args, workers) {
@@ -541,13 +541,15 @@ async function overviewOnly(Dopa, args, workers) {
   return 0;
 }
 
-const HELP = fs
-  .readFileSync(fileURLToPath(import.meta.url), 'utf8')
-  .split('\n')
-  .filter((l) => l.startsWith('//'))
-  .slice(0, 22)
-  .map((l) => l.replace(/^\/\/ ?/, ''))
-  .join('\n');
+// --help の文：ファイルの先頭のコメントのかたまり（最初の // でない行まで）
+function helpText() {
+  const lines = fs.readFileSync(fileURLToPath(import.meta.url), 'utf8').split('\n');
+  const end = lines.findIndex((l) => !l.startsWith('//'));
+  return lines
+    .slice(0, end < 0 ? lines.length : end)
+    .map((l) => l.replace(/^\/\/ ?/, ''))
+    .join('\n');
+}
 
 async function main() {
   const args = parseArgs(process.argv.slice(2));
@@ -555,7 +557,7 @@ async function main() {
     if (!FLAGS.includes(k) && !VALUES.includes(k)) throw usageError('知らない引数です: --' + k + '（--help で一覧）');
   }
   if (args.help) {
-    process.stdout.write(HELP + '\n');
+    process.stdout.write(helpText() + '\n');
     return 0;
   }
   const Dopa = loadEngine();

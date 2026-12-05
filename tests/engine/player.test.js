@@ -93,6 +93,20 @@ test('選手作成：名前とポジションとモードを確かめ、正し�
   assert.equal(P.validateName('😀😀😀😀😀😀😀😀').ok, true);
 });
 
+test('名前：改行・タブなどの制御文字と行・段落の区切りは拒む（badChar。T-308）。前後のものは trim で消える', () => {
+  for (const bad of ['ドパ\n太郎', 'ドパ\r\n太郎', 'ドパ\t太郎', 'a\u0000b', 'a\u001fb', 'a\u007fb', 'a\u0085b', 'a\u2028b', 'a\u2029b']) {
+    const v = P.validateName(bad);
+    assert.equal(v.ok, false, JSON.stringify(bad));
+    assert.equal(v.error, 'badChar', JSON.stringify(bad));
+  }
+  // 前後の改行は空白として除かれる
+  assert.equal(JSON.stringify(P.validateName('\nドパ\n')), JSON.stringify({ ok: true, name: 'ドパ', error: null }));
+  // 全角空白・記号・絵文字は使える
+  for (const ok of ['ドパ　太郎', 'A・B', 'ドパ😀', 'ｄｏｐａ']) assert.equal(P.validateName(ok).ok, true, ok);
+  // 選手作成でも BAD_ACTION
+  assert.throws(() => P.create({ name: 'ドパ\n太郎', position: 'first', mode: 'normal' }, R.create(1)), (e) => e.code === 'BAD_ACTION');
+});
+
 test('初期能力：整数で 5〜25 ＋ポジションの+5（天才型以外）、各値がほぼ均等', () => {
   const n = 21000;
   const res = makeMany(n, { mode: 'normal' }, 11);

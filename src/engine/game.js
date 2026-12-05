@@ -67,8 +67,9 @@
   function newGame(opts, config) {
     const C = cfg(config);
     const o = opts || {};
-    if (o.seed === undefined || o.seed === null || !Number.isFinite(Number(o.seed))) {
-      throw badAction('newGame の seed は有限の数にしてください: ' + o.seed);
+    // 数（number 型）の有限の値だけを受け付ける。'' や true は Number() で 0・1 になってしまうので拒む（T-308）
+    if (typeof o.seed !== 'number' || !Number.isFinite(o.seed)) {
+      throw badAction('newGame の seed は有限の数にしてください: ' + String(o.seed));
     }
     const seed = core.rng.normalizeSeed(o.seed);
     let rng = core.rng.create(seed);
