@@ -1,0 +1,6 @@
+# 個人のローカル設定（リポジトリに入れない）
+.claude/settings.local.json
+
+# 念のため（外部パッケージは使わない方針）
+node_modules/
+__pycache__/
