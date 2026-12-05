@@ -147,10 +147,17 @@
       var max = cfg().save.maxPlayers;
       var count = ui.players().length;
       var over = saved && count > max;
+      // 名鑑に入っていても、この端末に書けていなければ（storage.js）そう書く
+      var sub = !saved
+        ? '選手名鑑には保存していません'
+        : ui.isPersisted()
+          ? '選手名鑑に保存しました（' + count + '人目）'
+          : '名鑑に入れました（保存はできていません）';
       root.appendChild(
-        el('section', { class: 'screen result', 'data-drafted': r.drafted ? '1' : '0' }, [
-          ui.head(r.drafted ? 'ドラフト指名！' : '現役引退', saved ? '選手名鑑に保存しました（' + count + '人目）' : '選手名鑑には保存していません'),
+        el('section', { class: 'screen result', 'data-drafted': r.drafted ? '1' : '0', 'data-saved': saved && ui.isPersisted() ? '1' : '0' }, [
+          ui.head(r.drafted ? 'ドラフト指名！' : '現役引退', sub),
           el('div', { class: 'body' }, [
+            ui.saveNote(),
             over
               ? el('p', { class: 'warn', role: 'status', text: '名鑑が' + max + '人を超えました。名鑑で古い選手を消してください' })
               : null,
@@ -197,6 +204,14 @@
     return resultScene(params, '大卒で指名', function (r) {
       return r.drafted && r.route === 'university';
     }, { policy: 'smart', mode: 'normal', withTeammates: true });
+  });
+
+  // 保存に失敗した（容量がいっぱいなど）。書き込みで例外を投げる見本の入れ物を使い、localStorage には触らない
+  ui.registerPreset('result', 'unsaved', function (params) {
+    ui.openStore(ui.memoryStorage(null, { failSet: true }), Dopa.config.save.storageKey);
+    return resultScene(params, '引退', function (r) {
+      return !r.drafted;
+    });
   });
 
   // 超接待の天才型（モードの印と天才型の印）

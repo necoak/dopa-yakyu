@@ -54,7 +54,16 @@
         ]),
       ]);
 
-      root.appendChild(el('section', { class: 'screen title' }, [hero, menu]));
+      // 保存できない状態などは、控えめに1行だけ知らせる（詳しくは名鑑。storage.js）
+      root.appendChild(el('section', { class: 'screen title' }, [hero, menu, ui.saveNote({ compact: true })]));
     },
+  });
+
+  // ---- 見本（?screen=title&preset=…） ----
+
+  // この端末で保存できない（読み出しで例外を投げる見本の入れ物。localStorage には触らない）
+  ui.registerPreset('title', 'nosave', function () {
+    ui.openStore(ui.memoryStorage(null, { failGet: true }), globalThis.Dopa.config.save.storageKey);
+    return null;
   });
 })();

@@ -44,7 +44,7 @@
   // ---- 遊んでいる1プレイ（エンジンの state と、直前の step の events） ----
   // UI は state を読むだけで書き換えない。進めるときは必ず Dopa.engine.step を呼ぶ
   ui.game = { state: null, events: [] };
-  // 保存した選手（M2 ではメモリの上だけ。localStorage は T-302）
+  // 保存した選手（Store）。localStorage との読み書きは storage.js（ui.openStore、ui.persistStore）
   ui.store = null;
 
   function store() {
@@ -56,16 +56,19 @@
     return store().players;
   };
 
+  // 見本と自己テストが選手を並べる（書き込みはしない）
   ui.setPlayers = function (players) {
     ui.store = { v: 1, players: (players || []).slice() };
   };
 
-  // 選手を名鑑に足す。同じ id なら何もしない。戻り値は Dopa.save.addPlayer の { overLimit, excess }（足さなかったら null）
+  // 選手を名鑑に足し、保存する（書き込み先がなければメモリの上だけ）。同じ id なら何もしない。
+  // 戻り値は Dopa.save.addPlayer の { overLimit, excess } と、書けたか（persisted）。足さなかったら null
   ui.addPlayer = function (player) {
     if (!player || globalThis.Dopa.save.findPlayer(store(), player.id)) return null;
     var r = globalThis.Dopa.save.addPlayer(store(), player);
     ui.store = r.store;
-    return { overLimit: !!r.overLimit, excess: r.excess || 0 };
+    var persisted = ui.persistStore ? ui.persistStore() : false;
+    return { overLimit: !!r.overLimit, excess: r.excess || 0, persisted: persisted };
   };
 
   // 名鑑に入っているか（結果カードの「保存しました」の表示に使う）
@@ -73,8 +76,10 @@
     return !!globalThis.Dopa.save.findPlayer(store(), id);
   };
 
+  // 名鑑から消し、保存する
   ui.removePlayer = function (id) {
     ui.store = globalThis.Dopa.save.removePlayer(store(), id);
+    if (ui.persistStore) ui.persistStore();
   };
 
   function hasEvent(events, type) {
@@ -119,7 +124,7 @@
       return null;
     }
     ui.game = { state: r.state, events: r.events };
-    // 1プレイが終わったら、結果を名鑑に足す（描画ではなく行動の側で行う。localStorage への保存は T-302）
+    // 1プレイが終わったら、結果を名鑑に足して保存する（描画ではなく行動の側で行う）
     if (hasEvent(r.events, 'gameEnded') && r.state && r.state.result) ui.lastSave = ui.addPlayer(r.state.result);
     if (opts && opts.stay) ui.show(opts.stay, ui.context(opts.extra));
     else ui.proceed();
@@ -226,7 +231,11 @@
     ui.params = params;
     try {
       var extra = null;
-      if (screens[params.screen]) {
+      // ふつうに開いたときだけ localStorage を読む。見本・自己テスト・検証では読み書きしない（storage.js）
+      var persistent = ui.usesBrowserStorage(location.search);
+      if (persistent) ui.openBrowserStore();
+      else ui.closeStore();
+      if (screens[params.screen] && !persistent) {
         ui.loadFixture(params.screen, params.seed);
         var preset = params.preset ? presets[params.screen + ':' + params.preset] : null;
         if (preset) {

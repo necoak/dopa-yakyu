@@ -1,7 +1,8 @@
-// 選手名鑑（T-205。本物の保存データは T-302・T-303）。
+// 選手名鑑（T-205、T-303）。保存データ（ui.store、storage.js）を見せる。
 // 保存した選手の一覧（評価ランク、名前、作成モードの印は通常も含めて付ける D-032、ポジション、ルートと指名順位、総合、特殊能力）、
 // 並べ替え（Dopa.view.sortPlayers）、削除（押すと確かめてから消す）、カードを押すと結果カードで詳しく見る。
 // 上限（config.save.maxPlayers、D-008）を超えたら、古い順に削除を促す帯を出す。
+// 保存できない状態・読めなかった選手がいるときは、その知らせ（ui.saveNote）を出す。削除はその場で保存する（ui.removePlayer）。
 // 長い一覧は .scroll の中だけが動く（画面は data-allow-scroll）。
 (function () {
   'use strict';
@@ -159,6 +160,7 @@
       el('section', { class: 'screen roster', 'data-step': 'list' }, [
         ui.head('選手名鑑', null, { back: function () { ui.show('title'); } }),
         el('div', { class: 'roster__bar' }, [countText, el('span', { class: 'roster__hint', text: 'カードを押すと詳しく見られます' })]),
+        ui.saveNote(),
         el('div', { class: 'seg', role: 'group', 'aria-label': '並べ替え' }, sortButtons),
         warnBox,
         el('div', { class: 'body' }, [ui.scrollBox([listBox], { allowScroll: true })]),
@@ -197,4 +199,36 @@
   });
 
   // 削除を確かめている形（×を1回押したところ）は自己テストで確かめる
+
+  // 保存データの見本は、メモリの上の入れ物（ui.memoryStorage）を読ませて作る。localStorage には触らない
+  function openSample(text, opts) {
+    var key = Dopa.config.save.storageKey;
+    var init = {};
+    if (text !== null && text !== undefined) init[key] = text;
+    ui.openStore(ui.memoryStorage(init, opts), key);
+  }
+
+  // 読めなかった選手がいる（形の正しくない選手と、同じ id の2人目）
+  ui.registerPreset('roster', 'dropped', function () {
+    var players = ui.players();
+    var raw = players.concat([{ v: 1, id: 'broken', name: '' }, players[0]]);
+    openSample(Dopa.save.serialize({ v: 1, players: raw }));
+    return null;
+  });
+
+  // この端末で保存できない（読み出しで例外）。この回に遊んだ選手はメモリの上にいる
+  ui.registerPreset('roster', 'nosave', function () {
+    var players = ui.players();
+    openSample(null, { failGet: true });
+    ui.setPlayers(players);
+    return null;
+  });
+
+  // 新しい版の保存データがあって読めない（上書きしない）。この回に遊んだ選手はメモリの上にいる
+  ui.registerPreset('roster', 'locked', function () {
+    var players = ui.players().slice(0, 2);
+    openSample(JSON.stringify({ v: Dopa.config.save.storeVersion + 1, players: [] }));
+    ui.setPlayers(players);
+    return null;
+  });
 })();

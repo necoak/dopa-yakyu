@@ -14,6 +14,49 @@
   var SAMPLE_TEAMMATES = 2;
   var SIDE_SCREENS = ['roster', 'howto', 'sim'];
 
+  function click(sel) {
+    var node = document.getElementById('app').querySelector(sel);
+    if (!node || node.disabled) return false;
+    node.click();
+    return true;
+  }
+  ui.selftestClick = click;
+
+  // タイトルから画面のボタンだけを押して、1プレイを結果カードまで進める（ほかの自己テストでも使う。selftest-save.js）。
+  // opts.name：選手作成で入れる名前。opts.pickTeammates(root)：チームメイト選択で押す（なければ先頭のカードを1枚）。
+  // opts.onStep()：画面が変わるたびに呼ぶ（測るため）。戻り値 { ok, clicks, error }
+  ui.selftestPlay = function (opts) {
+    opts = opts || {};
+    var clicks = 0;
+    var onStep = opts.onStep || function () {};
+    ui.show('title');
+    onStep();
+    if (!click('[data-action="start"]')) return { ok: false, clicks: 0, error: 'タイトルの「はじめる」が押せません' };
+    onStep();
+    while (ui.currentScreen() !== 'result' && clicks < MAX_CLICKS) {
+      var screen = ui.currentScreen();
+      var state = ui.game.state;
+      if (screen === 'create' && state.phase === 'create') {
+        var input = document.getElementById('create-name');
+        input.value = opts.name || 'テスト';
+        input.dispatchEvent(new Event('input'));
+        click('[data-position]');
+      } else if (screen === 'teammates') {
+        if (opts.pickTeammates) opts.pickTeammates(document.getElementById('app'));
+        else click('[data-player]');
+      } else if (screen === 'school') {
+        click('[data-offer]');
+      }
+      if (!click('[data-primary]')) return { ok: false, clicks: clicks, error: screen + ' で主ボタンが押せません' };
+      clicks++;
+      onStep();
+      var notice = document.getElementById('app').querySelector('.notice');
+      if (notice) return { ok: false, clicks: clicks, error: ui.currentScreen() + ' でエラー表示: ' + notice.textContent };
+    }
+    if (ui.currentScreen() !== 'result') return { ok: false, clicks: clicks, error: '結果カードまで進めませんでした（' + clicks + '回押した）' };
+    return { ok: true, clicks: clicks, error: null };
+  };
+
   ui.registerSelfTest(
     '全画面へ進める',
     function (ctx) {
@@ -22,7 +65,7 @@
       var html = document.documentElement;
       var visited = [];
       var bad = [];
-      var saved = { game: ui.game, store: ui.store };
+      var saved = { game: ui.game, store: ui.store, backend: ui.saveBackend, status: ui.saveStatus };
 
       function measure() {
         var name = ui.currentScreen();
@@ -39,41 +82,12 @@
         if (notice) bad.push(name + ' エラー表示: ' + notice.textContent);
       }
 
-      function click(sel) {
-        var node = document.getElementById('app').querySelector(sel);
-        if (!node || node.disabled) return false;
-        node.click();
-        return true;
-      }
-
       var clicks = 0;
       try {
         ui.setPlayers(Dopa.fixtures.samplePlayers(seed, SAMPLE_TEAMMATES));
-        ui.show('title');
-        measure();
-        if (!click('[data-action="start"]')) return 'タイトルの「はじめる」が押せません';
-        measure();
-        while (ui.currentScreen() !== 'result' && clicks < MAX_CLICKS) {
-          var screen = ui.currentScreen();
-          var state = ui.game.state;
-          if (screen === 'create' && state.phase === 'create') {
-            var input = document.getElementById('create-name');
-            input.value = 'テスト';
-            input.dispatchEvent(new Event('input'));
-            click('[data-position]');
-          } else if (screen === 'teammates') {
-            click('[data-player]');
-          } else if (screen === 'school') {
-            click('[data-offer]');
-          }
-          if (!click('[data-primary]')) {
-            bad.push(screen + ' で主ボタンが押せません');
-            break;
-          }
-          clicks++;
-          measure();
-        }
-        if (ui.currentScreen() !== 'result') bad.push('結果カードまで進めませんでした（' + clicks + '回押した）');
+        var play = ui.selftestPlay({ onStep: measure });
+        clicks = play.clicks;
+        if (!play.ok) bad.push(play.error);
         else if (!ui.game.state.result || !ui.hasPlayer(ui.game.state.result.id)) bad.push('結果が名鑑に保存されていません');
         SIDE_SCREENS.forEach(function (name) {
           ui.show('title');
@@ -84,6 +98,8 @@
       } finally {
         ui.game = saved.game;
         ui.store = saved.store;
+        ui.saveBackend = saved.backend;
+        ui.saveStatus = saved.status;
         ui.show(ctx.screen || 'title');
       }
 

@@ -3,6 +3,8 @@
 // ?screen= ごとに決まったサイズで撮って docs/qa/shots/<画面>-<幅>x<高さ>.png に保存する。
 // UI が登録した見本（Dopa.ui.listPresets、?screen=X&preset=名前）も撮り、<画面>-<見本>-<幅>x<高さ>.png に保存する。
 // あわせて横スクロール、起動エラー、コンソールのエラー、外部への通信、?selftest の結果を読んで表にする。
+// 保存データ（localStorage）は、どのページも開く前に消す（前の撮影の保存が次の撮影に響かない）。
+// 撮ったあとに localStorage に何か残っていたら問題として数える（見本と自己テストは本物の保存を読み書きしない約束。T-302）。
 // Node.js の標準機能だけを使う。Chrome とは DevTools Protocol（--remote-debugging-pipe）で直接話す。
 //
 // 使い方:
@@ -302,6 +304,8 @@ async function openPage(browser) {
   await page('Network.enable');
   // 念のため、ページからの http(s)/ws(s) を止める（止めたものも external に数える）
   await page('Network.setBlockedURLs', { urls: ['http://*', 'https://*', 'ws://*', 'wss://*'] });
+  // 毎回まっさらな保存データで開く（ページのスクリプトより先に動く）
+  await page('Page.addScriptToEvaluateOnNewDocument', { source: CLEAR_STORAGE });
   return { page, events };
 }
 
@@ -357,6 +361,9 @@ async function load(page, url, wantSelftest) {
   return { timedOut: true, last };
 }
 
+// ページを開くたびに、ページのスクリプトより先に localStorage を消す（about:blank などで使えなくても止めない）
+const CLEAR_STORAGE = 'try { localStorage.clear(); } catch (e) {}';
+
 // 画面の状態を測る
 const MEASURE = `(() => {
   const h = document.documentElement;
@@ -380,6 +387,15 @@ const MEASURE = `(() => {
     screenUnknown: app ? app.getAttribute('data-screen-unknown') : null,
     selftestState: h.getAttribute('data-selftest'),
     selftest: selftest,
+    storageKeys: (() => {
+      try {
+        const keys = [];
+        for (let i = 0; i < localStorage.length; i++) keys.push(localStorage.key(i));
+        return keys;
+      } catch (e) {
+        return null;
+      }
+    })(),
   };
 })()`;
 
@@ -553,6 +569,9 @@ async function main() {
         for (const t of events.exceptions) issues.push(`例外: ${t}`);
         for (const t of events.consoleErrors) issues.push(`console.error: ${t}`);
         for (const u of events.external) issues.push(`外部への通信: ${u}`);
+        if (Array.isArray(m.storageKeys) && m.storageKeys.length > 0) {
+          issues.push(`localStorage に書き込みが残っています（見本・自己テストは書かない約束）: ${m.storageKeys.join(', ')}`);
+        }
 
         let selftestCell;
         const st = m.selftest;

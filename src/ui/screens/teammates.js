@@ -158,10 +158,12 @@
         body = el('div', { class: 'body body--center tm__body' }, [
           el('div', { class: 'empty empty--box' }, [
             art,
-            el('p', { class: 'empty__title', text: '保存した選手はまだいません' }),
+            // 保存データを読めないときは「まだいない」とは言い切らない（知らせは下の1行）
+            el('p', { class: 'empty__title', text: ui.saveProblems().length ? '選べる選手がいません' : '保存した選手はまだいません' }),
             el('p', { class: 'empty__text', text: '遊び終えた選手は、次からここで呼べます。' }),
             el('p', { class: 'empty__text', text: '今回はひとりで始めましょう。' }),
           ]),
+          ui.saveNote({ compact: true }),
         ]);
       }
 
@@ -199,6 +201,15 @@
   // 保存した選手が0人
   ui.registerPreset('teammates', 'empty', function () {
     ui.setPlayers([]);
+    return { players: [] };
+  });
+
+  // 保存データが読めず（版違い）、選べる選手が0人。メモリの上の入れ物を読ませる（localStorage には触らない）
+  ui.registerPreset('teammates', 'locked', function () {
+    var key = Dopa.config.save.storageKey;
+    var init = {};
+    init[key] = JSON.stringify({ v: Dopa.config.save.storeVersion + 1, players: [] });
+    ui.openStore(ui.memoryStorage(init), key);
     return { players: [] };
   });
 
