@@ -122,6 +122,14 @@
         var submit = q(root, '[data-action="choose"]');
         if (cards.length !== state.pending.offers.length) bad.push('カードの数 ' + cards.length + '（候補は ' + state.pending.offers.length + '）');
         if (!submit || !submit.disabled) bad.push('選ぶ前に決定できる');
+        // 公式戦の始まる学年（新設の「公式戦は3年目から」。T-404）：2年目以降からの学校だけに注記がある
+        state.pending.offers.forEach(function (o, i) {
+          var y = o.tournamentFromYear;
+          var note = cards[i] && cards[i].querySelector('.scard__note--wait');
+          var want = typeof y === 'number' && y > 1 ? '公式戦は' + y + '年目から' : null;
+          if ((note ? note.textContent : null) !== want) bad.push(o.school.type + ' の公式戦の注記 ' + (note && note.textContent));
+          if (o.school.type === 'rising' && !want) bad.push('新設に公式戦の注記がない');
+        });
         if (cards.length > 1) {
           cards[1].click();
           var pressed = root.querySelectorAll('[data-offer][aria-pressed="true"]');

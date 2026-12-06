@@ -948,10 +948,24 @@
         var row = root.querySelector('.pstat[data-stat="' + key + '"]');
         if (!row) return;
         var v = state.player.stats[key];
+        // 回っている間（見本で止めた絵）は、そのリールが止まるまで伸びる前の値（D-046、play-fx.js）
+        if (spin && row.getAttribute('data-fx') === 'wait') {
+          spin.reels.forEach(function (r) { if (r.stat === key) v = r.before; });
+        }
         if (row.querySelector('.pstat__value').textContent !== String(Dopa.view.statValue(v))) bad.push(key + ' の数値');
         if (row.querySelector('.rank').textContent !== Dopa.view.rank(v)) bad.push(key + ' のランク');
         if (key === Dopa.config.stats.velocityDisplay.stat && row.querySelector('.pstat__kmh').textContent !== Dopa.view.velocityKmh(v) + 'km/h') bad.push('球速の km/h');
       });
+      // 帯の総合（D-049）：回っている（溜めている）リールがあれば伸びる前の総合（spin の r.before）、全部止まったら state の総合
+      var spinningNow = !!(spin && root.querySelector('.reel[data-reel][data-fx="spin"], .reel[data-reel][data-fx="hold"]'));
+      var ovStats = {};
+      Object.keys(state.player.stats).forEach(function (key) { ovStats[key] = state.player.stats[key]; });
+      if (spinningNow) spin.reels.forEach(function (r) { ovStats[r.stat] = r.before; });
+      var ov = Dopa.view.overall(ovStats);
+      var ovBox = root.querySelector('.phud__overall');
+      var ovGot = ovBox ? ovBox.querySelector('.rank').textContent + ' ' + ovBox.querySelector('.phud__overall-value').textContent : 'なし';
+      var ovWant = Dopa.view.rank(ov) + ' ' + Dopa.view.statValue(ov);
+      if (ovGot !== ovWant) bad.push('帯の総合 ' + ovGot + '（' + ovWant + ' のはず' + (spinningNow ? '、回っている間は伸びる前' : '') + '）');
       return {
         ok: bad.length === 0,
         detail: bad.length
@@ -960,7 +974,7 @@
             (spin
               ? '（役・伸び・半減・上限・ゼロ・才・UP が spin と一致。UP ' + marks.up + '・才 ' + marks.talent + '・上限 ' + marks.capped + '・半減 ' + marks.halved + '・ゼロ ' + marks.zero + '）'
               : staleSpin ? '（前の年のスピンは出さず、まだ回していない）' : '（まだ回していない）') +
-            '、能力' + keys.length + '行、帯は state と一致',
+            '、能力' + keys.length + '行、帯は state と一致（総合 ' + ovWant + (spinningNow ? '、回っている間は伸びる前' : '') + '）',
       };
     },
     { screen: 'play' },

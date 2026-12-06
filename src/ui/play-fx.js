@@ -14,6 +14,11 @@
 //   .play[data-fx="spin"]（演出中）→ [data-fx="end"]（終わった）、.play[data-fx-hold="段階"]（溜めている間）
 //   .reel[data-fx="spin" | "hold" | "land"]、.reel[data-fx-level="段階"]、.reel > .reel__roll（回る絵柄）
 //   .pstat[data-fx="wait" | "land"]（そのリールが止まるまで伸びた値と UP を見せない）
+// T-404（D-046）：回っている間の画面下の能力一覧は、伸びる前の値とランク（spin イベントの r.before）にし、
+//   そのリールが止まったら描いたときの値（伸びたあと）に戻す
+// D-049：上の帯の「総合」（ランクと数値）も、回っている間は伸びる前の総合（state の能力をスピンした能力だけ r.before に
+//   置きかえて Dopa.view.overall で求める）にし、全リールが止まったら描いたときの総合（伸びたあと）に戻す。
+//   早送り・画面を離れるとき・動きを減らす設定でも、終わりは全部止まった見た目なので伸びたあとの総合になる
 //
 // 早送りと後片付け：play.js が info.signal（AbortSignal の形）を渡す。中断されたら残りをすぐに止めて終わりの見た目にし、
 // Promise を解決する（ui.playFx.skip()、画面を離れるとき）。
@@ -57,6 +62,7 @@
   var HOLD_TICK_MS = 150;
   var FLASH_SHOT_MS = 90;
   var ZONE_BANNER_MS = { normal: { enter: 1700, continue: 1200, end: 1200 }, reduce: { enter: 1000, continue: 800, end: 800 } };
+  ui.playFx.ZONE_BANNER_MS = ZONE_BANNER_MS;
   // 本塁打以上の先頭から上へ、光の名前（ui.fx.BIG）。これより上の役は最後の名前
   var BIG_FLASH = ['homeRun', 'grandSlam'];
   var ZONE_SOUND = { enter: 'zoneEnter', continue: 'zoneContinue', end: 'zoneEnd' };
@@ -172,6 +178,20 @@
     return el('span', { class: 'reel__roll', 'aria-hidden': 'true', 'data-allow-overflow': true }, [strip]);
   }
 
+  // 上の帯の総合の節と、伸びる前の総合（D-049）。state の能力のうち、スピンした能力だけ伸びる前（r.before）にする。
+  // 総合の求め方は Dopa.view.overall（規則は持たない）。帯・スピンがなければ null
+  function overallHud(root, info) {
+    var box = root.querySelector('.phud__overall');
+    var value = box && box.querySelector('.phud__overall-value');
+    var rank = box && box.querySelector('.rank');
+    var stats = info && info.state && info.state.player && info.state.player.stats;
+    if (!value || !rank || !stats || !info.spin || !info.spin.reels) return null;
+    var before = {};
+    Object.keys(stats).forEach(function (k) { before[k] = stats[k]; });
+    info.spin.reels.forEach(function (x) { if (typeof x.before === 'number') before[x.stat] = x.before; });
+    return { value: value, rank: rank, before: Dopa.view.overall(before), saved: null };
+  }
+
   // 描いたプレイ画面に演出を重ねる。終わったら（中断されたら）解決する Promise を返す
   function run(root, info) {
     var section = root.querySelector('.play');
@@ -182,10 +202,13 @@
       nodes.map(function (n) { return n.getAttribute('data-outcome'); }),
       motion(),
     );
+    var before = {};
+    if (info && info.spin && info.spin.reels) info.spin.reels.forEach(function (x) { before[x.stat] = x.before; });
     var reels = nodes.map(function (node) {
       var stat = node.getAttribute('data-stat');
-      return { node: node, row: stat ? root.querySelector('.pstat[data-stat="' + stat + '"]') : null, roll: null, phase: null };
+      return { node: node, row: stat ? root.querySelector('.pstat[data-stat="' + stat + '"]') : null, roll: null, phase: null, before: before[stat], saved: null };
     });
+    var overall = overallHud(root, info);
     var signal = info && info.signal;
     var frozenAt = info && info.freeze ? ui.playFx.freezeTime(tl, info.freeze) : null;
 
@@ -259,6 +282,44 @@
       held = null;
     }
 
+    // 能力の行を伸びる前の値にする（D-046）。描いたときの値・ランク・km/h は取っておき、止まったら戻す
+    function showBefore(r) {
+      if (!r.row || r.saved || typeof r.before !== 'number') return;
+      var q = function (sel) { return r.row.querySelector(sel); };
+      var parts = [[q('.pstat__value'), String(Dopa.view.statValue(r.before))], [q('.pstat__kmh'), Dopa.view.velocityKmh(r.before) + 'km/h']];
+      var rank = q('.rank');
+      r.saved = { texts: [], rank: rank, rankNow: rank && ui.rankBadge(Dopa.view.rank(r.before)) };
+      parts.forEach(function (p) {
+        if (!p[0]) return;
+        r.saved.texts.push([p[0], p[0].textContent]);
+        p[0].textContent = p[1];
+      });
+      if (rank) rank.replaceWith(r.saved.rankNow);
+    }
+
+    function showAfter(r) {
+      var s = r.saved;
+      if (!s) return;
+      r.saved = null;
+      s.texts.forEach(function (t) { t[0].textContent = t[1]; });
+      if (s.rank && s.rankNow.parentNode) s.rankNow.replaceWith(s.rank);
+    }
+
+    // 上の帯の総合（D-049）。回っているリールがあれば伸びる前、全部止まったら描いたとき（伸びたあと）
+    function syncOverall(spinning) {
+      if (!overall) return;
+      if (spinning && !overall.saved) {
+        overall.saved = { text: overall.value.textContent, rank: overall.rank, rankNow: ui.rankBadge(Dopa.view.rank(overall.before)) };
+        overall.value.textContent = String(Dopa.view.statValue(overall.before));
+        overall.rank.replaceWith(overall.saved.rankNow);
+      } else if (!spinning && overall.saved) {
+        var s = overall.saved;
+        overall.saved = null;
+        overall.value.textContent = s.text;
+        if (s.rankNow.parentNode) s.rankNow.replaceWith(s.rank);
+      }
+    }
+
     function setPhase(r, i, phase) {
       if (r.phase === phase) return;
       r.phase = phase;
@@ -267,10 +328,12 @@
         if (r.roll) r.roll.remove();
         r.roll = null;
         if (r.row) r.row.setAttribute('data-fx', 'land');
+        showAfter(r);
       } else if (!r.roll) {
         r.roll = roll(i);
         r.node.appendChild(r.roll);
         if (r.row) r.row.setAttribute('data-fx', 'wait');
+        showBefore(r);
       }
     }
 
@@ -287,6 +350,7 @@
         if (phase === 'hold') holding = Math.max(holding, x.level);
         if (phase !== 'land') spinning = true;
       });
+      syncOverall(spinning);
       if (holding > 0) section.setAttribute('data-fx-hold', String(holding));
       else section.removeAttribute('data-fx-hold');
       if (justLanded.length) landed(justLanded);
@@ -315,6 +379,7 @@
         setPhase(r, i, 'land');
       });
       if (rest.length) landed(rest);
+      syncOverall(false);
       section.removeAttribute('data-fx-hold');
       section.setAttribute('data-fx', 'end');
       zoneAfter();
@@ -382,6 +447,90 @@
     return Array.prototype.map.call(root.querySelectorAll(sel), function (n) { return n.getAttribute(name); });
   }
 
+  function each(root, sel, fn) {
+    Array.prototype.forEach.call(root.querySelectorAll(sel), fn);
+  }
+
+  function shown(n) {
+    if (!n.getClientRects().length) return false;
+    var cs = getComputedStyle(n);
+    return cs.visibility !== 'hidden' && Number(cs.opacity) > 0;
+  }
+
+  function look(n, pseudo) {
+    var cs = getComputedStyle(n, pseudo || null);
+    return [cs.backgroundImage, cs.backgroundColor, cs.borderColor, cs.color, cs.boxShadow].join('|');
+  }
+
+  // 回っている間に結果を先に見せていないか（T-404。data 属性ではなく、CSS が当たった見た目で確かめる）：
+  // 回っているリールの役の絵柄・役名・伸び・才の印・役の光、リールと台の色（役で変わらない）、
+  // 出来事・タグ・倍率・ヒント・新しい特殊能力、止まっていない能力の UP と値（伸びる前の値、D-046）
+  function hiddenProblems(root, spin) {
+    var bad = [];
+    var section = root.querySelector('.play');
+    if (!section || section.getAttribute('data-fx') !== 'spin') return bad;
+    var looks = {};
+    each(root, '.reel[data-reel]', function (n) {
+      var f = n.getAttribute('data-fx');
+      var stat = n.getAttribute('data-stat');
+      if (f !== 'spin' && f !== 'hold') return;
+      each(n, '.reel__icon, .reel__face, .reel__gain, .reel__talent', function (x) {
+        if (x.parentNode === n && shown(x)) bad.push(stat + ' の ' + x.className.split(' ')[0] + ' が見える');
+      });
+      if (getComputedStyle(n, '::before').display !== 'none') bad.push(stat + ' の役の光が見える');
+      if (f === 'spin') looks[look(n)] = n.getAttribute('data-outcome');
+    });
+    if (Object.keys(looks).length > 1) bad.push('回っているリールの色が役で違う');
+    ['.pcap__tags', '.pcap__mult', '.pnews', '.pabil .chip--new', '.play__hint'].forEach(function (sel) {
+      each(root, sel, function (x) { if (shown(x)) bad.push(sel + ' が見える'); });
+    });
+    each(root, '.pstat[data-fx="wait"]', function (row) {
+      var stat = row.getAttribute('data-stat');
+      var up = row.querySelector('.pstat__up');
+      if (up && shown(up)) bad.push(stat + ' の UP が見える');
+      (spin ? spin.reels : []).forEach(function (r) {
+        if (r.stat !== stat) return;
+        if (row.querySelector('.pstat__value').textContent !== String(Dopa.view.statValue(r.before)) || row.querySelector('.rank').textContent !== Dopa.view.rank(r.before)) bad.push(stat + ' が伸びる前の値でない');
+      });
+    });
+    // 台の色：役の印（data-best・data-big）を外した見た目と同じ（本塁打以上の色を止まるまで出さない）
+    var m = section.querySelector('.play__machine');
+    var got = look(m);
+    var keep = ['data-best', 'data-big'].map(function (a) { return [a, section.getAttribute(a)]; });
+    keep.forEach(function (a) { section.removeAttribute(a[0]); });
+    var plain = look(m);
+    keep.forEach(function (a) { if (a[1] !== null) section.setAttribute(a[0], a[1]); });
+    if (got !== plain) bad.push('台が役の色（' + section.getAttribute('data-best') + '）');
+    return bad;
+  }
+
+  // 上の帯の総合（D-049）：回っている（溜めている）リールがあれば伸びる前の総合、全部止まったら伸びたあとの総合。
+  // 答えは state の能力と spin の r.before から求める（画面の値は使わない）
+  function overallProblems(root, state, spin) {
+    var box = root.querySelector('.phud__overall');
+    if (!box) return ['帯の総合がない'];
+    var spinning = !!root.querySelector('.reel[data-reel][data-fx="spin"], .reel[data-reel][data-fx="hold"]');
+    var stats = {};
+    Object.keys(state.player.stats).forEach(function (k) { stats[k] = state.player.stats[k]; });
+    if (spinning && spin) spin.reels.forEach(function (r) { stats[r.stat] = r.before; });
+    var v = Dopa.view.overall(stats);
+    var value = box.querySelector('.phud__overall-value');
+    var rank = box.querySelector('.rank');
+    var got = (rank && rank.textContent) + ' ' + (value && value.textContent);
+    var want = Dopa.view.rank(v) + ' ' + Dopa.view.statValue(v);
+    return got === want ? [] : ['帯の総合が ' + got + '（' + (spinning ? '回っている間は伸びる前の ' : '止まったら伸びたあとの ') + want + ' のはず）'];
+  }
+
+  // 止まったあとの能力の行は、描いたときの値（伸びたあと）。帯の総合も伸びたあと（D-049）
+  function afterProblems(root, state) {
+    var bad = overallProblems(root, state, null);
+    each(root, '.pstat[data-stat]', function (row) {
+      var v = state.player.stats[row.getAttribute('data-stat')];
+      if (row.querySelector('.pstat__value').textContent !== String(Dopa.view.statValue(v)) || row.querySelector('.rank').textContent !== Dopa.view.rank(v)) bad.push(row.getAttribute('data-stat') + ' が伸びたあとの値に戻らない');
+    });
+    return bad;
+  }
+
   // 時刻表：左上から順に止まり、止まる間隔は「間隔＋溜め」。溜めは上位の役ほど長い。動きを減らす設定では短い
   function checkTimeline(bad) {
     var ids = Dopa.config.slot.outcomes.map(function (o) { return o.id; });
@@ -431,6 +580,9 @@
           var want = tl.reels.map(function (x) { return at >= x.stopAt ? 'land' : at >= x.holdFrom && x.level > 0 ? 'hold' : 'spin'; });
           var got = attrs(root, reelSel, 'data-fx');
           if (want.join() !== got.join()) bad.push(frozen + ' の見た目 ' + got.join() + '（' + want.join() + ' のはず）');
+          var spinEv = ui.findEvent(c.events, 'spin');
+          bad.push.apply(bad, hiddenProblems(root, spinEv));
+          bad.push.apply(bad, overallProblems(root, c.state, spinEv));
           var rolls = root.querySelectorAll(reelSel + ' > .reel__roll').length;
           if (rolls !== want.filter(function (x) { return x !== 'land'; }).length) bad.push('回る絵柄が ' + rolls + '本');
           note += '（' + frozen + '：' + got.join(',') + '）';
@@ -439,6 +591,7 @@
           if (section.getAttribute('data-fx') !== 'end') bad.push('演出が終わっていない（data-fx=' + section.getAttribute('data-fx') + '）');
           if (root.querySelector('.reel__roll, [data-fx-hold]')) bad.push('終わったあとに回る絵柄・溜めの印が残る');
           if (attrs(root, reelSel, 'data-fx').some(function (x) { return x !== 'land'; })) bad.push('止まっていないリールがある');
+          bad.push.apply(bad, overallProblems(root, c.state, null));
         }
         // 早送り：描き直して演出を始め、タップは止まり、skip() で全部止まってすぐタップできる
         var game = ui.game;
@@ -449,12 +602,15 @@
           ui.show('play', plain);
           var board = root.querySelector('.play__board');
           if (!ui.playFx.running() || !root.querySelector('.reel__roll')) bad.push('描き直しても演出が始まらない');
+          bad.push.apply(bad, hiddenProblems(root, ui.findEvent(c.events, 'spin')).map(function (x) { return '始まり：' + x; }));
+          bad.push.apply(bad, overallProblems(root, c.state, ui.findEvent(c.events, 'spin')).map(function (x) { return '始まり：' + x; }));
           board.click();
           if (ui.game.state !== state || ui.currentScreen() !== 'play') bad.push('演出の間にタップが通った');
           if (!ui.playFx.skip()) bad.push('skip() が演出を見つけない');
           if (ui.playFx.running() || root.querySelector('.reel__roll')) bad.push('skip() のあとも回っている');
           if (root.querySelector('.play').getAttribute('data-fx') !== 'end') bad.push('skip() のあと終わりの見た目でない');
           if (ui.screenBusy) bad.push('skip() のあと ui.screenBusy が残る');
+          bad.push.apply(bad, afterProblems(root, c.state));
           // 画面を離れると後片付け（演出の印と ui.screenBusy が残らない）
           ui.show('play', plain);
           ui.show('title');

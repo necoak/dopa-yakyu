@@ -515,3 +515,41 @@
   15%, 75% { opacity: 1; transform: translate(-50%, -50%); }
   100% { opacity: 0; transform: translate(-50%, -50%); }
 }
+
+/* ==== T-404：長押しの早送り（src/ui/hold.js） ==== */
+/* 演出の間は長押しで文字を選んだり、端末のメニューを出したりしない */
+.screen[data-beats][data-fx="run"],
+.play[data-fx="spin"] {
+  -webkit-touch-callout: none;
+  -webkit-user-select: none;
+  user-select: none;
+}
+
+/* 長押しで早送りしている間の印（離すと消える）。タップを止めない */
+.hold-ff {
+  position: fixed;
+  left: 50%;
+  bottom: calc(18px + env(safe-area-inset-bottom, 0px));
+  z-index: 60;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 14px;
+  border-radius: 999px;
+  background: rgba(5, 12, 28, 0.82);
+  color: #fff;
+  font-size: 14px;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  pointer-events: none;
+  transform: translateX(-50%);
+  animation: hold-ff-in 0.15s ease-out;
+}
+
+.hold-ff__icon {
+  color: var(--c-accent);
+}
+
+@keyframes hold-ff-in {
+  from { opacity: 0; transform: translate(-50%, 6px); }
+}

@@ -435,22 +435,31 @@
     if (got !== want) bad.push(label + '：' + got);
   }
 
+  // 振動（T-404）：headless では一度も操作していない（userActivation.hasBeenActive が false）ので、先に「操作したあと」に
+  // 差し替えてから、ない・例外・振動する・操作の前を試す。動きを減らす設定の分かれ道は ui.fx.reduced を差し替えて別に試す
   function checkVibrate(bad) {
     var nav = globalThis.navigator;
     var undo = [];
     var calls = 0;
     var vib = function () { return ui.fx.vibrate('homeRun'); };
+    var works = function () { calls++; return true; };
     try {
+      swap(undo, nav, 'userActivation', { hasBeenActive: true, isActive: false });
+      swap(undo, ui.fx, 'reduced', function () { return false; });
       swap(undo, nav, 'vibrate', undefined);
       expect(bad, '振動なし', vib, false);
-      swap(undo, nav, 'vibrate', function () { throw new Error('fail'); });
+      swap(undo, nav, 'vibrate', function () { calls++; throw new Error('fail'); });
       expect(bad, '振動が例外', vib, false);
-      swap(undo, nav, 'vibrate', function () { calls++; return true; });
-      swap(undo, nav, 'userActivation', { hasBeenActive: true });
-      expect(bad, '振動（動きを減らす設定では振動しない）', vib, !ui.fx.reduced());
-      swap(undo, nav, 'userActivation', { hasBeenActive: false });
+      if (calls !== 1) bad.push('例外の経路を通らない');
+      swap(undo, nav, 'vibrate', works);
+      expect(bad, '振動', vib, true);
+      expect(bad, '知らない名前の振動', function () { return ui.fx.vibrate('nope'); }, false);
+      swap(undo, ui.fx, 'reduced', function () { return true; });
+      expect(bad, '動きを減らす設定の振動', vib, false);
+      swap(undo, ui.fx, 'reduced', function () { return false; });
+      swap(undo, nav, 'userActivation', { hasBeenActive: false, isActive: false });
       expect(bad, '操作の前の振動', vib, false);
-      if (calls !== (ui.fx.reduced() ? 0 : 1)) bad.push('振動の回数 ' + calls);
+      if (calls !== 2) bad.push('振動の回数 ' + calls);
     } finally {
       undo.reverse().forEach(function (f) { f(); });
     }
@@ -531,6 +540,8 @@
     '光・振動・効果音（使えない環境で例外なし、音を消す設定）',
     function (ctx) {
       var bad = [];
+      // ページを開いただけ（操作の前）では AudioContext を作らない
+      if (ui.sound.ready()) bad.push('開いただけで AudioContext を作った');
       checkVibrate(bad);
       checkSound(bad);
       checkFlash(bad);
