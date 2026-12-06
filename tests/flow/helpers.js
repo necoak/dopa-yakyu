@@ -180,7 +180,7 @@ function playThrough(Dopa, opts) {
       if (!(state.phase in firstSeen)) firstSeen[state.phase] = JSON.stringify(state);
       state = backDetour(Dopa, state, rand, { firstSeen, doneWith, backChecked, detours, steps });
     }
-    let action = Dopa.sim.autoAction(state, { policy, mode, position, teammates: opts.teammates || [] });
+    let action = Dopa.sim.autoAction(state, { policy, mode, position, name: opts.name, teammates: opts.teammates || [] }); // name（M10。省けば config.sim.autoPlayerName）
     if (state.pending.type === 'chooseSchool' && policy === 'random') action = { type: 'chooseSchool', index: rand.int(0, state.pending.offers.length - 1) };
     if (state.pending.type === 'chooseTeammates' && opts.teammates) action = { type: 'chooseTeammates', teammates: opts.teammates };
     if (state.pending.type === 'decideDraft') {

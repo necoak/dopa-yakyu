@@ -27,19 +27,70 @@ const CHECK_U7 = true;
   const GRADES = ['伸びなし', '小', '中', '大', '特大', '超特大', 'ドパ級'];
   const IDS = ['miss', 'grounder', 'single', 'double', 'triple', 'homeRun', 'grandSlam'];
   const MARK = ['', '', '', '！', '！', '！！', '！！'];
-  // 企画書の表を書き写したもの：[指標, 伸びなし, 小, 中, 大, 特大, 超特大, ドパ級]
+  // 企画書の表を書き写したもの：[指標, 伸びなし, 小, 中, 大, 特大, 超特大, ドパ級]。数を数える指標（ホームラン・盗塁・バックホーム刺殺・
+  // ファインプレー・四球・完投・奪三振）は、M10（D-095、PO の決定 P4）から高校の物差しで、段階ごとの物差しは STAGE_VALUES（下）。
+  // M7・M9 の値（ホームラン60本・四球100個・奪三振300個など）は M10 で高校の物差しに変わった（企画書「リールの見せ方」）
   const TABLE = {
     contact: ['打率', '1割8分', '2割4分', '2割7分', '3割', '3割4分', '3割8分', '4割'],
-    power: ['ホームラン', '0本', '3本', '8本', '15本', '25本', '40本', '60本'],
-    speed: ['盗塁', '0個', '5個', '12個', '20個', '30個', '45個', '60個'],
-    arm: ['バックホーム刺殺', '0回', '1回', '3回', '5回', '8回', '12回', '20回'],
+    power: ['ホームラン', '0本', '1本', '4本', '7本', '12本', '20本', '30本'],
+    speed: ['盗塁', '0個', '2個', '5個', '9個', '13個', '20個', '27個'],
+    arm: ['バックホーム刺殺', '0回', '1回', '2回', '3回', '5回', '7回', '10回'],
     armCatcher: ['盗塁阻止率', '1割', '2割', '2割5分', '3割', '4割', '5割', '6割'],
-    defense: ['ファインプレー', '0回', '2回', '5回', '10回', '15回', '25回', '40回'],
-    eye: ['四球', '0個', '10個', '20個', '35個', '50個', '70個', '100個'],
+    defense: ['ファインプレー', '0回', '1回', '3回', '5回', '8回', '12回', '18回'],
+    eye: ['四球', '0個', '4個', '9個', '15個', '22個', '30個', '42個'],
     control: ['ストライク率', '50%', '55%', '60%', '65%', '70%', '75%', '80%'],
-    stamina: ['完投', '0回', '1回', '2回', '4回', '6回', '10回', '15回'],
-    breaking: ['奪三振', '10個', '30個', '60個', '100個', '150個', '200個', '300個'],
+    stamina: ['完投', '0回', '1回', '2回', '3回', '5回', '7回', '10回'],
+    breaking: ['奪三振', '5個', '15個', '30個', '50個', '70個', '100個', '140個'],
     stuff: ['被打率', '3割5分', '3割', '2割5分', '2割', '1割7分', '1割4分', '1割'],
+  };
+  // 企画書「段階ごとの物差し」の表を書き写したもの（M10。config を読まない）：段階 → 能力 → [伸びなし … ドパ級]。社会人は高卒・大卒で同じ
+  const WORK = {
+    power: ['0本', '1本', '4本', '8本', '13本', '20本', '30本'],
+    speed: ['0個', '2個', '6個', '10個', '15個', '22個', '30個'],
+    arm: ['0回', '1回', '2回', '3回', '5回', '7回', '10回'],
+    defense: ['0回', '1回', '3回', '5回', '8回', '13回', '20回'],
+    eye: ['0個', '5個', '10個', '17個', '25個', '35個', '50個'],
+    stamina: ['0回', '1回', '2回', '3回', '4回', '6回', '9回'],
+    breaking: ['5個', '15個', '30個', '50個', '75個', '100個', '150個'],
+  };
+  const STAGE_VALUES = {
+    elementary: {
+      power: ['0本', '1本', '2本', '3本', '5本', '8本', '12本'],
+      speed: ['0個', '2個', '4個', '6個', '9個', '13個', '18個'],
+      arm: ['0回', '1回', '2回', '3回', '4回', '5回', '7回'],
+      defense: ['0回', '1回', '2回', '3回', '5回', '7回', '10回'],
+      eye: ['0個', '2個', '4個', '7個', '10個', '14個', '20個'],
+      stamina: ['0回', '1回', '2回', '3回', '4回', '5回', '7回'],
+      breaking: ['3個', '8個', '15個', '25個', '35個', '50個', '70個'],
+    },
+    junior: {
+      power: ['0本', '1本', '3本', '5本', '8本', '12本', '18本'],
+      speed: ['0個', '2個', '4個', '7個', '10個', '15個', '20個'],
+      arm: ['0回', '1回', '2回', '3回', '4回', '6回', '8回'],
+      defense: ['0回', '1回', '2回', '4回', '6回', '9回', '13回'],
+      eye: ['0個', '3個', '6個', '10個', '14個', '20個', '28個'],
+      stamina: ['0回', '1回', '2回', '3回', '4回', '6回', '8回'],
+      breaking: ['4個', '10個', '20個', '35個', '50個', '70個', '100個'],
+    },
+    university: {
+      power: ['0本', '1本', '3本', '6本', '10本', '15本', '22本'],
+      speed: ['0個', '2個', '4個', '7個', '11個', '16個', '22個'],
+      arm: ['0回', '1回', '2回', '3回', '4回', '6回', '9回'],
+      defense: ['0回', '1回', '2回', '4回', '6回', '10回', '15回'],
+      eye: ['0個', '3個', '7個', '12個', '18個', '25個', '35個'],
+      stamina: ['0回', '1回', '2回', '3回', '4回', '6回', '8回'],
+      breaking: ['4個', '12個', '25個', '40個', '60個', '85個', '120個'],
+    },
+    workHigh: WORK,
+    workUniv: WORK,
+  };
+  // 画面が段階ごとの物差し（reelLine の stage）を使うようになるのは T-1004（M10 の画面）。それまでは画面は高校の物差しのまま出す。
+  // T-1004 のあと（T-1005 の検証）で true にして、全段階の画面の数が STAGE_VALUES のとおりかを確かめる
+  const UI_USES_STAGE = false;
+  // 表の行 [指標, 伸びなし … ドパ級]。段階（spin.stage）の物差しを使うのは、数を数える指標で画面が段階に対応しているときだけ
+  const rowFor = (key, stage) => {
+    const st = UI_USES_STAGE && STAGE_VALUES[stage] && STAGE_VALUES[stage][key];
+    return st ? [TABLE[key][0]].concat(st) : TABLE[key];
   };
   const LABELS = Dopa.config.player.statLabels;
   const visible = (n) => n.getClientRects().length > 0 && getComputedStyle(n).visibility !== 'hidden';
@@ -83,7 +134,7 @@ const CHECK_U7 = true;
         if (up) stat.veloUp++; else stat.veloSame++;
       } else {
         const key = r.stat === 'arm' && position === 'catcher' ? 'armCatcher' : r.stat;
-        const row = TABLE[key];
+        const row = rowFor(key, spin.stage);
         if (!row) return err(tag + ' 表にない能力 ' + r.stat);
         wantMetric = row[0];
         wantValue = row[1 + i] + MARK[i];
@@ -111,10 +162,10 @@ const CHECK_U7 = true;
     spin.reels.forEach((r) => { const i = IDS.indexOf(r.outcome); if (i >= 5 && (!top || i > IDS.indexOf(top.outcome))) top = r; });
     const big = $('.pcap__tag--big', section);
     if (top) {
-      const line = V.reelLine(top, position);
+      const line = V.reelLine(top, position, spin.role || null, UI_USES_STAGE ? spin.stage : null);
       const key = top.stat === 'arm' && position === 'catcher' ? 'armCatcher' : top.stat;
       const i = IDS.indexOf(top.outcome);
-      const want = norm(LABELS[top.stat] + ' ' + (CHECK_U7 && spin.role === 'out' ? '練習' + GRADES[i] : top.stat === 'velocity' ? (V.velocityKmh(top.after) > V.velocityKmh(top.before) ? '最速更新' : '最速') + V.velocityKmh(top.after) + 'km/h' : TABLE[key][0] + TABLE[key][1 + i]) + MARK[i]);
+      const want = norm(LABELS[top.stat] + ' ' + (CHECK_U7 && spin.role === 'out' ? '練習' + GRADES[i] : top.stat === 'velocity' ? (V.velocityKmh(top.after) > V.velocityKmh(top.before) ? '最速更新' : '最速') + V.velocityKmh(top.after) + 'km/h' : rowFor(key, spin.stage)[0] + rowFor(key, spin.stage)[1 + i]) + MARK[i]);
       if (!big) err(tag + ' 超特大以上があるのにタグがない（' + top.stat + ' ' + top.outcome + '）');
       else if (norm(big.textContent) !== want) err(tag + ' タグ「' + big.textContent + '」（期待「' + want + '」。line.text=' + line.text + '）');
       else stat.tags++;
