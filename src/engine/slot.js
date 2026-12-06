@@ -4,11 +4,11 @@
 //         特殊能力 ＞ 一覧（〇〇の才・練習の鬼・伸びしろ無限・ケガがち・波が大きい・伸び悩み）、手に入れ方
 //
 // 役の確率（リールごと）：config.slot.outcomes の prob に次の倍率をかけ、合計が1になるよう割り戻す
-//   - 三塁打以上：モード（modes[mode].tripleOrBetterMult）× 天才型（genius[mode].tripleOrBetterMult）
+//   - 特大以上（triple〜）：モード（modes[mode].tripleOrBetterMult）× 天才型（genius[mode].tripleOrBetterMult）
 //                 × ドパゾーン中（zone.tripleOrBetterMult）
-//   - 二塁打以上：そのリールの能力の「〇〇の才」を持っていれば abilities.talent.doubleOrBetterMult
-//   - 空振り：練習の鬼（missMult）、波が大きい（missMult）
-//   - 本塁打以上：波が大きい（homeRunOrBetterMult）
+//   - 大以上（double〜）：そのリールの能力の「〇〇の才」を持っていれば abilities.talent.doubleOrBetterMult
+//   - 伸びなし（miss）：練習の鬼（missMult）、波が大きい（missMult）
+//   - 超特大以上（homeRun〜）：波が大きい（homeRunOrBetterMult）
 // 伸び：役の伸び（min〜max の整数）× 倍率の積（成長型 × 練習の倍率 × (1 + チームメイト) × モード）
 //   - 成長型：growthTypes[type].mult[時期]。伸び悩みなら fromStages の段階で growthMultDelta を足す
 //   - 練習の倍率：進学先とレギュラーで決まる値（T-103 で計算して渡す。貧乏校は当たり年の倍率）
@@ -16,11 +16,11 @@
 //   - そのあと、能力が slot.highStatThreshold（80）以上なら highStatGainMult（半分）。80ちょうども対象（D-018）。
 //     伸びしろ無限は例外。最後にモードの上限（modes[mode].statCap）で切る
 //   - 能力は小数のまま持つ（D-022）
-// ケガがち：その年のはじめに yearlyProb で全リールが空振り
-// 本塁打以上が出たリールは acquisition.homeRunTalentProb でその能力の「〇〇の才」を得る（上限5つ）
+// ケガがち：その年のはじめに yearlyProb で全リールが伸びなし
+// 超特大以上が出たリールは acquisition.homeRunTalentProb でその能力の「〇〇の才」を得る（上限5つ）
 //
 // 乱数を引く順番：ケガがちの抽選（持っているときだけ）→ リールごとに（役 → 伸びの値）→
-//   本塁打以上のリールごとに才の抽選（その才をまだ持っていないときだけ）
+//   超特大以上のリールごとに才の抽選（その才をまだ持っていないときだけ）
 (function (Dopa) {
   'use strict';
 

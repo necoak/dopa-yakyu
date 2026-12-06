@@ -23,8 +23,14 @@ const get = (obj, dotted) => dotted.split('.').reduce((o, k) => (o === undefined
 // [config のパス, 企画書の値, 企画書の節, 企画書の文言（この文字列が企画書にある）]
 const FIXED = [
   ['zone.continueProb', 0.5, '基本ゲームループ ＞ ドパゾーン', '翌年も50%で続き'],
-  ['abilities.talent.doubleOrBetterMult', 1.3, '特殊能力 ＞ 一覧（〇〇の才）', '二塁打以上の確率が1.3倍'],
-  ['abilities.rare.practiceDemon.missMult', 0.5, '特殊能力 ＞ 一覧（練習の鬼）', '| 練習の鬼 | 空振りの確率が半分'],
+  // M7（D-062・D-064）：説明は打球の名前でなく役の格と伸びで言う
+  ['abilities.talent.doubleOrBetterMult', 1.3, '特殊能力 ＞ 一覧（〇〇の才）', '大以上（+4以上）の確率が1.3倍'],
+  ['abilities.rare.practiceDemon.missMult', 0.5, '特殊能力 ＞ 一覧（練習の鬼）', '| 練習の鬼 | 伸びなしの確率が半分'],
+  ['abilities.minus.streaky.missMult', 1.5, '特殊能力 ＞ 一覧（波が大きい）', '| 波が大きい | 伸びなしの確率が1.5倍'],
+  ['abilities.minus.streaky.homeRunOrBetterMult', 1.3, '特殊能力 ＞ 一覧（波が大きい）', '超特大以上の確率が1.3倍'],
+  ['acquisition.homeRunTalentProb', 0.2, '特殊能力 ＞ 手に入れ方', '超特大以上が出たリールは、20%で'],
+  // M7（D-061）：バージョン
+  ['meta.version', '0.1', '概要・コンセプト（バージョン。D-061）', '| バージョン | 0.1（'],
   ['abilities.minus.injuryProne.yearlyProb', 0.05, '特殊能力 ＞ 一覧（ケガがち）', '| ケガがち | 毎年5%で'],
   ['startingAbilities.talentProb', 0.3, '選手作成 ＞ 最初から持つ特殊能力', '30%で通常の特殊能力を1つ'],
   ['startingAbilities.minusProb', 0.1, '選手作成 ＞ 最初から持つ特殊能力', '10%でマイナス能力を1つ'],
@@ -53,4 +59,167 @@ for (const [key, value, section, phrase] of FIXED) {
 test('企画書の数値の固定：既定の config を作り直しても同じ値（createConfig の既定値）', () => {
   const fresh = Dopa.createConfig({});
   for (const [key, value] of FIXED) assert.equal(get(fresh, key), value, key);
+});
+
+// ---------------------------------------------------------------------------
+// M7（T-701）：企画書の表と config の突き合わせ（D-061〜D-065）。
+// 企画書の Markdown の表を読み、config の表（役の格、リールの「今年の成績」、大会名、段の名前）と1対1で比べる。
+// 伸び・確率・スカウト評価は調整の対象（docs/dev-plan.md 5節）なので、ここでは名前と形だけを比べる（役の伸びの幅は比べる）
+// ---------------------------------------------------------------------------
+
+// config は別の realm（helpers/load-engine.js）で作られるので、配列は Array.from で写してから比べる
+
+// heading（行の文字列）のあと、最初の表を [[セル, …], …] で返す（区切りの行を除く。先頭が見出しの行）
+function tableAfter(heading, nth) {
+  const lines = DESIGN.split('\n');
+  const at = lines.findIndex((l) => l.trim() === heading);
+  assert.ok(at >= 0, '企画書に見出し「' + heading + '」がない');
+  const tables = [];
+  let cur = null;
+  for (let i = at + 1; i < lines.length; i++) {
+    const l = lines[i].trim();
+    if (/^#{1,4} /.test(l)) break;
+    if (l.startsWith('|')) {
+      if (!cur) tables.push((cur = []));
+      if (/^\|\s*-/.test(l)) continue;
+      cur.push(l.replace(/^\||\|$/g, '').split('|').map((c) => c.trim()));
+    } else cur = null;
+  }
+  const t = tables[nth || 0];
+  assert.ok(t, '見出し「' + heading + '」のあとに ' + ((nth || 0) + 1) + ' 番目の表がない');
+  return t;
+}
+
+// '+0' → [0, 0]、'+2〜3' → [2, 3]
+function range(cell) {
+  const m = /^\+(\d+)(?:〜(\d+))?$/.exec(cell);
+  assert.ok(m, '伸びの書き方が読めない: ' + cell);
+  return [Number(m[1]), Number(m[2] === undefined ? m[1] : m[2])];
+}
+
+test('企画書の表（M7、D-062）：スロットの役の格の名前と伸びの幅が config.slot.outcomes と同じ', () => {
+  const t = tableAfter('### スロットの役');
+  assert.deepEqual(t[0].slice(0, 2), ['役', '能力の伸び']);
+  const rows = t.slice(1);
+  assert.equal(rows.length, C.slot.outcomes.length);
+  rows.forEach((row, i) => {
+    const o = C.slot.outcomes[i];
+    assert.equal(o.label, row[0], '役 ' + o.id);
+    assert.deepEqual([o.min, o.max], range(row[1]), '伸び ' + o.id);
+    assert.equal(Dopa.view.outcomeLabel(o.id), row[0]);
+  });
+  assert.ok(DESIGN.includes('打球の名前（ゴロ、本塁打など）は使いません'), '企画書の役の名前の方針が見つからない');
+});
+
+test('企画書の文（M7、D-062）：大以上は「！」、超特大以上は「！！」（config.slot.outcomes の mark）', () => {
+  assert.ok(DESIGN.includes('大以上は「！」、超特大以上は「！！」を付けます'), '企画書の「！」の決まりが見つからない');
+  const labels = C.slot.outcomes.map((o) => o.label);
+  const big = labels.indexOf('大');
+  const huge = labels.indexOf('超特大');
+  assert.ok(big > 0 && huge > big);
+  C.slot.outcomes.forEach((o, i) => {
+    assert.equal(o.mark, i >= huge ? '！！' : i >= big ? '！' : '', o.id);
+  });
+});
+
+test('企画書の表（M7、D-062）：リールの見せ方の指標と成績が config.slot.reelStats と同じ（全能力 × 全役）', () => {
+  const t = tableAfter('#### リールの見せ方（能力ごとの「今年の成績」）');
+  const head = t[0];
+  assert.deepEqual(head.slice(0, 2), ['能力', '指標']);
+  assert.deepEqual(head.slice(2), Array.from(C.slot.outcomes, (o) => o.label), '表の列は役の格の並び');
+  const R = C.slot.reelStats;
+  const labelToStat = {};
+  for (const [stat, label] of Object.entries(C.player.statLabels)) labelToStat[label] = stat;
+  const seen = new Set();
+  let catcher = false;
+  for (const row of t.slice(1)) {
+    const [name, metric, ...values] = row;
+    assert.equal(values.length, C.slot.outcomes.length, name);
+    let entry;
+    if (name === '肩力（捕手）') {
+      entry = R.byPosition.catcher.arm;
+      catcher = true;
+    } else {
+      const stat = labelToStat[name.replace(/（捕手以外）$/, '')];
+      assert.ok(stat, '企画書の能力の名前が config.player.statLabels にない: ' + name);
+      seen.add(stat);
+      entry = R.byStat[stat];
+    }
+    assert.ok(entry, name);
+    if (name === '球速') {
+      // 球速は伸びたあとの km/h（下の注）。指標は「最速更新」と「最速」
+      assert.equal(entry.values, null);
+      assert.ok(metric.startsWith(entry.metricNoGain), '球速の指標: ' + metric);
+      for (const v of values) assert.equal(v, '○km/h');
+      continue;
+    }
+    assert.equal(entry.metric, metric, name + ' の指標');
+    assert.deepEqual(Array.from(entry.values), values, name + ' の成績');
+  }
+  assert.ok(catcher, '企画書に肩力（捕手）の行がない');
+  assert.deepEqual([...seen].sort(), Object.keys(R.byStat).sort(), '企画書の表と config の能力が同じ');
+  assert.deepEqual([...seen].sort(), [...C.player.stats.batter, ...C.player.stats.pitcher].sort(), '全能力がそろう');
+  // 球速の注（D-065 (2)）
+  const v = R.byStat.velocity;
+  assert.ok(DESIGN.includes('伸びたときは指標を「' + v.metric + '」、伸びなしのときは「' + v.metricNoGain + '」にする'), '企画書の球速の注が見つからない');
+  // 上の帯のタグの例（「パワー ホームラン40本！！」）の指標・成績・印が reelLine と同じ。
+  // 指標と成績のあいだの空白は企画書の例では無く、api.md 10節の text は空白あり（タグの組み立ては画面の側）
+  const ex = Dopa.view.reelLine({ stat: 'power', outcome: 'homeRun', gain: 11, after: 50 }, 'first');
+  assert.ok(DESIGN.includes('「' + C.player.statLabels.power + ' ' + ex.metric + ex.value + ex.mark + '」'), '企画書の上の帯の例: ' + ex.text);
+  // 「最速更新 138km/h！」の例：大（！）で伸びたあと 56（110 + 56 × 0.5 = 138）
+  const ex2 = Dopa.view.reelLine({ stat: 'velocity', outcome: 'double', gain: 4, after: 56 }, 'pitcher');
+  assert.ok(DESIGN.includes('「' + ex2.text + '」'), '企画書の球速の例: ' + ex2.text);
+});
+
+test('企画書の表（M7、D-063）：大会の形式と大会名が config.tournament.names と同じ', () => {
+  const t = tableAfter('### 結果とボーナス', 0);
+  assert.deepEqual(t[0], ['段階', '形式', '大会名']);
+  const FORMAT = { トーナメント: 'cup', リーグ戦: 'league' };
+  const byLabel = { 小学: ['elementary'], 中学: ['junior'], 高校: ['high'], 大学: ['university'], 社会人: ['workHigh', 'workUniv'] };
+  const seen = [];
+  for (const [label, format, name] of t.slice(1)) {
+    const stages = byLabel[label];
+    assert.ok(stages, '企画書の段階の名前が読めない: ' + label);
+    for (const stage of stages) {
+      seen.push(stage);
+      const n = C.tournament.names[stage];
+      assert.equal(n.format, FORMAT[format], stage + ' の形式');
+      // 大会名のセルは「まとめの名前（地方大会 → 全国大会）」「まとめの名前（春・秋）」の形
+      assert.ok(name.startsWith(n.title + '（'), stage + ' の大会名: ' + name + ' / ' + n.title);
+      if (n.format === 'league') {
+        const [a, b] = name.slice(n.title.length + 1).split('。')[0].replace(/）$/, '').split('・');
+        assert.equal(n.local, n.title + ' ' + a, stage + ' の前半');
+        assert.equal(n.national, n.title + ' ' + b, stage + ' の後半');
+      } else {
+        const [a, b] = name.slice(n.title.length + 1).replace(/）$/, '').split(' → ');
+        assert.equal(n.local, n.title + ' ' + a, stage + ' の地方大会');
+        assert.equal(n.national, n.title + ' ' + b, stage + ' の全国大会');
+      }
+    }
+  }
+  assert.deepEqual(seen.sort(), Object.keys(C.timeline.stages).sort());
+});
+
+test('企画書の表（M7、D-063・D-065）：段の名前が段階ごとに config.tournament.tierLabels と同じ', () => {
+  const t = tableAfter('### 結果とボーナス', 1);
+  assert.deepEqual(t[0].slice(0, 4), ['段（下から）', '小学・中学・高校の結果（高校の例）', '大学の結果', '社会人の結果']);
+  const rows = t.slice(1);
+  const T = C.tournament;
+  assert.equal(rows.length, T.tiers.length);
+  // 小学・中学は「地方大会」を「地区大会」と読み替える（D-065 (1)）
+  assert.ok(DESIGN.includes('小学・中学は「地方大会」を「地区大会」と読み替えます'), '企画書の読み替えの文が見つからない');
+  const col = { high: 1, university: 2, workHigh: 3, workUniv: 3, elementary: 1, junior: 1 };
+  for (const [stage, c] of Object.entries(col)) {
+    const want = rows.map((r) => (stage === 'elementary' || stage === 'junior' ? r[c].replace(/地方大会/g, '地区大会') : r[c]));
+    assert.deepEqual(Array.from(T.tierLabels[stage]), want, stage);
+    want.forEach((w, i) => assert.equal(Dopa.view.tierLabel(i, stage), w, stage + ' ' + i));
+  }
+  assert.deepEqual(Object.keys(T.tierLabels).sort(), Object.keys(C.timeline.stages).sort());
+  // 段階がわからないときの既定（tiers[i].label）は高校の名前
+  rows.forEach((r, i) => assert.equal(T.tiers[i].label, r[1], '既定の名前 ' + i));
+});
+
+test('企画書の文（M7、D-061）：タイトル画面の「ver 0.1」が view.versionLabel と同じ', () => {
+  assert.ok(DESIGN.includes('「' + Dopa.view.versionLabel() + '」'), Dopa.view.versionLabel());
+  assert.equal(Dopa.view.versionLabel(), 'ver 0.1');
 });

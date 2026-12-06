@@ -296,7 +296,15 @@
     const entry = core.tournament.entry({ schoolType: c.school.type, stage: c.stage, year: c.year, regular: c.regular }, C);
     if (entry.ok) {
       const n = core.tournament.names(c.stage, C);
-      setPhase(s, 'tournament', { type: 'playTournament', stage: c.stage, year: c.year, localName: n.localName, nationalName: n.nationalName });
+      setPhase(s, 'tournament', {
+        type: 'playTournament',
+        stage: c.stage,
+        year: c.year,
+        format: n.format,
+        title: n.title,
+        localName: n.localName,
+        nationalName: n.nationalName,
+      });
       return;
     }
     if (entry.event) events.push(entry.event);

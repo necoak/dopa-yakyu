@@ -2,7 +2,8 @@
 //
 // docs/api.md 10節。規則は持たず、数値の見せ方だけを決める。
 // - 能力・総合は切り捨てて見せ、ランクも切り捨てた値で決める（D-022。79.9 は A）
-// - 名前（学年・特殊能力・ルート・指名順位）は config から読む
+// - 名前（学年・特殊能力・ルート・指名順位・役の格・大会の段）は config から読む
+// - M7（D-061〜D-065）：versionLabel・outcomeLabel・reelLine・tierLabel・tournamentFormat
 (function (Dopa) {
   'use strict';
 
@@ -60,6 +61,66 @@
     return core.abilities.kindOf(id, cfg(config));
   }
 
+  // 'ver 0.1'（config.meta.versionPrefix + version。M7、D-061）
+  function versionLabel(config) {
+    const m = cfg(config).meta;
+    return m.versionPrefix + m.version;
+  }
+
+  // 役の格の名前（config.slot.outcomes の label。M7、D-062）。知らない id はそのまま文字にする
+  function outcomeLabel(id, config) {
+    const o = cfg(config).slot.outcomes.find((x) => x.id === id);
+    return o ? o.label : String(id);
+  }
+
+  // リールの「今年の成績」（M7、D-062・D-065。docs/api.md 10節）。
+  // reel は spin イベントのリール（stat・outcome・gain・after を読む）、position は state.player.position。
+  // 戻り値 { stat, outcome, grade, metric, value, mark, text }。成績は config.slot.reelStats の表を
+  // 役の並びの番号で引く（能力の値やランクとは関係しない）。肩力は捕手なら byPosition.catcher.arm。
+  // 球速だけは value が伸びたあとの km/h、metric は gain > 0 なら metric（最速更新）、そうでなければ metricNoGain（最速）
+  function reelLine(reel, position, config) {
+    const C = cfg(config);
+    const outcomes = C.slot.outcomes;
+    const index = outcomes.findIndex((x) => x.id === reel.outcome);
+    if (index < 0) throw new Error('知らない役です: ' + reel.outcome);
+    const o = outcomes[index];
+    const R = C.slot.reelStats;
+    const byPos = (position && R.byPosition[position]) || null;
+    const row = (byPos && byPos[reel.stat]) || R.byStat[reel.stat];
+    if (!row) throw new Error('成績の表がない能力です: ' + reel.stat);
+    let metric;
+    let value;
+    if (row.values === null) {
+      // 球速（伸びたあとの km/h）
+      metric = reel.gain > 0 ? row.metric : row.metricNoGain;
+      value = velocityKmh(reel.after, C) + 'km/h';
+    } else {
+      metric = row.metric;
+      value = row.values[index];
+    }
+    const mark = o.mark;
+    return { stat: reel.stat, outcome: o.id, grade: o.label, metric, value, mark, text: metric + ' ' + value + mark };
+  }
+
+  // 大会の段の名前（M7、D-063）。config.tournament.tierLabels[stage][tier]。
+  // stage がないか知らなければ tournament.tiers[tier].label（高校の名前）。tier が null・undefined・負なら noTierLabel
+  function tierLabel(tier, stage, config) {
+    const T = cfg(config).tournament;
+    if (tier === null || tier === undefined || tier < 0) return T.noTierLabel;
+    const labels = stage !== undefined && stage !== null && Object.prototype.hasOwnProperty.call(T.tierLabels, stage)
+      ? T.tierLabels[stage]
+      : null;
+    if (labels) return labels[tier];
+    return T.tiers[tier].label;
+  }
+
+  // 'cup' か 'league'（config.tournament.names[stage].format。知らない段階は 'cup'。M7）
+  function tournamentFormat(stage, config) {
+    const N = cfg(config).tournament.names;
+    const n = Object.prototype.hasOwnProperty.call(N, stage) ? N[stage] : null;
+    return n ? n.format : 'cup';
+  }
+
   // '高卒'、'大卒'、'高卒社会人'、'大卒社会人'。drafted が false なら '引退'
   function routeLabel(route, drafted, config) {
     return core.draft.routeLabel(route, drafted, cfg(config));
@@ -104,6 +165,11 @@
     gradeLabel,
     abilityLabel,
     abilityKind,
+    versionLabel,
+    outcomeLabel,
+    reelLine,
+    tierLabel,
+    tournamentFormat,
     routeLabel,
     draftRankLabel,
     sortPlayers,
