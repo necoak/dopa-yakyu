@@ -298,8 +298,8 @@ html[data-keyboard] .create .head__sub {
   justify-content: center;
 }
 
-/* 天才型：金色の枠、帯、星の飾り（凝った動きは M4） */
-.app:has(.create[data-genius="1"]) {
+/* 天才型：金色の枠、帯、星の飾り（出る瞬間の演出は beats.css。光るまでは金色にしない） */
+.app:has(.create[data-genius="1"]:not([data-fx="run"]:not([data-fx-shown]))) {
   background:
     radial-gradient(120% 55% at 50% 0%, rgba(255, 207, 63, 0.32), transparent 65%),
     var(--c-bg);

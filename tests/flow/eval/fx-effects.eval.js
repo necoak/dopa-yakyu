@@ -147,12 +147,15 @@
   const log = { sounds: [], flashes: [], maxFlashes: 0 };
   const origPlay = ui.sound.play;
   ui.sound.play = function (name, opts) { const r = origPlay.apply(this, arguments); log.sounds.push(name + (r ? '' : '!')); return r; };
-  const mo = new MutationObserver((recs) => {
+  const onRecs = (recs) => {
     recs.forEach((r) => r.addedNodes.forEach((n) => { if (n.classList && n.classList.contains('fx-flash')) log.flashes.push(n.getAttribute('data-fx-flash') + (n.hasAttribute('data-soft') ? ':soft' : '')); }));
     log.maxFlashes = Math.max(log.maxFlashes, $$('.fx-flash').length);
-  });
+  };
+  const mo = new MutationObserver(onRecs);
   mo.observe(document.body, { childList: true });
-  const resetLog = () => { log.sounds.length = 0; log.flashes.length = 0; spy.vib.length = 0; };
+  // 前の画面（T-403 の演出のある画面の早送りの光など）で足された .fx-flash の記録は、await のない続けざまの操作のあいだ配られず
+  // 溜まり、次のスピンの数え直しのあとに届く。数え直しの前に配って捨てる
+  const resetLog = () => { onRecs(mo.takeRecords()); log.sounds.length = 0; log.flashes.length = 0; spy.vib.length = 0; };
 
   const stat = { spins: 0, big: 0, slam: 0, timed: 0, flashes: 0, vib: 0, zone: { enter: 0, continue: 0, end: 0 }, bannerShots: [] };
   const press = (sel) => { const n = $(sel, app()); if (!n || n.disabled) return false; n.click(); return true; };

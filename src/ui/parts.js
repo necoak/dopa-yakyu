@@ -305,7 +305,7 @@
     if (reveal) {
       var gt = cfg().growthTypes[reveal.growthType] || {};
       rows.push(
-        el('div', { class: 'sum__reveal', 'data-growth': reveal.growthType }, [
+        el('div', { class: 'sum__reveal', 'data-growth': reveal.growthType, 'data-fx-at': 'growth', 'data-fx-sound': 'bigStop' }, [
           el('span', { class: 'sum__reveal-label', text: '成長型が判明' }),
           el('span', { class: 'sum__reveal-value', 'data-nowrap': true, text: gt.label || reveal.growthType }),
         ]),
@@ -320,16 +320,24 @@
         moments.push({ cls: 'inspiration', tag: 'ひらめき', id: ev.ability.id, text: '「' + Dopa.view.abilityLabel(ev.ability.id) + '」をひらめいた' });
       } else if (ev.type === 'abilityGained' && ev.source === 'inherit') {
         var who = ev.from ? ev.from.name : 'チームメイト';
-        moments.push({ cls: 'inherit', tag: '継承', id: ev.ability.id, who: who, text: who + 'から「' + Dopa.view.abilityLabel(ev.ability.id) + '」を受け継いだ' });
+        moments.push({ cls: 'inherit', tag: '継承', id: ev.ability.id, who: who, text: 'から「' + Dopa.view.abilityLabel(ev.ability.id) + '」を受け継いだ' });
       } else if (ev.type === 'abilityMissed' && ev.source !== 'homeRun') {
         moments.push({ cls: 'missed', tag: '満杯', id: ev.abilityId, text: '特殊能力がいっぱいで「' + Dopa.view.abilityLabel(ev.abilityId) + '」を得られなかった' });
       }
     });
-    var list = moments.map(function (m) {
+    // 演出（T-403、beats.js）：成長型の判明と出来事を1つずつ出す。継承はチームメイトの顔と名前を大きく出す
+    var list = moments.map(function (m, i) {
       var kind = Dopa.view.abilityKind(m.id) || 'talent';
-      return el('li', { class: 'sum__moment sum__moment--' + m.cls + ' sum__moment--' + kind }, [
+      return el('li', {
+        class: 'sum__moment sum__moment--' + m.cls + ' sum__moment--' + kind,
+        'data-fx-at': 'm' + i,
+        'data-fx-tag': m.cls,
+        'data-fx-sound': m.who ? 'homeRun' : m.cls === 'missed' ? 'stop' : 'bigStop',
+      }, [
         m.who ? ui.face(m.who) : el('span', { class: 'sum__badge', 'data-nowrap': true, text: m.tag }),
-        el('span', { class: 'sum__text', text: m.text }),
+        m.who
+          ? el('span', { class: 'sum__text' }, [el('b', { class: 'sum__who', text: m.who }), m.text])
+          : el('span', { class: 'sum__text', text: m.text }),
       ]);
     });
     return el('div', { class: 'card sum', 'data-stage': ended.stage }, [

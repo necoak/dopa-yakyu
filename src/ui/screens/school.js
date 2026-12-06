@@ -80,7 +80,7 @@
   function renderSummary(root, ctx) {
     var state = ctx.state;
     var ended = ui.findEvent(ctx.events, 'stageEnded');
-    root.appendChild(
+    var section = root.appendChild(
       el('section', { class: 'screen school', 'data-step': 'summary' }, [
         ui.head(ui.stageLabel(ended.stage) + 'を終えて', state.player.name + '　総合 ' + Dopa.view.statValue(Dopa.view.overall(state.player.stats))),
         el('div', { class: 'body body--center' }, [ui.stageEndSummary(ctx.events), ui.stageEndStats(state.player)]),
@@ -91,6 +91,8 @@
         ]),
       ]),
     );
+    // 演出（T-403）：成長型の判明と、ひらめき・克服・継承を1つずつ出す
+    return ui.beats.summary(section, ctx);
   }
 
   // 2) 学校カード
@@ -134,8 +136,8 @@
     render: function (root, ctx) {
       var state = ctx.state;
       if (!state || !state.pending || state.pending.type !== 'chooseSchool') return ui.show('title');
-      if (!ctx.summarySeen && ui.findEvent(ctx.events, 'stageEnded')) renderSummary(root, ctx);
-      else renderOffers(root, ctx);
+      if (!ctx.summarySeen && ui.findEvent(ctx.events, 'stageEnded')) return renderSummary(root, ctx);
+      renderOffers(root, ctx);
     },
   });
 
@@ -179,7 +181,7 @@
   });
 
   // 中学を終えたまとめ：成長型の判明と、チームメイトからの継承
-  ui.registerPreset('school', 'growth', function (params) {
+  function inheritScene(params) {
     return schoolScene(params, {
       teammatesFor: function (seed) { return Dopa.fixtures.samplePlayers(seed, 3); },
       match: function (prev, r) {
@@ -188,6 +190,12 @@
       },
       seeds: 120,
     }, '継承のある中学の終わり');
+  }
+  ui.registerPreset('school', 'growth', inheritScene);
+
+  // 演出（T-403）の途中：継承の瞬間（チームメイトの顔と名前が出たところ）で止める
+  ui.registerPreset('school', 'fx-inherit', function (params) {
+    return inheritScene(params) || { fxFreeze: 'inherit' };
   });
 
   // 小学を終えたまとめ：最高成績が長い名前（地方大会優勝（全国出場））。狭い幅での折れ方を見る

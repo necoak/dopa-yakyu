@@ -891,7 +891,8 @@
   filter: drop-shadow(0 3px 2px rgba(120, 70, 0, 0.45));
 }
 
-.app:has(.tour[data-champion="1"]) {
+/* 演出（T-403）の間は、結果を出すまで金色にしない */
+.app:has(.tour[data-champion="1"]:not([data-fx="run"]:not([data-fx-shown]))) {
   background:
     radial-gradient(120% 60% at 50% 30%, rgba(255, 207, 63, 0.3), transparent 70%),
     var(--c-bg);

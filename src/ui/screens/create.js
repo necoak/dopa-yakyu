@@ -1,6 +1,6 @@
 // 選手作成。名前と、投手か野手か（野手は守備位置）を決めて createPlayer を送る。
 // 送ったあとは抽選の結果（playerCreated、geniusRevealed、最初の特殊能力）をこの画面で見せ、
-// 「つぎへ」でチームメイト選択へ。天才型は金色の見た目（凝った動きは M4）。
+// 「つぎへ」でチームメイト選択へ。天才型は金色の見た目で、出る瞬間は溜めてから光る演出（T-403、beats.js）。
 // 名前の決まり（文字数など）は持たない。Dopa.engine.validateName の結果を見せるだけ。
 // スマホのキーボードが出ても決定ボタンが隠れにくいよう、入力欄は上、決定は下の帯に置き、
 // キーボードが出ている間は .app の高さを見えている高さに合わせる（app.js の watchKeyboard）。
@@ -165,6 +165,16 @@
     );
   }
 
+  // 天才型の演出（T-403）：金の玉を溜めて（音が上がる）、光って帯がドンと出る。そのあと能力が出る
+  var GENIUS_BEATS = [
+    { name: 'charge', at: 0, sound: 'start' },
+    { name: 'c1', at: 320, sound: 'holdTick', level: 1 },
+    { name: 'c2', at: 600, sound: 'holdTick', level: 2 },
+    { name: 'c3', at: 840, sound: 'holdTick', level: 3 },
+    { name: 'burst', at: 1080, flash: 'homeRun', vib: 'grandSlam', sound: 'grandSlam', reveal: true, climax: true },
+    { name: 'stats', at: 1650, sound: 'bigStop' },
+  ];
+
   function renderReveal(root, ctx) {
     var p = ctx.state.player;
     var genius = ui.findEvent(ctx.events, 'geniusRevealed') || (p.genius ? {} : null);
@@ -181,9 +191,12 @@
       banner.appendChild(el('p', { class: 'reveal__genius', 'data-nowrap': true, text: '天才型' }));
       // 上がり幅の数値（geniusRevealed.initialBonus）は出さない。通常・超接待とも同じ見た目（D-005、D-032）
       banner.appendChild(el('p', { class: 'reveal__genius-sub', text: '特別な素質を持って生まれた' }));
+      ui.beats.mark(banner, 'burst', 'fx-gone fx-slam');
     }
+    var mark = genius ? ui.beats.mark : function (n) { return n; };
 
     var card = el('div', { class: 'card reveal' + (genius ? ' reveal--genius' : '') }, [
+      genius ? ui.beats.until('burst', 'gorb', [el('span', { class: 'gorb__ball', text: '？' })]) : null,
       banner,
       el('div', { class: 'reveal__id' }, [
         el('p', { class: 'reveal__name', text: p.name }),
@@ -193,31 +206,40 @@
           el('span', { class: 'tag', text: '成長型 ？？？' }),
         ]),
       ]),
-      el('div', { class: 'reveal__overall' }, [
+      mark(el('div', { class: 'reveal__overall' }, [
         el('span', { class: 'reveal__overall-label', text: '総合' }),
         ui.rankBadge(Dopa.view.rank(overall), 'rank--big'),
         el('span', { class: 'reveal__overall-value', text: String(Dopa.view.statValue(overall)) }),
-      ]),
-      ui.statList(p.stats, p.kind),
-      el('div', { class: 'reveal__abilities' }, [
+      ]), 'stats'),
+      mark(ui.statList(p.stats, p.kind), 'stats'),
+      mark(el('div', { class: 'reveal__abilities' }, [
         el('p', { class: 'field__label', text: '最初から持つ特殊能力' }),
         ui.abilityChips(p.abilities, { emptyText: 'なし' }),
-      ]),
+      ]), 'stats'),
     ]);
-    root.appendChild(
+    var head = ui.head(genius ? '天才型の選手が生まれた！' : '選手が生まれた', '成長型は中学の終わりに分かります');
+    if (genius) {
+      // 光るまでは見出しで天才型と言わない
+      var h = head.querySelector('.head__title');
+      h.textContent = '';
+      h.appendChild(ui.beats.mark(el('span', { text: '天才型の選手が生まれた！' }), 'burst', 'fx-gone'));
+      h.appendChild(el('span', { hidden: true, 'data-fx-until': 'burst', text: '選手が生まれた…？' }));
+    }
+    var section = root.appendChild(
       el('section', { class: 'screen create', 'data-genius': genius ? '1' : null }, [
-        ui.head(genius ? '天才型の選手が生まれた！' : '選手が生まれた', '成長型は中学の終わりに分かります'),
+        head,
         el('div', { class: 'scroll reveal-box' }, [card]),
         ui.foot([ui.button('つぎへ（チームメイト選び）', function () { ui.proceed(); }, { primary: true, action: 'next' })]),
       ]),
     );
+    return genius ? ui.beats.start(section, GENIUS_BEATS, ctx) : null;
   }
 
   ui.registerScreen('create', {
     render: function (root, ctx) {
       if (!ctx.state) return ui.show('title');
       if (ctx.state.phase === 'create') renderForm(root, ctx);
-      else renderReveal(root, ctx);
+      else return renderReveal(root, ctx);
     },
   });
 
@@ -263,7 +285,7 @@
 
   // 天才型が出た抽選結果。seed から順に、天才型が出る seed を探す（見本を作るためだけ）
   var GENIUS_SEARCH = 3000;
-  ui.registerPreset('create', 'genius', function (params) {
+  function geniusScene(params) {
     var start = params.seed === null || params.seed === undefined ? 1 : params.seed;
     for (var i = 0; i < GENIUS_SEARCH; i++) {
       var f = Dopa.fixtures.forScreen('create', start + i);
@@ -277,5 +299,16 @@
     ui.loadFixture('create', start);
     createWith(ui.game.state, 'ドパ太郎', positionFor(ui.game.state, start));
     return null;
+  }
+  ui.registerPreset('create', 'genius', geniusScene);
+
+  // 天才型の演出（T-403）の途中：金の玉を溜めている最中（fx-genius-charge）と、光って帯が出た瞬間（fx-genius-burst）
+  ui.registerPreset('create', 'fx-genius-charge', function (params) {
+    geniusScene(params);
+    return { fxFreeze: 'c2' };
+  });
+  ui.registerPreset('create', 'fx-genius-burst', function (params) {
+    geniusScene(params);
+    return { fxFreeze: 'burst' };
   });
 })();
