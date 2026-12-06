@@ -47,6 +47,10 @@ const FIXED = [
   ['draft.joinBonusByRank.3', 1, '進路とドラフト ＞ 指名されたときの伸び（D-056）', '| 4位〜6位 | +1 |'],
   ['draft.joinBonusByRank.5', 1, '進路とドラフト ＞ 指名されたときの伸び（D-056）', '| 4位〜6位 | +1 |'],
   ['teammates.potentialAdjust.high', 8, 'バランス設計 ＞ 社会人ルートが有利になりすぎない仕掛け（伸びしろ補正）', '| 高卒（18歳） | +8 |'],
+  // M8（D-068）：チームメイトのポジションの相性の倍率（PO の仮の値。変えるのは PO）
+  ['teammates.positionMatch.same.mult', 1.5, 'チームメイト ＞ 成長ボーナス（相性の表。D-068）', '| 1.5倍 | +6% |'],
+  ['teammates.positionMatch.otherField.mult', 0.75, 'チームメイト ＞ 成長ボーナス（相性の表。D-068）', '| 野手どうしで守備位置が違う | 0.75倍 |'],
+  ['teammates.positionMatch.cross.mult', 0.5, 'チームメイト ＞ 成長ボーナス（相性の表。D-068）', '| 投手と野手 | 0.5倍 |'],
 ];
 
 for (const [key, value, section, phrase] of FIXED) {

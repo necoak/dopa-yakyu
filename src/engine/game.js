@@ -4,18 +4,27 @@
 //         指名されたときの伸び）
 // docs/api.md 4節（State、Ending）、5節（newGame・step）、6節（phase と pending）、7節（1年の流れとイベントの順番）、8節
 // 決定：D-021（新設の公式戦）、D-026（節目の抽選はドラフトの前）、D-030（進む先は総合で決まる）、
-//   D-053（社会人で指名漏れなら引退。保存しない）、D-054（高校・大学のドラフトのあとの選択）、D-056（入団時の伸び）
+//   D-053（社会人で指名漏れなら引退。保存しない）、D-054（高校・大学のドラフトのあとの選択）、D-056（入団時の伸び）、
+//   D-067・D-068（チームメイトの重複の禁止と相性。中身は teammates.js）、D-070・D-071（始めるまでの「戻る」）
 //
 // - newGame と step は純粋な関数。step は受け取った state を JSON で写してから、その写しを進める
 //   （例外が出たときは写しを捨てるので、元の state は変わらない）
 // - 乱数は state.rng の1本だけを使い、各規則の関数に順に渡す（関数の中の引き方はそれぞれのファイルの説明）
 // - state.setup はエンジンだけが読む（newGame の opts から決めた値）：
 //     playerId       … 選手を作る前の選手ID（opts.id、なければ乱数で決めたもの）。createPlayer でこの ID を使う
-//     teammateBonus  … sim 専用の成長ボーナスの固定値（opts.teammateBonus、なければ null）
+//     teammateBonus  … sim 専用の成長ボーナスの固定値（opts.teammateBonus、なければ null）。相性のあとの合計として扱う
+//     prev           … back で戻る先の state（M8、D-070・D-071）。chooseMode で直前の state（phase: 'mode'）を、
+//                      createPlayer で直前の state（phase: 'create'。その setup.prev も入ったまま）を丸ごと写して入れる
+//                      （入れ子は最大2段）。newGame の直後と chooseTeammates のあとは null
+//
+// 戻る（back。M8）：pending.canBack が true の局面（create・teammates）だけで受け付け、ほかは BAD_PHASE。
+//   setup.prev を写して新しい state にする（乱数の状態・選手ID・モードを含めて、その局面に最初に来たときの state と
+//   JSON で同じ）。だから戻ってから同じ行動を送れば同じ結果になる。events は wentBack（from・to）
 //
 // 乱数を引く順番（同じシードと同じ行動で同じ結果にするための決まり）：
 //   newGame        … 選手ID（opts.id がないときだけ。core.player.makeId）
 //   chooseMode     … 引かない
+//   back           … 引かない（乱数の状態は戻った先の state のもの）
 //   createPlayer   … 選手の抽選（core.player.create）
 //   chooseTeammates… 地元チームの名前（core.school.kidsSchool）→ 小1の年の始め
 //   年の始め       … レギュラー → ゾーン → 当たり年（core.school.yearStart）
@@ -110,7 +119,7 @@
       career: null,
       result: null,
       ending: null,
-      setup: { playerId, teammateBonus: fixedBonus },
+      setup: { playerId, teammateBonus: fixedBonus, prev: null },
     };
     return { state, events: [] };
   }
@@ -242,21 +251,31 @@
 
   function chooseMode(s, action, events, C) {
     if (!Object.prototype.hasOwnProperty.call(C.modes, action.mode)) throw badAction('知らないモードです: ' + action.mode);
+    const prev = clone(s); // back で戻る先（M8。この局面に来たときの state）
     s.mode = action.mode;
+    s.setup.prev = prev;
     events.push({ type: 'modeChosen', mode: s.mode });
-    setPhase(s, 'create', { type: 'createPlayer', positions: Object.keys(C.player.positions), nameMaxLength: C.player.nameMaxLength });
+    setPhase(s, 'create', {
+      type: 'createPlayer',
+      positions: Object.keys(C.player.positions),
+      nameMaxLength: C.player.nameMaxLength,
+      canBack: true,
+    });
   }
 
   function createPlayer(s, action, events, C) {
     const r = core.player.create({ name: action.name, position: action.position, mode: s.mode, id: s.setup.playerId }, s.rng, C);
+    const prev = clone(s); // back で戻る先（M8。選手を作る前の state。その setup.prev も入ったまま）
     s.player = r.player;
     s.rng = r.rng;
+    s.setup.prev = prev;
     for (const e of r.events) events.push(e);
-    setPhase(s, 'teammates', { type: 'chooseTeammates', max: C.teammates.maxCount });
+    setPhase(s, 'teammates', { type: 'chooseTeammates', max: C.teammates.maxCount, canBack: true });
   }
 
   function chooseTeammates(s, action, events, C) {
-    const j = core.teammates.join(action.teammates, C);
+    const j = core.teammates.join(action.teammates, s.player, C);
+    s.setup.prev = null; // 1年目が始まったら戻れない（M8、D-070）
     s.teammates = j.teammates;
     s.teammateBonus = s.setup.teammateBonus === null ? j.bonusTotal : s.setup.teammateBonus;
     events.push(j.event);
@@ -414,7 +433,19 @@
     s.result = joined ? core.save.toSavedPlayer(s, C) : null;
   }
 
+  // 1つ前の局面に戻る（M8、D-070・D-071）。s をその場で setup.prev の写しに置き換える（キーの並びも prev のまま）
+  function back(s, action, events) {
+    const prev = s.setup && s.setup.prev;
+    if (!prev || typeof prev !== 'object') throw badPhase('戻る先がありません（phase: ' + s.phase + '）');
+    const from = s.phase;
+    const next = clone(prev);
+    for (const k of Object.keys(s)) delete s[k];
+    Object.assign(s, next);
+    events.push({ type: 'wentBack', from, to: s.phase });
+  }
+
   const HANDLERS = { chooseMode, createPlayer, chooseTeammates, chooseSchool, spin, playTournament, draft, decideDraft };
+  const BACK = 'back'; // 戻る行動の type（M8。pending.type とは別に、pending.canBack が true の局面で受け付ける）
 
   // 写した state を、その場で1回の行動ぶん進める（step の中身。sim は写しを1回だけ作ってこれを繰り返す）。
   // 戻り値は events
@@ -424,6 +455,12 @@
       throw badPhase('いまは行動を受け付けません（phase: ' + (s && s.phase) + '）');
     }
     if (!action || typeof action !== 'object' || typeof action.type !== 'string') throw badAction('行動の形が正しくありません');
+    if (action.type === BACK) {
+      if (s.pending.canBack !== true) throw badPhase('いまは戻れません（phase: ' + s.phase + '）');
+      const backEvents = [];
+      back(s, action, backEvents);
+      return backEvents;
+    }
     if (action.type !== s.pending.type) {
       throw badPhase('いまは ' + s.pending.type + ' を待っています（受け取った行動: ' + action.type + '）');
     }

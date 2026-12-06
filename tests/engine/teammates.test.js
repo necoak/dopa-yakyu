@@ -5,6 +5,7 @@
 // 決定：D-053（連れていけるのは入団した選手だけ。補正 −5 はない）、D-006・D-024（接待・超接待は補正なし）、D-020（頼れる先輩込みで上限15%）、
 //       D-022（ランクは切り捨て）、D-026（節目は 克服 → ひらめき → 継承）
 // docs/api.md 4節 TeammateEntry、8節 teammatesJoined・abilityGained（source: 'inherit'、from）、9節 teammateEval・teammateBonusTotal
+// M8（D-067・D-068）：同じ選手の重複の禁止とポジションの相性は teammates-m8.test.js
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const { loadEngine } = require('./helpers/load-engine.js');
@@ -142,12 +143,11 @@ test('合計：各人のボーナスの和。上限15%（頼れる先輩込み�
   }
 });
 
-test('合計：同じ選手を何人分でもよい（同じ id を3人）', () => {
+test('合計（相性なし）：teammateBonusTotal は重複の検査をしない（同じ id を3人でも和に上限。M8 でも互換のために残す）', () => {
   const s = scored(72, 8, { id: 'psame0001' }); // S
-  const j = T.join([s, s, s]);
-  assert.equal(j.teammates.length, 3);
-  assert.ok(j.teammates.every((t) => t.id === 'psame0001'));
-  assert.equal(j.bonusTotal, C.teammates.bonusCap);
+  assert.equal(T.bonusTotal([s, s, s]), C.teammates.bonusCap);
+  // 選ぶとき（join）は同じ選手を2つ以上の枠に入れられない（D-067）
+  assert.throws(() => T.join([s, s, s], makePlayer()), (e) => e.code === 'BAD_ACTION');
 });
 
 // ---------------------------------------------------------------------------
@@ -155,7 +155,8 @@ test('合計：同じ選手を何人分でもよい（同じ id を3人）', () 
 // ---------------------------------------------------------------------------
 
 test('join：TeammateEntry と teammatesJoined（0人でも出す）', () => {
-  const zero = T.join([]);
+  const me = makePlayer(); // 遊撃手
+  const zero = T.join([], me);
   deq(zero.teammates, []);
   assert.equal(zero.bonusTotal, 0);
   deq(json(zero.event), { type: 'teammatesJoined', teammates: [], bonusTotal: 0 });
@@ -163,23 +164,26 @@ test('join：TeammateEntry と teammatesJoined（0人でも出す）', () => {
   const a = saved({ id: 'pa', name: 'エース', abilities: ['bigStage', 'talent:arm'], overall: 64, potentialAdjust: 8 });
   const b = saved({ id: 'pb', name: 'ベンチ', overall: 32, potentialAdjust: 3, draftRank: 6, route: 'workHigh' });
   const snapshot = json([a, b]);
-  const j = T.join([a, b]);
+  const j = T.join([a, b], me);
   deq(json([a, b]), snapshot, '入力を書き換えない');
-  deq(Object.keys(j.teammates[0]).sort(), ['abilities', 'eval', 'highSchoolDrafted', 'id', 'inherited', 'kind', 'name', 'position'].sort());
+  deq(Object.keys(j.teammates[0]).sort(), ['abilities', 'eval', 'highSchoolDrafted', 'id', 'inherited', 'kind', 'match', 'name', 'position'].sort());
   assert.equal(j.teammates[0].highSchoolDrafted, true);
   assert.equal(j.teammates[1].highSchoolDrafted, false);
   deq(j.teammates[0].abilities, ['bigStage', 'talent:arm']);
   assert.notEqual(j.teammates[0].abilities, a.abilities, '元の配列は持たない');
   assert.equal(j.teammates[0].inherited, null);
   deq(j.teammates[0].eval, T.evalOf(a));
+  deq(j.teammates[0].match, T.matchOf(me, a));
   assert.equal(j.event.type, 'teammatesJoined');
+  // M8（D-068）：どちらも遊撃手（自分と同じポジション）なので 1.5倍
+  const same = C.teammates.positionMatch.same.mult;
   deq(json(j.event.teammates), [
-    { id: 'pa', name: 'エース', evalRank: 'A', bonus: C.teammates.bonusByRank.A },
-    { id: 'pb', name: 'ベンチ', evalRank: 'E', bonus: C.teammates.bonusByRank.E }, // 32 + 3 = 35
+    { id: 'pa', name: 'エース', evalRank: 'A', match: 'same', mult: same, baseBonus: C.teammates.bonusByRank.A, bonus: C.teammates.bonusByRank.A * same },
+    { id: 'pb', name: 'ベンチ', evalRank: 'E', match: 'same', mult: same, baseBonus: C.teammates.bonusByRank.E, bonus: C.teammates.bonusByRank.E * same }, // 32 + 3 = 35
   ]);
-  assert.ok(Math.abs(j.bonusTotal - 0.05) < EPS);
+  assert.ok(Math.abs(j.bonusTotal - 0.075) < EPS);
   assert.equal(j.event.bonusTotal, j.bonusTotal);
-  assert.equal(T.bonusTotal([a, b]), j.bonusTotal);
+  assert.equal(T.bonusTotalFor(me, [a, b]), j.bonusTotal);
 });
 
 test('join：高卒で入団したかは route（入団したドラフト）が high のときだけ。高校で拒否して大学で入団した選手は当たらない', () => {
@@ -191,16 +195,17 @@ test('join：高卒で入団したかは route（入団したドラフト）が 
   refused.career[1].draft.decision = 'refuse';
   refused.career.push({ stage: 'university', school: { type: 'public', name: '若葉台大' }, regularYear: 1, tiers: [1, 1, 2, 2], bestTier: 2, draft: { kind: 'university', scout: 82, line: 81, drafted: true, rank: 5, decision: 'join' } });
   assert.equal(T.isHighSchoolDrafted(refused), false);
-  assert.equal(T.join([refused]).teammates[0].highSchoolDrafted, false);
+  assert.equal(T.join([refused], makePlayer()).teammates[0].highSchoolDrafted, false);
 });
 
 test('join：4人以上や、形の正しくない選手は BAD_ACTION', () => {
-  const s = saved();
-  assert.throws(() => T.join([s, s, s, s]), (e) => e.code === 'BAD_ACTION');
-  assert.throws(() => T.join('x'), (e) => e.code === 'BAD_ACTION');
-  assert.throws(() => T.join([{ id: 'p1' }]), (e) => e.code === 'BAD_ACTION');
-  assert.throws(() => T.join([saved({ kind: 'pitcher', position: 'short' })]), (e) => e.code === 'BAD_ACTION');
-  assert.throws(() => T.join([saved({ v: 99 })]), (e) => e.code === 'BAD_ACTION');
+  const me = makePlayer();
+  const four = ['p1', 'p2', 'p3', 'p4'].map((id) => saved({ id }));
+  assert.throws(() => T.join(four, me), (e) => e.code === 'BAD_ACTION');
+  assert.throws(() => T.join('x', me), (e) => e.code === 'BAD_ACTION');
+  assert.throws(() => T.join([{ id: 'p1' }], me), (e) => e.code === 'BAD_ACTION');
+  assert.throws(() => T.join([saved({ kind: 'pitcher', position: 'short' })], me), (e) => e.code === 'BAD_ACTION');
+  assert.throws(() => T.join([saved({ v: 99 })], me), (e) => e.code === 'BAD_ACTION');
 });
 
 // ---------------------------------------------------------------------------
@@ -208,7 +213,7 @@ test('join：4人以上や、形の正しくない選手は BAD_ACTION', () => {
 // ---------------------------------------------------------------------------
 
 function teammate(over) {
-  return T.toEntry(saved(Object.assign({ id: 'pmate0001', name: '先輩', abilities: ['bigStage'] }, over || {})));
+  return T.toEntry(saved(Object.assign({ id: 'pmate0001', name: '先輩', abilities: ['bigStage'] }, over || {})), makePlayer());
 }
 
 test('継承率：基本15%、同じポジション+10%、高卒で指名+5%', () => {
@@ -285,9 +290,10 @@ test('継承：1人から受け継ぐのは1プレイに1つまで（2回目の�
   assert.equal(player.abilities[0].id, teammates[0].inherited);
 });
 
-test('継承：同じ選手を3人分連れていけば、それぞれから1つずつ（違うもの）受け継げる', () => {
-  const s = saved({ id: 'pdup', name: '三つ子', abilities: ['bigStage', 'zoneBody', 'practiceDemon'] });
-  const { teammates } = T.join([s, s, s]);
+test('継承：同じ特殊能力を持つ3人を連れていけば、それぞれから1つずつ（違うもの）受け継げる', () => {
+  // M8（D-067）：同じ選手は1枠だけなので、id の違う3人にする
+  const s = (id) => saved({ id, name: '三つ子', abilities: ['bigStage', 'zoneBody', 'practiceDemon'] });
+  const { teammates } = T.join([s('pdup1'), s('pdup2'), s('pdup3')], makePlayer());
   const res = T.rollInherit({ player: makePlayer(), teammates, stage: 'high', year: 3 }, R.create(3), ALWAYS);
   const got = res.player.abilities.map((a) => a.id).sort();
   deq(got, ['bigStage', 'practiceDemon', 'zoneBody']);
@@ -444,7 +450,7 @@ test('再現性：同じ乱数と入力なら同じ結果。入力と乱数の�
 test('join：保存データは normalizePlayer の結果を写す（知らない特殊能力の識別子・重なりは落とす。T-108）', () => {
   const s = saved({ id: 'pnorm', abilities: ['bigStage', 'unknownAbility', 'bigStage', 'talent:arm'] });
   s.extraField = 'x';
-  const j = T.join([s]);
+  const j = T.join([s], makePlayer());
   deq(j.teammates[0].abilities, ['bigStage', 'talent:arm']);
   deq(j.teammates[0].abilities, Dopa.core.save.normalizePlayer(s).abilities);
   assert.equal(j.teammates[0].extraField, undefined);

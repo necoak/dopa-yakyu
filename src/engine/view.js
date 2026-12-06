@@ -4,6 +4,7 @@
 // - 能力・総合は切り捨てて見せ、ランクも切り捨てた値で決める（D-022。79.9 は A）
 // - 名前（学年・特殊能力・ルート・指名順位・役の格・大会の段）は config から読む
 // - M7（D-061〜D-065）：versionLabel・outcomeLabel・reelLine・tierLabel・tournamentFormat
+// - M8（D-068・D-071）：teammateMatchLabel・bonusText
 (function (Dopa) {
   'use strict';
 
@@ -121,6 +122,22 @@
     return n ? n.format : 'cup';
   }
 
+  // チームメイトの相性と倍率の文字（M8、D-068）：config.teammates.positionMatch[type].label + ' ×' + mult。
+  // 倍率は数の文字にそのまま（1.5 → '1.5'、0.75 → '0.75'。末尾の0は付かない）。知らない type はそのまま文字にする
+  function teammateMatchLabel(type, config) {
+    const P = cfg(config).teammates.positionMatch;
+    const row = Object.prototype.hasOwnProperty.call(P, type) ? P[type] : null;
+    if (!row) return String(type);
+    return row.label + ' ×' + String(row.mult);
+  }
+
+  // 成長ボーナスの百分率の文字（M8、D-071）：'+' + 百分率を小数2桁で四捨五入し、末尾の0と小数点を省いた数 + '%'。
+  // 0.045 → '+4.5%'、0.0075 → '+0.75%'、0.09 → '+9%'、0.13499999999999998 → '+13.5%'、0 → '+0%'
+  function bonusText(x) {
+    const v = Math.round(x * 10000) / 100;
+    return '+' + String(v === 0 ? 0 : v) + '%';
+  }
+
   // '高卒'、'大卒'、'高卒社会人'、'大卒社会人'。drafted が false なら '引退'
   function routeLabel(route, drafted, config) {
     return core.draft.routeLabel(route, drafted, cfg(config));
@@ -170,6 +187,8 @@
     reelLine,
     tierLabel,
     tournamentFormat,
+    teammateMatchLabel,
+    bonusText,
     routeLabel,
     draftRankLabel,
     sortPlayers,

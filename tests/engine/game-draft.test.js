@@ -149,7 +149,7 @@ test('高校で指名 → 入団（join）：draftDecision → draftBonus → ga
   // 保存する能力・総合は伸びたあと（小数第2位に丸める）
   for (const k of Object.keys(saved.stats)) assert.equal(saved.stats[k], core.save.round(s.player.stats[k]));
   // 高卒で入団した選手は継承率 +5%（D-054 の「高卒で入団」）
-  assert.equal(core.teammates.toEntry(saved).highSchoolDrafted, true);
+  assert.equal(core.teammates.toEntry(saved, { kind: 'batter', position: 'first' }).highSchoolDrafted, true);
   // 保存データとして読める
   deq(Dopa.save.addPlayer(Dopa.save.emptyStore(), saved).store.players[0], saved);
 });
@@ -303,8 +303,8 @@ test('拒否してあとで入団：ending.refused に残り、保存データ�
   assert.equal(saved.draftAge, 22);
   assert.equal(saved.potentialAdjust, C.teammates.potentialAdjust.university);
   deq(saved.career.filter((c) => c.draft).map((c) => [c.draft.kind, c.draft.drafted, c.draft.decision]), [['high', true, 'refuse'], ['university', true, 'join']]);
-  assert.equal(core.teammates.toEntry(saved).highSchoolDrafted, false, '高校で拒否して大学で入団した選手は高卒扱いにしない');
-  assert.equal(core.teammates.inheritProb({ position: 'first' }, core.teammates.toEntry(saved)), C.teammates.inherit.baseProb);
+  assert.equal(core.teammates.toEntry(saved, { kind: 'batter', position: 'first' }).highSchoolDrafted, false, '高校で拒否して大学で入団した選手は高卒扱いにしない');
+  assert.equal(core.teammates.inheritProb({ position: 'first' }, core.teammates.toEntry(saved, { kind: 'batter', position: 'first' })), C.teammates.inherit.baseProb);
 });
 
 // ---------------------------------------------------------------------------

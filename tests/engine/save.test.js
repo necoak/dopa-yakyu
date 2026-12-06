@@ -20,6 +20,8 @@ const plain = (v) => (v === undefined ? v : json(v));
 const deq = (a, b, msg) => assert.deepEqual(plain(a), plain(b), msg);
 
 const saved = (over) => makeSaved(C, over);
+// チームメイトの相性を決める自分（M8：join は自分の選手を受け取る）
+const SELF = { kind: 'batter', position: 'short' };
 const SAVED_KEYS = [
   'v', 'id', 'name', 'kind', 'position', 'pitcherStyle', 'createdAt', 'stats', 'overall', 'abilities', 'growthType', 'genius',
   'career', 'mode', 'route', 'drafted', 'draftRank', 'draftAge', 'potentialAdjust', 'teammates',
@@ -160,7 +162,7 @@ test('D-053：引退した選手（社会人で指名漏れ・やめる）は保
 test('toSavedPlayer：連れていったチームメイトと、受け継いだ特殊能力', () => {
   const a = makeSaved(C, { id: 'pa', name: '先輩A', abilities: ['bigStage'], overall: 72, potentialAdjust: 8 });
   const b = makeSaved(C, { id: 'pb', name: '先輩B', abilities: ['zoneBody'], overall: 55, potentialAdjust: 3 });
-  const { teammates } = T.join([a, b]);
+  const { teammates } = T.join([a, b], SELF);
   const cfg = Dopa.createConfig({ teammates: { inherit: { baseProb: 1 } } });
   const state = makeResultState(C, { abilities: [] });
   const inh = T.rollInherit({ player: state.player, teammates, stage: 'high', year: 3 }, R.create(1), cfg);
@@ -373,7 +375,7 @@ test('M6 の形：drafted は true、draftRank は1〜6、経歴の draft.decisi
   for (const p of bad) {
     assert.equal(S.isValidPlayer(p), false, JSON.stringify(p.career[1].draft) + ' ' + p.draftRank + ' ' + p.drafted);
     assert.throws(() => S.addPlayer(S.emptyStore(), p), (e) => e.code === 'BAD_PLAYER');
-    assert.throws(() => T.join([p]), (e) => e.code === 'BAD_ACTION', 'チームメイトにできない');
+    assert.throws(() => T.join([p], SELF), (e) => e.code === 'BAD_ACTION', 'チームメイトにできない');
   }
   // 球団（team）は読まない（余計な項目として落とす）
   const t = Object.assign(saved({ id: 'pteam' }), { team: 'どこか' });
@@ -408,7 +410,7 @@ test('古い保存データ（M5 までの形）：parse は読み替える。�
   // 読み替えた選手は M6 の形なので、addPlayer とチームメイトにそのまま使える。往復しても変わらない
   for (const p of r.store.players) {
     assert.ok(S.isValidPlayer(p));
-    assert.equal(T.join([p]).teammates.length, 1);
+    assert.equal(T.join([p], SELF).teammates.length, 1);
   }
   deq(S.parse(S.serialize(r.store)).store, r.store);
   // addPlayer は読み替えない（古い形は BAD_PLAYER）
