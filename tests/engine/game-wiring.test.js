@@ -96,6 +96,7 @@ function playLog(seed, mode, steer, teammates) {
 
 // 年の始め：events[at] が yearStarted、続きが core.school.yearStart の events と同じ。戻り値はそのあとの乱数。
 // M9 の追加（T-918）：regularCheck には prevRole（y.prevRole。段階の最初の年は null）が足される
+// M9 の追加（T-921）：regularCheck には roleChances（判定の前の立場の確率）も足される
 function checkYearStart(ctx, y, label) {
   const ev = ctx.events[y.at];
   assert.equal(ev && ev.type, 'yearStarted', label + '：yearStarted');
@@ -116,7 +117,9 @@ function checkYearStart(ctx, y, label) {
     C
   );
   const prevRole = y.prevRole === undefined ? null : y.prevRole;
-  const expected = res.events.map((e) => (e.type === 'regularCheck' ? Object.assign({}, e, { prevRole }) : e));
+  // M9 の追加（T-921）：regularCheck には roleChances（engine.roleChances にスピンの前の総合を渡した値）も足される
+  const roleChances = core.school.roleChances(overallOf(y.player), y.schoolType, y.stage, C);
+  const expected = res.events.map((e) => (e.type === 'regularCheck' ? Object.assign({}, e, { prevRole, roleChances }) : e));
   deq(ctx.events.slice(y.at + 1, y.at + 1 + res.events.length), expected, label + '：年の始めの events（school.yearStart）');
   return res;
 }

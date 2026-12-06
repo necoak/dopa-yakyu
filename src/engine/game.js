@@ -174,18 +174,21 @@
 
   // 年の始め（docs/api.md 7節）：yearStarted → regularCheck → zone → poorLuck（→ zone）。phase: 'spin' で止まる
   // M9 の追加（T-918、D-081）：regularCheck に prevRole（同じ段階の前の年の立場。段階の最初の年は null）を足す
+  // M9 の追加（T-921、D-084 (3)）：regularCheck に roleChances（判定の前のその年の立場の確率。engine.roleChances に
+  //   スピンの前の総合を渡した値。確定の学校は { regular: 1, bench: 0, out: 0 }）を足す。乱数は引かない
   function startYear(s, events, C) {
     const c = s.career;
     const prevRole = c.year >= 1 ? c.role : null;
     c.year += 1;
     c.spin += 1;
     events.push({ type: 'yearStarted', stage: c.stage, year: c.year, spin: c.spin, grade: core.view.gradeLabel(c.stage, c.year, C) });
+    const overall = overallOf(s);
     const res = core.school.yearStart(
       {
         schoolType: c.school.type,
         stage: c.stage,
         year: c.year,
-        overall: overallOf(s),
+        overall,
         regular: c.regular,
         zoneYears: c.zoneYears,
         mode: s.mode,
@@ -212,7 +215,14 @@
       tier: null,
       release: null,
     });
-    for (const e of res.events) events.push(e.type === 'regularCheck' ? Object.assign({}, e, { prevRole }) : e);
+    for (const e of res.events) {
+      if (e.type !== 'regularCheck') {
+        events.push(e);
+        continue;
+      }
+      const roleChances = core.school.roleChances(overall, c.school.type, c.stage, C);
+      events.push(Object.assign({}, e, { prevRole, roleChances }));
+    }
     setPhase(s, 'spin', { type: 'spin', reels: C.slot.reels[s.player.kind] });
   }
 

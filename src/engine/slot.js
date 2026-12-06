@@ -154,6 +154,7 @@
   // 戻り値 { player, events, rng }：player は能力と特殊能力を更新した新しいオブジェクト（入力は変えない）。
   //   events は [spin, abilityGained / abilityMissed …]（docs/api.md 8節）。
   //   M9 の追加（T-918、D-081）：spin に stage・year・grade（スピンした年）・role・multInfo（倍率の内訳の元）。乱数は引かない
+  //   M9 の追加（T-921、D-084 (1)）：multInfo に growthTypeRevealed（player.growthTypeRevealed）。乱数は引かない
   function spin(input, rng, config) {
     const C = cfg(config);
     const A = core.abilities;
@@ -215,6 +216,8 @@
       poorLuck: input.luck === undefined ? null : input.luck,
       growthType: player.growthType,
       growthTypeBase: info.growthTypeBase,
+      // M9 の追加（T-921、D-084 (1)）：スピンした年の始めに成長型が分かっているか（中学卒業で分かるので、小学・中学は false）
+      growthTypeRevealed: !!player.growthTypeRevealed,
       plateau: info.plateau,
       teammateBonus: info.teammateBonus,
       mode: input.mode,

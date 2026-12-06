@@ -206,18 +206,22 @@
   }
 
   // 伸びの倍率の内訳（docs/api.md 10節 growthBreakdown。M9 の追加、T-918。U4）。
-  // 戻り値 { mult, rows: [{ id, label, mult, text, note }] }。行は school（学校と立場）・growthType（成長型）・
+  // 戻り値 { mult, rows: [{ id, label, mult, text, note, hidden }] }。行は school（学校と立場）・growthType（成長型）・
   // mode（モード）・teammates（チームメイト）、ゾーン中なら zone（倍率ではない。mult: null）。
   // mult が数の行の積は spinEvent.mult と同じ（multParts の4つ）。multInfo のない古いイベントは multParts から作れる行だけ
+  // M9 の追加（T-921、D-084 (1)）：各行に hidden。成長型の行は multInfo.growthTypeRevealed === false（成長型がまだ
+  //   分かっていない年）のとき true、ほかの行と、multInfo や growthTypeRevealed のない古いイベントは false。
+  //   hidden の行も mult・text・note は内部の値のまま（数を伏せて「？」にするのは画面）
   function growthBreakdown(spinEvent, config) {
     const C = cfg(config);
     const L = C.slot.breakdownLabels;
     const e = spinEvent || {};
     const parts = e.multParts || {};
     const info = e.multInfo || null;
+    const growthTypeHidden = !!info && info.growthTypeRevealed === false;
     const rows = [];
-    const row = (id, label, mult, note) => {
-      rows.push({ id, label, mult, text: typeof mult === 'number' ? multText(mult, C) : null, note: note || null });
+    const row = (id, label, mult, note, hidden) => {
+      rows.push({ id, label, mult, text: typeof mult === 'number' ? multText(mult, C) : null, note: note || null, hidden: !!hidden });
     };
 
     let schoolLabelText = L.school;
@@ -235,7 +239,7 @@
     row('school', schoolLabelText, parts.school);
 
     const plateauNote = info && info.plateau ? fillText(L.plateauNote, { delta: info.plateau }) : null;
-    row('growthType', L.growthType, parts.growthType, plateauNote);
+    row('growthType', L.growthType, parts.growthType, plateauNote, growthTypeHidden);
 
     const modeId = info ? info.mode : null;
     const modeLabel = modeId && C.modes[modeId] ? fillText(L.mode, { mode: C.modes[modeId].label }) : L.modeUnknown;
@@ -245,7 +249,7 @@
     row('teammates', tLabel, parts.teammates);
 
     const zone = info ? info.zone : e.zone;
-    if (zone) rows.push({ id: 'zone', label: L.zone, mult: null, text: fillText(L.zoneText, { mult: C.zone.tripleOrBetterMult }), note: null });
+    if (zone) rows.push({ id: 'zone', label: L.zone, mult: null, text: fillText(L.zoneText, { mult: C.zone.tripleOrBetterMult }), note: null, hidden: false });
 
     return { mult: e.mult, rows: rows.filter((r) => r.id === 'zone' || typeof r.mult === 'number') };
   }

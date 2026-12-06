@@ -114,7 +114,8 @@ test('spin：stage・year・grade・role は同じ年の yearStarted と YearRec
       assert.equal(e.role, c.role);
       // multInfo（倍率の内訳の元）
       const m = e.multInfo;
-      deq(Object.keys(m), ['schoolType', 'role', 'poorLuck', 'growthType', 'growthTypeBase', 'plateau', 'teammateBonus', 'mode', 'zone']);
+      deq(Object.keys(m), ['schoolType', 'role', 'poorLuck', 'growthType', 'growthTypeBase', 'growthTypeRevealed', 'plateau', 'teammateBonus', 'mode', 'zone']);
+      assert.equal(m.growthTypeRevealed, before.player.growthTypeRevealed); // T-921
       assert.equal(m.schoolType, c.school.type);
       assert.equal(m.role, e.role);
       assert.equal(m.poorLuck, c.luck);
@@ -157,7 +158,7 @@ test('regularCheck の prevRole：同じ段階の前の年の立場、段階の�
         assert.equal(e.role, years[years.length - 1].role);
         if (prev === null) firstYear++;
         if (before.phase === 'draftChoice' && prev !== null) continued++;
-        deq(Object.keys(e), ['type', 'chance', 'success', 'guaranteed', 'role', 'benchChance', 'benchSuccess', 'prevRole']);
+        deq(Object.keys(e), ['type', 'chance', 'success', 'guaranteed', 'role', 'benchChance', 'benchSuccess', 'prevRole', 'roleChances']);
       }
     });
   }
@@ -217,7 +218,7 @@ test('growthBreakdown：通しプレイの全 spin で、数のある行の積�
       const ids = b.rows.map((r) => r.id);
       deq(ids, e.zone ? ['school', 'growthType', 'mode', 'teammates', 'zone'] : ['school', 'growthType', 'mode', 'teammates']);
       for (const r of b.rows) {
-        deq(Object.keys(r), ['id', 'label', 'mult', 'text', 'note']);
+        deq(Object.keys(r), ['id', 'label', 'mult', 'text', 'note', 'hidden']);
         assert.ok(typeof r.label === 'string' && r.label.length > 0 && !r.label.includes('{'), r.label);
       }
       seen.modes.add(e.multInfo.mode);
@@ -274,10 +275,10 @@ test('growthBreakdown：行の名前と文字（学校と立場・貧乏校の�
     );
   const b = V.growthBreakdown(ev());
   deq(b.rows, [
-    { id: 'school', label: '強豪私立高・レギュラー', mult: 1.4, text: '×1.4', note: null },
-    { id: 'growthType', label: '成長型', mult: 1.2, text: '×1.2', note: null },
-    { id: 'mode', label: 'モード（通常）', mult: 1, text: '×1', note: null },
-    { id: 'teammates', label: 'チームメイト +9%', mult: 1.09, text: '×1.09', note: null },
+    { id: 'school', label: '強豪私立高・レギュラー', mult: 1.4, text: '×1.4', note: null, hidden: false },
+    { id: 'growthType', label: '成長型', mult: 1.2, text: '×1.2', note: null, hidden: false },
+    { id: 'mode', label: 'モード（通常）', mult: 1, text: '×1', note: null, hidden: false },
+    { id: 'teammates', label: 'チームメイト +9%', mult: 1.09, text: '×1.09', note: null, hidden: false },
   ]);
   // ベンチ入り（api.md の例「強豪私立高・ベンチ入り」）
   assert.equal(V.growthBreakdown(ev({ multInfo: Object.assign({}, ev().multInfo, { role: 'bench' }) })).rows[0].label, '強豪私立高・ベンチ入り');
@@ -294,7 +295,7 @@ test('growthBreakdown：行の名前と文字（学校と立場・貧乏校の�
   assert.equal(V.growthBreakdown(ev({ multInfo: Object.assign({}, ev().multInfo, { teammateBonus: 0 }) })).rows[3].label, 'チームメイト +0%');
   // ゾーンは倍率でない行（最後）
   const z = V.growthBreakdown(ev({ zone: true, multInfo: Object.assign({}, ev().multInfo, { zone: true }) }));
-  deq(z.rows[4], { id: 'zone', label: 'ドパゾーン', mult: null, text: '特大以上が出やすい（2.5倍）', note: null });
+  deq(z.rows[4], { id: 'zone', label: 'ドパゾーン', mult: null, text: '特大以上が出やすい（2.5倍）', note: null, hidden: false });
   // 倍率の文字：小数2桁まで、末尾の0なし。誤差の付いた値も丸める
   const t = V.growthBreakdown(ev({ multParts: { growthType: 1.2 - 0.1, school: 0.3, teammates: 1.135, mode: 0.65 } })).rows.map((r) => r.text);
   deq(t, ['×0.3', '×1.1', '×0.65', '×1.14']);
