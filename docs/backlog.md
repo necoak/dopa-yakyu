@@ -2,7 +2,7 @@
 
 PMが更新します。状態は「未着手」「作業中」「検証中」「差し戻し」「完了」「保留」のどれかです。タスクはPMが必要に応じて分けたり足したりします。
 
-## M0 準備
+## M0 準備（PO 受け入れ：2026-12-05、D-051）
 
 D-013により、実行部隊はPOが直接起動する。割り当て順は下の「M0の割り当て表」を参照。
 
@@ -45,7 +45,7 @@ D-013により、実行部隊はPOが直接起動する。割り当て順は下�
 | T-109 | `tools/sim.mjs` と参照モード、`?sim` 用の入口 | dev-engine | T-108 | 完了 | 不変条件ごとの合否が表示される。あわせて T-108 の QA の指摘を直す：(a) `Dopa.fixtures.samplePlayers` の見本の選手の名前を架空の名前でばらけさせる（config.sim に名前の一覧を置き、playOne に name を渡す。D-032）、(b) `?sim` の既定2000人がブラウザで固まらないようにする（分割して実行するか、既定を小さくする）、(c) 参照モードで、通常モードの指名率の差（全機能を切っても参照シミュレーションより約+5pt）を確認する（QA合格。(a) `config.sim.sampleNames`、(b) 既定1000人と `overviewJob` で分けて進める入口〔画面側は T-306〕、(c) 参照モードに初期能力の小数と D-021 の切り詰めなしを足して段階1に合格。全機能での差の内訳は D-038。不変条件の解釈は D-037） |
 | T-110 | 検証：単体テストの見直しと、バランス段階1の判定 | qa | T-109 | 完了 | 段階1の基準に合格（QA合格。seed 1・2・1000003 で3基準とも合格。段階2は I1・I2・I6 が不合格で M5 で調整〔D-038〕。テストの抜けと軽微な指摘は T-308 へ） |
 
-## M2 画面の骨格（M1と並行）
+## M2 画面の骨格（M1と並行。PO 受け入れ：2026-12-05、D-051）
 
 T-201 の仮のエンジン（`src/ui/fake-engine.js`）は、本物のエンジン（T-108）が入ったので M2 中に削除した（T-301 の前倒し、D-036。一度もコミットされていない）。画面IDと仮の状態は api.md 12節。
 
@@ -73,7 +73,7 @@ T-201 の仮のエンジン（`src/ui/fake-engine.js`）は、本物のエンジ
 | T-310 | 段階の終わりの `milestone.run` への配線のテスト（T-308 の QA の指摘）：`game.js` の `endStage` で `schoolType` を常に `'public'` にしても、`inheritHook` の `stage` や `year` をずらしても、どのテストも落ちない。`tests/engine/game-wiring.test.js` に `checkEndStage` を足し、`step` の結果と `milestone.run` 単体の結果の一致で確かめる | dev-engine | T-308 | 完了 | 上の突然変異（`schoolType` を常に `'public'`、`inheritHook` の `stage`・`year` のずれ）を検出する。`node --test tests/` と `node tools/check.mjs` が合格（QA合格。`checkEndStage` を追加し、指定の突然変異3件をすべて検出、追加を含め18件中17件を検出〔残る1件は同値の変更〕） |
 | T-305 | 検証：統合後の全ゲート（M3 の完了条件：通しプレイ1万回で例外なし、保存と読み込みが往復できる、localStorage が使えなくても遊べる） | qa | T-303、T-304、T-308、T-309、T-310 | 完了 | 全ゲートに合格（QA合格。HEAD 6eef750 に T-310 を重ねて別の場所で検証。`node --test tests/` 423本、通しプレイ1万回 51.8秒・例外0・違反0、`node tools/check.mjs` 11項目、`node tools/shot.mjs` 166枚と real-storage.eval.js 合格。D-044） |
 
-## M4 演出
+## M4 演出（PO 受け入れ：2026-12-06、D-051）
 
 | ID | タスク | 担当 | 依存 | 状態 | 完了条件 |
 | --- | --- | --- | --- | --- | --- |
@@ -82,14 +82,14 @@ T-201 の仮のエンジン（`src/ui/fake-engine.js`）は、本物のエンジ
 | T-402 | ドパゾーン、本塁打以上の光、振動、効果音（Web Audio） | dev-ui | T-401 | 完了 | 演出の状態のスクリーンショット（QA合格、実機で確認が要る項目あり〔音色・音量・iOS の解錠、振動の強さ、光のピークのまぶしさ、帯の動き、音の設定の開き直し〕。`src/ui/fx.js`〔`ui.fx` の光・振動、`ui.sound` の効果音12種、タイトル右上の音のオン・オフ、設定キー `dopadama.v1.sound`〕、ドパゾーンの台・背景〔`data-zone-fx`〕と帯〔`.zone-banner`〕。新設 `tests/flow/eval/fx-effects.eval.js`〔作りものの AudioContext・vibrate・userActivation を差し込む〕で、操作前に AudioContext を作らない、光は本塁打以上だけで同時1枚・タップを止めない、ゾーンの見た目が zone イベントと一致、確認用 URL で設定を読み書きしない、振動の例外で壊れない、を確認。`node --test tests/` 423本・check 11項目・shot 190枚 全合格。軽微な指摘は T-404 へ。コミット 2a97dd9） |
 | T-403 | 天才型、レギュラー発表、大会の勝ち上がり、全国優勝、貧乏校の当たり年、継承、ドラフト会議の演出 | dev-ui | T-401 | 完了 | 演出の状態のスクリーンショット（QA合格、実機で確認が要る項目あり。差し戻しなし。新設 `src/ui/beats.js`〔`ui.beats`：拍を順に進める時計。描き終えた画面の要素を拍の時刻に順に見せ、演出中の主ボタンは「早送り」・タップで早送り〕、`src/styles/beats.css`、`src/ui/selftest-beats.js`。見本13個〔create:fx-genius-charge・fx-genius-burst、regular:fx-drum・fx-luck、tournament:fx-climb・fx-top・fx-champion・fx-choke、draft:fx-wait・fx-hold・fx-pick・fx-miss、school:fx-inherit〕を2サイズで撮って目で確認。新設 `tests/flow/eval/beats.eval.js` で、どの演出の始まりにも結果が見えない・タップと skip の終わりの見た目が演出なしと一致・全国優勝の光と振動と音が1回・離れたあとに残らないことを実測。`node --test tests/` 425本・check 11項目・shot 216枚 全合格。軽微な指摘(a)は D-050 で決定、(b)は pstat.eval.js が検出、(c)は QA が fx-effects.eval.js を直した。コミット c3655f2） |
 | T-404 | 長押しの早送り、`prefers-reduced-motion`、遊び方の本文。QA（T-401・T-402）からの持ち越し：(1) D-046：回転中の画面下の能力一覧は伸びたあとの値を薄く見せているので、リールが止まるまで伸びる前の値（spin イベントの `r.before`）を出し、そのリールが止まったら伸びたあとの値に更新する。(2) T-401 の自己テストは data 属性しか見ず、CSS で隠す部分（回転中の `.reel__gain`・UP・タグ／倍率／出来事・台の色）を外しても合格する。`getComputedStyle` の visibility や見た目を見る検査を足す。(3) T-402 の自己テストの振動の節は、headless では `navigator.userActivation.hasBeenActive` が false のまま呼ぶため、例外・ない場合の経路を通っていない。userActivation を差し替えてから試す。あわせて、ページを開いただけでは AudioContext を作らないことを自己テストでも確かめる | dev-ui | T-402、T-403 | 完了 | 自己テストで確認（QA合格、実機で確認が要る項目あり〔指で長押しした手ざわり、端末のメニュー・文字選択が出ないか、スクロールとの区別、iOS Safari で離したあとの click〕。差し戻しなし。新設 `src/ui/hold.js`〔長押し 350ms・動き 10px・離したあと 400ms の click を捨てる。`ui.playFx` と `ui.beats` を早送りし印「≫ 早送り」を出す〕、`src/ui/selftest-motion.js`〔動きを減らす設定でどの演出も短い。`ui.forceMotion`・`ui.fxKind`・`ui.fxRestore`〕、遊び方の本文〔企画書と1文ずつ突き合わせて矛盾なし〕。持ち越し4件：(1) D-046 と D-049〔上の帯の総合も止まるまで伸びる前〕、(2) CSS で隠す部分の自己テスト、(3) 振動の節と AudioContext、(4) 公式戦の学年の注記の自己テスト。新設 `tests/flow/eval/hold.eval.js`・`pstat.eval.js`。`node --test tests/` 425本・check 11項目・shot 216枚 全合格。コミット 5241045） |
-| T-405 | 検証：演出の後も全ゲートに合格、実機確認の項目一覧を作る | qa | T-404 | 作業中 | ゲートに合格、一覧が `docs/qa/device-check.md` にある |
+| T-405 | 検証：演出の後も全ゲートに合格、実機確認の項目一覧を作る | qa | T-404 | 完了 | ゲートに合格、一覧が `docs/qa/device-check.md` にある（QA合格。対象は HEAD 934b7a2。全ゲートは T-503 と同じ値で合格。各演出の状態のスクリーンショット〔reduce と normal、390x844・360x640、play は 360x560 も〕があり、`prefers-reduced-motion` で演出が 0.15 倍に短くなることを自己テストと eval 4種で確認。実機確認の一覧 `docs/qa/device-check.md` を新設〔24項目：高9・中10・低5。開き方、iOS Safari・Android Chrome の注意、見本を直接開く URL 付き〕。差し戻しなし。M4 の受け入れは D-051。コミットは T-504 でまとめた） |
 
-## M5 調整・QA・リリース
+## M5 調整・QA・リリース（PO 受け入れ：2026-12-06、D-051）
 
 | ID | タスク | 担当 | 依存 | 状態 | 完了条件 |
 | --- | --- | --- | --- | --- | --- |
 | T-501 | バランス段階2：不変条件I1〜I10を満たすよう `config.js` を調整（3回まで） | dev-engine | T-405 | 完了 | `node tools/sim.mjs` で全項目合格（QA合格。値は D-045：指名ライン 77/73/81/86、接待・超接待の補正 −12/−18、新設の練習1.3倍、新設の大会 [.45,.32,.16,.05,.02]、外れ年0.5倍、I9 は50万人で測る〔`sim.cli.stage2.nI9`〕、新設の★ 3/3/2/2。`node tools/sim.mjs` を seed 1・2000003・4000037・7000001 の4つで回し I1〜I10 全合格、`--stage1` も seed 1・1000003 で合格。参照モードは調整前の値に戻す〔`configPatches.reference`〕。`node --test tests/` 425本・check 11項目合格。**余裕の小さい不変条件**：I9 は真の割合が10万人あたり約3.5人〔400万人で141人〕で上限5に近く、50万人の測定で1回あたり約4%の確率で偶然落ちうる〔D-047〕。I6 の上位5%〔貧乏−普通〕の余裕は +0.14〜+0.41〔偶然落ちる見込みは1%未満〕。M4 の T-405 より先に前倒しで行った） |
 | T-502 | 企画書の数値を調整後の値に合わせる案を作る（反映はPO） | pm | T-501 | 完了 | 差分の一覧がPOに渡っている（置き場所：`docs/decisions.md` の末尾「付録：T-502 企画書の更新案」。差分33件〔K-01〜K-33〕。未決事項は本文に入れたうえで「暫定で決めたこと（最終報告でユーザーに確認）」に改める案Bを推奨。測定は `node tools/sim.mjs --workers 2 --seed 1`、`--overview --bonus 0.09 --n 15000 --seed 1`、回数別の最終総合と指名順位は `Dopa.sim.playOne` で同じ seed 1〜500000 を数えた。PO が企画書に反映して受け入れた〔D-048、案B。K-25 の「−3以下」は PO が「+2以下」に訂正〕。企画書と記録をまとめてコミットした） |
 | T-311 | `tests/engine/design-values.test.js` の文言合わせ：企画書の更新（T-502、D-048）で探す文言が変わったので、探す文言を値を含む最小限の部分にする（言い回しの小さな変更では落ちず、値が変われば落ちる） | dev-engine | T-502 | 完了 | `node --test tests/` に合格（QA合格。探す文言8件はどれも値を含み、作業用コピーの企画書で値を変えた7通りはすべて該当の1本が落ち、言い回しだけの変更では落ちない。コミット c6eb973） |
-| T-503 | 総合テストと最終の静的チェック、全画面のスクリーンショット | qa | T-501 | 作業中 | 全ゲートに合格 |
-| T-504 | リリース：`dist/index.html` のコミット、最終の `docs/status.md`、最終報告の下書き | pm、pmo | T-503 | 未着手 | POに受け入れ依頼が出ている |
+| T-503 | 総合テストと最終の静的チェック、全画面のスクリーンショット | qa | T-501 | 完了 | 全ゲートに合格（QA合格。対象は HEAD 934b7a2。`node --test tests/` 425本合格、通しプレイ1万回で例外0、ビルドの再現〔2回で sha256 が同じ〕、`node tools/check.mjs` 全11項目〔439,798 バイト〕、`node tools/shot.mjs` 216枚＋normal 192枚 すべて合格、eval 6種すべて合格、`node tools/sim.mjs --stage1` 合格、`node tools/sim.mjs` I1〜I10 全合格〔I9 は 50万人で17人、D-047〕。差し戻しなし。M5 の受け入れは D-051。コミットは T-504 でまとめた） |
+| T-504 | リリース：`dist/index.html` のコミット、最終の `docs/status.md`、最終報告の下書き | pm、pmo | T-503 | 完了 | POに受け入れ依頼が出ている（PO が M4・M5 を受け入れ、MVP の全マイルストーン M0〜M5 を受け入れた〔D-051〕。`dist/index.html` は 934b7a2 でコミット済みで、いまのビルドと同一。最終の `docs/status.md`〔pmo〕、`docs/qa/log.md` の T-503・T-405 の行、`docs/qa/device-check.md`、決定 D-051・D-052 をコミットした。最終報告は PO がチャットで書くので、下書きは作らない〔PO の指示〕。push は PO） |
