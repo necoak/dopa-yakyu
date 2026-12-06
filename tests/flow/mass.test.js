@@ -13,13 +13,15 @@
 //   名鑑は20人まで（D-058）。超えたら古い順に消す（利用者が名鑑で消すのと同じ）。
 // M6（D-053〜D-058）：random の方針でドラフトのあとの選択の4通り（入団・拒否・やめる・進む）と社会人の自動の
 //   入団・引退がすべて通る。入団時の伸び（draftBonus）は半減・モードの上限・モードの成長の補正を別に計算して照らす（helpers.js）。
+// M9（D-074〜D-078、T-911）：立場（レギュラー・ベンチ入り・ベンチ外）、高卒社会人の最長5年と毎年のドラフト、戦力外、3・4年目の
+//   やめる／続ける。終わり方（endingKey）を数え、回数が十分なら（N が 3000 以上）新しい終わり方がすべて通っていることを確かめる。
 // 各 step の性質は helpers.js（状態が素の JSON、phase と pending、能力の範囲、events の並び、特殊能力の増減、
 // 年表とスピン数、ルート、SavedPlayer の往復、入力を書き換えない、同じ入力なら同じ結果）。ここではそれに加えて：
 //   チームメイトの並び・評価・成長ボーナスの上限・継承、伸びしろ補正の表（D-024）、名鑑の往復と上限（D-008）、
 //   一部の回での再現性・途中から JSON で写して続ける・凍結した state・正しくない行動で state が変わらないこと
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { loadEngine, playThrough, assertResult, makeRand, json } = require('./helpers.js');
+const { loadEngine, playThrough, assertResult, makeRand, json, endingKey, ALL_ENDINGS, expectedPotential } = require('./helpers.js');
 
 const Dopa = loadEngine();
 const C = Dopa.config;
@@ -101,12 +103,13 @@ function assertTeammates(state, chosen, stats) {
   assert.equal(state.player.abilities.filter((a) => a.source === 'inherit').length, mates.filter((t) => t.inherited !== null).length);
 }
 
-// 伸びしろ補正の表（保存する値）。入団したドラフトの種類で決まる。「指名されなかった −5」はない（D-053）
+// 伸びしろ補正の表（保存する値）。入団したドラフトの種類で決まる（M9：高卒社会人は入団の年齢ごとに +3・+2・+1）。
+// 「指名されなかった −5」はない（D-053）。期待値は企画書の表（helpers.js の expectedPotential）で別に決める
 function assertPotential(res) {
   const t = C.teammates.potentialAdjust;
   assert.ok(!('undrafted' in t), '伸びしろ補正の表に undrafted が残っている');
-  const want = res.mode !== 'normal' ? 0 : t[res.route];
-  assert.equal(res.potentialAdjust, want, res.mode + ' ' + res.route + ' の伸びしろ補正');
+  assert.equal(res.potentialAdjust, expectedPotential(res), res.mode + ' ' + res.route + ' ' + res.draftAge + '歳の伸びしろ補正');
+  assert.equal(res.potentialAdjust, res.mode !== 'normal' ? 0 : res.route === 'workHigh' && C.teammates.potentialAdjustByAge.workHigh[res.draftAge] !== undefined ? C.teammates.potentialAdjustByAge.workHigh[res.draftAge] : t[res.route]);
 }
 
 // 各局面で、正しくない行動が例外になり、state が変わらない
@@ -159,6 +162,8 @@ test('通しプレイの大量実行（DOPA_FLOW_N 回。既定 600）：例外�
     bonusHalved: 0, bonusCapped: 0, maxStoreCount: 0, refusedMates: 0,
     detours: { back1: 0, back2: 0, modeAgain: 0, badPhase: 0, jsonCopy: 0 },
     replay: 0, resume: 0, freeze: 0, badAction: 0, storeRoundtrip: 0, idCollisions: 0, maxStoreBytes: 0,
+    endings: {}, continues: { 3: 0, 4: 0 }, roleYears: { regular: 0, bench: 0, out: 0 }, elementaryRoles: { regular: 0, bench: 0, out: 0 },
+    benchTournaments: 0, benchOnlyStages: 0, midJoin: 0, maxSpins: 0, yearEndReleaseKept: 0,
   };
   const ids = new Set();
   let store = Dopa.save.emptyStore();
@@ -202,6 +207,7 @@ test('通しプレイの大量実行（DOPA_FLOW_N 回。既定 600）：例外�
     for (const l of r.log) {
       for (const e of l.events) {
         if (e.type === 'draftDecision') stats.choices[e.auto ? (e.choice === 'join' ? 'autoJoin' : 'autoRetire') : e.choice]++;
+        if (e.type === 'draftDecision' && e.kind === 'workHigh' && e.choice === 'continue') stats.continues[e.year]++;
         if (e.type === 'draftBonus') {
           stats.ranks[e.rank - 1]++;
           if (e.halved.length) stats.bonusHalved++;
@@ -210,6 +216,27 @@ test('通しプレイの大量実行（DOPA_FLOW_N 回。既定 600）：例外�
       }
     }
     if (r.state.ending.refused.length > 0 && joined) stats.refusedThenJoined++;
+    {
+      const ek = endingKey(r.state);
+      stats.endings[ek] = (stats.endings[ek] || 0) + 1;
+      stats.maxSpins = Math.max(stats.maxSpins, r.state.career.spin);
+      for (const rec of r.state.career.stages) {
+        for (const y of rec.years) {
+          stats.roleYears[y.role]++;
+          if (rec.stage === 'elementary') stats.elementaryRoles[y.role]++;
+          if (y.tier !== null && y.role === 'bench') stats.benchTournaments++;
+          if (y.release && !y.release.released) stats.yearEndReleaseKept++;
+        }
+        const tiers = rec.years.filter((y) => y.tier !== null);
+        if (tiers.length > 0 && tiers.every((y) => y.role === 'bench')) {
+          stats.benchOnlyStages++;
+          // ベンチ入りでしか出ていない段階にも −3 は付かない（出場扱い）
+          assert.ok(rec.tournamentScout === null || rec.tournamentScout > -3, 'ベンチ入りだけで出た段階に −3 が付いた');
+        }
+      }
+      const lr = r.state.career.stages[r.state.career.stages.length - 1];
+      if (joined && lr.years.length < C.timeline.stages[lr.stage].spins) stats.midJoin++;
+    }
 
     stats.runs++;
     stats.steps += r.steps;
@@ -275,6 +302,20 @@ test('通しプレイの大量実行（DOPA_FLOW_N 回。既定 600）：例外�
     assert.ok(stats.overLimit > 0 && stats.maxStoreCount > C.save.maxPlayers, '名鑑が上限（' + C.save.maxPlayers + '人）を超えた例がない');
     assert.ok(stats.mates.easy > 0 && stats.mates.veryEasy > 0 && stats.mates.normal > 0, '接待・超接待・通常の選手をチームメイトにした例: ' + JSON.stringify(stats.mates));
     assert.ok(stats.matesCount[3] > 0 && stats.matesCount[0] > 0, 'チームメイト 0 人と 3 人の例');
+    // M9：立場の3つ（小学でも）、ベンチ入りの大会、ベンチ入りだけで出た段階、3年目・4年目の続ける、段階の途中の入団、最長スピンは17（高卒社会人）か18
+    for (const k of ['regular', 'bench', 'out']) assert.ok(stats.roleYears[k] > 0 && stats.elementaryRoles[k] > 0, '立場 ' + k + ' が通っていない（小学を含む）: ' + JSON.stringify(stats.elementaryRoles));
+    assert.ok(stats.benchTournaments > 0 && stats.benchOnlyStages > 0, 'ベンチ入りで出た大会 ' + stats.benchTournaments + '・ベンチ入りだけで出た段階 ' + stats.benchOnlyStages);
+    assert.ok(stats.continues[3] > 0 && stats.continues[4] > 0, '高卒社会人の続けるが 3・4 年目とも通っていない: ' + JSON.stringify(stats.continues));
+    assert.ok(stats.midJoin > 0 && stats.yearEndReleaseKept > 0, '段階の途中の入団 ' + stats.midJoin + '・戦力外の判定で残った ' + stats.yearEndReleaseKept);
+    assert.ok(stats.maxSpins <= C.timeline.maxSpins);
+    const n = (re) => Object.keys(stats.endings).filter((k) => re.test(k)).reduce((a, k) => a + stats.endings[k], 0);
+    assert.ok(n(/^released:/) > 0 && n(/^quit:workHigh/) > 0 && n(/^lastDraft:/) > 0 && n(/^joined:workHigh/) > 0, '新しい終わり方: ' + JSON.stringify(stats.endings));
+    // M9：回数が十分（3000回以上）なら、終わり方がすべて通っている（戦力外の各年、3・4年目のやめる、5年目の指名漏れ、21〜23歳の入団）
+    if (N >= 3000) {
+      const missing = ALL_ENDINGS.filter((k) => !(k in stats.endings));
+      assert.deepEqual(missing, [], '通らなかった終わり方: ' + JSON.stringify(missing) + ' / ' + JSON.stringify(stats.endings));
+    }
+    for (const k of Object.keys(stats.endings)) assert.ok(ALL_ENDINGS.includes(k), '知らない終わり方 ' + k);
     // M8：戻る行動をはさんだ回が、どの形でも通っている
     for (const [k, n] of Object.entries(stats.detours)) assert.ok(n > 0, '戻る検査の ' + k + ' が1回も通らなかった: ' + JSON.stringify(stats.detours));
   }
@@ -284,6 +325,8 @@ test('通しプレイの大量実行（DOPA_FLOW_N 回。既定 600）：例外�
   log('  チームメイト人数 ' + JSON.stringify(stats.matesCount) + ' / モード別 ' + JSON.stringify(stats.mates) + ' / 継承 ' + stats.inherited + '');
   log('  再現性 ' + stats.replay + ' / 途中から続ける ' + stats.resume + ' / 凍結 ' + stats.freeze + ' / 正しくない行動 ' + stats.badAction + ' / 名鑑の往復 ' + stats.storeRoundtrip + ' / 上限超え ' + stats.overLimit + ' / 名鑑の最大 ' + stats.maxStoreBytes + ' バイト');
   log('  戻る ' + JSON.stringify(stats.detours));
+  log('  終わり方 ' + JSON.stringify(stats.endings));
+  log('  立場の年数 ' + JSON.stringify(stats.roleYears) + '（小学 ' + JSON.stringify(stats.elementaryRoles) + '）/ ベンチ入りの大会 ' + stats.benchTournaments + ' / ベンチ入りだけの段階 ' + stats.benchOnlyStages + ' / 続ける ' + JSON.stringify(stats.continues) + ' / 段階の途中の入団 ' + stats.midJoin + ' / 最長スピン ' + stats.maxSpins);
   log('  入団 ' + stats.joined + ' / 引退 ' + stats.retired + ' / 選手 id の重なり ' + stats.idCollisions);
   log('  選択 ' + JSON.stringify(stats.choices) + ' / 拒否してから入団 ' + stats.refusedThenJoined + ' / 入団の順位 ' + JSON.stringify(stats.ranks) + ' / 半減 ' + stats.bonusHalved + ' / 上限 ' + stats.bonusCapped);
 });
