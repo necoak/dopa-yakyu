@@ -69,7 +69,13 @@ function assertTeammates(state, chosen, stats) {
     if (saved.mode !== 'normal') assert.equal(t.eval.potentialAdjust, 0, '接待で作った選手に伸びしろ補正が付いた');
     else assert.equal(t.eval.potentialAdjust, saved.potentialAdjust);
     assert.equal(t.eval.score, t.eval.overall + t.eval.potentialAdjust);
-    sum += t.eval.bonus;
+    // M8：相性（D-068）。合計は「1人あたりのボーナス（ランク＋頼れる先輩）× 相性の倍率」の和に上限
+    const mt = Dopa.engine.teammateMatch(state.player, saved);
+    assert.equal(JSON.stringify(t.match), JSON.stringify(mt), '相性が teammateMatch と違う');
+    assert.equal(t.match.baseBonus, t.eval.bonus);
+    assert.equal(t.match.mult, C.teammates.positionMatch[t.match.type].mult);
+    assert.equal(t.match.type, saved.position === state.player.position ? 'same' : saved.kind === state.player.kind ? 'otherField' : 'cross');
+    sum += t.match.bonus;
     // 「高卒で入団」は入団したドラフト（route）で決める。高校で指名を拒否してあとで入団した選手は高卒ではない（継承率 +5% が付かない）
     assert.equal(t.highSchoolDrafted, saved.route === 'high', '高卒で入団の判定: route ' + saved.route);
     if (saved.career.some((c) => c.draft && c.draft.kind === 'high' && c.draft.decision === 'refuse')) assert.equal(t.highSchoolDrafted, false, '高校で拒否した選手は高卒ではない');
@@ -89,7 +95,9 @@ function assertTeammates(state, chosen, stats) {
   });
   assert.ok(state.teammateBonus <= C.teammates.bonusCap + 1e-9, '成長ボーナスが上限を超えた: ' + state.teammateBonus);
   assert.ok(state.teammateBonus >= 0);
-  assert.ok(Math.abs(state.teammateBonus - Math.min(C.teammates.bonusCap, sum)) < 0.021, '成長ボーナスの合計（頼れる先輩を含めて上限まで）: ' + state.teammateBonus + ' / ' + sum);
+  assert.ok(Math.abs(state.teammateBonus - Math.min(C.teammates.bonusCap, sum)) < 1e-9, '成長ボーナスの合計（相性のあとの和に上限）: ' + state.teammateBonus + ' / ' + sum);
+  assert.ok(Math.abs(state.teammateBonus - Dopa.engine.teammateBonusTotalFor(state.player, chosen)) < 1e-9, 'teammateBonusTotalFor と違う');
+  assert.equal(new Set(mates.map((t) => t.id)).size, mates.length, 'チームメイトに同じ選手が2枠');
   assert.equal(state.player.abilities.filter((a) => a.source === 'inherit').length, mates.filter((t) => t.inherited !== null).length);
 }
 
@@ -116,6 +124,8 @@ function badActionCheck(s, pool) {
     { type: 'draft' },
     { type: 'decideDraft', choice: 'join' },
   ].filter((a) => a.type !== t);
+  // back（M8）：戻れない局面（mode と1年目以降）では BAD_PHASE。戻れる局面（create・teammates）ではあとで別に確かめる
+  if (!s.pending.canBack) wrong.push({ type: 'back' });
   for (const a of wrong) assert.equal(code(() => E.step(s, a)), 'BAD_PHASE', JSON.stringify(a) + ' in ' + s.phase);
   for (const a of [null, undefined, 5, 'spin', {}, { type: 1 }, { type: 'nope' }, [], { type: '__proto__' }, { type: 'constructor' }]) {
     const c = code(() => E.step(s, a));
@@ -124,7 +134,7 @@ function badActionCheck(s, pool) {
   const inside = {
     chooseMode: [{ type: 'chooseMode', mode: 'hard' }, { type: 'chooseMode' }],
     createPlayer: [{ type: 'createPlayer', name: '', position: 'short' }, { type: 'createPlayer', name: 'ドパ', position: 'nope' }, { type: 'createPlayer', name: '123456789', position: 'short' }],
-    chooseTeammates: [{ type: 'chooseTeammates', teammates: pool.slice(0, 4) }, { type: 'chooseTeammates', teammates: 'x' }, { type: 'chooseTeammates', teammates: [null] }],
+    chooseTeammates: [{ type: 'chooseTeammates', teammates: pool.slice(0, 4) }, { type: 'chooseTeammates', teammates: [pool[0], pool[0]] }, { type: 'chooseTeammates', teammates: [pool[1], pool[2], pool[1]] }, { type: 'chooseTeammates', teammates: 'x' }, { type: 'chooseTeammates', teammates: [null] }],
     chooseSchool: [{ type: 'chooseSchool', index: -1 }, { type: 'chooseSchool', index: 3 }, { type: 'chooseSchool', index: NaN }],
     spin: [],
     playTournament: [],
@@ -147,6 +157,7 @@ test('通しプレイの大量実行（DOPA_FLOW_N 回。既定 600）：例外�
     runs: 0, steps: 0, routes: {}, joined: 0, retired: 0, mates: {}, matesCount: [0, 0, 0, 0], inherited: 0, overLimit: 0,
     choices: { join: 0, refuse: 0, retire: 0, continue: 0, autoJoin: 0, autoRetire: 0 }, refusedThenJoined: 0, ranks: [0, 0, 0, 0, 0, 0],
     bonusHalved: 0, bonusCapped: 0, maxStoreCount: 0, refusedMates: 0,
+    detours: { back1: 0, back2: 0, modeAgain: 0, badPhase: 0, jsonCopy: 0 },
     replay: 0, resume: 0, freeze: 0, badAction: 0, storeRoundtrip: 0, idCollisions: 0, maxStoreBytes: 0,
   };
   const ids = new Set();
@@ -171,7 +182,8 @@ test('通しプレイの大量実行（DOPA_FLOW_N 回。既定 600）：例外�
     while (chosen.length < want && pool.length > 0) chosen.push(pool.splice(rand.int(0, pool.length - 1), 1)[0]);
     const poolForBad = store.players.slice(0, 4);
 
-    const opts = { seed, mode: combo.mode, kind: combo.kind, policy: combo.policy, teammates: json(chosen) };
+    // back：始めるまでの局面で戻る行動をはさむ（M8、D-070。helpers.js の backDetour）
+    const opts = { seed, mode: combo.mode, kind: combo.kind, policy: combo.policy, teammates: json(chosen), back: true };
     if (i % EVERY_FREEZE === 0) opts.freeze = true;
     const states = [];
     const actions = [];
@@ -207,10 +219,11 @@ test('通しプレイの大量実行（DOPA_FLOW_N 回。既定 600）：例外�
     if (joined) stats.joined++;
     else stats.retired++;
     if (opts.freeze) stats.freeze++;
+    for (const k of Object.keys(r.detours)) stats.detours[k] += r.detours[k];
     if (opts.beforeStep) stats.badAction++;
 
     if (i % EVERY_REPLAY === 0) {
-      const again = playThrough(Dopa, { seed, mode: combo.mode, kind: combo.kind, policy: combo.policy, teammates: json(chosen) });
+      const again = playThrough(Dopa, { seed, mode: combo.mode, kind: combo.kind, policy: combo.policy, teammates: json(chosen), back: true });
       assert.equal(JSON.stringify(again.state), JSON.stringify(r.state), 'seed ' + seed + ' の再現性');
       assert.equal(JSON.stringify(again.log), JSON.stringify(r.log));
       stats.replay++;
@@ -262,12 +275,15 @@ test('通しプレイの大量実行（DOPA_FLOW_N 回。既定 600）：例外�
     assert.ok(stats.overLimit > 0 && stats.maxStoreCount > C.save.maxPlayers, '名鑑が上限（' + C.save.maxPlayers + '人）を超えた例がない');
     assert.ok(stats.mates.easy > 0 && stats.mates.veryEasy > 0 && stats.mates.normal > 0, '接待・超接待・通常の選手をチームメイトにした例: ' + JSON.stringify(stats.mates));
     assert.ok(stats.matesCount[3] > 0 && stats.matesCount[0] > 0, 'チームメイト 0 人と 3 人の例');
+    // M8：戻る行動をはさんだ回が、どの形でも通っている
+    for (const [k, n] of Object.entries(stats.detours)) assert.ok(n > 0, '戻る検査の ' + k + ' が1回も通らなかった: ' + JSON.stringify(stats.detours));
   }
   const sec = (Date.now() - started) / 1000;
   log('通しプレイ ' + N + '回 ' + sec.toFixed(1) + '秒 / 総step ' + stats.steps + ' / 例外 0');
   log('  ルート ' + JSON.stringify(stats.routes));
   log('  チームメイト人数 ' + JSON.stringify(stats.matesCount) + ' / モード別 ' + JSON.stringify(stats.mates) + ' / 継承 ' + stats.inherited + '');
   log('  再現性 ' + stats.replay + ' / 途中から続ける ' + stats.resume + ' / 凍結 ' + stats.freeze + ' / 正しくない行動 ' + stats.badAction + ' / 名鑑の往復 ' + stats.storeRoundtrip + ' / 上限超え ' + stats.overLimit + ' / 名鑑の最大 ' + stats.maxStoreBytes + ' バイト');
+  log('  戻る ' + JSON.stringify(stats.detours));
   log('  入団 ' + stats.joined + ' / 引退 ' + stats.retired + ' / 選手 id の重なり ' + stats.idCollisions);
   log('  選択 ' + JSON.stringify(stats.choices) + ' / 拒否してから入団 ' + stats.refusedThenJoined + ' / 入団の順位 ' + JSON.stringify(stats.ranks) + ' / 半減 ' + stats.bonusHalved + ' / 上限 ' + stats.bonusCapped);
 });

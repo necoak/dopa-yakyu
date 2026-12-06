@@ -128,10 +128,12 @@ test('通しプレイ：チームメイトを0〜3人連れていく（接待・
   let inherited = 0;
   for (let i = 0; i < 150; i++) {
     const n = rand.int(0, 3);
+    // 同じ選手は1枠だけ（M8、D-067）。重ならないように選ぶ
+    const left = pool.slice();
     const mates = [];
-    for (let k = 0; k < n; k++) mates.push(rand.pick(pool));
+    for (let k = 0; k < n; k++) mates.push(left.splice(rand.int(0, left.length - 1), 1)[0]);
     const mode = MODES[i % 3];
-    const r = playThrough(Dopa, { seed: 5000 + i, mode, kind: 'any', policy: i % 2 ? 'smart' : 'random', teammates: json(mates) });
+    const r = playThrough(Dopa, { seed: 5000 + i, mode, kind: 'any', policy: i % 2 ? 'smart' : 'random', teammates: json(mates), back: true });
     assertResult(Dopa, r.state, mode, r.log);
     assert.equal(r.state.teammates.length, n);
     if (r.state.result) assert.equal(r.state.result.teammates.length, n); // 引退したら保存しないので result はない
@@ -224,6 +226,10 @@ test('正しくない行動は例外（BAD_PHASE / BAD_ACTION）で、state は�
           { type: 'chooseTeammates', teammates: pool.concat(pool) }, { type: 'chooseTeammates', teammates: 'x' }, { type: 'chooseTeammates' },
           { type: 'chooseTeammates', teammates: [{ id: 'p1' }] }, { type: 'chooseTeammates', teammates: [null] },
           { type: 'chooseTeammates', teammates: [pool[0], pool[1], pool[2], pool[3]] },
+          // 同じ選手を2枠・3枠に（M8、D-067）
+          { type: 'chooseTeammates', teammates: [pool[0], pool[0]] }, { type: 'chooseTeammates', teammates: [pool[0], pool[1], pool[0]] },
+          { type: 'chooseTeammates', teammates: [pool[2], pool[2], pool[2]] },
+          { type: 'chooseTeammates', teammates: [pool[0], Object.assign({}, pool[1], { id: pool[0].id })] },
         ],
         chooseSchool: [
           { type: 'chooseSchool', index: -1 }, { type: 'chooseSchool', index: 3 }, { type: 'chooseSchool', index: 0.5 },

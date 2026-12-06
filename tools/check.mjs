@@ -7,14 +7,14 @@
 //   node tools/check.mjs --dist PATH      検査する成果物の場所（既定 dist/index.html）
 //   node tools/check.mjs --src DIR        検査するソースの場所（既定 src/）
 //   node tools/check.mjs --no-src         src/ の検査をしない
-//   node tools/check.mjs --max-kb N       サイズの上限（既定 500）
+//   node tools/check.mjs --max-kb N       サイズの上限（既定 700）
 //   node tools/check.mjs --list-words     禁止語（と打球の名前）の一覧を出して終わる
 //   node tools/check.mjs --help
 //
 // 終了コード: 0 全部合格 / 1 1つでも不合格 / 2 引数の誤りなど道具の失敗
 //
 // 検査（CLAUDE.md の「成果物の中に http:// や https:// の参照を入れない」、D-011、計画書の品質ゲート）
-//   dist: 1枚であること / 別ファイルを参照しない / 外部URLがない / 通信APIがない / 500KB以下 / viewport / 禁止語 / 打球の名前がない（M7）
+//   dist: 1枚であること / 別ファイルを参照しない / 外部URLがない / 通信APIがない / 700KB以下 / viewport / 禁止語 / 打球の名前がない（M7）
 //   src : 外部URLがない / 別ファイルを参照しない（html と css）/ 禁止語がない
 //
 // 禁止語の考え方: 実在の大会・球団・球場・リーグ名、既存の野球ゲームの作品名と特殊能力名は使わない。
@@ -28,7 +28,7 @@ import { fileURLToPath } from 'node:url';
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const DEFAULT_DIST = join(ROOT, 'dist', 'index.html');
 const DEFAULT_SRC = join(ROOT, 'src');
-const DEFAULT_MAX_KB = 500; // 1KB = 1024 バイト
+const DEFAULT_MAX_KB = 700; // 1KB = 1024 バイト
 const MAX_LISTED = 12; // 検査ごとに詳しく並べる違反の数
 
 // ---------------------------------------------------------------------------

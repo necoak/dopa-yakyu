@@ -41,6 +41,8 @@ const GRAMMAR = {
   draft: '^draft( draftDecision( draftBonus)? gameEnded)?$',
   // decideDraft：入団（伸びて終わる）/ やめる（終わる）/ 進む・拒否（次の進路）
   decideDraft: '^draftDecision( draftBonus gameEnded| gameEnded| routeDecided)$',
+  // back（M8、D-070）：1つ前の局面に戻るだけ（events は wentBack の1つ）
+  back: '^wentBack$',
 };
 
 function typesOf(events) {
@@ -50,7 +52,7 @@ function typesOf(events) {
 const KNOWN_EVENTS = new Set([
   'modeChosen', 'playerCreated', 'geniusRevealed', 'abilityGained', 'abilityMissed', 'abilityLost', 'teammatesJoined',
   'stageStarted', 'yearStarted', 'regularCheck', 'zone', 'poorLuck', 'spin', 'tournamentSkipped', 'tournament', 'milestone',
-  'growthTypeRevealed', 'stageEnded', 'draft', 'draftDecision', 'draftBonus', 'routeDecided', 'gameEnded',
+  'growthTypeRevealed', 'stageEnded', 'draft', 'draftDecision', 'draftBonus', 'routeDecided', 'gameEnded', 'wentBack',
 ]);
 
 function deepFreeze(o) {
@@ -156,9 +158,19 @@ function playThrough(Dopa, opts) {
   const log = [];
   let steps = 0;
   const caps = MODE_CAPS;
+  // 戻る（M8、D-070）：opts.back が true なら、始めるまでの局面で back をはさみ、戻った先がその局面に最初に来たときの state と
+  // JSON で同じこと、同じ行動をもう一度送ると同じ state になること、mode と1年目以降は BAD_PHASE になることを確かめる
+  const firstSeen = {}; // phase → その局面に最初に来たときの state（JSON）
+  const doneWith = {}; // phase → その局面で最初に送った行動
+  const backChecked = {};
+  const detours = { back1: 0, back2: 0, modeAgain: 0, badPhase: 0, jsonCopy: 0 };
   while (state.phase !== 'result') {
     if (++steps > 200) throw new Error('終わらない: seed ' + opts.seed);
     assertState(Dopa, state, caps);
+    if (opts.back) {
+      if (!(state.phase in firstSeen)) firstSeen[state.phase] = JSON.stringify(state);
+      state = backDetour(Dopa, state, rand, { firstSeen, doneWith, backChecked, detours, steps });
+    }
     let action = Dopa.sim.autoAction(state, { policy, mode, position, teammates: opts.teammates || [] });
     if (state.pending.type === 'chooseSchool' && policy === 'random') action = { type: 'chooseSchool', index: rand.int(0, state.pending.offers.length - 1) };
     if (state.pending.type === 'chooseTeammates' && opts.teammates) action = { type: 'chooseTeammates', teammates: opts.teammates };
@@ -234,11 +246,83 @@ function playThrough(Dopa, opts) {
       );
     }
     log.push({ action, events: r.events, phase: r.state.phase });
+    if (opts.back && !(state.phase in doneWith)) doneWith[state.phase] = action;
     state = r.state;
     if (opts.onStep) opts.onStep(state, action, r.events);
   }
   assertState(Dopa, state, caps);
-  return { state, log, steps };
+  return { state, log, steps, detours };
+}
+
+// 戻るの確認（M8）。state は、その局面に来たところ（まだ行動を送っていない）。戻って同じ行動をやり直し、
+// 最初に来たときと同じ state に着いた形の state（＝そのまま続けてよい state）を返す
+function backDetour(Dopa, state, rand, ctx) {
+  const E = Dopa.engine;
+  const { firstSeen, doneWith, backChecked, detours } = ctx;
+  const codeOf = (fn) => {
+    try { fn(); } catch (e) { return e.code || 'NOCODE:' + e.message; }
+    return null;
+  };
+  const phase = state.phase;
+  const canBack = phase === 'create' || phase === 'teammates';
+  // 戻れる局面だけ pending.canBack が true、ほかは付かない。戻れない局面（mode と1年目以降）は back が BAD_PHASE で state が変わらない
+  assert.equal(!!(state.pending && state.pending.canBack === true), canBack, 'pending.canBack（' + phase + '）');
+  if (!canBack) {
+    assert.ok(!(state.pending && 'canBack' in state.pending), phase + ' の pending に canBack が付いている');
+    if (!backChecked[phase] || ctx.steps % 7 === 0) {
+      backChecked[phase] = true;
+      const before = JSON.stringify(state);
+      assert.equal(codeOf(() => E.step(state, { type: 'back' })), 'BAD_PHASE', phase + ' の back は BAD_PHASE');
+      assert.equal(JSON.stringify(state), before, 'BAD_PHASE で state が変わった');
+      detours.badPhase++;
+    }
+    return state;
+  }
+  // 戻れる局面では、毎回ではなく乱数で選んだ回だけ確かめる
+  const pick = rand.int(0, 3);
+  if (pick === 0) return state;
+  const here = JSON.stringify(state);
+  const stepBack = (s, via) => {
+    const before = JSON.stringify(s);
+    const r = E.step(via === 'json' ? json(s) : s, { type: 'back' });
+    assert.equal(JSON.stringify(s), before, 'back が入力の state を書き換えた');
+    assert.equal(JSON.stringify(r.events.map((e) => e.type)), '["wentBack"]', 'back の events');
+    assert.equal(r.events[0].from, s.phase);
+    assert.equal(r.events[0].to, r.state.phase);
+    assertPlain(r.state, 'back のあとの state');
+    return r.state;
+  };
+  const redo = (s) => {
+    const a = doneWith[s.phase];
+    assert.ok(a, s.phase + ' で送った行動の記録がある');
+    return E.step(s, a).state;
+  };
+  const prevPhase = phase === 'teammates' ? 'create' : 'mode';
+  const via = pick === 3 ? 'json' : 'plain'; // JSON で写した state からも戻れる
+  if (via === 'json') detours.jsonCopy++;
+  let cur = stepBack(state, via);
+  assert.equal(cur.phase, prevPhase, '戻った先の phase');
+  assert.equal(JSON.stringify(cur), firstSeen[prevPhase], '戻った先が、その局面に最初に来たときと JSON で違う（' + prevPhase + '）');
+  assert.equal(cur.pending.type, PENDING_OF_PHASE[prevPhase]);
+  if (prevPhase === 'create') assert.equal(cur.player, null, '抽選の結果から戻ると、選手はまだいない');
+  if (phase === 'teammates' && pick === 2) {
+    // もう1つ戻って、モード選択まで
+    cur = stepBack(cur, 'plain');
+    assert.equal(cur.phase, 'mode');
+    assert.equal(JSON.stringify(cur), firstSeen.mode);
+    assert.equal(cur.mode, null, 'モード選択まで戻ると、モードは未選択');
+    // モード選択からはこれ以上戻れない
+    const before = JSON.stringify(cur);
+    assert.equal(codeOf(() => E.step(cur, { type: 'back' })), 'BAD_PHASE');
+    assert.equal(JSON.stringify(cur), before);
+    detours.back2++;
+    cur = redo(cur);
+    assert.equal(JSON.stringify(cur), firstSeen.create, 'モードを選び直すと、create に最初に来たときと同じ state');
+  } else if (phase === 'teammates') detours.back1++;
+  else detours.modeAgain++;
+  cur = redo(cur);
+  assert.equal(JSON.stringify(cur), here, '戻ってから同じ入力でやり直すと、同じ state（JSON）');
+  return cur;
 }
 
 // draftChoice の pending（docs/api.md 6節）：選択肢、進む先、総合、入団時の伸びの量
@@ -290,6 +374,16 @@ function assertState(Dopa, s, caps) {
     assert.equal(s.result, null, '終わるまで result は null');
   }
   if (s.phase === 'draftChoice') assertChoicePending(Dopa, s);
+  // 戻る先（M8、D-070・D-071）：mode と1年目以降は null、create は直前の mode の state、teammates は直前の create の state（入れ子は最大2段）
+  const prev = s.setup && s.setup.prev;
+  if (s.phase === 'create') {
+    assert.ok(prev && prev.phase === 'mode' && prev.setup.prev === null, 'create の setup.prev は mode の state');
+    assert.equal(prev.player, null);
+  } else if (s.phase === 'teammates') {
+    assert.ok(prev && prev.phase === 'create' && prev.player === null && prev.mode === s.mode, 'teammates の setup.prev は create の state');
+    assert.ok(prev.setup.prev && prev.setup.prev.phase === 'mode' && prev.setup.prev.setup.prev === null);
+    assert.equal(prev.setup.playerId, s.setup.playerId);
+  } else assert.equal(prev, null, s.phase + ' の setup.prev は null');
   if (s.player) {
     const stats = C.player.stats[s.player.kind];
     assert.equal(JSON.stringify(Object.keys(s.player.stats)), JSON.stringify(stats));
@@ -614,4 +708,4 @@ function assertLog(Dopa, state, log, end, joined, records, withDraft) {
   stageEnded.forEach((e, i) => assert.equal(e.bestTier, records[i].bestTier));
 }
 
-module.exports = { assertPlain, loadEngine, makeRand, playThrough, assertResult, assertState, deepFreeze, json, typesOf, GRAMMAR };
+module.exports = { assertPlain, loadEngine, makeRand, playThrough, assertResult, assertState, deepFreeze, json, typesOf, GRAMMAR, backDetour };

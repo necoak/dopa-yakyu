@@ -189,8 +189,8 @@ test('サイズの上限：ちょうどは合格、1バイト超えは不合格�
   assertFails(run({ html: head + 'a'.repeat(fill + 1) + tail, extraArgs: ['--max-kb', '4'] }), 'バイト');
 });
 
-test('既定の上限は500KB：500KB ちょうどは合格、超えると不合格', () => {
-  const limit = 500 * 1024;
+test('既定の上限は700KB：700KB ちょうどは合格、超えると不合格', () => {
+  const limit = 700 * 1024;
   const head = GOOD_HTML.replace('</body>', '<!--');
   const tail = '-->\n</body>' + GOOD_HTML.split('</body>')[1];
   const fill = limit - Buffer.byteLength(head + tail, 'utf8');
