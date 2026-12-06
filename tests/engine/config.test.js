@@ -197,8 +197,8 @@ test('ドラフト：ラインと年齢が企画書どおり、確率の形と�
   const d = C.draft;
   // T-501 で調整（D-045）。高卒社会人（21歳）は T-910 の調整1回目で 73 → 75（D-078 (6)）
   assert.deepEqual(json(d.lines), { high: 77, workHigh: 75, university: 81, workUniv: 86 });
-  // M9（D-077・D-078）：22歳・23歳のライン（T-910 の調整1回目で 76・79 → 82・88）
-  assert.deepEqual(json(d.linesByAge), { workHigh: { 22: 82, 23: 88 } });
+  // M9（D-077・D-078）：22歳・23歳のライン（T-910 の調整1回目で 76・79 → 82・88、T-916〔D-085 の P1 案B〕で23歳 88 → 86）
+  assert.deepEqual(json(d.linesByAge), { workHigh: { 22: 82, 23: 86 } });
   assert.deepEqual(json(d.ages), { high: 18, workHigh: 21, university: 22, workUniv: 24 });
   assert.equal(d.universityThreshold, 50);
   assert.ok(Math.abs(logistic(5, d.logisticScale) - 0.9) < 0.03);

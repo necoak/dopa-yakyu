@@ -228,27 +228,27 @@ test('企画書の文（M7、D-061）：タイトル画面の「ver 0.1」が vi
   assert.equal(Dopa.view.versionLabel(), 'ver 0.1');
 });
 
-// M9（T-910、D-074〜D-078）：企画書の新しい表と config の照合。どれも「仮の値」で、バランスで動かしてよいので
-// 上の FIXED（動かさない値）には入れない。T-910 の調整で企画書と違う値になったものは todo にして、
-// 企画書の表の更新（PO）を待つ（落ちていることを todo で見せる）
+// M9（T-910、D-074〜D-078）：企画書の新しい表と config の照合。バランスで動かしうる値なので
+// 上の FIXED（動かさない値）には入れない。
+// T-916（D-085）：PO が企画書を T-910 の値と案B の指名ライン（75・82・86）に合わせたので todo を外した。
+// config を動かしたら、企画書の表の更新（PO）が要ることをこのテストが落ちて知らせる
 const M9_TABLES = [
   ['立場の倍率（少年野球チーム）', '| 少年野球チーム（小学） | 1.0倍 | 1.0倍 | 0.6倍 |', () => [C.schools.types.kids.growthRegular, C.schools.types.kids.growthBench, C.schools.types.kids.growthOut], [1.0, 1.0, 0.6]],
   ['立場の倍率（普通）', '| 普通 | 1.1倍 | 1.0倍 | 0.8倍 |', () => [C.schools.types.public.growthRegular, C.schools.types.public.growthBench, C.schools.types.public.growthOut], [1.1, 1.0, 0.8]],
   ['立場の倍率（強豪）', '| 強豪 | 1.4倍 | 0.9倍 | 0.3倍 |', () => [C.schools.types.elite.growthRegular, C.schools.types.elite.growthBench, C.schools.types.elite.growthOut], [1.4, 0.9, 0.3]],
-  ['小学の基準', '| 小学（少年野球チーム） | 15（仮） |', () => C.schools.regularBase.elementary, 15],
+  // D-085 の P3：「（仮）」が外れた
+  ['小学の基準', '| 小学（少年野球チーム） | 15 |', () => C.schools.regularBase.elementary, 15],
   ['ベンチ入りの基準の幅', 'ベンチ入りを「基準−8」で', () => C.schools.benchOffset, -8],
   ['ベンチ入りの大会は半分', '控えとして出る。伸びとスカウト評価（大会の実績）は半分', () => [C.tournament.bench.growthMult, C.tournament.bench.scoutMult], [0.5, 0.5]],
   ['戦力外の基準（高卒社会人）', '| 4年目（22歳） | 56 |', () => C.draft.release.thresholds.workHigh, [44, 48, 52, 56]],
   ['戦力外の基準（大卒社会人）', '| 1年目（高卒19歳・大卒23歳） | 44 | 60 |', () => C.draft.release.thresholds.workUniv, [60]],
   ['伸びしろ補正（高卒社会人の22歳・23歳）', '高卒社会人の22歳は+2、23歳は+1', () => C.teammates.potentialAdjustByAge.workHigh, { 22: 2, 23: 1 }],
-  // T-910 の調整1回目で 73・76・79 → 75・82・88（D-078 (6) の範囲）。企画書の更新待ち
-  ['高卒社会人の指名ライン（21・22・23歳）', '73・76・79（22歳と23歳は仮）', () => [C.draft.lines.workHigh, C.draft.linesByAge.workHigh[22], C.draft.linesByAge.workHigh[23]], [73, 76, 79]],
+  // T-910 の調整1回目で 73・76・79 → 75・82・88（D-078 (6) の範囲）。D-085 の P1 案B で 75・82・86（T-916）
+  ['高卒社会人の指名ライン（21・22・23歳）', '| 75・82・86 |', () => [C.draft.lines.workHigh, C.draft.linesByAge.workHigh[22], C.draft.linesByAge.workHigh[23]], [75, 82, 86]],
 ];
 
 for (const [name, phrase, read, value] of M9_TABLES) {
-  const same = JSON.stringify(read()) === JSON.stringify(value);
-  const opts = same ? {} : { todo: 'T-910 の調整で config が企画書と違う値になった（企画書の表の更新は PO）：config ' + JSON.stringify(read()) + ' ／ 企画書 ' + JSON.stringify(value) };
-  test('企画書の表（M9）：' + name, opts, () => {
+  test('企画書の表（M9）：' + name, () => {
     assert.ok(DESIGN.includes(phrase), '企画書に「' + phrase + '」が見つからない');
     assert.deepEqual(JSON.parse(JSON.stringify(read())), value);
   });

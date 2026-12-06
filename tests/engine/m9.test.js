@@ -210,19 +210,19 @@ test('ドラフトの年と年齢：高卒社会人は3・4・5年目（21・22�
 });
 
 test('年齢ごとのライン（linesByAge）と確率、伸びしろ補正（potentialAdjustByAge）', () => {
-  deq(C.draft.linesByAge, { workHigh: { 22: 82, 23: 88 } });
+  deq(C.draft.linesByAge, { workHigh: { 22: 82, 23: 86 } }); // T-916（D-085 の P1 案B）：23歳 88 → 86
   const shift = { normal: 0, easy: -12, veryEasy: -18 };
   for (const mode of Object.keys(shift)) {
     assert.equal(D.line('workHigh', mode, 21), C.draft.lines.workHigh + shift[mode]);
     assert.equal(D.line('workHigh', mode, 22), 82 + shift[mode]);
-    assert.equal(D.line('workHigh', mode, 23), 88 + shift[mode]);
+    assert.equal(D.line('workHigh', mode, 23), 86 + shift[mode]);
     assert.equal(D.line('workHigh', mode, null), C.draft.lines.workHigh + shift[mode]);
     assert.equal(D.line('workHigh', mode), C.draft.lines.workHigh + shift[mode]);
     assert.equal(D.line('workHigh', mode, C), C.draft.lines.workHigh + shift[mode], '古い呼び方（config を3つ目に）');
     // 年齢のラインがない種類は lines のまま
     assert.equal(D.line('high', mode, 18), C.draft.lines.high + shift[mode]);
     near(D.chance(82 + shift[mode], 'workHigh', mode, 22), 0.5);
-    near(E.draftChance(88 + shift[mode], 'workHigh', mode, 23), 0.5);
+    near(E.draftChance(86 + shift[mode], 'workHigh', mode, 23), 0.5);
   }
   deq(C.teammates.potentialAdjustByAge, { workHigh: { 22: 2, 23: 1 } });
   assert.equal(D.potentialAdjust('workHigh', 'normal', 21), 3);
@@ -356,11 +356,11 @@ test('高卒社会人3年目で指名漏れ：戦力外の判定に残れば「�
   deq(savedEntry.drafts.map((d) => [d.year, d.age, d.decision]), [[3, 21, 'continue'], [4, 22, 'join']]);
   deq(Dopa.save.addPlayer(Dopa.save.emptyStore(), j4.state.result).store.players[0], j4.state.result);
 
-  // 5年目（最後）のドラフト：23歳・ライン88。指名なら伸びしろ +1、指名漏れなら「指名されず引退」
+  // 5年目（最後）のドラフト：23歳・ライン86（T-916）。指名なら伸びしろ +1、指名漏れなら「指名されず引退」
   const y5 = withStats(stateInWork('workHigh', 5, 'draft'), 95);
   deq(y5.pending, { type: 'draft', kind: 'workHigh', age: 23, year: 5, final: true });
   const j5 = E.step(y5, { type: 'draft' }, SHARP);
-  assert.equal(j5.events[0].line, 88);
+  assert.equal(j5.events[0].line, 86);
   assert.equal(j5.state.result.potentialAdjust, 1);
   assert.equal(lastRec(j5.state).drafts.length, 3);
   const m5 = E.step(withStats(y5, 60), { type: 'draft' }, SHARP);
