@@ -498,7 +498,11 @@ test('tournament イベントの format・title（M7）：段階ごとに config
 test('tournament イベントの形（docs/api.md 8節）', () => {
   const res = T.play(baseInput({ stage: 'university', year: 2, schoolType: 'elite' }), R.create(5));
   const ev = json(res.event);
-  assert.deepEqual(Object.keys(ev), ['type', 'stage', 'year', 'format', 'title', 'localName', 'nationalName', 'tier', 'tierId', 'naturalTier', 'choked', 'upset', 'growth', 'gains', 'bestTier']);
+  assert.deepEqual(Object.keys(ev), ['type', 'stage', 'year', 'format', 'title', 'localName', 'nationalName', 'tier', 'tierId', 'naturalTier', 'choked', 'upset', 'role', 'roleMult', 'scout', 'growth', 'gains', 'bestTier']);
+  // M9（D-074）：role を省くとレギュラー（倍率1）。scout はその大会のスカウト点
+  assert.equal(ev.role, 'regular');
+  assert.equal(ev.roleMult, 1);
+  assert.equal(ev.scout, C.tournament.tiers[ev.tier].scout);
   assert.equal(ev.type, 'tournament');
   assert.equal(ev.stage, 'university');
   assert.equal(ev.year, 2);

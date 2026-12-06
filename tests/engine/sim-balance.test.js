@@ -256,7 +256,9 @@ test('参照モード：新設の公式戦を段階の年数で切り詰めな�
 });
 
 test('参照モード：D-009・D-015・D-016 の値と、全機能より指名率が下がること', () => {
-  assert.equal(R.schools.types.elite.growthBench, 0.5);
+  // M9：参照モードはベンチ入りがなく（benchOffset null）、レギュラーでない年はベンチ外の倍率（強豪0.5）を使う
+  assert.equal(R.schools.types.elite.growthOut, 0.5);
+  assert.equal(R.schools.benchOffset, null);
   assert.equal(R.teammates.tournament.normalize, 'renormalize');
   assert.equal(R.scout.noTournamentAddsSchoolScout, false);
   assert.equal(R.schools.clampTournamentFromYear, false);

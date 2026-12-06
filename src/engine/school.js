@@ -8,13 +8,18 @@
 // - 候補：config.schools.alwaysOffered（public）が必ず index 0。残り2つは randomOfferTypes から重ならずに
 //   2つを乱数で選び、選んだ順に index 1・2
 // - 学校の名前：schools.namePool（架空の造語）。prefix + 時期の suffix。同じ候補の3校は prefix が重ならない
-// - レギュラー：確率 = 1 / (1 + exp(−(総合 − 基準) / regularLogisticScale))、基準 = 段階の基準 + 学校の加減。
-//   regularOffset が null の学校（rising・poor・kids）は1年から確定。一度取れば段階の終わりまで外れない
-// - 練習の倍率：レギュラーなら growthRegular、そうでなければ growthBench。貧乏校はその年の当たり年の倍率
+// - 立場（M9、D-074・D-078）：'regular' レギュラー / 'bench' ベンチ入り / 'out' ベンチ外（config.schools.roles）
+//   レギュラー：確率 = 1 / (1 + exp(−(総合 − 基準) / regularLogisticScale))、基準 = 段階の基準 + 学校の加減。
+//   regularOffset が null の学校（rising・poor。参照モードでは kids も）は1年から確定。一度取れば段階の終わりまで外れない。
+//   レギュラーに外れたら、ベンチ入りを 基準 + schools.benchOffset（−8）で同じ式で判定し、外れたらベンチ外。
+//   ベンチ入り・ベンチ外は毎年判定し直す（翌年もまずレギュラーを判定する）。benchOffset が null（参照モード）なら
+//   ベンチ入りの判定をせず、レギュラーに外れたらベンチ外。小学の少年野球チーム（kids）も判定する（M8 までは確定）
+// - 練習の倍率：立場ごとに growthRegular / growthBench / growthOut。貧乏校はその年の当たり年の倍率
+// - 大会：レギュラーとベンチ入りが出られる（ベンチ外は notRegular で出られない）
 // - 公式戦に出られる最初の学年：min(学校の tournamentFromYear, 段階の年数)（D-021）
 // - 年の始め（7節）：regularCheck → zone → poorLuck（→ 大当たりでゾーン外なら zone）。
 //   当たり年の抽選をするのは types.<type>.yearlyLuck が true の学校（poor）。
-//   乱数もこの順に引く（参照シミュレーションの stage() と同じ順：レギュラー → ゾーン → 当たり年）
+//   乱数もこの順に引く（参照シミュレーションの stage() と同じ順：レギュラー →〔外れたら〕ベンチ入り → ゾーン → 当たり年）
 (function (Dopa) {
   'use strict';
 
@@ -57,12 +62,48 @@
     return base + off;
   }
 
+  function logistic(overall, base, C) {
+    return 1 / (1 + Math.exp(-(overall - base) / C.schools.regularLogisticScale));
+  }
+
   // いまの総合でのレギュラー確率（docs/api.md 9節 regularChance）。確定の学校は 1
   function regularChance(overall, schoolType, stage, config) {
     const C = cfg(config);
     const base = regularBase(schoolType, stage, C);
     if (base === null) return 1;
-    return 1 / (1 + Math.exp(-(overall - base) / C.schools.regularLogisticScale));
+    return logistic(overall, base, C);
+  }
+
+  // ベンチ入りの基準の総合（レギュラーの基準 + schools.benchOffset。M9）。
+  // 確定の学校と、ベンチ入りの判定がないとき（benchOffset が null。参照モード）は null
+  function benchBase(schoolType, stage, config) {
+    const C = cfg(config);
+    const base = regularBase(schoolType, stage, C);
+    if (base === null || C.schools.benchOffset === null) return null;
+    return base + C.schools.benchOffset;
+  }
+
+  // ベンチ入りの判定の確率（レギュラーに外れたときの条件付き確率）。判定しないときは null
+  function benchChance(overall, schoolType, stage, config) {
+    const C = cfg(config);
+    const base = benchBase(schoolType, stage, C);
+    return base === null ? null : logistic(overall, base, C);
+  }
+
+  // その年の立場の確率の目安（docs/api.md 9節 roleChances。M9）。{ regular, bench, out }（和は1）
+  function roleChances(overall, schoolType, stage, config) {
+    const C = cfg(config);
+    if (isGuaranteed(schoolType, C)) return { regular: 1, bench: 0, out: 0 };
+    const regular = regularChance(overall, schoolType, stage, C);
+    const b = benchChance(overall, schoolType, stage, C);
+    const bench = b === null ? 0 : (1 - regular) * b;
+    return { regular, bench, out: Math.max(0, 1 - regular - bench) };
+  }
+
+  // 立場（'regular' | 'bench' | 'out'）。input.role がなければ input.regular（true ならレギュラー、そうでなければベンチ外）
+  function roleOf(input) {
+    if (input.role !== undefined && input.role !== null) return input.role;
+    return input.regular ? 'regular' : 'out';
   }
 
   // 公式戦に出られる最初の学年（D-021 を当てはめたあと）。
@@ -75,26 +116,32 @@
   }
 
   // その年の大会に出られるか。
-  // input：{ schoolType, stage, year, regular }
+  // input：{ schoolType, stage, year, role }（role がなければ regular。M9：レギュラーとベンチ入りが出られる）
   // 戻り値 { held, ok, reason }：held はその学年に大会があるか（年表）。ok は出られるか。
-  //   reason は出られないときの tournamentSkipped の理由（'notRegular' | 'notYet'）、大会がない年と出られる年は null
+  //   reason は出られないときの tournamentSkipped の理由（'notRegular'〔M9：ベンチ外〕| 'notYet'）、大会がない年と出られる年は null
   function tournamentEntry(input, config) {
     const C = cfg(config);
     const held = stageOf(input.stage, C).tournamentYears.includes(input.year);
     if (!held) return { held: false, ok: false, reason: null };
-    if (!input.regular) return { held: true, ok: false, reason: 'notRegular' };
+    const role = roleOf(input);
+    if (role !== 'regular' && role !== 'bench') return { held: true, ok: false, reason: 'notRegular' };
     if (input.year < tournamentFromYear(input.schoolType, input.stage, C)) return { held: true, ok: false, reason: 'notYet' };
     return { held: true, ok: true, reason: null };
   }
 
   // 練習の倍率（スロットの伸びの「進学先とレギュラー」の分）。
-  // input：{ schoolType, regular, luck }（luck は貧乏校のその年の id。貧乏校以外は null）
+  // input：{ schoolType, role, luck }（role がなければ regular。luck は貧乏校のその年の id。貧乏校以外は null）
+  // 立場ごとに growthRegular（レギュラー）/ growthBench（ベンチ入り）/ growthOut（ベンチ外）（M9）。
   // 貧乏校（types.<type>.yearlyLuck）は当たり年の倍率。luck がなければ growthRegular（1.0）
   function practiceMult(input, config) {
     const C = cfg(config);
     if (input.luck !== undefined && input.luck !== null) return poorLuckOf(input.luck, C).growthMult;
     const t = typeOf(input.schoolType, C);
-    return input.regular ? t.growthRegular : t.growthBench;
+    const role = roleOf(input);
+    if (role === 'regular') return t.growthRegular;
+    if (role === 'bench') return t.growthBench;
+    if (role === 'out') return t.growthOut;
+    throw new Error('知らない立場です: ' + role);
   }
 
   function poorLuckOf(id, C) {
@@ -149,6 +196,9 @@
       regularChance: regularChance(overall, school.type, school.stage, C),
       growthRegular: isPoor ? null : t.growthRegular,
       growthBench: isPoor ? null : t.growthBench,
+      growthOut: isPoor ? null : t.growthOut,
+      benchBase: benchBase(school.type, school.stage, C),
+      roleChances: roleChances(overall, school.type, school.stage, C),
       scout: t.scout,
       tournamentFromYear: tournamentFromYear(school.type, school.stage, C),
       tournamentDist: C.tournament.dist[school.type].slice(),
@@ -183,29 +233,45 @@
   // 段階の始まり。戻り値 { record: StageRecord, event: stageStarted }
   function startStage(stage, school, config) {
     stageOf(stage, cfg(config));
-    const record = { stage, school: Object.assign({}, school), regularYear: null, years: [], bestTier: -1, tournamentScout: null, draft: null };
+    const record = { stage, school: Object.assign({}, school), regularYear: null, years: [], bestTier: -1, tournamentScout: null, draft: null, drafts: [] };
     return { record, event: { type: 'stageStarted', stage, school: Object.assign({}, school) } };
   }
 
-  // その年のレギュラー判定（年の始め）。
+  // その年の立場の判定（年の始め。M9、D-074）。
   // input：{ schoolType, stage, year, overall, regular }（regular は前の年までにレギュラーを取ったか）
-  // 戻り値 { regular, event, rng }：event は regularCheck（8節）か null（7節の条件）
-  //   - kids：判定しない（常にレギュラー、event なし）
+  // 戻り値 { role, regular, event, rng }：event は regularCheck（8節）か null（7節の条件）
   //   - 確定の学校：1年目だけ guaranteed: true の event。乱数は引かない
-  //   - それ以外：まだレギュラーでなければ毎年判定（乱数を1つ引く）。レギュラーなら何もしない
-  function rollRegular(input, rng, config) {
+  //   - それ以外：まだレギュラーでなければ毎年判定（レギュラーの乱数を1つ。外れて、ベンチ入りの判定があれば
+  //     ベンチ入りの乱数をもう1つ）。レギュラーなら何もしない（段階の終わりまで外れない）
+  function rollRole(input, rng, config) {
     const C = cfg(config);
     const { schoolType, stage, year } = input;
-    if (schoolType === 'kids') return { regular: true, event: null, rng };
     if (isGuaranteed(schoolType, C)) {
-      const event = year === 1 ? { type: 'regularCheck', chance: 1, success: true, guaranteed: true } : null;
-      return { regular: true, event, rng };
+      const event =
+        year === 1
+          ? { type: 'regularCheck', chance: 1, success: true, guaranteed: true, role: 'regular', benchChance: null, benchSuccess: null }
+          : null;
+      return { role: 'regular', regular: true, event, rng };
     }
-    if (input.regular) return { regular: true, event: null, rng };
+    if (input.regular) return { role: 'regular', regular: true, event: null, rng };
     const r = core.rng.stream(rng);
     const chance = regularChance(input.overall, schoolType, stage, C);
     const success = r.float() < chance;
-    return { regular: success, event: { type: 'regularCheck', chance, success, guaranteed: false }, rng: r.state() };
+    let role = 'regular';
+    let bChance = null;
+    let bSuccess = null;
+    if (!success) {
+      bChance = benchChance(input.overall, schoolType, stage, C);
+      if (bChance !== null) bSuccess = r.float() < bChance;
+      role = bSuccess ? 'bench' : 'out';
+    }
+    const event = { type: 'regularCheck', chance, success, guaranteed: false, role, benchChance: bChance, benchSuccess: bSuccess };
+    return { role, regular: success, event, rng: r.state() };
+  }
+
+  // M8 までの名前（レギュラーかどうかだけを返す形）。rollRole と同じ判定
+  function rollRegular(input, rng, config) {
+    return rollRole(input, rng, config);
   }
 
   // 貧乏校のその年（年の始め、ゾーンの判定のあと）。
@@ -231,12 +297,12 @@
 
   // 年の始めの抽選をまとめて行う（7節の 2〜4。yearStarted は呼ぶ側が先に出す）。
   // input：{ schoolType, stage, year, overall, regular, zoneYears, mode, abilities }
-  // 戻り値 { regular, zoneYears, luck, schoolMult, events, rng }
+  // 戻り値 { role, regular, zoneYears, luck, schoolMult, events, rng }
   //   schoolMult はその年の練習の倍率（core.slot.spin の input.schoolMult に渡す）
   function yearStart(input, rng, config) {
     const C = cfg(config);
     const events = [];
-    const reg = rollRegular(input, rng, C);
+    const reg = rollRole(input, rng, C);
     if (reg.event) events.push(reg.event);
     const z = core.zone.yearStart({ zoneYears: input.zoneYears, mode: input.mode, abilities: input.abilities }, reg.rng, C);
     if (z.event) events.push(z.event);
@@ -250,14 +316,18 @@
       next = p.rng;
       for (const e of p.events) events.push(e);
     }
-    const schoolMult = practiceMult({ schoolType: input.schoolType, regular: reg.regular, luck }, C);
-    return { regular: reg.regular, zoneYears, luck, schoolMult, events, rng: next };
+    const schoolMult = practiceMult({ schoolType: input.schoolType, role: reg.role, luck }, C);
+    return { role: reg.role, regular: reg.regular, zoneYears, luck, schoolMult, events, rng: next };
   }
 
   core.school = {
     isGuaranteed,
     regularBase,
     regularChance,
+    benchBase,
+    benchChance,
+    roleChances,
+    roleOf,
     tournamentFromYear,
     tournamentEntry,
     practiceMult,
@@ -267,6 +337,7 @@
     makeOffer,
     rollOffers,
     startStage,
+    rollRole,
     rollRegular,
     rollPoorLuck,
     yearStart,

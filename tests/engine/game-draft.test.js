@@ -36,16 +36,23 @@ function codeOf(fn) {
 
 // kind のドラフトの直前（phase: 'draft'）まで進める。途中の選択は「拒否して進む・進む」（options の2つ目）。
 // mode・config・position を選べる。高校の段階で workHigh に進むか university に進むかは、高校のドラフトの前に
-// 能力を route に合わせて書き換えて決める
+// 能力を route に合わせて書き換えて決める。
+// M9：社会人のドラフトは、opts.year の年（省略すると最後の年）のものまで進める。社会人の段階にいるあいだは、
+// 戦力外にならず途中のドラフトで指名されないように、能力を WORK_STATS にそろえる
+const WORK_STATS = 62;
 function stateAtDraft(kind, opts) {
   const o = opts || {};
   const config = o.config || SHARP;
   const autoOpts = { mode: o.mode || 'normal', policy: 'smart', position: o.position || 'short' };
+  const st = config.timeline.stages[kind];
+  const year = o.year || (st.draftYears.length ? st.draftYears[st.draftYears.length - 1] : null);
   let state = E.newGame({ seed: o.seed || 31, now: 0 }, config).state;
   for (let i = 0; i < 300; i++) {
-    if (state.phase === 'draft' && state.pending.kind === kind) return state;
+    if (state.phase === 'draft' && state.pending.kind === kind && (year === null || state.pending.year === year)) return state;
     if (state.phase === 'result') throw new Error(kind + ' のドラフトに届きません');
-    if (state.phase === 'draft') {
+    const inWork = state.career && state.career.stage === kind && kind.startsWith('work');
+    if (inWork) state = withStats(state, WORK_STATS);
+    else if (state.phase === 'draft') {
       // 途中のドラフト：指名されないようにし（進む）、行き先を選ぶ（高校は総合で大学か社会人）
       const toWorkHigh = kind === 'workHigh';
       state = withStats(state, toWorkHigh ? 30 : 55);
@@ -97,7 +104,7 @@ test('高校で指名：draft のあと draftChoice で止まる（options は j
   assert.equal(r.state.phase, 'draftChoice');
   deq(r.state.pending, {
     type: 'decideDraft', kind: 'high', drafted: true, rank: 1, options: ['join', 'refuse'],
-    nextRoute: 'university', overall: 95, threshold: 50, joinBonus: 3, joinGrowth: 3,
+    nextRoute: 'university', overall: 95, threshold: 50, joinBonus: 3, joinGrowth: 3, nextYear: null, release: null,
   });
   assert.equal(lastDraft(r.state).decision, null);
   assert.equal(r.state.result, null);
@@ -118,7 +125,7 @@ test('高校で指名 → 入団（join）：draftDecision → draftBonus → ga
   const rank = choice.pending.rank;
   const r = E.step(choice, { type: 'decideDraft', choice: 'join' }, SHARP);
   deq(types(r.events), ['draftDecision', 'draftBonus', 'gameEnded']);
-  deq(r.events[0], { type: 'draftDecision', kind: 'high', choice: 'join', drafted: true, rank, auto: false });
+  deq(r.events[0], { type: 'draftDecision', kind: 'high', choice: 'join', drafted: true, rank, auto: false, year: 3 });
   const bonus = r.events[1];
   assert.equal(bonus.rank, rank);
   assert.equal(bonus.amount, C.draft.joinBonusByRank[rank - 1]);
@@ -127,14 +134,14 @@ test('高校で指名 → 入団（join）：draftDecision → draftBonus → ga
   deq(bonus.halved, ['contact', 'power'].filter(() => !choice.player.abilities.some((a) => a.id === 'limitless')));
   assert.ok(Math.abs(bonus.overallBefore - D.overall(choice.player.stats)) < EPS);
   assert.ok(Math.abs(bonus.overallAfter - D.overall(r.state.player.stats)) < EPS);
-  deq(r.events[2], { type: 'gameEnded', ending: 'joined', saved: true, route: 'high', drafted: true, draftRank: rank });
+  deq(r.events[2], { type: 'gameEnded', ending: 'joined', saved: true, route: 'high', drafted: true, draftRank: rank, reason: 'joined', release: null });
   // state：result（SavedPlayer）と ending
   const s = r.state;
   assert.equal(s.phase, 'result');
   assert.equal(s.pending, null);
   assert.equal(lastDraft(s).decision, 'join');
   deq(s.ending, {
-    type: 'joined', saved: true, stage: 'high', route: 'high', drafted: true, draftRank: rank, draftAge: 18,
+    type: 'joined', reason: 'joined', release: null, saved: true, stage: 'high', route: 'high', drafted: true, draftRank: rank, draftAge: 18,
     joinBonus: C.draft.joinBonusByRank[rank - 1], joinGrowth: C.draft.joinBonusByRank[rank - 1], overall: D.overall(s.player.stats), refused: [],
   });
   const saved = s.result;
@@ -164,7 +171,7 @@ test('高校で指名 → 拒否（refuse）：伸びずに routeDecided（reaso
     assert.equal(choice.pending.nextRoute, next);
     const r = E.step(choice, { type: 'decideDraft', choice: 'refuse' }, config);
     deq(types(r.events), ['draftDecision', 'routeDecided']);
-    deq(r.events[0], { type: 'draftDecision', kind: 'high', choice: 'refuse', drafted: true, rank: choice.pending.rank, auto: false });
+    deq(r.events[0], { type: 'draftDecision', kind: 'high', choice: 'refuse', drafted: true, rank: choice.pending.rank, auto: false, year: 3 });
     deq(r.events[1], { type: 'routeDecided', from: 'high', next, overall: D.overall(choice.player.stats), threshold: 50, reason: 'refused' });
     assert.equal(r.state.phase, 'school');
     assert.equal(r.state.pending.stage, next);
@@ -196,19 +203,19 @@ test('高校で指名漏れ → やめる（retire）：draftDecision → gameEn
   const choice = E.step(before, { type: 'draft' }, SHARP).state;
   deq(choice.pending, {
     type: 'decideDraft', kind: 'high', drafted: false, rank: null, options: ['retire', 'continue'],
-    nextRoute: 'university', overall: 55, threshold: 50, joinBonus: null, joinGrowth: null,
+    nextRoute: 'university', overall: 55, threshold: 50, joinBonus: null, joinGrowth: null, nextYear: null, release: null,
   });
   const r = E.step(choice, { type: 'decideDraft', choice: 'retire' }, SHARP);
   deq(types(r.events), ['draftDecision', 'gameEnded']);
-  deq(r.events[0], { type: 'draftDecision', kind: 'high', choice: 'retire', drafted: false, rank: null, auto: false });
-  deq(r.events[1], { type: 'gameEnded', ending: 'retired', saved: false, route: 'high', drafted: false, draftRank: null });
+  deq(r.events[0], { type: 'draftDecision', kind: 'high', choice: 'retire', drafted: false, rank: null, auto: false, year: 3 });
+  deq(r.events[1], { type: 'gameEnded', ending: 'retired', saved: false, route: 'high', drafted: false, draftRank: null, reason: 'quit', release: null });
   const s = r.state;
   assert.equal(s.phase, 'result');
   assert.equal(s.result, null);
   assert.equal(E.toSavedPlayer(s), null);
   deq(s.player, choice.player);
   deq(s.rng, choice.rng, 'やめるときは乱数を引かない');
-  deq(s.ending, { type: 'retired', saved: false, stage: 'high', route: 'high', drafted: false, draftRank: null, draftAge: 18, joinBonus: null, joinGrowth: null, overall: 55, refused: [] });
+  deq(s.ending, { type: 'retired', reason: 'quit', release: null, saved: false, stage: 'high', route: 'high', drafted: false, draftRank: null, draftAge: 18, joinBonus: null, joinGrowth: null, overall: 55, refused: [] });
   assert.equal(lastDraft(s).decision, 'retire');
 });
 
@@ -256,31 +263,36 @@ test('大学のドラフト：指名でも指名漏れでも、進む先は大�
   assert.equal(r2.state.pending.stage, 'workUniv');
 });
 
-test('社会人のドラフト：選択なし。指名なら自動で入団（draftBonus あり）、指名漏れなら自動で引退（D-053）', () => {
+test('社会人の最後のドラフト：選択なし。指名なら自動で入団（draftBonus あり）、指名漏れなら自動で引退（D-053、M9 の reason lastDraft）', () => {
   for (const kind of ['workHigh', 'workUniv']) {
     const before = withStats(stateAtDraft(kind), 95);
+    const fy = C.timeline.stages[kind].spins;
+    deq(before.pending, { type: 'draft', kind, age: D.ageAt(kind, fy, C), year: fy, final: true }, kind);
     const r = E.step(before, { type: 'draft' }, SHARP);
     deq(types(r.events), ['draft', 'draftDecision', 'draftBonus', 'gameEnded'], kind);
     const rank = r.events[0].rank;
     assert.ok(rank >= 1 && rank <= 6);
-    deq(r.events[1], { type: 'draftDecision', kind, choice: 'join', drafted: true, rank, auto: true });
-    deq(r.events[3], { type: 'gameEnded', ending: 'joined', saved: true, route: kind, drafted: true, draftRank: rank });
+    deq(r.events[1], { type: 'draftDecision', kind, choice: 'join', drafted: true, rank, auto: true, year: fy });
+    deq(r.events[3], { type: 'gameEnded', ending: 'joined', saved: true, route: kind, drafted: true, draftRank: rank, reason: 'joined', release: null });
+    assert.equal(r.state.result.draftAge, D.ageAt(kind, fy, C));
+    assert.equal(r.state.result.potentialAdjust, D.potentialAdjust(kind, 'normal', D.ageAt(kind, fy, C), C));
     assert.equal(r.state.phase, 'result');
     assert.equal(r.state.result.route, kind);
-    assert.equal(r.state.result.potentialAdjust, C.teammates.potentialAdjust[kind]);
     assert.equal(lastDraft(r.state).decision, 'join');
     deq(r.state.player.stats, expectedJoinStats(before.player, rank, 'normal', SHARP));
 
     const low = withStats(stateAtDraft(kind), 30);
     const r2 = E.step(low, { type: 'draft' }, SHARP);
     deq(types(r2.events), ['draft', 'draftDecision', 'gameEnded'], kind);
-    deq(r2.events[1], { type: 'draftDecision', kind, choice: 'retire', drafted: false, rank: null, auto: true });
-    deq(r2.events[2], { type: 'gameEnded', ending: 'retired', saved: false, route: kind, drafted: false, draftRank: null });
+    deq(r2.events[1], { type: 'draftDecision', kind, choice: 'retire', drafted: false, rank: null, auto: true, year: fy });
+    deq(r2.events[2], { type: 'gameEnded', ending: 'retired', saved: false, route: kind, drafted: false, draftRank: null, reason: 'lastDraft', release: null });
+    assert.equal(r2.state.ending.reason, 'lastDraft');
+    assert.equal(Dopa.view.endingLabel(r2.state.ending), '指名されず引退');
     assert.equal(r2.state.result, null, '社会人で指名漏れは保存しない');
     assert.equal(r2.state.ending.type, 'retired');
     assert.equal(r2.state.ending.stage, kind);
     assert.equal(lastDraft(r2.state).decision, 'retire');
-    deq(r2.state.rng, D.decide({ kind, mode: 'normal', player: low.player, record: low.career.stages[low.career.stages.length - 1] }, low.rng, SHARP).rng);
+    deq(r2.state.rng, D.decide({ kind, mode: 'normal', player: low.player, record: low.career.stages[low.career.stages.length - 1], year: fy }, low.rng, SHARP).rng);
   }
 });
 

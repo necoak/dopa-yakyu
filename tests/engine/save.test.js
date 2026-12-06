@@ -117,15 +117,19 @@ test('toSavedPlayer：経歴は小学から最後の段階まで。tiers はそ�
     school: { type: 'kids', name: 'みどり台キッズ' },
     regularYear: null,
     tiers: [null, null, null, null, null, 1],
+    roles: [null, null, null, null, null, null], // M9：年の記録に立場がない（M8 の形の state）ので null
     bestTier: 1,
     draft: null,
+    drafts: [], // M9：ドラフトのない段階は []
   });
   deq(p.career[1].tiers, [null, 0, 2]);
   assert.equal(p.career[1].regularYear, 2);
   // ドラフトがあった段階だけ draft。scout は合計（小数第2位）
-  deq(p.career[2].draft, { kind: 'high', scout: 57.46, line: C.draft.lines.high, drafted: false, rank: null, decision: 'continue' });
-  deq(p.career[3].draft, { kind: 'university', scout: 57.46, line: C.draft.lines.university, drafted: false, rank: null, decision: 'continue' });
-  deq(p.career[4].draft, { kind: 'workUniv', scout: 57.46, line: C.draft.lines.workUniv, drafted: true, rank: 3, decision: 'join' });
+  // M9：draft に age（と year）。drafts は記録に drafts がなければ [draft]
+  deq(p.career[2].draft, { kind: 'high', age: 18, scout: 57.46, line: C.draft.lines.high, drafted: false, rank: null, decision: 'continue' });
+  deq(p.career[3].draft, { kind: 'university', age: 22, scout: 57.46, line: C.draft.lines.university, drafted: false, rank: null, decision: 'continue' });
+  deq(p.career[4].draft, { kind: 'workUniv', age: 24, scout: 57.46, line: C.draft.lines.workUniv, drafted: true, rank: 3, decision: 'join' });
+  deq(p.career[4].drafts, [p.career[4].draft]);
   assert.equal(p.career[4].bestTier, -1);
   assert.equal(p.route, 'workUniv');
   assert.equal(p.draftAge, C.draft.ages.workUniv);
@@ -250,7 +254,14 @@ test('parse：形の正しくない選手は捨て、読める分だけを返す
   assert.equal(r.error, null);
   assert.equal(r.dropped, bad.length);
   deq(r.store.players.map((p) => p.id), ['pg1', 'pg2']);
-  deq(r.store.players[0], good1);
+  // M8 の形の選手（roles・drafts なし）は、parse で項目を足さずにそのまま読む（M9、PO の決定 2026-12-06）。
+  // 読む側は careerRoles（null）・careerDrafts（[draft] か []）で解釈する
+  deq(r.store.players[0], json(good1));
+  for (const e of r.store.players[0].career) {
+    assert.ok(!('roles' in e) && !('drafts' in e));
+    assert.equal(S.careerRoles(e), null);
+    deq(S.careerDrafts(e), e.draft ? [e.draft] : []);
+  }
 });
 
 test('parse：同じ id の2人目以降は捨てる。知らない特殊能力の識別子は捨てて選手は残す。余計な項目は落とす', () => {

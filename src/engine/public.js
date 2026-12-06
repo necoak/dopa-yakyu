@@ -18,6 +18,8 @@
     teammateMatch: core.teammates.matchOf, // M8（D-068）
     teammateBonusTotalFor: core.teammates.bonusTotalFor, // M8
     regularChance: core.school.regularChance,
+    roleChances: core.school.roleChances, // M9（D-074）
+    releaseThreshold: core.draft.releaseThreshold, // M9（D-076）。releaseThreshold(stage, year, mode?, config?)
     scoutBreakdown: core.draft.scoutBreakdownOfState,
     draftChance: core.draft.chance,
     toSavedPlayer: core.save.toSavedPlayer,
@@ -32,6 +34,8 @@
     addPlayer: core.save.addPlayer,
     removePlayer: core.save.removePlayer,
     findPlayer: core.save.findPlayer,
+    careerRoles: core.save.careerRoles, // M9：経歴の年ごとの立場（古いデータは null）
+    careerDrafts: core.save.careerDrafts, // M9：経歴のドラフトの全部（古いデータは [draft] か []）
   });
 
   Dopa.fixtures = Object.freeze({

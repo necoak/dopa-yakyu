@@ -234,7 +234,7 @@ test('相性のあとの合計がスピンの倍率（1 + 合計）と大会の�
       if (action.type === 'playTournament') {
         tournaments++;
         const c = s.career;
-        const input = { player: s.player, mode: s.mode, stage: c.stage, year: c.year, schoolType: c.school.type, teammateBonus: total, bestTier: c.stages[c.stages.length - 1].bestTier };
+        const input = { player: s.player, mode: s.mode, stage: c.stage, year: c.year, schoolType: c.school.type, teammateBonus: total, bestTier: c.stages[c.stages.length - 1].bestTier, role: c.role };
         const expected = Dopa.core.tournament.play(input, s.rng, C);
         deq(r.events[0], expected.event, '大会は相性のあとの合計で引く');
         near(Dopa.core.tournament.upperMult({ teammateBonus: total, abilities: [] }, C).teammates, 1 + C.teammates.tournament.perBonus * total);

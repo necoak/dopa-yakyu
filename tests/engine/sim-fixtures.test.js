@@ -116,12 +116,18 @@ test('autoAction：forcedSchools は候補にあれば優先、なければ smar
 });
 
 test('playOne：結果まで進め、saved は state.result。同じ opts なら同じ結果', () => {
-  const r = SIM.playOne({ seed: 21, mode: 'veryEasy', now: 5 });
+  // seed 22 は入団で終わる（M9 で高卒社会人の21歳のラインが上がり、seed 21 は指名されず引退になった）
+  const r = SIM.playOne({ seed: 22, mode: 'veryEasy', now: 5 });
   assert.equal(r.state.phase, 'result');
   deq(r.saved, r.state.result);
   assert.equal(r.saved.mode, 'veryEasy');
   assert.equal(r.saved.createdAt, 5);
-  deq(SIM.playOne({ seed: 21, mode: 'veryEasy', now: 5 }), r);
+  deq(SIM.playOne({ seed: 22, mode: 'veryEasy', now: 5 }), r);
+  // 引退で終わったときは保存しない（saved は null）
+  const q = SIM.playOne({ seed: 21, mode: 'veryEasy', now: 5 });
+  assert.equal(q.state.phase, 'result');
+  assert.equal(q.state.ending.reason, 'lastDraft');
+  assert.equal(q.saved, null);
   assert.equal(SIM.playOne({ seed: 21, teammateBonus: 0.15 }).state.teammateBonus, 0.15);
 });
 

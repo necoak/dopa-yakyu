@@ -341,7 +341,9 @@ test('通しプレイ（D-063・D-065）：tournament の pending とイベン�
       if (state.phase === 'tournament') {
         const p = state.pending;
         const n = C.tournament.names[p.stage];
-        assert.deepEqual(Object.keys(p), ['type', 'stage', 'year', 'format', 'title', 'localName', 'nationalName']);
+        // M9（D-075）：pending に立場（role）が増えた
+        assert.deepEqual(Object.keys(p), ['type', 'stage', 'year', 'format', 'title', 'localName', 'nationalName', 'role']);
+        assert.ok(['regular', 'bench'].includes(p.role), p.role);
         assert.equal(p.format, n.format);
         assert.equal(p.title, n.title);
         assert.equal(p.localName, n.local);

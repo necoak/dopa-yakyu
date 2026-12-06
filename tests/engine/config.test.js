@@ -45,7 +45,7 @@ test('年表：小1〜高3で12スピン、最長18スピン', () => {
     ['high', 'university', 'workUniv'],
     ['high', 'workHigh'],
   ].map((r) => 9 + sum(r.map((k) => s[k].spins)));
-  assert.deepEqual(routes, [12, 16, 18, 15]); // 企画書：ルートごとの結果のスピン数
+  assert.deepEqual(routes, [12, 16, 18, 17]); // 企画書：ルートごとの結果のスピン数（M9、D-075：高卒社会人は最長5年で17）
   assert.equal(Math.max(...routes), C.timeline.maxSpins);
   assert.deepEqual(json(s.elementary.tournamentYears), [6]); // 小6のみ
   assert.equal(s.elementary.chooseSchool, false);
@@ -158,7 +158,8 @@ test('進学先：候補は普通+ランダム2、全種類に段階ごとの呼
     assert.ok(Array.isArray(C.tournament.dist[t]), t);
     for (const p of ['junior', 'high', 'university', 'work']) assert.equal(typeof s.names[t][p], 'string', t + ' ' + p);
   }
-  assert.equal(s.types.elite.growthBench, 0.3); // D-009
+  assert.equal(s.types.elite.growthOut, 0.3); // D-009（M9：ベンチ外の倍率は growthOut）
+  assert.equal(s.types.elite.growthBench, 0.9); // M9（D-074）：強豪のベンチ入り
   assert.equal(s.types.rising.tournamentFromYear, 3);
 });
 
@@ -194,7 +195,10 @@ test('チームメイト：上限+15%、B評価3人で大会の倍率が約1.4�
 
 test('ドラフト：ラインと年齢が企画書どおり、確率の形と指名順位（D-002・D-055）', () => {
   const d = C.draft;
-  assert.deepEqual(json(d.lines), { high: 77, workHigh: 73, university: 81, workUniv: 86 }); // T-501 で調整（D-045）
+  // T-501 で調整（D-045）。高卒社会人（21歳）は T-910 の調整1回目で 73 → 75（D-078 (6)）
+  assert.deepEqual(json(d.lines), { high: 77, workHigh: 75, university: 81, workUniv: 86 });
+  // M9（D-077・D-078）：22歳・23歳のライン（T-910 の調整1回目で 76・79 → 82・88）
+  assert.deepEqual(json(d.linesByAge), { workHigh: { 22: 82, 23: 88 } });
   assert.deepEqual(json(d.ages), { high: 18, workHigh: 21, university: 22, workUniv: 24 });
   assert.equal(d.universityThreshold, 50);
   assert.ok(Math.abs(logistic(5, d.logisticScale) - 0.9) < 0.03);
@@ -239,13 +243,13 @@ test('config は深く凍結されていて、テストから書き換えられ�
 
 test('createConfig：差分を重ねた別の config を作れ、既定値は変わらない', () => {
   const ref = Dopa.createConfig(Dopa.configPatches.reference);
-  assert.equal(ref.schools.types.elite.growthBench, 0.5); // D-009 参照モード
+  assert.equal(ref.schools.types.elite.growthOut, 0.5); // D-009 参照モード（M9：growthOut に移した）
   assert.equal(ref.teammates.tournament.normalize, 'renormalize');
   assert.equal(ref.scout.noTournamentAddsSchoolScout, false); // D-016 参照モード
   assert.equal(C.scout.noTournamentAddsSchoolScout, true);
   assert.equal(C.scout.noTournamentPenalty, -3);
   assert.equal(ref.schools.types.elite.growthRegular, 1.4); // 触っていない値は残る
-  assert.equal(C.schools.types.elite.growthBench, 0.3);
+  assert.equal(C.schools.types.elite.growthOut, 0.3);
   assert.ok(Object.isFrozen(ref.schools.types.elite));
   assert.notEqual(ref, C);
 
@@ -253,7 +257,7 @@ test('createConfig：差分を重ねた別の config を作れ、既定値は変
   const two = Dopa.createConfig(Dopa.configPatches.reference, { draft: { lines: { high: 70 } }, tournament: { dist: { poor: [0.7, 0.2, 0.07, 0.025, 0.005] } } });
   assert.equal(two.draft.lines.high, 70);
   assert.equal(two.draft.lines.university, ref.draft.lines.university); // 触っていないラインは前の差分（参照モード）のまま
-  assert.equal(two.schools.types.elite.growthBench, 0.5);
+  assert.equal(two.schools.types.elite.growthOut, 0.5);
   assert.deepEqual(json(two.tournament.dist.poor), [0.7, 0.2, 0.07, 0.025, 0.005]);
 
   // 既定値にないキーは書き間違いとしてエラー

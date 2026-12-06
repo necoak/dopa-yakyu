@@ -5,6 +5,7 @@
 // - 名前（学年・特殊能力・ルート・指名順位・役の格・大会の段）は config から読む
 // - M7（D-061〜D-065）：versionLabel・outcomeLabel・reelLine・tierLabel・tournamentFormat
 // - M8（D-068・D-071）：teammateMatchLabel・bonusText
+// - M9（D-074・D-076・D-078）：roleLabel・endingLabel
 (function (Dopa) {
   'use strict';
 
@@ -138,6 +139,24 @@
     return '+' + String(v === 0 ? 0 : v) + '%';
   }
 
+  // 立場の名前（M9、D-074）：config.schools.roles[role].label。知らない値はそのまま文字にする
+  function roleLabel(role, config) {
+    const R = cfg(config).schools.roles;
+    const row = typeof role === 'string' && Object.prototype.hasOwnProperty.call(R, role) ? R[role] : null;
+    return row ? row.label : String(role);
+  }
+
+  // 終わり方の文（M9、D-076・D-078）：config.draft.endingLabels[ending.reason]。
+  // reason がない古い形は type から（joined → endingLabels.joined、retired → endingLabels.retired）。
+  // 知らない reason・type はそのまま文字にする
+  function endingLabel(ending, config) {
+    const L = cfg(config).draft.endingLabels;
+    const e = ending || {};
+    const key = typeof e.reason === 'string' ? e.reason : e.type;
+    if (typeof key === 'string' && Object.prototype.hasOwnProperty.call(L, key)) return L[key];
+    return String(key);
+  }
+
   // '高卒'、'大卒'、'高卒社会人'、'大卒社会人'。drafted が false なら '引退'
   function routeLabel(route, drafted, config) {
     return core.draft.routeLabel(route, drafted, cfg(config));
@@ -189,6 +208,8 @@
     tournamentFormat,
     teammateMatchLabel,
     bonusText,
+    roleLabel,
+    endingLabel,
     routeLabel,
     draftRankLabel,
     sortPlayers,

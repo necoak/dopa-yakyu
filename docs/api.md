@@ -1,6 +1,6 @@
 # エンジンとUIの約束（API）
 
-更新日：2026-12-06（M8：D-067〜D-071 のチームメイトの重複の禁止とポジションの相性、明るい配色、始めるまでの「戻る」。17節。その前は M7：D-061〜D-065 のバージョンの表示、役の格とリールの「今年の成績」、大学・社会人のリーグ戦など）。初版 2026-12-05（T-006）
+更新日：2026-12-06（M9 の追加：D-079 の T-910 の実装との違いの反映と、D-080・D-081 のテストプレイの反映〔伸びの内訳、注目度、ベンチ外のリール、ことばなど。「M9 の追加」の記述〕。M9：D-074〜D-078 の立場の3段階〔レギュラー・ベンチ入り・ベンチ外〕、高卒社会人の最長5年と毎年のドラフト、社会人の戦力外、チームメイトの選んだカードを押して外す。17節。その前は M8：D-067〜D-071 のチームメイトの重複の禁止とポジションの相性、明るい配色、始めるまでの「戻る」。その前は M7：D-061〜D-065 のバージョンの表示、役の格とリールの「今年の成績」、大学・社会人のリーグ戦など）。初版 2026-12-05（T-006）
 
 この文書は、ゲームエンジン（dev-engine、`src/engine/`）と画面（dev-ui、`src/ui/`）のあいだの約束です。M1（本物のエンジン）と M2（仮のエンジン T-201 で作る画面）は、この文書だけを頼りに並行して進めます。
 
@@ -90,8 +90,9 @@ config.js の名前と同じ（D-025）。
 | 種類 | 識別子 | config.js の場所 |
 | --- | --- | --- |
 | モード | `normal` 通常 / `easy` 接待 / `veryEasy` 超接待 | `modes` |
-| 段階 | `elementary` 小学 / `junior` 中学 / `high` 高校 / `university` 大学 / `workHigh` 社会人（高卒） / `workUniv` 社会人（大卒） | `timeline.stages` |
-| 学校の種類 | `public` 普通 / `elite` 強豪 / `rising` 急成長新設 / `poor` 貧乏 / `kids` 小学校の地元チーム | `schools.types` |
+| 段階 | `elementary` 小学 / `junior` 中学 / `high` 高校 / `university` 大学 / `workHigh` 社会人（高卒） / `workUniv` 社会人（大卒）（M9：`workHigh` は最長5年。D-075） | `timeline.stages` |
+| 学校の種類 | `public` 普通 / `elite` 強豪 / `rising` 急成長新設 / `poor` 貧乏 / `kids` 小学校の地元チーム（M9：確定でなくなり、レギュラーとベンチ入りの判定がある。D-074） | `schools.types` |
+| 立場（M9、D-074） | `regular` レギュラー / `bench` ベンチ入り / `out` ベンチ外 | `schools.roles` |
 | 投手か野手か | `pitcher` / `batter` | `player.positions[*].kind` |
 | 守備位置 | `pitcher` 投手 / `catcher` 捕手 / `first` 一塁手 / `second` 二塁手 / `third` 三塁手 / `short` 遊撃手 / `outfield` 外野手 | `player.positions` |
 | 投手の型 | `power` 速球派 / `finesse` 技巧派 | `player.pitcherStyles` |
@@ -102,7 +103,8 @@ config.js の名前と同じ（D-025）。
 | スロットの役 | `miss` 伸びなし / `grounder` 小 / `single` 中 / `double` 大 / `triple` 特大 / `homeRun` 超特大 / `grandSlam` ドパ級（M7、D-062：表示の名前だけ格に変えた。id は打球の名前のまま残す） | `slot.outcomes` |
 | 大会の結果（段） | 0 `localOut` 地方で敗退 / 1 `localTop8` 地方ベスト8 / 2 `localWin` 地方優勝 / 3 `nationalTop8` 全国ベスト8 / 4 `nationalWin` 全国優勝（id は高校の名前のまま。表示の名前は段階ごとに `tournament.tierLabels[stage]`、大学・社会人はリーグ戦の順位。M7、D-063） | `tournament.tiers`（並びの番号が段） |
 | 貧乏校のその年 | `jackpot` 大当たり年 / `normal` ふつうの年 / `bust` 外れ年 | `schools.poorLuck` |
-| ドラフトの種類・ルート | `high` 高卒 / `university` 大卒 / `workHigh` 高卒社会人 / `workUniv` 大卒社会人 | `draft.lines` |
+| ドラフトの種類・ルート | `high` 高卒 / `university` 大卒 / `workHigh` 高卒社会人 / `workUniv` 大卒社会人（M9：`workHigh` は3・4・5年目の終わりに毎年。ドラフトのある学年は `timeline.stages.<段階>.draftYears`。D-075） | `draft.lines` |
+| 終わり方の理由（M9、D-076・D-078） | `joined` 入団 / `quit` 指名漏れのあとに「やめる」を選んだ / `lastDraft` 最後のドラフト（社会人）で指名漏れ / `released` 戦力外 | `draft.endingLabels` |
 | 特殊能力（通常） | `talent:<能力>`（例：`talent:power` 長打の才）。11種 | `abilities.talent.names` |
 | 特殊能力（レア） | `practiceDemon` 練習の鬼 / `bigStage` 大舞台の申し子 / `scoutFavorite` スカウト注目株 / `zoneBody` ゾーン体質 / `limitless` 伸びしろ無限 / `reliableSenior` 頼れる先輩 | `abilities.rare` |
 | 特殊能力（マイナス） | `injuryProne` ケガがち / `chokes` 本番に弱い / `streaky` 波が大きい / `plateau` 伸び悩み | `abilities.minus` |
@@ -165,7 +167,8 @@ Career = {
   year: 2,                   // その段階の何年目か（1始まり）
   spin: 11,                  // 通算で何年目か（小1が1。いまの年を含む。最大18）
   school: School,            // いまの所属
-  regular: true,             // レギュラーか（一度取れば段階の終わりまで外れない）
+  regular: true,             // レギュラーか（一度取れば段階の終わりまで外れない）。M9：role === 'regular' と同じ値（互換のために残す）
+  role: 'regular',           // M9（D-074）：今年の立場 'regular' | 'bench' | 'out'。確定の学校は常に 'regular'
   zoneYears: 0,              // ドパゾーンの続いている年数（0 はゾーン外、最大3）
   luck: null,                // 今年の貧乏校の当たり年（'jackpot' | 'normal' | 'bust'）。貧乏校以外は null
   stages: StageRecord[],     // 通った段階の記録。最後の要素がいまの段階
@@ -183,43 +186,64 @@ StageRecord = {
   school: School,
   regularYear: 1,            // レギュラーを取った学年。取れていなければ null
   years: YearRecord[],       // その段階で始まった年の記録
-  bestTier: 3,               // その段階の大会の最高成績（段 0〜4）。一度も出ていなければ -1
+  bestTier: 3,               // その段階の大会の最高成績（段 0〜4。立場によらない）。一度も出ていなければ -1
   tournamentScout: null,     // 段階が終わったときに確定する「大会の実績」のスカウト点（下記）。終わるまで null
-  draft: DraftResult | null, // その段階の最後にドラフトがあれば、その結果
+                             // M9（D-079 (4)・D-083）：高卒社会人の3・4年目のドラフトで指名されて入団したときは stageEnded を出さないので
+                             // null のまま（保存データの経歴も null）。その段階の大会の実績は draft.scout.tournament（DraftResult の ScoutBreakdown）から読む
+  draft: DraftResult | null, // その段階で受けた最後のドラフトの結果（なければ null）
+  drafts: DraftResult[],     // M9（D-075）：その段階で受けたドラフトの全部（古い順）。高卒社会人は最大3つ、ほかは0か1つ。
+                             // 最後の要素は draft と同じ中身
 }
 
 YearRecord = {
   year: 1,
   spin: 10,
-  regular: true,             // その年のスピンの時点でレギュラーだったか
+  regular: true,             // その年のスピンの時点でレギュラーだったか（M9：role === 'regular' と同じ）
+  role: 'regular',           // M9（D-074）：その年の立場 'regular' | 'bench' | 'out'
   luck: null,                // 貧乏校の当たり年
   zone: false,               // その年がドパゾーン中だったか
   injured: false,            // ケガがちで全リールが伸びなしになったか
-  tier: 2,                   // その年の大会の結果（段）。出ていなければ null
+  tier: 2,                   // その年の大会の結果（段）。出ていなければ null（ベンチ入りで出た大会も入る）
+  release: ReleaseCheck | null,  // M9（D-076）：その年の終わりの戦力外の判定（下記）。判定しなかった年は null
+}
+
+ReleaseCheck = {             // M9（D-076）。releaseCheck イベントと同じ中身（type を除く）
+  stage: 'workHigh',
+  year: 2,                   // その段階の何年目の終わりか
+  age: 20,                   // その年の年齢（draft.ages[段階のドラフト] + (year − draftYears[0])。高卒社会人の2年目は20歳）
+  overall: 49.3,             // 判定に使った総合（その年の大会・スピンのあと。小数のまま）
+  threshold: 48,             // その年の基準（draft.release.thresholds[stage][year − 1] + draft.release.modeShift[mode]。D-079）
+  released: false,           // overall < threshold なら true（戦力外で引退）
 }
 
 DraftResult = {
   kind: 'high',              // ドラフトの種類
-  age: 18,
+  year: 3,                   // M9：その段階の何年目の終わりのドラフトか（高卒社会人は 3・4・5）
+  age: 18,                   // M9：高卒社会人は 21・22・23（年ごと）
   scout: ScoutBreakdown,     // 9節
-  line: 71,                  // 指名ライン（モードの補正を足したあと）
+  line: 71,                  // 指名ライン（モードの補正を足したあと）。M9：年齢ごとのライン（draft.linesByAge）があればそれを使う
   chance: 0.62,              // 指名される確率
   drafted: true,
   rank: 3,                   // 指名順位 1〜6、指名漏れは null（D-002、D-055：育成はない。差が −3 未満でも6位）
   decision: null,            // そのドラフトのあとの選択（M6、D-054）：'join' 入団 / 'refuse' 指名を拒否して進む /
-                             // 'retire' やめる・引退 / 'continue' 次の進路へ進む。選ぶまでは null
-                             // （draft イベントの写しは常に null。社会人のドラフトは自動で 'join' か 'retire'）
+                             // 'retire' やめる・引退 / 'continue' 次の進路へ進む（M9：高卒社会人の3・4年目は次の年へ続ける）。選ぶまでは null
+                             // （draft イベントの写しは常に null。社会人のドラフトは、指名なら自動で 'join'、
+                             //   最後のドラフトの指名漏れと戦力外なら自動で 'retire'、高卒社会人の3・4年目で残ったら選ぶ）
 }
 // D-057：球団（team）は廃止。config.draft.teams もない
 
 Ending = {                   // M6。1プレイの終わり方の要約（入団・引退のどちらでも入る）
   type: 'joined',            // 'joined' 入団（保存する） / 'retired' 引退（保存しない。D-053・D-054）
+  reason: 'joined',          // M9（D-078）：'joined' 入団 / 'quit' 指名漏れのあとに「やめる」 / 'lastDraft' 最後のドラフト（社会人）で指名漏れ /
+                             // 'released' 戦力外（D-076）。type が 'joined' なら reason も 'joined'
+  release: null,             // M9：戦力外で終わったとき、その ReleaseCheck（released: true）。ほかは null
   saved: true,               // 保存する選手か（type が 'joined' のときだけ true。state.result があるのと同じ）
   stage: 'high',             // 終わった段階
-  route: 'high',             // 最後に受けたドラフトの種類（引退でも入る）
+  route: 'high',             // 最後に受けたドラフトの種類（引退でも入る）。M9：社会人で最初のドラフトの前に戦力外になったら、
+                             // その前に受けたドラフト（高卒社会人なら 'high'、大卒社会人なら 'university'）
   drafted: true,             // 最後に受けたドラフトで指名されたか（joined なら true、retired なら false）
   draftRank: 3,              // 1〜6。引退は null
-  draftAge: 18,              // 最後に受けたドラフトの年齢
+  draftAge: 18,              // 最後に受けたドラフトの年齢（M9：高卒社会人は 21・22・23）
   joinBonus: 2 | null,       // 入団時の伸びの量（D-056。モードの補正・半減・上限の前）。引退は null
   joinGrowth: 1.6 | null,    // 入団時の伸びのモードの補正のあとの値（joinBonus × modes[mode].growthMult。半減・上限の前。D-056・D-059）。引退は null
   overall: 66.4,             // 終わったときの総合（入団時の伸びのあと。小数のまま）
@@ -227,7 +251,7 @@ Ending = {                   // M6。1プレイの終わり方の要約（入団
 }
 ```
 
-**大会の実績のスカウト点（`tournamentScout`）**：段階の中で一度でも大会に出たら「最高成績の段のスカウト点 × 下剋上の倍率（貧乏校だけ2倍）」。一度も出なかったら −3（D-016）。学校のスカウト補正はどちらの場合も別に足す（9節 `scoutBreakdown`）。ただし参照モードでは、一度も出なかったときに学校のスカウト補正を足さない（参照シミュレーションに合わせる。D-016）。
+**大会の実績のスカウト点（`tournamentScout`）**：段階の中で一度でも大会に出たら（M9：レギュラーかベンチ入りで）、出た大会ごとの「その段のスカウト点 × 下剋上の倍率（貧乏校だけ2倍） × 立場の倍率（ベンチ入りは `tournament.bench.scoutMult`＝0.5、レギュラーは1）」の最大（M8 までは「最高成績の段のスカウト点 × 下剋上」。立場の倍率がないので同じ値）。一度も出なかったら −3（D-016）。学校のスカウト補正はどちらの場合も別に足す（9節 `scoutBreakdown`）。ただし参照モードでは、一度も出なかったときに学校のスカウト補正を足さない（参照シミュレーションに合わせる。D-016）。段階の途中のドラフト（高卒社会人の3・4年目。M9）と `scoutBreakdown` は、その時点までの大会で同じ計算をする。
 
 **`setup`（エンジンだけが読む。D-033）**：`newGame` の opts から決めた値。UI は読まない（選手を作ったあとの `state.player.id` だけを使う）。
 
@@ -264,7 +288,7 @@ Ending = {                   // M6。1プレイの終わり方の要約（入団
 | 大会を戦う | `{ type: 'playTournament' }` | `tournament` |
 | ドラフト会議 | `{ type: 'draft' }` | `draft` |
 | 1つ前に戻る（M8、D-070） | `{ type: 'back' }` | `create`・`teammates`（`pending.canBack` が true のときだけ） |
-| ドラフトのあとの選択（M6、D-054） | `{ type: 'decideDraft', choice: 'join' }`（`choice` は `pending.options` のどれか：`'join'` 入団する / `'refuse'` 指名を拒否して次の進路へ進む / `'retire'` やめる / `'continue'` 次の進路へ進む。options にない choice は `BAD_ACTION`） | `draftChoice` |
+| ドラフトのあとの選択（M6、D-054） | `{ type: 'decideDraft', choice: 'join' }`（`choice` は `pending.options` のどれか：`'join'` 入団する / `'refuse'` 指名を拒否して次の進路へ進む / `'retire'` やめる / `'continue'` 次の進路へ進む〔M9：高卒社会人の3・4年目は同じ段階の次の年へ続ける〕。options にない choice は `BAD_ACTION`） | `draftChoice` |
 
 - `createPlayer` の名前は `validateName` で整えたもの（前後の空白を除く）を使う。空、`config.player.nameMaxLength`（8）文字を超える、または制御文字を含むと `BAD_ACTION`。文字数は `Array.from(name).length` で数える
 - `chooseTeammates` の各要素は 11節の SavedPlayer。エンジンは必要な項目を `state.teammates` に写す（元の配列は保持しない）。人数が `config.teammates.maxCount`（3）を超える、配列でない、形の正しくない選手が入っている、同じ `id` の選手が2人以上いる（M8、D-067）ときは `BAD_ACTION`（11節）。各人の相性は `state.player` と比べて決め（9節 `teammateMatch`）、`state.teammateBonus` は相性をかけたあとの合計に上限をかけた値（`teammateBonusTotalFor(state.player, teammates)` と同じ。sim の固定値があればそちら）
@@ -279,10 +303,10 @@ Ending = {                   // M6。1プレイの終わり方の要約（入団
 | `create` | `{ type: 'createPlayer', positions: ['pitcher', 'catcher', …], nameMaxLength: 8, canBack: true }` | `create` | `teammates` / `mode`（`back`） |
 | `teammates` | `{ type: 'chooseTeammates', max: 3, canBack: true }` | `teammates`（`back` の前の「抽選の結果」は `create` 画面。下記） | `spin`（小1が始まる） / `create`（`back`） |
 | `school` | `{ type: 'chooseSchool', stage: 'high', offers: SchoolOffer[] }`（3つ） | `school` | `spin` |
-| `spin` | `{ type: 'spin', reels: 6 }`（野手6、投手5） | `play`（直前の events に `regularCheck`、または `luck` が `jackpot`・`bust` の `poorLuck` があれば先に `regular`。D-032） | `tournament` / `spin` / `school` / `draft` |
-| `tournament` | `{ type: 'playTournament', stage, year, format, title, localName, nationalName }`（M7：`format` は `'cup'` トーナメント / `'league'` リーグ戦、`title` は大会のまとめの名前〔「白陽旗」「星彩大学リーグ」〕、リーグ戦の `localName`・`nationalName` は前半と後半のリーグの名前。D-063・D-065） | `tournament` | `spin` / `school` / `draft` |
-| `draft` | `{ type: 'draft', kind: 'high', age: 18 }` | `draft` | `draftChoice`（高校・大学） / `result`（社会人） |
-| `draftChoice`（M6） | `{ type: 'decideDraft', kind: 'high', drafted: true, rank: 3, options: ['join', 'refuse'], nextRoute: 'university', joinBonus: 2, joinGrowth: 2 }`（下記） | `draft`（同じ画面の中で選択のボタンを出す） | `result`（join・retire） / `school`（refuse・continue） |
+| `spin` | `{ type: 'spin', reels: 6 }`（野手6、投手5） | `play`（直前の events に `regularCheck`、または `luck` が `jackpot`・`bust` の `poorLuck` があれば先に `regular`。D-032） | `tournament` / `spin` / `school` / `draft` / `result`（M9：社会人の戦力外） |
+| `tournament` | `{ type: 'playTournament', stage, year, format, title, localName, nationalName, role }`（M7：`format` は `'cup'` トーナメント / `'league'` リーグ戦、`title` は大会のまとめの名前〔「白陽旗」「星彩大学リーグ」〕、リーグ戦の `localName`・`nationalName` は前半と後半のリーグの名前。D-063・D-065。M9：`role` は `'regular'` か `'bench'`〔ベンチ入りは控えとして出る。D-074〕） | `tournament` | `spin` / `school` / `draft` / `result`（M9：社会人の戦力外） |
+| `draft` | `{ type: 'draft', kind: 'high', age: 18, year: 3, final: true }`（M9：`year` はその段階の何年目の終わりか、`final` はその段階の最後のドラフトか〔高卒社会人の3・4年目だけ false〕。`age` は年齢ごとの値〔高卒社会人は 21・22・23〕） | `draft` | `draftChoice`（高校・大学、M9：高卒社会人の3・4年目の指名漏れで戦力外でないとき） / `result`（社会人で指名・最後のドラフトの指名漏れ・戦力外） |
+| `draftChoice`（M6） | `{ type: 'decideDraft', kind: 'high', drafted: true, rank: 3, options: ['join', 'refuse'], nextRoute: 'university', nextYear: null, release: null, joinBonus: 2, joinGrowth: 2 }`（下記） | `draft`（同じ画面の中で選択のボタンを出す） | `result`（join・retire） / `school`（refuse・continue） / `spin`（M9：高卒社会人の continue。次の年の始め） |
 | `result` | `null` | `result` | 終わり（もう一度遊ぶなら `newGame`） |
 
 ```mermaid
@@ -302,6 +326,11 @@ flowchart LR
   draft -->|社会人：指名なら入団、指名漏れなら引退| result
   draftChoice -->|join 入団 / retire やめる| result
   draftChoice -->|refuse 拒否 / continue 進む| school
+  draft -->|高卒社会人3・4年目の指名漏れ：戦力外でなければ| draftChoice
+  draftChoice -->|continue（高卒社会人）：次の年| spin
+  spin -->|社会人の年の終わり：戦力外| result
+  tournament -->|社会人の年の終わり：戦力外| result
+  draft -->|高卒社会人3・4年目：戦力外| result
 ```
 
 `canBack`（M8、D-070・D-071）：`back` を受け付ける局面の印。`create` と `teammates` の pending だけに `canBack: true` を付け、ほかの pending には付けない。画面の「戻る」との対応：
@@ -318,12 +347,18 @@ flowchart LR
 ```js
 {
   type: 'decideDraft',
-  kind: 'high',                  // いま受けたドラフトの種類（'high' | 'university'。社会人はこの局面にならない）
+  kind: 'high',                  // いま受けたドラフトの種類（'high' | 'university'。M9：高卒社会人の3・4年目の指名漏れで
+                                 // 戦力外でなかったときは 'workHigh'。ほかの社会人のドラフトはこの局面にならない）
   drafted: true,                 // 指名されたか
   rank: 3,                       // 指名順位 1〜6。指名漏れは null
-  options: ['join', 'refuse'],   // 指名されたら ['join', 'refuse']、指名漏れなら ['retire', 'continue']（この並びで画面に出す）
+  options: ['join', 'refuse'],   // 指名されたら ['join', 'refuse']、指名漏れなら ['retire', 'continue']（この並びで画面に出す）。
+                                 // M9：高卒社会人の3・4年目は指名漏れだけがこの局面になり ['retire', 'continue']
   nextRoute: 'university',       // refuse・continue のときに進む段階（'university' | 'workHigh' | 'workUniv'）。
-                                 // 高校はドラフトのときの総合が draft.universityThreshold 以上なら university、未満なら workHigh（D-030）
+                                 // 高校はドラフトのときの総合が draft.universityThreshold 以上なら university、未満なら workHigh（D-030）。
+                                 // M9：高卒社会人の3・4年目は null（段階は変わらない）
+  nextYear: null,                // M9：continue で同じ段階の次の年へ進むとき、その学年（高卒社会人の3年目なら 4）。段階が変わるときは null
+  release: null,                 // M9：高卒社会人の3・4年目で、そのドラフトのあとの戦力外の判定（ReleaseCheck。released は false）。
+                                 // 高校・大学は null
   overall: 51.3,                 // nextRoute を決めた総合（ドラフトのときの総合。小数のまま）
   threshold: 50,                 // 高校のときだけ draft.universityThreshold。大学は null
   joinBonus: 2,                  // 入団時の伸びの量（D-056。config.draft.joinBonusByRank の値。モードの補正・半減・上限の前）。指名漏れは null
@@ -333,18 +368,23 @@ flowchart LR
 ```
 
 - `join`：入団時の伸び（D-056）を当てて `result` へ。`state.result` に SavedPlayer が入る
+- M9（T-910、PO が受け入れ。D-079）：高卒社会人の3・4年目のドラフトで指名されて入団したときは、段階の途中でも `stageEnded` を出さない（`draft` → `draftDecision`〔`auto: true`、`join`〕→ `draftBonus` → `gameEnded`。段階の記録は `drafts` に足した時点のもの）。`stageEnded` を段階の途中で出すのは、戦力外と「やめる」で終わるときだけ
 - `refuse`・`continue`：`routeDecided` を出して、`nextRoute` の段階の進学先選び（`phase: 'school'`）へ。拒否しても伸びない
-- `retire`：保存せずに `result` へ（`state.result` は null）
-- 社会人のドラフト（`workHigh`・`workUniv`）は最後なので選択はない。`draft` の行動のあと、指名なら `join`、指名漏れなら `retire` と同じ流れで `result` まで進む
+- `continue`（M9、高卒社会人の3・4年目）：`routeDecided` は出さず、同じ段階の次の年（`nextYear`）の年の始めへ進んで `phase: 'spin'` で止まる（進学先は選び直さない。所属・立場・ゾーンはそのまま）
+- `retire`：保存せずに `result` へ（`state.result` は null）。M9：高卒社会人の3・4年目の `retire` は段階の途中なので、`gameEnded` の前に `stageEnded` を出す（`ending.reason: 'quit'`）
+- 社会人のドラフト（`workHigh`・`workUniv`）で指名されたら選択はなく、`join` と同じ流れで `result` まで進む（拒否できない）。最後のドラフト（`final: true`。高卒社会人の5年目、大卒社会人の2年目）の指名漏れは、選択なしで `retire` と同じ流れ（`ending.reason: 'lastDraft'`）。M9：高卒社会人の3・4年目の指名漏れは、先に戦力外の判定（`releaseCheck`）をし、戦力外なら選択なしで引退（`ending.reason: 'released'`）、残ったら `draftChoice`（`['retire', 'continue']`）で止まる
 
 ```js
 SchoolOffer = {
   index: 0,
   school: School,                // 入学したらこの School になる（名前も決まっている）
   regularBase: 50,               // レギュラーの基準の総合（段階の基準 + 学校の加減）。確定の学校は null
-  regularChance: 0.27,           // いまの総合でのレギュラー確率の目安（確定の学校は 1）。9節 regularChance と同じ値
+  regularChance: 0.27,           // いまの総合でのレギュラー確率の目安（確定の学校は 1）。9節 regularChance と同じ値（roleChances.regular と同じ）
   growthRegular: 1.4,            // 練習での伸び（レギュラー）。貧乏校は null（毎年抽選）
-  growthBench: 0.3,              // 練習での伸び（控え）。貧乏校は null
+  growthBench: 0.9,              // 練習での伸び（M9：ベンチ入り。M8 までは「控え」）。貧乏校は null
+  growthOut: 0.3,                // M9：練習での伸び（ベンチ外）。貧乏校は null
+  benchBase: 42,                 // M9：ベンチ入りの基準の総合（regularBase + schools.benchOffset）。確定の学校とベンチ入りの判定がないとき（参照モード）は null
+  roleChances: { regular: 0.27, bench: 0.61, out: 0.12 },  // M9：いまの総合でのその年の立場の確率の目安（9節 roleChances と同じ値。和は1。確定の学校は { regular: 1, bench: 0, out: 0 }）
   scout: 2,                      // スカウト補正
   tournamentFromYear: 1,         // 公式戦に出られる最初の学年（D-021 を当てはめたあと）
   tournamentDist: [0.30, 0.30, 0.25, 0.10, 0.05],  // 勝ち上がりやすさ（チームメイト補正の前）
@@ -367,9 +407,11 @@ SchoolOffer = {
 
 `regularCheck` を出す条件：
 
-- レギュラーの決まっていない学校（`regularOffset` が数値）で、まだレギュラーでない年は毎年
+- レギュラーの決まっていない学校（`regularOffset` が数値）で、まだレギュラーでない年は毎年（M9：ベンチ入りの年の翌年も、まずレギュラーを判定する）
 - レギュラー確定の学校（`rising`、`poor`）は、1年目に1回だけ `guaranteed: true` で出す
-- 小学（`kids`）では出さない
+- ~~小学（`kids`）では出さない~~ → M9（D-074）：小学の少年野球チームも判定する（`regularOffset: 0`、基準 `schools.regularBase.elementary`）。小1から毎年、レギュラーになるまで出る
+
+立場の判定（M9、D-074・D-078）：レギュラーの判定（確率 = 1 / (1 + exp(−(総合 − 基準) / regularLogisticScale))）に外れたら、ベンチ入りを基準 + `schools.benchOffset`（−8）で同じ式で判定し、それも外れたらベンチ外。レギュラーは一度取れば段階の終わりまで外れない（その年から `regularCheck` を出さない）。`schools.benchOffset` が null（参照モード）ならベンチ入りの判定をせず、レギュラーに外れたらベンチ外。立場は `career.role` と、その年の `YearRecord.role` に入る
 
 ドパゾーンの判定（参照シミュレーションと同じ）：ゾーン中なら 50% で続く（最長3年）、続かなければ終わる（その年は入り直しの判定をしない）。ゾーン外ならモードの確率（ゾーン体質なら2倍）で入る。
 
@@ -377,18 +419,18 @@ SchoolOffer = {
 
 1. `spin`（リールごとの役と伸び。ケガがちで全部伸びなしの年は `injured: true`）
 2. 超特大以上のリールで「〇〇の才」を得たら `abilityGained`（`source: 'homeRun'`）。5つ持っていたら `abilityMissed`
-3. この年に大会があり、レギュラーで、出場できる学年なら `phase: 'tournament'` で止まる
-4. 大会がある年なのに出られないときは `tournamentSkipped` を出し、「年の終わり」へ
+3. この年に大会があり、レギュラーかベンチ入り（M9）で、出場できる学年なら `phase: 'tournament'` で止まる
+4. 大会がある年なのに出られないとき（ベンチ外、新設でまだ出られない学年）は `tournamentSkipped` を出し、「年の終わり」へ
 5. 大会がない年（小1〜小5）は、そのまま「年の終わり」へ
 
 ### 大会（`playTournament`）
 
-1. `tournament`（結果の段、伸び、下剋上、本番に弱いで下がったか）
+1. `tournament`（結果の段、伸び、下剋上、本番に弱いで下がったか。M9：ベンチ入りは伸びに `tournament.bench.growthMult`〔0.5〕をかけ、その大会のスカウト点に `scoutMult`〔0.5〕をかける）
 2. 「年の終わり」へ
 
 ### 年の終わり（エンジンが自動で行う）
 
-段階の最終年でなければ、次の年の「年の始め」へ。最終年なら次の順：
+段階の最終年でなければ、次の年の「年の始め」へ（M9：社会人は下の「社会人の年の終わり」）。最終年なら次の順：
 
 1. 節目の段階（`elementary`、`junior`、`high`、`university`）なら `milestone`、続いて
     1. 克服：マイナス能力ごとに 20% で `abilityLost`（`reason: 'overcome'`）
@@ -399,17 +441,25 @@ SchoolOffer = {
 4. その段階にドラフトがあれば `phase: 'draft'` で止まる（節目の抽選はドラフトより前に済ませる。高3・大学4年の節目で得た特殊能力はスカウト評価に入る。D-026 で決定）
 5. ドラフトがなければ、次の段階の進学先を選ぶ `phase: 'school'` で止まる（小学の次は中学、中学の次は高校）
 
+社会人の年の終わり（M9、D-075・D-076・D-078。`workHigh`・`workUniv` で、段階の最終年でない年）：
+
+1. その学年が `timeline.stages[stage].draftYears` にある（高卒社会人の3・4年目）なら、段階を終えずに（`milestone`・`stageEnded` を出さずに）`phase: 'draft'` で止まる（pending の `final: false`）。戦力外の判定はドラフトのあと（下の「ドラフト」）
+2. ドラフトのない年（高卒社会人の1・2年目、大卒社会人の1年目）は戦力外の判定をして `releaseCheck` を出す。基準は `draft.release.thresholds[stage][year − 1]` にモードの補正 `draft.release.modeShift[mode]`（接待 −6・超接待 −9。D-079）を足した値（配列にない学年は判定しない。`releaseCheck` も出さない）。総合が基準未満なら戦力外：`stageEnded` → `gameEnded`（`ending: 'retired'`、`reason: 'released'`）→ `phase: 'result'`。残ったら次の年の「年の始め」へ
+3. 段階の最終年（高卒社会人の5年目、大卒社会人の2年目）は上の「最終年」の流れ（社会人は節目の段階でないので `milestone` はない → `stageEnded` → `phase: 'draft'`、pending の `final: true`）。戦力外の判定はしない
+
 ### ドラフト（`draft`）（M6 で変更。D-053〜D-057）
 
-1. `draft`（指名されたか、順位、スカウト評価の内訳。球団はない〔D-057〕）
+1. `draft`（指名されたか、順位、スカウト評価の内訳、M9：`year`。球団はない〔D-057〕）。段階の記録の `drafts` の末尾に足し、`draft` も同じものにする
 2. 高校・大学のドラフト：`phase: 'draftChoice'` で止まる（6節の pending）
-3. 社会人（`workHigh`、`workUniv`）のドラフト：選択なしで、指名なら下の「入団」、指名漏れなら下の「引退」へ（`draftDecision` は `auto: true`）
+3. 社会人（`workHigh`、`workUniv`）のドラフト：指名なら選択なしで下の「入団」（`draftDecision` は `auto: true`）。最後のドラフト（`final: true`）の指名漏れは選択なしで下の「引退」（`auto: true`、`ending.reason: 'lastDraft'`）
+4. M9：高卒社会人の3・4年目（`final: false`）の指名漏れは、続けて戦力外の判定（`releaseCheck`）をする。戦力外なら `draftDecision`（`auto: true`、`retire`）→ `stageEnded` → `gameEnded`（`reason: 'released'`）→ `phase: 'result'`。残ったら `phase: 'draftChoice'`（`options: ['retire', 'continue']`、`nextRoute: null`、`nextYear`、`release`）で止まる
 
 ### ドラフトのあとの選択（`decideDraft`）（M6、D-054）
 
 - 入団（`join`）：`draftDecision`（`choice: 'join'`）→ `draftBonus`（入団時の伸び。D-056）→ `gameEnded`（`ending: 'joined'`）→ `phase: 'result'`
 - 拒否して進む（`refuse`）・進む（`continue`）：`draftDecision` → `routeDecided`（`reason: 'refused' | 'undrafted'`。進む先は pending の `nextRoute`。高校は総合が `draft.universityThreshold` 以上なら `university`、未満なら `workHigh`。大学は `workUniv`）→ `phase: 'school'`
-- 引退（`retire`）：`draftDecision` → `gameEnded`（`ending: 'retired'`）→ `phase: 'result'`
+- 引退（`retire`）：`draftDecision` → `gameEnded`（`ending: 'retired'`、`reason: 'quit'`）→ `phase: 'result'`。M9：高卒社会人の3・4年目は段階の途中なので `draftDecision` → `stageEnded` → `gameEnded`
+- 続ける（M9、高卒社会人の3・4年目の `continue`）：`draftDecision` → 次の年の「年の始め」（`yearStarted`、`regularCheck`…）→ `phase: 'spin'`。`routeDecided` は出さない
 
 入団時の伸び（D-056）：`config.draft.joinBonusByRank[rank − 1]` にモードの成長の補正（`modes[mode].growthMult`）をかけた値を全能力に足す。能力ごとに、伸ばす前の値が80以上なら半分（`slot.applyGain` と同じ。D-018・D-027。伸びしろ無限は半分にしない）、モードの上限で切る。モードの成長の補正はかける（PO の決定）。チームメイトと成長型の倍率はかけない。拒否したときは伸びない。参照モードでは0（`configPatches.reference`）。
 
@@ -424,12 +474,13 @@ SchoolOffer = {
 | `createPlayer` | 選手の抽選 |
 | `back`（M8） | 引かない（乱数の状態は戻った先の state のもの） |
 | `chooseTeammates` | 地元チームの名前 → 小1の年の始め |
-| 年の始め | レギュラー → ゾーン → 当たり年 |
+| 年の始め | レギュラー →（M9：レギュラーに外れ、ベンチ入りの判定があるときだけ）ベンチ入り → ゾーン → 当たり年 |
 | `spin` | スロット（大会のない年・出られない年は、続けて年の終わりへ） |
 | `playTournament` | 大会 → 年の終わりへ |
 | 年の終わり（段階の最終年） | 節目（克服 → ひらめき → 継承）→ 次の段階の候補（ドラフトのある段階はドラフトを待つ） |
-| `draft` | 指名の判定だけ（M6：球団の抽選はなくなった。D-057） |
-| `decideDraft` | `refuse`・`continue` のとき次の段階の候補。`join`・`retire` は引かない（入団時の伸びは乱数を使わない） |
+| 年の終わり（M9：社会人の最終年でない年） | 戦力外の判定は引かない。残ったら次の年の始め |
+| `draft` | 指名の判定だけ（M6：球団の抽選はなくなった。D-057。M9：戦力外の判定は引かない） |
+| `decideDraft` | `refuse`・`continue` のとき次の段階の候補。`join`・`retire` は引かない（入団時の伸びは乱数を使わない）。M9：高卒社会人の `continue` は候補を引かず、次の年の始め |
 
 ### 各行動の events の例
 
@@ -445,7 +496,12 @@ SchoolOffer = {
 | `playTournament`（段階の最終年） | `tournament`、`milestone`、`abilityLost`…、`abilityGained`…、`growthTypeRevealed`、`stageEnded` |
 | `draft`（高校・大学） | `draft`（ここで止まり、phase は `draftChoice`） |
 | `draft`（社会人で指名） | `draft`、`draftDecision`（`auto: true`、`join`）、`draftBonus`、`gameEnded` |
-| `draft`（社会人で指名漏れ） | `draft`、`draftDecision`（`auto: true`、`retire`）、`gameEnded` |
+| `draft`（社会人で指名漏れ。M9：最後のドラフト） | `draft`、`draftDecision`（`auto: true`、`retire`）、`gameEnded`（`reason: 'lastDraft'`） |
+| `draft`（M9：高卒社会人の3・4年目で指名漏れ、残った） | `draft`、`releaseCheck`（`released: false`。ここで止まり、phase は `draftChoice`） |
+| `draft`（M9：高卒社会人の3・4年目で指名漏れ、戦力外） | `draft`、`releaseCheck`（`released: true`）、`draftDecision`（`auto: true`、`retire`）、`stageEnded`、`gameEnded`（`reason: 'released'`） |
+| `spin`・`playTournament`（M9：社会人のドラフトのない年の終わり） | …、`releaseCheck`、（残ったら）`yearStarted`…／（戦力外なら）`stageEnded`、`gameEnded`（`reason: 'released'`） |
+| `decideDraft`（M9：高卒社会人の `continue`） | `draftDecision`、`yearStarted`、（あれば）`regularCheck`・`zone`・`poorLuck` |
+| `decideDraft`（M9：高卒社会人の `retire`） | `draftDecision`、`stageEnded`、`gameEnded`（`reason: 'quit'`） |
 | `decideDraft`（`join`） | `draftDecision`、`draftBonus`、`gameEnded` |
 | `decideDraft`（`refuse`・`continue`） | `draftDecision`、`routeDecided` |
 | `decideDraft`（`retire`） | `draftDecision`、`gameEnded` |
@@ -466,20 +522,21 @@ SchoolOffer = {
 | `wentBack`（M8） | `from`（戻る前の phase）、`to`（戻ったあとの phase） | `back` で1つ前の局面に戻った（D-070） |
 | `stageStarted` | `stage`、`school`（School） | 段階が始まった |
 | `yearStarted` | `stage`、`year`、`spin`、`grade`（`'小1'` など。10節 `gradeLabel`） | 年が始まった |
-| `regularCheck` | `chance`（0〜1）、`success`、`guaranteed` | レギュラー判定（7節の条件） |
+| `regularCheck` | `chance`（0〜1）、`success`、`guaranteed`、M9：`role`（判定のあとの立場 `'regular' \| 'bench' \| 'out'`）、`benchChance`（ベンチ入りの判定の確率。レギュラーを取った・確定・ベンチ入りの判定がないときは null）、`benchSuccess`（ベンチ入りの判定の結果。判定しなかったら null）、M9 の追加（T-918、D-081）：`prevRole`（同じ段階の前の年の立場。段階の最初の年は null） | 立場の判定（7節の条件。M9：小学でも出る）。年の初めの発表を出すかは 13節「テストプレイの反映」 |
 | `zone` | `status: 'enter' \| 'continue' \| 'end'`、`years`（続いている年数。end は 0）、`cause: 'roll' \| 'jackpot'`（enter のときだけ。ほかは null） | ドパゾーンに入った、続いた、終わった |
 | `poorLuck` | `luck`（`'jackpot' \| 'normal' \| 'bust'`）、`growthMult`、`zone`（大当たりでゾーン突入なら true） | 貧乏校のその年 |
-| `spin` | 下記 Reel の配列 `reels`、`injured`、`zone`、`mult`、`multParts` | スピンした |
-| `tournamentSkipped` | `reason: 'notRegular' \| 'notYet'`（notYet は新設で公式戦にまだ出られない） | 大会の年なのに出られなかった |
+| `spin` | 下記 Reel の配列 `reels`、`injured`、`zone`、`mult`、`multParts`、M9 の追加（T-918、D-081）：`stage`・`year`・`grade`（スピンした年。`yearStarted` と同じ値）、`role`（その年の立場）、`multInfo`（倍率の内訳の元。下記） | スピンした。`stage`・`year`・`grade`・`role` は「スピンした年」の値（events の後ろに次の年の `yearStarted` が続いても、state はもう次の年なので、画面は結果を見せている間これを出す。U10） |
+| `tournamentSkipped` | `reason: 'notRegular' \| 'notYet'`（notYet は新設で公式戦にまだ出られない。M9：notRegular は「ベンチ外で出られない」の意味。id は変えない） | 大会の年なのに出られなかった |
 | `tournament` | 下記 | 大会を戦った |
 | `milestone` | `stage` | 節目の抽選を始める（ひらめき・克服・継承の演出の区切り） |
 | `growthTypeRevealed` | `growthType` | 成長型が分かった（中学の終わり） |
-| `stageEnded` | `stage`、`bestTier`（-1〜4）、`tournamentScout` | 段階が終わった |
-| `draft` | DraftResult の全項目（`team` はない〔D-057〕。`decision` は null） | ドラフト判定をした |
-| `draftDecision`（M6） | `kind`（ドラフトの種類）、`choice`（`'join' \| 'refuse' \| 'retire' \| 'continue'`）、`drafted`、`rank`（1〜6、指名漏れは null）、`auto`（社会人のドラフトで自動で決まったら true） | ドラフトのあとの選択が決まった（D-054） |
+| `stageEnded` | `stage`、`bestTier`（-1〜4）、`tournamentScout` | 段階が終わった（M9：社会人で戦力外になった・3・4年目の指名漏れのあとにやめたときは、段階の途中でも `gameEnded` の前に出す） |
+| `draft` | DraftResult の全項目（`team` はない〔D-057〕。`decision` は null。M9：`year`） | ドラフト判定をした |
+| `releaseCheck`（M9） | ReleaseCheck の全項目（`stage`、`year`、`age`、`overall`、`threshold`、`released`） | 社会人の年の終わりの戦力外の判定（D-076。7節の条件）。`released: true` なら続けて引退の流れ |
+| `draftDecision`（M6） | `kind`（ドラフトの種類）、`choice`（`'join' \| 'refuse' \| 'retire' \| 'continue'`）、`drafted`、`rank`（1〜6、指名漏れは null）、`auto`（社会人のドラフトで自動で決まったら true。M9：戦力外の引退も true）、M9：`year`（そのドラフトの学年） | ドラフトのあとの選択が決まった（D-054） |
 | `draftBonus`（M6） | `rank`、`amount`（`joinBonusByRank` の値。モードの補正・半減・上限の前）、`mult`（モードの成長の補正 `modes[mode].growthMult`）、`growth`（`amount × mult`。全能力に足す前の伸び。半減・上限の前。pending と Ending の `joinGrowth` と同じ値）、`gains`（能力ごとに実際に足した量。半減と上限のあと）、`halved`（半減がかかった能力の識別子の配列）、`capped`（上限で切られた能力の識別子の配列）、`overallBefore`、`overallAfter` | 入団時の伸び（D-056）。`join` のときだけ（値が0でも出す） |
 | `routeDecided` | `from`（`'high' \| 'university'`）、`next`（`'university' \| 'workHigh' \| 'workUniv'`）、`overall`（判定に使った総合）、`threshold`（高校のときだけ。大学は null）、`reason`（M6：`'refused'` 指名を拒否した / `'undrafted'` 指名されずに進んだ） | 次の進路が決まった（進む先は自動） |
-| `gameEnded` | `ending`（`'joined' \| 'retired'`）、`saved`（joined なら true）、`route`（最後に受けたドラフトの種類）、`drafted`、`draftRank`（1〜6、null） | 1プレイが終わった。このあと `state.ending` が入り、入団なら `state.result` も入る |
+| `gameEnded` | `ending`（`'joined' \| 'retired'`）、`saved`（joined なら true）、`route`（最後に受けたドラフトの種類）、`drafted`、`draftRank`（1〜6、null）、M9：`reason`（`'joined' \| 'quit' \| 'lastDraft' \| 'released'`）、`release`（戦力外なら ReleaseCheck、ほかは null） | 1プレイが終わった。このあと `state.ending` が入り、入団なら `state.result` も入る |
 
 ```js
 // spin イベント
@@ -503,9 +560,23 @@ SchoolOffer = {
   mult: 1.2,                  // 伸びにかかった倍率の積（80以上の半減は含まない）
   multParts: {                // mult の内訳（すべて掛け算）
     growthType: 1.0,          // 成長型（伸び悩みの −0.1 を引いたあと）
-    school: 1.1,              // 練習での伸び（レギュラー / 控え。貧乏校は当たり年の倍率）
+    school: 1.1,              // 練習での伸び（M9：レギュラー / ベンチ入り / ベンチ外。貧乏校は当たり年の倍率）
     teammates: 1.09,          // 1 + 成長ボーナス合計
     mode: 1.0,                // モードの成長の補正
+  },
+  // M9 の追加（T-918、D-081。乱数は引かない）
+  stage: 'high', year: 2, grade: '高2',   // スピンした年
+  role: 'regular',            // その年の立場（'regular' | 'bench' | 'out'）
+  multInfo: {                 // 伸びの倍率の内訳の元（view.growthBreakdown が読む）
+    schoolType: 'public',     // その年の学校の種類（小学は 'kids'）
+    role: 'regular',          // その年の立場（上と同じ）
+    poorLuck: null,           // 貧乏校の年の運 'jackpot' | 'normal' | 'bust'。貧乏校でなければ null
+    growthType: 'normal',     // 成長型の識別子（まだ分かっていない年も入る。画面で名前を出すかは 13節）
+    growthTypeBase: 1.0,      // 成長型の倍率（伸び悩みを引く前）
+    plateau: 0,               // 伸び悩みで足した値（−0.1 か 0）。growthTypeBase + plateau = multParts.growthType
+    teammateBonus: 0.09,      // 成長ボーナスの合計（上限のあと。multParts.teammates − 1）
+    mode: 'normal',
+    zone: true,               // ドパゾーン中か（倍率ではなく役の出やすさに効く）
   },
 }
 
@@ -521,7 +592,10 @@ SchoolOffer = {
   naturalTier: 4,             // 本番に弱いで下がる前の段（下がっていなければ tier と同じ）
   choked: true,               // 本番に弱いで1段下がったか
   upset: false,               // 下剋上（貧乏校）で伸びとスカウト点が2倍になったか（地方で敗退なら false）
-  growth: 4,                  // 全能力に足す前の伸び（段の伸び × 下剋上 × モードの補正）
+  role: 'regular',            // M9：'regular' | 'bench'（ベンチ入りは控えとして出た）
+  roleMult: 1,                // M9：立場の倍率（ベンチ入りは tournament.bench.growthMult。伸びにかかる）
+  scout: 3,                   // M9：この大会のスカウト点（段のスカウト点 × 下剋上 × ベンチ入りなら tournament.bench.scoutMult）
+  growth: 4,                  // 全能力に足す前の伸び（段の伸び × 下剋上 × モードの補正 × M9：立場の倍率）
   gains: { contact: 4, power: 2, … },  // 能力ごとに実際に足した量（80以上の半減と上限のあと）
   bestTier: 4,                // この段階の最高成績（この大会を含む）
 }
@@ -539,8 +613,11 @@ SchoolOffer = {
 | `teammateMatch(player, savedPlayer, config?)`（M8、D-068） | TeammateMatch（下記）。`player` に `kind`・`position`（文字）がないとき、`savedPlayer` が null・undefined・object でないときは Error を投げる（T-801、PO が受け入れ。D-073） | チームメイト選択のカードの相性と、かけたあとのボーナス |
 | `teammateBonusTotalFor(player, savedPlayers, config?)`（M8） | 数（0〜0.15） | チームメイト選択の「合計」表示。各人の `teammateMatch(...).bonus` の和に上限 `teammates.bonusCap` をかける。`chooseTeammates` のあとの `state.teammateBonus` と同じ値（sim の固定値がないとき）。重複の検査はしない（拒むのは `step`） |
 | `regularChance(overall, schoolType, stage, config?)` | 0〜1（確定の学校は 1） | 進学先カードの目安 |
+| `roleChances(overall, schoolType, stage, config?)`（M9、D-074） | `{ regular, bench, out }`（その年の立場の確率。和は1）。`regular` = `regularChance`、`bench` = (1 − regular) × ベンチ入りの判定の確率（基準 + `schools.benchOffset`）、`out` = 残り。確定の学校は `{ regular: 1, bench: 0, out: 0 }`。ベンチ入りの判定がないとき（参照モード）は `bench: 0` | 進学先カードの「レギュラー◯%・ベンチ入り◯%」の目安（SchoolOffer の `roleChances` と同じ値） |
+| `releaseThreshold(stage, year, mode?, config?)`（M9、D-076・D-079） | 数か null。`draft.release.thresholds[stage][year − 1]` に、`mode` があれば `draft.release.modeShift[mode]`（通常 0、接待 −6、超接待 −9。PO の決定、仮）を足した値。`mode` を省く・null なら補正なし。判定しない段階・学年は null。3番目の引数が object なら config として読む（`draftChance` などと同じ。T-910、PO が受け入れ） | 社会人のプレイ画面などで「今年の終わりの基準」を出すとき（出すかは dev-ui の裁量） |
 | `scoutBreakdown(state, config?)` | ScoutBreakdown | ドラフト会議・プレイ画面の内訳表示 |
-| `draftChance(scoutTotal, draftKind, mode, config?)` | 0〜1 | 内訳表示の「指名確率の目安」 |
+| `scoutOutlook(state, config?)`（M9 の追加、T-918。U9・U2、D-081） | ScoutOutlook（下記）か null | プレイ画面の上の帯の「注目度」と大学進学の目安。ドラフト会議の演出を短くするかの判断（`level === 'none'`）。乱数は引かない |
+| `draftChance(scoutTotal, draftKind, mode, age?, config?)` | 0〜1 | 内訳表示の「指名確率の目安」。M9：`age`（そのドラフトの年齢。`pending.age` を渡す）で年齢ごとのライン（`draft.linesByAge`）を使う。`age` を省く・null なら `draft.lines[draftKind]`（最初のドラフトのライン） |
 | `toSavedPlayer(state, config?)` | SavedPlayer または null | `phase: 'result'` の state から保存データを作る（`state.result` と同じもの）。引退（`state.ending.type === 'retired'`）と、まだ終わっていない state では null（M6、D-053） |
 | `kind` | `'real'` | 本物のエンジンの印（15節） |
 
@@ -564,7 +641,7 @@ ScoutBreakdown = {
   average: 58.2,         // 全能力の平均
   top2: 71.5,            // 上位2能力の平均
   base: 64.85,           // average × 0.5 + top2 × 0.5
-  tournament: 3,         // 大会の実績（その段階の最高成績のスカウト点 × 下剋上。未出場は −3）
+  tournament: 3,         // 大会の実績（M9：その段階で出た大会ごとのスカウト点〔段 × 下剋上 × ベンチ入りなら0.5〕の最大。未出場は −3。4節）
   school: 2,             // 学校のスカウト補正
   abilities: 1.5,        // 特殊能力の補正の合計（スカウト注目株の+2を含む）
   total: 71.35,          // 合計（ドラフト判定に使う値）
@@ -573,7 +650,25 @@ ScoutBreakdown = {
 
 - `teammateBonusTotal` は、各人の `bonus`（頼れる先輩の+2%を含む）を足して上限 `teammates.bonusCap` をかける（D-020）
 - `teammateMatch`（M8、D-068）：`player` は自分（`state.player`。`kind` と `position` を読む）。`position` が同じなら `'same'`（投手の守備位置は `'pitcher'` 1つなので、速球派・技巧派によらず同じ）、`kind` が同じで `position` が違えば `'otherField'`（野手どうしだけ）、`kind` が違えば `'cross'`。`player` が null などで読めないときは例外（`Error`）。倍率は1人あたりのボーナス（ランクの値＋頼れる先輩）全体にかける。継承率の「同じポジション +10%」（`inheritProb`）は M8 でも変えない
-- `scoutBreakdown(state)` は、いまの段階（`state.career.stages` の最後）について計算する。段階の途中なら「その時点で一度も出ていなければ −3」として計算する
+```js
+ScoutOutlook = {             // M9 の追加（T-918、D-081）
+  stage: 'high',             // いまの段階
+  draftKind: 'high',         // 次に受けるドラフトの種類
+  year: 3,                   // そのドラフトの学年（高卒社会人は いまの学年以上で最も近い draftYears の値）
+  age: 18,                   // そのドラフトの年齢（draftChance に渡す年齢）
+  chance: 0.07,              // いまの scoutBreakdown(state).total でそのドラフトを受けたときの指名の確率の目安（draftChance と同じ値）
+  level: 'none',             // 'none' | 'watch' | 'strong' | 'sure'（config.scout.outlook の上から順に、chance が minChance 以上の最初の行）
+  label: '圏外',             // その行の label（'圏外' | '注目' | '有力' | '当確'）
+  university: {              // 高校の間だけ（ほかの段階は null）。大学進学の目安
+    threshold: 50,           // config.draft.universityThreshold
+    overall: 46.2,           // いまの総合（小数）
+    reached: false,          // overall >= threshold
+  },
+}
+```
+
+- `scoutOutlook(state)`（M9 の追加）：`state.phase` が `'result'` のとき、いまの段階にドラフトがない（小学・中学）とき、その段階に残りのドラフトがないときは null。`phase: 'draft'` のときは pending のドラフト（`pending.year`・`pending.age`）について出す。`level` のしきい値は `config.scout.outlook`（PM の案を PO が受け入れた値。D-082 (2)：当確 0.95、有力 0.5、注目 0.1、それ未満は圏外）。段階の途中は `scoutBreakdown` と同じく大会の実績が「未出場 −3」で入るので、年の初めは低めに出る（目安であることを画面で言う）
+- `scoutBreakdown(state)` は、いまの段階（`state.career.stages` の最後）について計算する。段階の途中なら「その時点で一度も出ていなければ −3」として計算する（M9：高卒社会人の3・4年目のドラフトもこの値で判定する）
 - 伸びしろ補正は保存時に決まる（11節）。`teammateEval` は保存データの `potentialAdjust` をそのまま使う
 
 ## 10. 表示の補助関数（`Dopa.view`）
@@ -587,12 +682,14 @@ ScoutBreakdown = {
 | `overall(stats)` | 全能力の平均（小数。規則で使う値と同じ） | |
 | `overallRank(stats, config?)` | 総合のランク | |
 | `velocityKmh(v, config?)` | 整数 km/h。`Math.min(160, Math.floor(110 + v × 0.5))` | 40 → 130 |
-| `gradeLabel(stage, year, config?)` | `'小1'`〜`'小6'`、`'中1'`〜`'中3'`、`'高1'`〜`'高3'`、`'大1'`〜`'大4'`、`'社会人1年目'`〜 | |
+| `gradeLabel(stage, year, config?)` | `'小1'`〜`'小6'`、`'中1'`〜`'中3'`、`'高1'`〜`'高3'`、`'大1'`〜`'大4'`、`'社会人1年目'`〜（M9：高卒社会人は `'社会人5年目'` まで） | |
+| `roleLabel(role, config?)`（M9） | 立場の名前（`config.schools.roles[role].label`）。知らない値はそのまま文字にする（`null` を渡すと文字の `'null'`。M8 までの古い選手〔`careerRoles` が null〕や `role` のない古い state では呼ばない。D-083） | `'regular'` → `'レギュラー'`、`'bench'` → `'ベンチ入り'`、`'out'` → `'ベンチ外'` |
+| `endingLabel(ending, config?)`（M9） | 終わり方の文（`config.draft.endingLabels[ending.reason]`）。`ending` は `state.ending`（`reason` がない古い形は `type` から：joined → 入団、retired → 引退の既定の文） | `{ reason: 'released' }` → `'戦力外で引退'`、`'quit'` → `'引退を選んだ'`、`'lastDraft'` → `'指名されず引退'`、`'joined'` → `'入団'`、`reason` のない古い形の引退 → `endingLabels.retired`（`'引退'`）（PO の決定。T-910、D-079）。`ending` が null（まだ終わっていない state など）だと文字の `'undefined'` になるので、`state.ending` があるときだけ呼ぶ（D-083） |
 | `abilityLabel(id, config?)` | 特殊能力の名前（`talent:power` → `'長打の才'`） | |
 | `abilityKind(id, config?)` | `'talent' \| 'rare' \| 'minus'` | |
 | `versionLabel(config?)`（M7） | `'ver ' + config.meta.version`（`config.meta.versionPrefix` + `version`） | `'ver 0.1'`（タイトル、遊び方の末尾） |
 | `outcomeLabel(id, config?)`（M7） | 役の格の名前（`config.slot.outcomes` の `label`）。知らない id はそのまま文字にする | `'homeRun'` → `'超特大'` |
-| `reelLine(reel, position, config?)`（M7、D-062） | リールの「今年の成績」`{ stat, outcome, grade, metric, value, mark, text }`。`reel` は `spin` イベントのリール（`stat`・`outcome`・`gain`・`after` を読む）、`position` は `state.player.position`。`grade` は格の名前、`metric` は指標の名前（小さく出す）、`value` は成績（大きく出す）、`mark` は `''`・`'！'`・`'！！'`（`config.slot.outcomes[i].mark`）、`text` は `metric + ' ' + value + mark`。成績は `config.slot.reelStats` の表を役の並びの番号で引く（能力の値やランクとは関係しない）。守備位置ごとの表 `reelStats.byPosition[position][stat]` があればそれを使い、なければ `reelStats.byStat[stat]`（いまあるのは捕手の肩力 `byPosition.catcher.arm` だけ。T-701 で一般化、PO が受け入れ）。球速（`velocity`）だけは `value` が `velocityKmh(reel.after) + 'km/h'`、`metric` は `reel.gain > 0` なら `reelStats.byStat.velocity.metric`（「最速更新」）、そうでなければ `metricNoGain`（「最速」。D-065） | ミートの大 → `{ metric: '打率', value: '3割', mark: '！', text: '打率 3割！' }`、球速の中で after 56 → `{ metric: '最速更新', value: '138km/h', mark: '', … }` |
+| `reelLine(reel, position, role?, config?)`（M7、D-062。M9 の追加で `role`、T-918） | リールの「今年の成績」`{ stat, outcome, grade, metric, value, mark, text }`。**M9 の追加（U7・U10、D-081）**：`role`（その年の立場。`spin` イベントの `role` を渡す）が `'out'`（ベンチ外）なら、どの能力（球速も）も `metric` は `config.slot.reelStats.practiceMetric`（「練習」）、`value` は格の名前（`grade` と同じ）、`text` は `'練習 特大！'` の形（試合の成績は出さない）。`role` を省く・null・`'regular'`・`'bench'` なら下のとおり。3番目の引数が object なら config として読む（M7 の呼び方 `reelLine(reel, position, config)` も動く）。球速の `metric` は、`velocityKmh(reel.after) > velocityKmh(reel.before)`（km/h の表示〔切り捨て〕が上がった）ときだけ「最速更新」、それ以外は「最速」（`reel.before` がないときは M7 のとおり `reel.gain > 0`）。M7 の説明：`reel` は `spin` イベントのリール（`stat`・`outcome`・`gain`・`after` を読む）、`position` は `state.player.position`。`grade` は格の名前、`metric` は指標の名前（小さく出す）、`value` は成績（大きく出す）、`mark` は `''`・`'！'`・`'！！'`（`config.slot.outcomes[i].mark`）、`text` は `metric + ' ' + value + mark`。成績は `config.slot.reelStats` の表を役の並びの番号で引く（能力の値やランクとは関係しない）。守備位置ごとの表 `reelStats.byPosition[position][stat]` があればそれを使い、なければ `reelStats.byStat[stat]`（いまあるのは捕手の肩力 `byPosition.catcher.arm` だけ。T-701 で一般化、PO が受け入れ）。球速（`velocity`）だけは `value` が `velocityKmh(reel.after) + 'km/h'`、`metric` は `reel.gain > 0` なら `reelStats.byStat.velocity.metric`（「最速更新」）、そうでなければ `metricNoGain`（「最速」。D-065） | ミートの大 → `{ metric: '打率', value: '3割', mark: '！', text: '打率 3割！' }`、球速の中で after 56 → `{ metric: '最速更新', value: '138km/h', mark: '', … }` |
 | `tierLabel(tier, stage, config?)`（M7、D-063） | 大会の段の名前。`config.tournament.tierLabels[stage][tier]`。`stage` がないか知らなければ `tournament.tiers[tier].label`（高校の名前）。`tier` が null・undefined・負なら `config.tournament.noTierLabel`（「出場なし」）。段の範囲外（5 以上）は `undefined`（T-701、PO が受け入れ） | `(4, 'university')` → `'春秋連覇'`、`(4, 'workHigh')` → `'前後期完全優勝'`、`(1, 'junior')` → `'地区大会ベスト8'` |
 | `teammateMatchLabel(type, config?)`（M8） | 相性と倍率の文字。`config.teammates.positionMatch[type].label + ' ×' + mult`（倍率は末尾の0を付けない）。知らない type はそのまま文字にして返す（`String(type)`。`outcomeLabel` と同じ扱い。T-801、PO が受け入れ。D-073） | `'same'` → `'同じポジション ×1.5'`、`'otherField'` → `'守備位置が違う ×0.75'`、`'cross'` → `'投手と野手 ×0.5'` |
 | `bonusText(x)`（M8） | 成長ボーナスの百分率の文字。`'+'` ＋ 百分率を小数2桁で四捨五入し末尾の0と小数点を省いた数 ＋ `'%'` | 0.045 → `'+4.5%'`、0.0075 → `'+0.75%'`、0.09 → `'+9%'`、0.13499999999999998 → `'+13.5%'`、0 → `'+0%'` |
@@ -600,6 +697,13 @@ ScoutBreakdown = {
 | `routeLabel(route, drafted, config?)` | `'高卒'`、`'大卒'`、`'高卒社会人'`、`'大卒社会人'`。`drafted` が false なら `'引退'`（16節の `draft.routeLabels`。M6 では引退の結果カード用に残す） | |
 | `draftRankLabel(rank)` | `'1位'`〜`'6位'`、null なら `'指名なし'`（M6：育成はない。D-055） | |
 | `sortPlayers(players, by)` | 並べ替えた新しい配列。`by`：`'new'`（作成の新しい順）/ `'old'` / `'eval'`（評価の高い順）/ `'overall'`（総合の高い順） | 選手名鑑 |
+| `growthBreakdown(spinEvent, config?)`（M9 の追加、T-918。U4） | `{ mult, rows }`。`mult` は `spinEvent.mult`。`rows` は内訳の行の配列 `{ id, label, mult, text, note }` で、並びは `'school'`（学校と立場。`label` は「強豪私立高・ベンチ入り」「貧乏私立高・大当たり年」の形）、`'growthType'`（成長型。伸び悩みがあれば `note` に「伸び悩み −0.1」）、`'mode'`（モード）、`'teammates'`（チームメイト。`label` に合計の `bonusText`）、ゾーン中なら `'zone'`（`mult: null`。`text` は「特大以上が出やすい」の形。倍率ではない）。`mult` が数の行の積は `spinEvent.mult` と一致する（誤差 1e-9 以内）。倍率が1の行も出す。`text` は `'×1.4'` の形（小数2桁まで、末尾の0は付けない）。文言は config（`slot.breakdownLabels`）。`multInfo` のない古いイベントでは `multParts` から作れる行だけ出す | `{ mult: 1.2, rows: [{ id: 'school', label: '公立高校・レギュラー', mult: 1.1, text: '×1.1', note: null }, …] }` |
+| `gainNote(kind, mode, config?)`（M9 の追加、T-918。U4） | 文字。`kind` が `'halved'` なら80以上の半減の意味（「能力が80以上なので伸びが半分」の形、80 は `slot.highStatThreshold`）、`'capped'` ならモードの上限の意味（「このモードの能力の上限 N に届いた」の形、N は `modes[mode].statCap`）。文言は config（`slot.gainNotes`） | リールの「半減」「上限」の札を押したとき |
+| `abilityDescription(id, config?)`（M9 の追加、T-918。U5） | 特殊能力の効果の説明の文（1行、短く）。〇〇の才は能力の名前を入れた共通の文、レア・マイナスはそれぞれの文。文言は config（`abilities.talent.description`・`abilities.rare.<id>.description`・`abilities.minus.<id>.description`）。数は config の値と矛盾しないこと（例「伸びなしが半分」は `missMult: 0.5`）。知らない id は空文字 | 特殊能力の札を押したとき、遊び方の一覧 |
+| `gradeShortLabel(stage, year, config?)`（M9 の追加、T-918。U11） | 短い学年の呼び名。社会人は `'社1'`〜（`timeline.gradeLabels.<段階>.short`）、ほかは `gradeLabel` と同じ | 上の帯・経歴など狭い所 |
+| `stageWords(stage, config?)`（M9 の追加、T-918。U11） | `{ join, choose, place }`。小学 `{ join: '入団', … }`、中学〜大学 `{ join: '入学', choose: '進学先を選ぶ', place: '進学先' }`、社会人 `{ join: '入社', choose: '所属先を選ぶ', place: '所属先' }`（`timeline.stageWords`） | 進学先選択の見出し、年の初めの発表、経歴 |
+| `schoolTypeLabel(type, stage, config?)`（M9 の追加、T-918。U11） | 学校の種類の段階ごとの呼び名（`config.schools.names[type][時期]`、小学は少年野球チームの名前）。School の `label` と同じ値 | 画面で種類の呼び名を揃える（進学先カード・上の帯・経歴・結果カード） |
+| `roleWarning(roleChances, config?)`（M9 の追加、T-918。U8） | 真偽。`roleChances.regular < schools.roleWarnBelow` かつ `roleChances.bench < schools.roleWarnBelow`（0.2）なら true | 進学先を選ぶときの確認を出すか |
 
 モード・段階・学校の種類・守備位置・成長型・役・大会の段の名前は、`Dopa.config` の各 `label` を UI が直接読む。
 
@@ -635,10 +739,16 @@ SavedPlayer = {
       stage: 'high',
       school: { type: 'elite', name: '青嵐学園' },
       regularYear: 1,                // レギュラーを取った学年。取れなければ null
-      tiers: [2, 3, 4],              // 毎年の大会成績（段）。出ていない年は null。配列の長さはその段階の年数
+      tiers: [2, 3, 4],              // 毎年の大会成績（段）。出ていない年は null。配列の長さはその段階の年数（ベンチ入りで出た大会も入る）
+      roles: ['bench', 'regular', 'regular'],  // M9（D-074、任意）：毎年の立場（'regular' | 'bench' | 'out'）。tiers と同じ長さ。
+                                     // M8 までに保存した選手にはない（parse は項目を足さない。読む側は Dopa.save.careerRoles で null と読む。D-079）
       bestTier: 4,                   // -1〜4
-      draft: { kind: 'high', scout: 74.2, line: 71, drafted: true, rank: 2, decision: 'join' } | null,  // ドラフトがあった段階だけ。
-                                     // decision（M6）は 'join' | 'refuse' | 'continue'（保存されるのは入団した選手だけなので 'retire' はない）
+      draft: { kind: 'high', year: 3, age: 18, scout: 74.2, line: 71, drafted: true, rank: 2, decision: 'join' } | null,  // その段階で受けた最後のドラフト。
+                                     // decision（M6）は 'join' | 'refuse' | 'continue'（保存されるのは入団した選手だけなので 'retire' はない）。
+                                     // M9：year・age を足す（古いデータにはない）
+      drafts: [ /* draft と同じ形 */ ], // M9（D-075、任意）：その段階で受けたドラフトの全部（古い順。高卒社会人は最大3つ。最後は draft と同じ）。
+                                     // 古いデータにはない（parse は項目を足さない。読む側は Dopa.save.careerDrafts で
+                                     //   draft から [draft]、draft が null なら [] と読む。D-079）
     },
     // elementary から最後の段階まで
   ],
@@ -648,7 +758,7 @@ SavedPlayer = {
   drafted: true,              // M6：保存されるのは入団した選手だけなので常に true（D-053）
   draftRank: 2,               // 1〜6（M6：育成はない。D-055）
   // team は M6 で廃止（D-057）
-  draftAge: 18,               // 最後に受けたドラフトの年齢
+  draftAge: 18,               // 最後に受けたドラフトの年齢（M9：高卒社会人は 21・22・23）
   potentialAdjust: 8,         // 伸びしろ補正（下記）
   // つながり
   teammates: [ { id: 'p…', name: '…', evalRank: 'B', inherited: 'bigStage' } ],  // inherited は受け継いだ特殊能力。なければ null
@@ -657,7 +767,7 @@ SavedPlayer = {
 
 伸びしろ補正（`potentialAdjust`）：
 
-- 通常モードで作った選手：入団したドラフトの種類で `config.teammates.potentialAdjust` の値（high +8、university +3、workHigh +3、workUniv 0）。「指名されなかった −5」は M6 でなくなった（D-053：指名されなかった選手は保存しない）
+- 通常モードで作った選手：入団したドラフトの種類で `config.teammates.potentialAdjust` の値（high +8、university +3、workHigh +3、workUniv 0）。「指名されなかった −5」は M6 でなくなった（D-053：指名されなかった選手は保存しない）。M9（D-075）：入団したときの年齢の値が `config.teammates.potentialAdjustByAge[種類][年齢]` にあればそれを使う（高卒社会人の22歳 +2、23歳 +1。21歳は +3 のまま）
 - 接待・超接待で作った選手：常に 0（D-006、D-024）
 - 能力・総合は入団時の伸び（D-056）を当てたあとの値。チームメイトの評価にもそのまま効く
 
@@ -671,12 +781,15 @@ SavedPlayer = {
 | `Dopa.save.addPlayer(store, player, config?)` | `{ store, overLimit, excess }` | 末尾に足す。同じ `id` があれば、その場所で置き換える（並びは変えない）。形の正しくない選手なら足さずに例外（`code: 'BAD_PLAYER'`）。`overLimit` は `players.length > config.save.maxPlayers`、`excess` は超えた人数。超えても足す（削除を促すのは UI。D-008）。上限は `config.save.maxPlayers`＝20（M6、D-058） |
 | `Dopa.save.removePlayer(store, id)` | Store | その `id` の選手を除く |
 | `Dopa.save.findPlayer(store, id)` | SavedPlayer または null | |
+| `Dopa.save.careerRoles(entry)`（M9、T-910。D-079） | 配列か null | 経歴の1段階（保存データの `career` の要素、または StageRecord）の年ごとの立場。`roles` があればその写し、ない（M8 までのデータ）・null なら null（UI は立場を出さない） |
+| `Dopa.save.careerDrafts(entry)`（M9、T-910。D-079） | 配列 | 経歴の1段階のドラフトの全部（古い順）。`drafts` があればその写し、なければ `draft` から `[draft]`、`draft` が null なら `[]`。UI の結果カード・名鑑はこれで読む（`entry.drafts` を直接読まない） |
 
 選手の形の検査（`parse` と `addPlayer` の共通。T-308、D-042）：上の SavedPlayer の形に加え、次の範囲を1つでも外れた選手は丸ごと捨てる（`addPlayer` では `BAD_PLAYER`）。
 
 - 能力（`stats` の各値）と `overall`：`config.stats.min`〜`max`（0〜100、両端を含む）の有限の数
 - `name`：`validateName`（9節）を通り、整えたあとの形のまま（空でない、8文字以内、制御文字なし、前後に空白なし）
-- `career`：段階の数（`config.timeline.stages` のキーの数）以内。各段階の `tiers` はその段階のスピン数以内
+- `career`：段階の数（`config.timeline.stages` のキーの数）以内。各段階の `tiers` はその段階のスピン数以内（M9：高卒社会人は5以内）
+- M9：`roles`（任意）は、あれば `tiers` と同じ長さの配列で、各値が `'regular'`・`'bench'`・`'out'` のどれか（`null` も可。古いデータの読み替えのため）。`drafts`（任意）は、あれば配列で、長さがその段階の `draftYears` の数以内
 - `abilities`：`config.abilities.maxCount`（5）以内（重なりを除く前の配列の長さで数える）
 - `teammates`：`config.teammates.maxCount`（3）以内
 - M6（D-053）：`drafted` が true で、`draftRank` が1〜6の整数（`'development'` は下の読み替えのあと）。`drafted: false` の選手は捨てる（`addPlayer` では `BAD_PLAYER`、`chooseTeammates` では `BAD_ACTION`）
@@ -690,11 +803,15 @@ SavedPlayer = {
 | 球団（`team`） | 無視する（読んだ選手からキーを除く。D-057） |
 | 経歴の `draft.decision` がない | 指名された段階は `'join'`、指名されなかった段階は `'continue'` と読む（M5 までは指名＝入団、指名漏れ＝次へ進む、だったため） |
 | 能力・総合 | そのまま（入団時の伸び〔D-056〕は足さない） |
+| M9：経歴の `roles` がない（M8 まで） | 項目を足さない（`parse` → `serialize` で元の文字列と同じ。PO の決定、D-079）。読む側は `careerRoles` で `null`（立場はわからない。UI は立場を出さない） |
+| M9：経歴の `drafts` がない（M8 まで） | 項目を足さない（同上）。読む側は `careerDrafts` で、`draft` があれば `[draft]`、`null` なら `[]` |
+| M9：経歴の `draft` の `year`・`age` がない（M8 まで） | そのまま（足さない。UI は使うときに、なければ出さない） |
 
 UI の受け持ち（T-302）：起動時に `localStorage.getItem(key)` を try/catch で読み、`parse` に渡す。保存は `serialize` して `setItem`（try/catch）。localStorage が使えないときは、メモリ上の Store で遊べるようにし、保存できないことを画面に出す。
 
 - `parse` が `ok: false` を返したとき（`error` が `'json'`・`'shape'`・`'version'`）は、UI は localStorage を上書き保存しない（元のデータを残す。D-031、T-302）。`'empty'` はまだ何も保存していないだけなので、ふつうに保存してよい
 - `step` の `chooseTeammates` に渡す選手は、人数が `config.teammates.maxCount` を超える、配列でない、形の正しくない選手が入っている、同じ `id` の選手が2人以上いる（M8、D-067）ときは `BAD_ACTION`（5節）
+- M9（D-078）：保存データの形と版（`v: 1`、キー `dopadama.v1`）は変えない。足すのは経歴の任意の項目 `roles`・`drafts` と、`draft` の `year`・`age` だけ。戦力外の判定の記録は保存しない（戦力外になった選手は保存されず、保存される選手の判定はすべて残留のため）
 - M8（D-067）：保存データの `teammates`（つながり）に同じ `id` が2つ以上並んでいても（M7 までに同じ選手を何人分も選んで入団した選手）、そのまま読む（捨てない・まとめない・`dropped` に数えない）。結果カード・名鑑では並びのまま出す。相性はつながりに保存しない。保存データの形と版（`v: 1`）は M8 で変えない
 
 ## 12. 画面ID（`?screen=`）と仮の状態（`Dopa.fixtures`、`?seed=`）
@@ -778,6 +895,45 @@ M8 で dev-ui が足す・変える見本（名前はこのとおり。状態は
 | `create:back-result` | チームメイト選択から「‹」で戻った抽選の結果（同じ選手、演出なしの止まった形） |
 
 既存の `create`（入力）・`create:reveal`（抽選の結果）・`teammates` も、左上に「‹」がある形で撮る。色を変えた（D-069）ので、全画面・全見本の画像が変わる。
+
+M9 で dev-ui が足す・変える見本（名前はこのとおり。場面は `ui.findScene`〔`opts.override` で `decideDraft` の選択を差し替えてよい〕と `step` で作り、規則は持たない。見つからない場面は seed を広げて探し、それでもなければ報告する）：
+
+| 見本 | 中身 |
+| --- | --- |
+| `regular:kids` | 小学（少年野球チーム）の年の初めの立場の発表（D-074。レギュラーに外れてベンチ入りの形があればなおよい） |
+| `regular:bench` | 中学・高校・大学・社会人のどれかで、レギュラーに外れてベンチ入りになった発表（`regularCheck` の `role: 'bench'`） |
+| `regular:out` | レギュラーにもベンチ入りにも外れてベンチ外になった発表（`role: 'out'`） |
+| `play:bench` | ベンチ入りの年のプレイ画面（上の帯に「ベンチ入り」） |
+| `play:out` | ベンチ外の年のプレイ画面（上の帯に「ベンチ外」） |
+| `tournament:bench` | ベンチ入りで控えとして出た大会の結果（伸び・評価が半分であることがわかる形） |
+| `draft:work-continue` | 高卒社会人3年目か4年目の指名漏れで、戦力外の判定に残り、「やめる（引退）」と「続ける」の選択で止まった形（`draftChoice`、`kind: 'workHigh'`） |
+| `draft:work-late` | 高卒社会人の4年目か5年目のドラフト会議（22歳・23歳。指名・指名漏れのどちらでもよい） |
+| `draft:work-released` | 高卒社会人3・4年目の指名漏れで、続けて戦力外になった場面 |
+| `result:released` | 戦力外で引退した結果カード（「戦力外で引退」、保存しない旨。ドラフトのない年の戦力外がよい） |
+| `result:work-late` | 高卒社会人の4・5年目に入団した結果カード（経歴の社会人の段階に、ドラフトが2回以上並ぶ形） |
+| `teammates:unpick` | 3人を選んだあと、選んだカードの1枚をもう一度押して外した直後（枠が1つ空き、そのカードがまた選べる形） |
+
+既存の `regular`・`play`・`school`・`tournament`・`draft`・`result` も、立場の表示（D-074）と社会人の変更が入った形で撮る。
+
+M9 の追加（テストプレイの反映、D-080・D-081）で dev-ui が足す・変える見本（T-917・T-919。名前はこのとおり。場面の作り方は上と同じ）：
+
+| 見本 | 中身 | タスク |
+| --- | --- | --- |
+| `tournament`（既定の変更） | U1 で大会の前の確認の画面がなくなるので、既定は最初の大会（小6）を結果まで進めた止まった形にする | T-917 |
+| ~~`tournament:league-before`~~ | 削除（大会の前の画面がなくなる。U1）。リーグ戦の名前は `tournament:league-univ` などで見る | T-917 |
+| `draft:low` | 確率の目安が10%未満（`scoutOutlook` の `level: 'none'`）のドラフトの短い演出のあと（指名漏れで、進むボタンが最初から出ている形）。U2 | T-917 |
+| `school:warn` | レギュラーもベンチ入りも20%未満の進学先（`roleWarning` が true）を1回押して、確認が出た形。U8 | T-917 |
+| `play:auto` | 押し続けて次の年も続けて回っている途中の形（連続スピンの印。U3。止めた時刻は dev-ui の裁量） | T-917 |
+| `play:breakdown` | 年の「伸び×」を押して内訳が開いた形（伸び悩みか貧乏校の当たり年・外れ年があればなおよい）。U4 | T-919 |
+| `play:note` | 「半減」か「上限」の札を押して意味が出た形。U4 | T-919 |
+| `play:ability` | 特殊能力の札を押して効果の説明が出た形。U5 | T-919 |
+| `play:outlook` | 高校の年の上の帯（注目度と大学進学の目安）。U9 | T-919 |
+| `play:outlook-work` | 社会人の年の上の帯（「社1」などの短い学年と注目度）。U9・U11 | T-919 |
+| `play:zone-reel` | ドパゾーン中で、リールの成績が長い（球速の km/h など）形。ゾーンの札と成績が重ならないことを見る。U10 | T-919 |
+| `school:work` | 社会人の所属先選び（見出し「所属先を選ぶ」、貧乏の「〇〇クラブ」）。U11 | T-919 |
+| `teammates:seed` | 確認用の `?seed=` 付きで開いたチームメイト選択（保存しない旨の知らせ）。U11 | T-919 |
+
+`play:out`（T-912）は T-919 のあと、リールが「練習 ＜格＞」になった形で撮る（U7）。`mode`・`roster`・`howto` も U11 の文が入った形で撮る。
 
 ## 13. 画面の土台（`Dopa.ui`）と自己テスト（`?selftest`）の DOM の約束
 
@@ -1002,10 +1158,42 @@ M8 で dev-ui が足す・変える見本（名前はこのとおり。状態は
 
 - **チームメイト選択のカード**（D-067・D-068）：各カード（`button[data-player]`）に、相性 `.pcard__match[data-match]`（`data-match` は `'same'`・`'otherField'`・`'cross'`、文字は `Dopa.view.teammateMatchLabel(type)`）と、かけたあとのボーナス `.pcard__bonus`（`Dopa.view.bonusText(match.bonus)`）を出す。相性は `Dopa.engine.teammateMatch(state.player, p)` で求め、UI は倍率を計算しない。相性の前の値（`baseBonus`）を小さく添えるかは dev-ui の裁量。カードを相性で色分けしてよい（同じポジションが目立つように）
 - **合計**：`.bonus__value` は `Dopa.view.bonusText(Dopa.engine.teammateBonusTotalFor(state.player, 選んだ選手))`。上限の表示（`bonus--cap`）はいまのまま
-- **重複の禁止**（D-067）：選んだ選手のカードは、もう一度押しても枠に入らない（`aria-disabled="true"`、`[data-picked]` を付け、見た目でも選んだことがわかる形）。M7 までの `.pcard__count`（「×2」）はなくす。案内の文から「同じ選手を何人分でも」を消す。上の枠を押して外すと、またそのカードを選べる
+- **重複の禁止**（D-067。M9 で D-077 に変更：選んだカードをもう一度押すと外す。下の M9 の節）：選んだ選手のカードは、もう一度押しても枠に入らない（`aria-disabled="true"`、`[data-picked]` を付け、見た目でも選んだことがわかる形）。M7 までの `.pcard__count`（「×2」）はなくす。案内の文から「同じ選手を何人分でも」を消す。上の枠を押して外すと、またそのカードを選べる
 - **戻る**（D-070）：「‹」はいまの `ui.head(…, { back })` の `button[data-action="back"]`（モード選択と同じ形）。置く画面：モード選択（いまのまま、タイトルへ）、選手作成の入力（`step(state, { type: 'back' })` でモード選択へ）、選手作成の抽選の結果（`step(state, { type: 'back' })` で入力へ。入力欄に前の名前と守備位置を入れておく）、チームメイト選択（エンジンを動かさず、抽選の結果を止まった形で出す）。エンジンを戻すのは `state.pending.canBack === true` のときだけ（UI は戻れるかどうかを自分で決めない）。抽選の演出中（`ui.screenBusy()` が true の間）は「‹」を押しても戻らない。1年目が始まったあとの画面には「‹」を置かない。戻ったときは演出・音をくり返さない
 - **明るい配色**（D-069）：色の値は `src/styles/base.css` の CSS 変数（`--c-*`）にまとめ、`color-scheme: light` にする。画面ごとの CSS と JS の中の色（SVG の絵柄、`ui.outcomeSvg`、タイトルのロゴ、トロフィーなど）も明るい背景に合わせる。ランクの色（S〜G）、ドパゾーン、光・紙吹雪の演出、金色の天才型は明るい背景でも見分けられること。ゲームの規則・文言・DOM の目印は変えない
 - **自己テスト**（dev-ui が足す）：「チームメイト選択で、選んだ選手はもう選べない（押しても枠が増えない、`chooseTeammates` に同じ id を送らない）」「カードの相性・ボーナスが `teammateMatch` と、合計が `teammateBonusTotalFor` と同じ」「「‹」で モード選択 ⇄ 選手作成の入力 ⇄ 抽選の結果 ⇄ チームメイト選択 を行き来でき、戻ってから同じ名前と守備位置で作り直すと同じ選手（`state.player` が JSON で同じ）」「1年目が始まったあとの画面に `[data-action="back"]` がない」「本文の文字と背景のコントラストが 4.5:1 以上（大きな文字〔24px 以上、または太字で 18.66px 以上〕は 3:1 以上）。調べる要素とその背景の求め方は dev-ui が決めて自己テストの detail に書く（背景が透明なら祖先の不透明な背景、グラデーションなら最も不利な色で比べる）」
+
+### 立場・社会人の年数と戦力外・チームメイトの外し方（M9、T-912）
+
+- **立場の表示**（D-074）：立場の名前は `Dopa.view.roleLabel(role)`。プレイ画面の上の帯は、いまの `.phud__regular[data-regular]` に `[data-role]`（`'regular'`・`'bench'`・`'out'`。`state.career.role`）を足し、文字は `roleLabel`（M8 までの「控え」はなくす）。`[data-regular]` は `role === 'regular'` のとき `'1'` のまま残す。ほかに立場を出す所（`parts.js` の帯の札など）も同じ。小学の年でも出す。（M9 の追加：スピンの結果を見せている間は `spin` イベントの `role`・`grade` を出す形に T-919 で改める。下の「テストプレイの反映」の U10）
+- **年の初めの発表**（`regular` 画面）：`regularCheck` の `role` で3通り（レギュラー・ベンチ入り・ベンチ外）を出し分ける。`success` が false でも `role: 'bench'` ならベンチ入りの発表（外れの演出にしない）。`benchChance`・`benchSuccess` を見せるかは dev-ui の裁量。画面の `section` に `[data-role]` を付ける。小学でも出る（D-032 の出す条件 `regularCheck` があること、は変えない）
+- **進学先カード**：`offer.roleChances` で「レギュラー◯%」と「ベンチ入り以上◯%」（`regular + bench`）などを出す（UI は確率を計算しない。足し算で「以上」を作るのはよい）。練習の伸びは `growthRegular`・`growthBench`（ベンチ入り）・`growthOut`（ベンチ外）の3つ。★はいまのまま
+- **大会**：pending と `tournament` イベントの `role` が `'bench'` なら、控えとして出たことと、伸びと評価が半分であることを出す（文言は dev-ui の裁量）。伸びの数は `ev.growth`（半分にしたあと）・`ev.gains` をそのまま出す。`tournamentSkipped` の `reason: 'notRegular'` は「ベンチ外で大会に出られない」と出す
+- **社会人のドラフト**（D-075）：`pending.year`・`pending.age`・`pending.final` を読む。確率の目安は `Dopa.engine.draftChance(scout.total, pending.kind, state.mode, pending.age)`（年齢ごとのライン。指名ラインの数は出さない）。高卒社会人の3・4年目の指名漏れで `draftChoice` になったら、`pending.options`（`retire`・`continue`）のボタンを出す。`continue` の主ボタンの文は「続ける（社会人N年目へ）」など `pending.nextYear` を使う。`retire` は2回押し（M6 の「やめる」と同じ）。`pending.release`（残った判定）を短く見せてよい。社会人で指名されたら選択なし（いまのまま）
+- **戦力外**（D-076）：`releaseCheck` の `released: true` が出たら、短い演出で戦力外を知らせる（どの画面で出すか〔年の終わりのプレイ画面・大会画面・ドラフト画面のあと、または結果カードの始め〕は dev-ui の裁量。`ui.beats` を使い、早送りできる）。`released: false` を見せるか（「契約更新」など）は dev-ui の裁量。結果カードは `state.ending.reason === 'released'` なら `Dopa.view.endingLabel(state.ending)`（「戦力外で引退」）と、保存しない旨を出す。`section.result` に `[data-reason]`（`ending.reason`）を足す
+- **結果カード・名鑑の経歴**：段階ごとの `drafts`（高卒社会人は最大3回）を並べて出す（なければ `draft`）。年ごとの立場（`roles`）を出すかは dev-ui の裁量（出すなら、`roles` が null の古い選手は出さない）。社会人の年数が5年になったので、経歴の点（年ごとの大会成績）が5つ並んでも幅に収まること。段階の大会の実績を出すときは、高卒社会人の3・4年目に入団した選手の社会人の段階は `tournamentScout` が null のまま（`stageEnded` を出さないため。D-079 (4)）なので、`draft.scout.tournament`（最後のドラフトの ScoutBreakdown）から出す（D-083）。立場の名前（`roleLabel`）と終わり方の文（`endingLabel`）は、`roles` が null の古い選手・`ending` のない state では呼ばない（10節）
+- **チームメイト選択**（D-077）：選んだ選手のカード（`[data-picked]`）をもう一度押すと、その選手を枠から外す（`aria-disabled` はやめ、押せるボタンにする。`aria-pressed="true"` を付ける）。上の枠を押して外す操作も残す。M8 の知らせ「選んだ選手です。外すときは上の枠を押してください」はなくす。同じ選手が2つの枠に入らないことは変えない（`chooseTeammates` に同じ id を送らない）。M8 の宿題 T-901（幅 320px で `.pcard__match` がはみ出す）と T-902（コントラストの自己テストが `[data-picked]` の札を検査の外にしている）もここで直す
+- **遊び方**：立場の3段階（小学から）、ベンチ入りは大会に控えで出て伸びと評価が半分、社会人の年数（高卒は最長5年で3年目から毎年ドラフト、大卒は2年）と戦力外（年齢に見合った力がないと引退）を足す（数値の細部は書かない。D-045 の方針）
+- **自己テスト**（dev-ui が足す）：「上の帯と年の初めの発表の立場が `state.career.role` と同じ（3通り）」「進学先カードの確率が `roleChances` と同じ」「ベンチ入りの大会で控えの表示」「高卒社会人の3・4年目の指名漏れで『やめる／続ける』が出て、続けると同じ段階の次の年のプレイ画面になる」「戦力外の結果カードに『戦力外で引退』があり、名鑑に足されない」「チームメイト選択で、選んだカードをもう一度押すと枠から外れ、また選べる（`chooseTeammates` に同じ id を送らない）」。M8 の「選んだ選手はもう選べない」の検査はこの形に改める
+
+### テストプレイの反映（M9 の追加、T-917・T-919。D-080・D-081）
+
+企画書「画面構成・UI ＞ テストプレイの反映（M9）」の U1〜U11。規則は持たず、エンジンの値（`spin` の `role`・`multInfo`、`regularCheck` の `prevRole`、`scoutOutlook`、10節の M9 の追加の関数）を描く。T-917 はテンポ（U1・U2・U3・U8）、T-919 は表示とことば（U4・U5・U6・U7・U9・U10・U11）と遊び方。
+
+- **U1 年の初めの発表**：`regular` 画面は、直前の events に `regularCheck` があり、かつ「`prevRole` が null で `guaranteed` が false（段階の最初の年で確定でない）」か「`role` が `prevRole` と違う」とき、または貧乏校の大当たり年・外れ年（`poorLuck` の `jackpot`・`bust`。D-032）のときだけ出す。確定の学校の1年目（`guaranteed: true`）、ベンチ入りやベンチ外が続く年は出さない（立場は上の帯で見える）
+- **U1 大会**：大会の年のスピンのあと、プレイ画面の主ボタン1回（「大会へ」など）で大会画面に入り、そのまま演出が始まって結果まで進む（いまの「大会に挑む」の画面と押下はなくす）。演出は今までどおり早送りでき、結果のあとの主ボタンで次へ進む
+- **U2 ドラフト**：`Dopa.engine.scoutOutlook(state)` の `level` が `'none'`（指名の確率の目安が10%未満）のドラフトは、指名を引っ張る演出を短くする（`section.dr[data-short="1"]`）。指名漏れの選択の画面は、`level` によらずすべてのドラフト（高校・大学・社会人の3・4年目）で、進むボタン（と「やめる」）を最初から出す（演出の終わりを待たせない。PO の決定、D-082 (1)）。拒否・やめるの2回押し（D-059 (2)）は残す
+- **U3 押しっぱなし**：プレイ画面は押した瞬間（pointerdown）にスピンを始める。押している間は早送り（いまの `ui.hold` の早送り）。全リールが止まっても押し続けていれば、次の年のスピンを続けて始める（`.play[data-auto="1"]`）。止まる所（企画書のとおり）：進学先選び・大会・ドラフト・節目（`milestone`・`growthTypeRevealed`・`stageEnded` のある年）と、ゲームの終わり（戦力外を含む）。年の初めの発表が出る年は、発表を短く見せる（止めるかは dev-ui の裁量。止めないなら発表を読める時間を置く）。離したら、回っている年のリールを止めて（早送りのまま）そこで止まる。結果を先に見せない（D-046・D-049）ことは変えない。スクロールとの衝突（PO の決定、D-082 (4)）：スピンのボタンに `touch-action: none` を付け、スピン（と押しっぱなし）はスピンのボタンの上で押したときだけ始まる。ボタンの外を押したり指を滑らせたりしたときは、ふつうに画面をスクロールできる（プレイ画面全体に `touch-action: none` を付けない）
+- **U4 伸びの内訳**：プレイ画面の年の「伸び×」（`spin.mult`）を押せるボタン（`[data-breakdown]`）にし、押すと `Dopa.view.growthBreakdown(spinEvent)` の行を出す（`.breakdown`、各行に `[data-row]`＝行の `id`）。「半減」「上限」の札（`.reel__mark--halved`・`--capped`）も押せるようにし、`Dopa.view.gainNote(kind, state.mode)` を出す。遊び方に倍率の説明（役の伸び × 学校と立場 × 成長型 × モード × チームメイト。80以上は半分、モードの上限）を足す（数値の細部は書かない）
+- **U5 特殊能力**：特殊能力の札（プレイ画面・結果カード・名鑑・チームメイト選択）を押すと `Dopa.view.abilityDescription(id)` を出す。遊び方に特殊能力の一覧（名前と説明。〇〇の才はまとめて1行でよい）を載せる
+- **U6 文字の大きさ**：幅 360px で、画面に見える文字の `font-size` は 12px 以上。ラベルと項目名（上の帯の項目、能力の名前、カードの項目名、ボタン）は 13px 以上。プレイ画面の「1画面に収める」（高さ560px以上）は変えない（リールは縮めてよい）
+- **U7 ベンチ外の年のリール**：`Dopa.view.reelLine(reel, position, spinEvent.role)` で引く（ベンチ外は「練習 ＜格＞」）。`state.career.role` ではなく `spin` イベントの `role` を渡す（state はもう次の年のため）
+- **U8 進学先の確認**：進学先カードを押したとき、`Dopa.view.roleWarning(offer.roleChances)` が true なら、すぐ決めずに確認を出す（もう一度押すか「この学校にする」で決める。M6 の2回押しの形でよい。`[data-confirm]`）。確認の文は、レギュラーとベンチ入りの確率の目安を出す
+- **U9 上の帯の注目度**：高校・大学・社会人の年は、上の帯に `scoutOutlook(state).label`（圏外・注目・有力・当確）を出す（`.phud__outlook[data-level]`）。高校の年は大学進学の目安（`university.threshold`、届いたか）も出す（`.phud__univ[data-reached]`）。リールが止まるまでは伸びる前の値で出す（結果を先に見せない）。目安であること（「いまの力なら」）がわかる文にする。ドラフトの結果画面（指名・指名漏れ）では「ライン」という言葉を使わず、確率の目安で言う（`ui.selftestBannedWords` に、ドラフト画面だけ「ライン」を足す）
+- **U10 先見せと重なり**：上の帯の学年・立場は、スピンの結果を見せている間は `spin` イベントの `grade`・`role`（スピンした年）を出し、次の年の値には年の初めの発表のあと（発表を出さない年は次のスピンを始めたとき）に変える。球速の「最速更新」は `reelLine` のまま出す（エンジンで直す）。ドパゾーンの札（`.zone-banner` など）は、リールの成績（`.reel__metric`・`.reel__value`）と重ならない
+- **U11 ことば**：入学・入社、進学先・所属先は `Dopa.view.stageWords(stage)`、学年の短い形は `gradeShortLabel`（上の帯など狭い所。結果カードは長い形のままでよい）、学校の種類の呼び名は `schoolTypeLabel`（画面ごとに違う呼び方をしない）。名鑑に「評価＝総合＋伸びしろ」の一行。遊び方に「小学の大会は小6だけ」。モード選択の各モードに能力の上限（`modes[mode].statCap`）と、超接待に「必ず指名されるわけではない」旨。確認用の URL（`ui.isSeedOnly()` など保存しないとき）のチームメイト選択に、保存しない旨の知らせ
+- **自己テスト**（dev-ui が足す）：U1「確定の学校の1年目と、立場が同じ年に `regular` 画面が出ない」「大会の年は主ボタン1回で大会の結果まで進む」、U2「`level: 'none'` のドラフトで `data-short` が付く」「`level` によらず、指名漏れで進むボタンが最初から押せる」、U3「押しっぱなしで2年以上続けて回り、大会・進学先選び・ドラフト・節目で止まる」「スピンのボタンの `touch-action` が `none`」「回っている間に結果の値が出ない」、U4「内訳の行の積が表示の倍率と一致（`spin.mult`）」、U5「特殊能力の札を押すと説明が出る」、U6「全画面・全見本で、見える文字が12px以上、ラベルと項目名が13px以上（360px）」、U7「ベンチ外の年のリールに試合の成績が出ない」、U8「`roleWarning` の進学先で確認が出て、1回では決まらない」、U9「上の帯の注目度が `scoutOutlook` と同じ」「ドラフト画面に『ライン』がない」、U10「結果を見せている間、上の帯の学年が `spin.grade` と同じ」「ゾーンの札とリールの成績が重ならない」、U11「社会人の進学先選びに『所属先』、上の帯に『社1』などの短い形」
+- **テンポの測り方**（D-081 (6)）：`Dopa.ui.selftestPlay` の戻り値 `clicks`（主ボタンの押下の数）で測る。U3 の押しっぱなしは `selftestPlay` では使わない（押下の数を比べるため。押しっぱなしの検査は上の自己テストで別に行う）。`selftestPlay` に `opts.mode`（既定 `'normal'`）と、戻り値に `byScreen`（画面ごとの主ボタンの押下の数）を足す（T-912 で足す。測るのは qa の T-920・T-914）
 
 ### 保存（`localStorage`、T-302・T-303）
 
@@ -1058,7 +1246,7 @@ M8 で dev-ui が足す・変える見本（名前はこのとおり。状態は
 
 | 名前 | 中身 |
 | --- | --- |
-| `Dopa.ui.selftestPlay(opts)` | 自己テスト用。タイトルから画面のボタンだけを押して、1プレイを結果カードまで進める。`opts.name`（選手作成で入れる名前）、`opts.pickTeammates(root)`（チームメイト選択で押す。なければ先頭の1枚）、`opts.onStep()`（画面が変わるたびに呼ぶ）、`opts.join`（M6：入団で終わるまで新しい1プレイで遊び直す。引退は保存されないため。最大40回）。ドラフトのあとの選択も主ボタン（指名なら「入団する」、指名漏れなら「〇〇へ進む」）を押し、押す前に `ui.choiceGuard.release()` で受け付け待ちを解く。戻り値 `{ ok, clicks, error, tries }`（`tries` は遊んだ回数）。タイトルの「はじめる」は `ui.nextStartSeed()` を使う（`?seed=N` なら呼ぶたびに N, N+1, …。T-309、D-043） |
+| `Dopa.ui.selftestPlay(opts)` | 自己テスト用。タイトルから画面のボタンだけを押して、1プレイを結果カードまで進める。`opts.name`（選手作成で入れる名前）、`opts.pickTeammates(root)`（チームメイト選択で押す。なければ先頭の1枚）、`opts.onStep()`（画面が変わるたびに呼ぶ）、`opts.join`（M6：入団で終わるまで新しい1プレイで遊び直す。引退は保存されないため。最大40回）。ドラフトのあとの選択も主ボタン（指名なら「入団する」、指名漏れなら「〇〇へ進む」）を押し、押す前に `ui.choiceGuard.release()` で受け付け待ちを解く。戻り値 `{ ok, clicks, error, tries }`（`tries` は遊んだ回数）。M9 の追加（T-912、D-081 (6)）：`opts.mode`（モード選択で押すモード。既定 `'normal'`）、戻り値に `byScreen`（画面IDごとの主ボタンの押下の数。和は `clicks`）。`clicks` は主ボタンの押下だけを数える（早送りと、選手作成・チームメイト・進学先のカードを押した数は入れない。U8 の確認の押下は主ボタンなら入る）。タイトルの「はじめる」は `ui.nextStartSeed()` を使う（`?seed=N` なら呼ぶたびに N, N+1, …。T-309、D-043） |
 | `Dopa.ui.selftestClick(selector)` | 自己テスト用。`#app` の中で selector に最初に当たる要素を押す。押せたら true（ない・無効なら false） |
 | `Dopa.ui.screenBusy` | 画面が分けて計算している途中、または演出の途中なら、終わると解決する Promise を置く（`?sim`／`sim` 画面の計算と、プレイ画面の演出〔T-401。見本で演出を止めているときは置かない〕）。自己テストは描いたあと、これが解決するのを最大8秒待ってから測る。画面は終わったとき・早送りしたとき・離れたときに null に戻す |
 
@@ -1070,7 +1258,7 @@ M8 で dev-ui が足す・変える見本（名前はこのとおり。状態は
 
 | 関数 | 戻り値 | 中身 |
 | --- | --- | --- |
-| `Dopa.sim.autoAction(state, opts, config?)` | action | いまの `pending` に対する自動の行動。`opts.policy`：`'smart'`（進学先を `config.sim.schoolChoice` で選ぶ）/ `'random'`。`opts.forcedSchools`（例 `{ high: 'elite' }`、候補になければ smart で選ぶ）。モードは `opts.mode`、チームメイトは `opts.teammates`（SavedPlayer[]、既定は空）。`decideDraft`（M6、D-054）：smart は「指名なら `join`、指名漏れなら `continue`」（指名率などの不変条件の測り方を M5 までと同じにする）。random は `pending.options` から1つを選ぶ（通しプレイで4つの選択をすべて通すため。乱数の取り方は random の進学先選びと同じ） |
+| `Dopa.sim.autoAction(state, opts, config?)` | action | いまの `pending` に対する自動の行動。`opts.policy`：`'smart'`（進学先を `config.sim.schoolChoice` で選ぶ）/ `'random'`。`opts.forcedSchools`（例 `{ high: 'elite' }`、候補になければ smart で選ぶ）。モードは `opts.mode`、チームメイトは `opts.teammates`（SavedPlayer[]、既定は空）。`decideDraft`（M6、D-054）：smart は「指名なら `join`、指名漏れなら `continue`」（指名率などの不変条件の測り方を M5 までと同じにする。M9：高卒社会人の3・4年目の指名漏れも `continue`＝続ける）。random は `pending.options` から1つを選ぶ（通しプレイで4つの選択をすべて通すため。乱数の取り方は random の進学先選びと同じ） |
 | `Dopa.sim.playOne(opts, config?)` | `{ state, saved }` | `newGame({ seed: opts.seed, now: 0, teammateBonus: opts.teammateBonus })` から `autoAction` で最後まで進める。`saved` は SavedPlayer、引退なら null（M6。集計は `state.ending` と `state.player` から行う） |
 | `Dopa.sim.run(opts, config?)` | SimReport | `opts`：`n`（人数）、`seed`（先頭の seed。i 人目は seed + i）、`mode`、`teammateBonus`、`policy`、`forcedSchools` |
 | `Dopa.sim.overview(opts, config?)` | `{ rows: SimReport[] }` | 3モード × チームメイトボーナス 0・0.09・0.15 の9行。`opts`：`n`、`seed` |
@@ -1095,6 +1283,8 @@ job = {
   result(),       // 終わってから呼ぶ（終わる前は例外）。runJob は SimReport、overviewJob は { rows }
 }
 ```
+
+M9（D-074〜D-078）：不変条件 I1〜I10 のしきい値と測る行は変えない。I10 のルートは高卒・大卒・大卒社会人のまま（`sim.invariants.I10.routes`）で、高卒社会人の評価の平均（全体と年齢別）は参考として `tools/sim.mjs` の表に出す。I8・I9 の「高校で全国優勝」はベンチ入りで出た大会も数える。`tools/sim.mjs` の段階2の出力に、ルート別の表（指名率・指名時の総合・補正後の評価。高卒社会人は21・22・23歳の行も）、終わり方の理由別の人数、戦力外の段階と学年別の人数、段階ごとの立場の割合を足す（企画書「ルートごとの結果」の表を測り直すため）。参照モードは M8 と同じ前提（ベンチ入りなし、少年野球チームは確定、高卒社会人は3年で3年目だけドラフト、戦力外なし）で回す（16節の `configPatches.reference`）ので、段階1の値は M8 と同じになるはず
 
 チームメイトの補正（M8、D-068・D-071）：`teammateBonus`（固定値）は、相性の倍率をかけたあとの合計として扱う（意味は M7 までと同じ。概要の行 0・+9%・+15% と不変条件 I1〜I10 の値は M8 で変わらない）。`opts.teammates`（SavedPlayer[]）で選手を渡したときは `chooseTeammates` を通るので、相性がかかり、同じ `id` が2人以上なら `BAD_ACTION`。`tools/sim.mjs` は M8 で、I3・I8・I9 と上位の内訳・全国優勝の回数に使う行のボーナスを変えて測る `--big-bonus X` を足す（既定は `config.sim.invariants` の値のまま。参考の測定用で、不変条件のしきい値は変えない）。`--big-bonus` のときも、出力の不変条件の条件の文は「+9%」のまま固定で、「条件の文の『+9%』は X と読む」という注を1行出す（T-801、PO が受け入れ。D-073）。M8 の参考の値：`--big-bonus 0.135` は10件合格（I3 90.6、I8 37.0倍、I9 4.6人）、`--big-bonus 0.15` は I9 だけ不合格（5.2人）で PO が許容（D-073）
 
@@ -1128,6 +1318,11 @@ SimReport = {
 | `boundary` | `{ threshold, below, above }`：高校で指名されなかった人の、高3のドラフトのときの総合が `[threshold − boundaryWidth, threshold)` と `[threshold, threshold + boundaryWidth)` の帯。各帯は `{ lo, hi, n, drafted, rate }`（最終的に指名されたか。I4） |
 | `entryBase` | 高校のレギュラーの基準（`config.schools.regularBase.high`） |
 | `entryBands` | 高校入学時の総合 − `entryBase` の帯（`config.sim.entryBandEdges`）ごとの `[{ lo, hi, n, drafted, rate, p50, p95 }]`（`rate` は指名率、`p50`・`p95` は最終総合。I5〜I7） |
+| `routesByAge`（M9） | ルートごと・入団の年齢ごとの `{ ルート: { 年齢: { count, rate, meanOverall, meanEval } } }`（いまは高卒社会人の21・22・23歳を必ず出す。ほかのルートは年齢が1つなので省いてよい）。`rate` は全体に対する割合 |
+| `endings`（M9） | 終わり方の理由ごとの人数 `{ joined, quit, lastDraft, released }`（smart では `quit` は 0） |
+| `released`（M9） | 戦力外の人数 `{ 段階: [1年目の終わり, 2年目, …] }`（`draft.release.thresholds` と同じ並び）と、その段階に入った人数 `entered: { 段階: 人数 }` |
+| `roles`（M9） | 段階ごとの年の立場の割合 `{ 段階: { regular, bench, out } }`（その段階の全部の年で数える。小学の立場の分かれ方を見るため） |
+| `hsNationalWins` の内訳（M9） | `byWins`・`byStreak` はベンチ入りで出た大会も数える（D-078）。参考として、レギュラーで出た大会だけで数えた `regularOnly: { byWins, byStreak }` を足す |
 
 - `tools/sim.mjs` の出力の形（不変条件ごとの合否など）は dev-engine が決める（T-109）。既定は段階2（I1〜I10 の表。全部合格で終了コード0、1つでも不合格で1）、`--stage1` で段階1（参照モードで回し、python3 で `tools/reference/balance_sim.py` の `career()` を呼んで比べる）、`--overview` で概要の表だけ（`--reference` で参照モード）。ほかの引数は `--seed`・`--scale`・`--n`・`--n-big`・`--n-school`・`--n-i9`・`--mode`・`--bonus`・`--workers`・`--json`（`node tools/sim.mjs --help`）。人数の多い計算は worker_threads で分けるが、結果は並列の数によらない
 - 参照モード：`Dopa.sim.run(opts, Dopa.createConfig(Dopa.configPatches.reference))`。参照モードで切るもの・変えるものは16節の `configPatches.reference`
@@ -1158,6 +1353,25 @@ M1 の各タスクで dev-engine が足す。名前はこのとおりにする�
 | `tournament.noTierLabel`（M7） | `'出場なし'`（`view.tierLabel` の段がないとき） | T-701 |
 | `teammates.positionMatch`（M8） | 相性ごとの倍率と表示の名前。`{ same: { mult: 1.5, label: '同じポジション' }, otherField: { mult: 0.75, label: '守備位置が違う' }, cross: { mult: 0.5, label: '投手と野手' } }`（D-068。倍率は PO の仮の値）。参照モードでは変えない（sim と参照シミュレーションはボーナスの合計を直接渡すので効かない） | T-801 |
 | `meta`（M7） | `{ version: '0.1', versionPrefix: 'ver ' }`（D-061。上げるかどうかは PO が決める） | T-701 |
+| `timeline.stages.<段階>.draftYears`（M9） | ドラフトのある学年の配列（昇順）。`high: [3]`、`university: [4]`、`workHigh: [3, 4, 5]`、`workUniv: [2]`、ドラフトのない段階は `[]`。最後の要素は `spins` と同じ。`draft`（種類）はいまのまま（D-075） | T-910 |
+| `timeline.stages.workHigh`（M9） | `spins: 5`、`tournamentYears: [1, 2, 3, 4, 5]`（D-075）。`timeline.maxSpins` は18のまま（高卒社会人は最長17） | T-910 |
+| `schools.roles`（M9） | 立場の識別子と表示の名前 `{ regular: { label: 'レギュラー' }, bench: { label: 'ベンチ入り' }, out: { label: 'ベンチ外' } }`（D-074） | T-910 |
+| `schools.benchOffset`（M9） | ベンチ入りの基準の加減 −8（学校のレギュラーの基準に足す。全学校共通。null ならベンチ入りの判定をしない）（D-074、仮） | T-910 |
+| `schools.types.<種類>.growthBench`・`growthOut`（M9） | `growthBench` はベンチ入りの倍率（M8 までは「控え」）、`growthOut` はベンチ外の倍率（新しく足す）。`public` 1.1／1.0／0.8、`elite` 1.4／0.9／0.3、`kids` 1.0／1.0／0.6（`growthRegular`／`growthBench`／`growthOut`）。`rising`・`poor` は確定なので `growthOut` は `growthBench` と同じ値でよい（使わない）（D-074、ベンチ入り・ベンチ外は仮） | T-910 |
+| `schools.types.kids.regularOffset`・`schools.regularBase.elementary`（M9） | `kids.regularOffset: 0`（確定でなくなる）、`regularBase.elementary: 15`（D-074、仮） | T-910 |
+| `tournament.bench`（M9） | ベンチ入りで出た大会の倍率 `{ growthMult: 0.5, scoutMult: 0.5 }`（D-074） | T-910 |
+| `draft.linesByAge`（M9） | 年齢ごとの指名ライン `{ workHigh: { 22: 82, 23: 88 } }`（ない年齢は `draft.lines[種類]`。21歳は `lines.workHigh`）（D-075、仮）。T-910 で 76・79 から 82・88 に、`draft.lines.workHigh` を 73 から 75 に動かした（不変条件 I4。D-079。企画書への反映は T-913 の更新案） | T-910 |
+| `teammates.potentialAdjustByAge`（M9） | 入団の年齢ごとの伸びしろ補正 `{ workHigh: { 22: 2, 23: 1 } }`（ない年齢は `teammates.potentialAdjust[種類]`。21歳は +3）（D-075、仮） | T-910 |
+| `draft.release`（M9） | 戦力外の基準 `{ thresholds: { workHigh: [44, 48, 52, 56], workUniv: [60] }, modeShift: { normal: 0, easy: -6, veryEasy: -9 } }`（添字は学年 − 1。配列にない学年・段階は判定しない。`modeShift` はモードの補正で、判定の基準と `releaseThreshold(…, mode)` に足す。PO の決定、D-079）（D-076、仮） | T-910 |
+| `scout.outlook`（M9 の追加、T-918） | 注目度の段の表（上から順に見る）`[{ id: 'sure', label: '当確', minChance: 0.95 }, { id: 'strong', label: '有力', minChance: 0.5 }, { id: 'watch', label: '注目', minChance: 0.1 }, { id: 'none', label: '圏外', minChance: 0 }]`（PM の案を PO が受け入れた値。D-081・D-082 (2)）。`watch` の 0.1 は U2 の「演出を短くする」しきい値も兼ねる | T-918 |
+| `schools.roleWarnBelow`（M9 の追加、T-918） | 0.2（U8。レギュラーもベンチ入りもこの値未満なら確認を出す。PM の案を PO が受け入れた値。D-081・D-082 (3)） | T-918 |
+| `schools.namePool.suffixesByType`（M9 の追加、T-918） | 種類と時期ごとの名前の末尾の差し替え `{ poor: { work: ['クラブ'] } }`（U11：貧乏の社会人は「〇〇クラブ」）。ない組み合わせは `suffixes[時期]`。`pick` を引く回数は変えない（乱数の並びと sim の値を変えない） | T-918 |
+| `slot.reelStats.practiceMetric`（M9 の追加、T-918） | `'練習'`（U7：ベンチ外の年のリールの指標） | T-918 |
+| `slot.breakdownLabels`・`slot.gainNotes`（M9 の追加、T-918） | `growthBreakdown` の行の名前と文（学校と立場の区切り、成長型、モード、チームメイト、ゾーンの文「特大以上が出やすい」、伸び悩みの注）と、`gainNote` の文（半減・上限。数は config の値を差し込む）。形は dev-engine が決める | T-918 |
+| `abilities.talent.description`・`abilities.rare.<id>.description`・`abilities.minus.<id>.description`（M9 の追加、T-918） | 特殊能力の効果の説明の文（U5。`abilityDescription`）。〇〇の才は能力の名前を差し込む形。config の数と矛盾しない文にする | T-918 |
+| `timeline.gradeLabels.<段階>.short`（M9 の追加、T-918） | 短い学年の形。社会人 `{ prefix: '社', suffix: '' }`（`'社1'`）。ない段階は長い形と同じ | T-918 |
+| `timeline.stageWords`（M9 の追加、T-918） | 段階ごとの `{ join, choose, place }`（小学 入団、中学〜大学 入学・進学先を選ぶ・進学先、社会人 入社・所属先を選ぶ・所属先） | T-918 |
+| `draft.endingLabels`（M9） | 終わり方の文 `{ joined: '入団', quit: '引退を選んだ', lastDraft: '指名されず引退', released: '戦力外で引退', retired: '引退' }`（`view.endingLabel`。`retired` は `reason` のない古い形の引退。PO の決定、D-079）（D-076・D-078） | T-910 |
 | `slot.outcomes[i].label`・`mark`（M7） | `label` を格の名前に（伸びなし・小・中・大・特大・超特大・ドパ級）。`mark` を足す：伸びなし〜中は `''`、大・特大は `'！'`、超特大・ドパ級は `'！！'`（D-062）。id・min・max・prob は変えない | T-701 |
 | `slot.reelStats`（M7） | リールの「今年の成績」の表（企画書「スロットの役 ＞ リールの見せ方」）。`{ byStat: { <能力>: { metric, values } }, byPosition: { <守備位置>: { <能力>: { metric, values } } } }`（いまは `byPosition.catcher.arm` だけ）。`values` は役の並び（`slot.outcomes`）と同じ長さ・順の文字列（例：ミート `{ metric: '打率', values: ['1割8分', '2割4分', '2割7分', '3割', '3割4分', '3割8分', '4割'] }`）。球速は `{ metric: '最速更新', metricNoGain: '最速', values: null }`（成績は km/h）。肩力の既定は「バックホーム刺殺」、捕手は「盗塁阻止率」 | T-701 |
 | ~~`draft.teams`~~ | M6 で削除（D-057：球団名は出さない）。`draft.developmentLabel` も削除（D-055：育成はない） | T-105、T-601 |
@@ -1184,7 +1398,7 @@ M1 の各タスクで dev-engine が足す。名前はこのとおりにする�
 | `sim.invariants` | 段階2の不変条件 I1〜I10 のしきい値と条件（モード、チームメイトボーナス、帯の境目など）と、帯ごとの比較に要る各種類の人数 `minBandCount: 500`（D-037） | T-109 |
 | `player.initialStatInteger` | 初期能力を整数で引くか（`true`。D-022）。参照モードは `false`（参照シミュレーションと同じ小数） | T-109 |
 | `schools.clampTournamentFromYear` | 新設の公式戦に出られる最初の学年を段階の年数で切り詰めるか（`true`。D-021）。参照モードは `false`（大卒社会人の新設は大会に出ない） | T-109 |
-| 参照モードの切り替え（`configPatches.reference`） | 参照シミュレーション（`tools/reference/balance_sim.py`）に合わせる差分。T-109 までの中身：`player.positionBonus: 0`、`player.initialStatInteger: false`、`genius.<mode>.startingRareCount: 0`（3モード）、`startingAbilities.talentProb`・`minusProb: 0`、`acquisition.homeRunTalentProb`・`inspirationTalentProb`・`inspirationRareProb`・`overcomeProb: 0`、`schools.types.elite.growthBench: 0.5`（D-009）、`schools.clampTournamentFromYear: false`、`teammates.tournament.normalize: 'renormalize'`（D-015）、`teammates.inherit.baseProb`・`samePositionAdd`・`highSchoolDraftedAdd: 0`、`scout.noTournamentAddsSchoolScout: false`（D-016）、`sim.autoPosition: 'first'`。特殊能力を1つも持たないので、その効果も出ない。T-501（D-045）で足したもの：調整した値を調整前の値（企画書の試算の前提＝参照シミュレーションの値）に戻す。`draft.lines` を `{ high: 71, workHigh: 68, university: 75, workUniv: 79 }`、`modes.easy.draftLineShift: -10`・`modes.veryEasy.draftLineShift: -16`、`schools.types.rising.growthRegular`・`growthBench: 1.2`、`tournament.dist.rising: [0.50, 0.32, 0.14, 0.03, 0.01]`、`schools.poorLuck` の外れ年の `growthMult: 0.6`（配列は丸ごと置き換わるので3行とも書く）。段階1は「企画書の試算の前提で移植を確かめる検査」なので、参照モードは調整前の値で回す | T-109、T-501 |
+| 参照モードの切り替え（`configPatches.reference`） | 参照シミュレーション（`tools/reference/balance_sim.py`）に合わせる差分。T-109 までの中身：`player.positionBonus: 0`、`player.initialStatInteger: false`、`genius.<mode>.startingRareCount: 0`（3モード）、`startingAbilities.talentProb`・`minusProb: 0`、`acquisition.homeRunTalentProb`・`inspirationTalentProb`・`inspirationRareProb`・`overcomeProb: 0`、`schools.types.elite.growthBench: 0.5`（D-009）、`schools.clampTournamentFromYear: false`、`teammates.tournament.normalize: 'renormalize'`（D-015）、`teammates.inherit.baseProb`・`samePositionAdd`・`highSchoolDraftedAdd: 0`、`scout.noTournamentAddsSchoolScout: false`（D-016）、`sim.autoPosition: 'first'`。特殊能力を1つも持たないので、その効果も出ない。T-501（D-045）で足したもの：調整した値を調整前の値（企画書の試算の前提＝参照シミュレーションの値）に戻す。`draft.lines` を `{ high: 71, workHigh: 68, university: 75, workUniv: 79 }`、`modes.easy.draftLineShift: -10`・`modes.veryEasy.draftLineShift: -16`、`schools.types.rising.growthRegular`・`growthBench: 1.2`、`tournament.dist.rising: [0.50, 0.32, 0.14, 0.03, 0.01]`、`schools.poorLuck` の外れ年の `growthMult: 0.6`（配列は丸ごと置き換わるので3行とも書く）。段階1は「企画書の試算の前提で移植を確かめる検査」なので、参照モードは調整前の値で回す。M9（D-078）で足すもの：参照シミュレーションの前提（立場はレギュラーと控えの2つ、小学は全員レギュラー、高卒社会人は3年で3年目の終わりだけドラフト、戦力外なし）に戻す。`schools.benchOffset: null`、`schools.types.kids.regularOffset: null`、`schools.types.public.growthOut: 1.0`、`schools.types.elite.growthOut: 0.5`（D-009 の参照モードの値。M8 までの `elite.growthBench: 0.5` は `growthOut` に移す）、`timeline.stages.workHigh` の `spins: 3`・`tournamentYears: [1, 2, 3]`・`draftYears: [3]`、`draft.release.thresholds: { workHigh: [], workUniv: [] }`。これで段階1の値は M8 と同じになるはず（違えば原因を調べて PM に報告） | T-109、T-501、T-910 |
 
 進学先の★（1〜3。0 は「毎年抽選」）。値は `schools.types.<種類>.stars`。決め方（T-501、D-045。値を変えたらこの規則で付け直す。`tests/engine/school.test.js` で確かめる）：
 
@@ -1223,3 +1437,7 @@ M1 の各タスクで dev-engine が足す。名前はこのとおりにする�
 | 2026-12-06 | M7 の仕上げ（T-704。PO が受け入れた T-701 の実装との違いを反映、D-066）。10節：`reelLine` は `reelStats.byPosition[position][stat]` を一般に引く（なければ `byStat`）、`tierLabel` は範囲外の段で `undefined`。16節：`slot.reelStats.byPosition` の形を一般化。ほかに、エンジン内部の `tournament.names(stage)` の戻り値に `format`・`title` が増えた、見本の選手名は「ドパ美」（打球の名前を含む名前を避けた）。どちらも画面との約束は変えない | PM |
 | 2026-12-06 | M8（D-067〜D-071、ユーザーの4つの要望の反映）。3節：チームメイトの相性の識別子。4節：TeammateEntry に `match`、`setup.prev`（`back` で戻る先の state）、`setup.teammateBonus` は相性のあとの合計。5節：`chooseTeammates` は同じ `id` が2人以上で `BAD_ACTION`、`state.teammateBonus` は相性のあとの合計、行動 `back`。6節：`create`・`teammates` の pending に `canBack: true`、画面の「‹」との対応、流れの図。7節：`back` は乱数を引かない、events は `wentBack`。8節：`teammatesJoined` の各人に `match`・`mult`・`baseBonus`（`bonus` は相性のあと）、`wentBack`。9節：`teammateMatch`・`teammateBonusTotalFor`・TeammateMatch、`teammateBonusTotal` は相性なしの合計として残す。10節：`teammateMatchLabel`・`bonusText`。11節：つながりの重複はそのまま読む、保存データの形と版は変えない。12節：M8 の見本（`teammates:picked` の変更、`teammates:match-batter`・`match-pitcher`・`cap`、`mode:back`、`create:back-input`・`back-result`）。13節：新設「チームメイトの相性・始めるまでの戻る・明るい配色（M8、T-802・T-803）」。14節：`teammateBonus` の意味、`tools/sim.mjs --big-bonus`。16節：`teammates.positionMatch`。名前と形は PM が決めた（dev-engine・dev-ui は T-801〜T-803 で実装し、合わない点があれば PM に相談） | PM |
 | 2026-12-06 | M8 の仕上げ（T-805。PO が受け入れた T-801 の実装との違いを反映、D-072・D-073）。5節：`canBack` が true でも `setup.prev` がないときの `back` は `BAD_PHASE`。9節：`teammateMatch` は自分の `kind`・`position` か相手の保存データがないと Error。10節：`teammateMatchLabel` は知らない type をそのまま返す。14節：`--big-bonus` の出力の条件の文は「+9%」のまま固定で読み替えの注を出す、M8 の参考の値。ほかに、エンジン内部の `core.teammates.join(savedPlayers, player, config)`・`toEntry(saved, player, config)` の引数の形（内部なので約束は変えない）。`dist/index.html` の大きさの上限は 700KB（D-072 の案 (3)。`tools/check.mjs`）。画面との約束は変えない | PM |
+| 2026-12-06 | M9（D-074〜D-078、ユーザーの4つの要望の反映。T-900）。3節：段階の高卒社会人は最長5年、`kids` に判定がある、立場の識別子（`regular`・`bench`・`out`）、ドラフトの種類の `draftYears`、終わり方の理由（`joined`・`quit`・`lastDraft`・`released`）。4節：Career と YearRecord に `role`（`regular` は `role === 'regular'` と同じ値で残す）、YearRecord に `release`、ReleaseCheck、StageRecord に `drafts`（`draft` は最後のもの）、DraftResult に `year`、Ending に `reason`・`release`（最初のドラフトの前の戦力外の `route`）、大会の実績は大会ごとのスカウト点（ベンチ入りは半分）の最大。5節：`decideDraft` の `continue` は高卒社会人では次の年へ。6節：`draft` の pending に `year`・`final`、`tournament` の pending に `role`、`draftChoice` は高卒社会人の3・4年目の指名漏れでも出る（`nextRoute: null`、`nextYear`、`release`）、流れの図、SchoolOffer に `growthOut`・`benchBase`・`roleChances`（`growthBench` はベンチ入り）。7節：立場の判定（小学でも出る、ベンチ入りは基準−8）、ベンチ入りも大会に出る、社会人の年の終わり（途中のドラフト、戦力外の判定、途中で終わるときの `stageEnded`）、乱数の順番（レギュラー → ベンチ入り → ゾーン → 当たり年。戦力外は引かない）、events の例。8節：`regularCheck` に `role`・`benchChance`・`benchSuccess`、`tournamentSkipped` の notRegular はベンチ外、`tournament` に `role`・`roleMult`・`scout`、`releaseCheck` を足す、`draft` に `year`、`draftDecision` に `year`、`gameEnded` に `reason`・`release`、`stageEnded` は途中で終わるときも出す。9節：`roleChances`・`releaseThreshold`、`draftChance` に `age`。10節：`roleLabel`・`endingLabel`、`gradeLabel` は社会人5年目まで。11節：経歴の任意の項目 `roles`・`drafts`、`draft` の `year`・`age`、伸びしろ補正は年齢ごと、古いデータの読み替え（`drafts` は `[draft]`、`roles` は null）、形と版は変えない、戦力外の記録は保存しない。12節：M9 の見本12個。13節：新設「立場・社会人の年数と戦力外・チームメイトの外し方（M9、T-912）」、M8 の重複の禁止の画面の形は D-077 で変更。14節：smart は高卒社会人の指名漏れでも続ける、`SimReport.extra` に `routesByAge`・`endings`・`released`・`roles`・`hsNationalWins.regularOnly`、I1〜I10 のしきい値は変えない、I10 は3ルートのまま（高卒社会人は参考）、I8・I9 はベンチ入りの大会も数える、`tools/sim.mjs` の表を足す、参照モードは M8 と同じ前提。16節：`timeline.stages.*.draftYears`、高卒社会人の `spins: 5`、`schools.roles`・`benchOffset`、`growthBench`（ベンチ入り）・`growthOut`、`kids.regularOffset: 0`・`regularBase.elementary: 15`、`tournament.bench`、`draft.linesByAge`、`teammates.potentialAdjustByAge`、`draft.release`、`draft.endingLabels`、`configPatches.reference` の M9 の戻し。名前と形は PM が決めた（dev-engine・dev-ui は T-910・T-912 で実装し、合わない点があれば PM に相談） | PM |
+| 2026-12-06 | M9 の T-910 の実装との違い（PO が受け入れ、D-079。T-918 の準備で PM が記入）。7節：高卒社会人の3・4年目の入団では `stageEnded` を出さない、戦力外の基準にモードの補正。4節：ReleaseCheck の `threshold` はモードの補正のあと。9節：`releaseThreshold(stage, year, mode?, config?)`（`draft.release.modeShift`：接待 −6・超接待 −9、PO の決定）。10節：`endingLabel` の `quit` は「引退を選んだ」、`retired` を足した。11節：古い保存データ（M8 まで）には `parse` で `roles`・`drafts` を足さない（`parse` → `serialize` で元の文字列と同じ）、読む側は `Dopa.save.careerRoles`・`careerDrafts`。16節：`draft.lines.workHigh` 75、`draft.linesByAge.workHigh` 82・88、`draft.release.modeShift`、`draft.endingLabels`。ほかに、エンジン内部の `draft.decide` は year を省くとその段階の最初のドラフト（内部なので約束は変えない） | PM |
+| 2026-12-06 | M9 の追加（テストプレイの反映 U1〜U11。D-080・D-081）。8節：`regularCheck` に `prevRole`、`spin` に `stage`・`year`・`grade`・`role`・`multInfo`。9節：`scoutOutlook`・ScoutOutlook。10節：`reelLine` に `role`（ベンチ外は「練習 ＜格＞」）と球速の「最速更新」の条件（km/h の表示が上がったときだけ）、`growthBreakdown`・`gainNote`・`abilityDescription`・`gradeShortLabel`・`stageWords`・`schoolTypeLabel`・`roleWarning`。12節：M9 の追加の見本（`tournament` の既定の変更、`tournament:league-before` の削除、`draft:low`・`school:warn`・`play:auto`・`play:breakdown`・`play:note`・`play:ability`・`play:outlook`・`play:outlook-work`・`play:zone-reel`・`school:work`・`teammates:seed`）。13節：新設「テストプレイの反映（M9 の追加、T-917・T-919）」、`selftestPlay` の `opts.mode` と戻り値 `byScreen`。16節：`scout.outlook`・`schools.roleWarnBelow`・`schools.namePool.suffixesByType`・`slot.reelStats.practiceMetric`・`slot.breakdownLabels`・`slot.gainNotes`・特殊能力の `description`・`timeline.gradeLabels.*.short`・`timeline.stageWords`。乱数・確率・伸び・保存データの形は変えない。名前と形は PM が決めた（dev-engine・dev-ui は T-918・T-917・T-919 で実装し、合わない点があれば PM に相談） | PM |
+| 2026-12-06 | M9 の T-911（QA）の申し送りと PO の決定の反映（D-082・D-083。PM）。4節：高卒社会人の3・4年目に入団したときの `tournamentScout` は null のまま（大会の実績は `draft.scout.tournament`）。10節：`roleLabel(null)`・`endingLabel(null)` を呼ばない注記。13節：U2 の指名漏れの進むボタンは `level` によらず全ドラフトで最初から、U3 のスピンのボタンに `touch-action: none`（ボタンの上で押したときだけスピン、外ではスクロール）、結果カードの大会の実績の出どころ。9節・16節：`scout.outlook`・`schools.roleWarnBelow` を PO が受け入れた値に。確認だけ（すでに反映済み）：`releaseThreshold` のモードの補正（9節・16節）、`endingLabels.quit`・`retired`（16節）、`Dopa.save.careerRoles`・`careerDrafts`（11節） |

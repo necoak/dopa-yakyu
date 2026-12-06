@@ -178,8 +178,9 @@ test('スカウト評価：状態がまだないときはエラー', () => {
 // 指名ラインと確率
 // ---------------------------------------------------------------------------
 
-test('指名ライン：高校77・高卒社会人73・大学81・大卒社会人86。接待−12、超接待−18（T-501、D-045）', () => {
-  const expect = { high: 77, workHigh: 73, university: 81, workUniv: 86 };
+// 高卒社会人の21歳は T-910 の調整1回目で 73 → 75（D-078 (6) の範囲。企画書の表の更新は PO）
+test('指名ライン：高校77・高卒社会人75・大学81・大卒社会人86。接待−12、超接待−18（T-501、D-045、T-910）', () => {
+  const expect = { high: 77, workHigh: 75, university: 81, workUniv: 86 };
   const shift = { normal: 0, easy: -12, veryEasy: -18 };
   for (const k of KINDS) for (const m of MODES) assert.equal(D.line(k, m, C), expect[k] + shift[m], k + ' ' + m);
   assert.equal(C.draft.ages.high, 18);
@@ -341,7 +342,7 @@ test('draftChoice の pending：高校で指名 → join・refuse、進む先は
   const res = decideSharp('high', 90);
   assert.deepEqual(json(D.choicePending(res.result, 90, 'normal', C)), {
     type: 'decideDraft', kind: 'high', drafted: true, rank: 1, options: ['join', 'refuse'],
-    nextRoute: 'university', overall: 90, threshold: 50, joinBonus: 3, joinGrowth: 3,
+    nextRoute: 'university', nextYear: null, release: null, overall: 90, threshold: 50, joinBonus: 3, joinGrowth: 3,
   });
   // 指名されても総合が50未満なら、拒否して進む先は高卒社会人
   const r2 = Object.assign({}, res.result, { rank: 4 });
@@ -355,7 +356,7 @@ test('draftChoice の pending：高校で指名漏れ → retire・continue、�
   assert.equal(res.result.drafted, false);
   assert.deepEqual(json(D.choicePending(res.result, 50, 'normal', C)), {
     type: 'decideDraft', kind: 'high', drafted: false, rank: null, options: ['retire', 'continue'],
-    nextRoute: 'university', overall: 50, threshold: 50, joinBonus: null, joinGrowth: null,
+    nextRoute: 'university', nextYear: null, release: null, overall: 50, threshold: 50, joinBonus: null, joinGrowth: null,
   });
   const low = decideSharp('high', 49.99);
   assert.equal(D.choicePending(low.result, 49.99, 'normal', C).nextRoute, 'workHigh');
@@ -513,16 +514,18 @@ test('DraftResult：kind・age・scout・line・chance・drafted・rank・decisi
   for (let seed = 1; seed <= 60; seed++) {
     const res = D.decide({ kind: 'high', mode: 'normal', player, record }, R.create(seed), C);
     const r = res.result;
-    assert.deepEqual(json(Object.keys(r)), ['kind', 'age', 'scout', 'line', 'chance', 'drafted', 'rank', 'decision']);
+    assert.deepEqual(json(Object.keys(r)), ['kind', 'year', 'age', 'scout', 'line', 'chance', 'drafted', 'rank', 'decision']);
     assert.equal(r.kind, 'high');
+    assert.equal(r.year, 3); // M9：その段階の何年目の終わりか
     assert.equal(r.age, 18);
     assert.equal(r.line, C.draft.lines.high);
     assert.equal(r.decision, null);
     assert.ok(!('team' in r));
     assert.ok(Math.abs(r.chance - D.chance(r.scout.total, 'high', 'normal', C)) < EPS);
     assert.deepEqual(json(res.events[0]), json(Object.assign({ type: 'draft' }, r)));
-    // 記録に入る（入力の記録は変えない）
+    // 記録に入る（入力の記録は変えない）。M9：drafts の末尾にも足す
     assert.deepEqual(json(res.record.draft), json(r));
+    assert.deepEqual(json(res.record.drafts), [json(r)]);
     assert.equal(record.draft, null);
     assert.equal(res.record.bestTier, 3);
     if (r.drafted) {
