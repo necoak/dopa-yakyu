@@ -9,10 +9,10 @@
 //   A. ページを開いただけ・プログラムからの操作（isTrusted でない click・pointerup・keydown）では AudioContext を作らない。
 //      本物の操作の中（navigator.userActivation が active のときの音のオン）でだけ作る。音を消していれば作らない。
 //   B. 本物のボタン操作で多数のプレイを遊び、スピンごとに：
-//      光（.fx-flash）は本塁打以上のリールがあるスピンだけで出る。満塁弾のあるスピンの一番強い光は grandSlam、
-//      満塁弾がなく本塁打があるスピンは homeRun だけ。光は同時に1枚まで（置き換え）、タップを止めない。
-//      振動は光と同じ回数・同じパターン（満塁弾のほうが強い）。動きを減らす設定では振動しない・光は弱い（data-soft）。
-//      本塁打以上のないスピンでは本塁打・満塁弾の音も光も振動も出ない。
+//      光（.fx-flash）は超特大以上のリールがあるスピンだけで出る。ドパ級のあるスピンの一番強い光は grandSlam、
+//      ドパ級がなく超特大があるスピンは homeRun だけ。光は同時に1枚まで（置き換え）、タップを止めない。
+//      振動は光と同じ回数・同じパターン（ドパ級のほうが強い）。動きを減らす設定では振動しない・光は弱い（data-soft）。
+//      超特大以上のないスピンでは超特大・ドパ級の音も光も振動も出ない。
 //   C. ドパゾーンの目印：回っている間の .play[data-zone-fx] はスピンした年がゾーン中なら on、そうでなければ off。
 //      止まったあとは外れ、.play[data-zone-status] と帯（.zone-banner）が出来事の zone と同じ（突入・継続 N年目・終了）。
 //      .app[data-zone] は次の年のゾーンの状態。帯は台の中に収まり、タップを止めない。
@@ -191,16 +191,16 @@
     stat.flashes += log.flashes.length;
     stat.vib += spy.vib.length;
     if (!bigs.length) {
-      if (log.flashes.length) err(tag + ' 本塁打以上がないのに光 ' + log.flashes.join(',') + '（' + outcomes.join('/') + '）');
-      if (spy.vib.length) err(tag + ' 本塁打以上がないのに振動');
-      if (log.sounds.some((s) => /^(homeRun|grandSlam)/.test(s))) err(tag + ' 本塁打以上がないのに本塁打・満塁弾の音');
+      if (log.flashes.length) err(tag + ' 超特大以上がないのに光 ' + log.flashes.join(',') + '（' + outcomes.join('/') + '）');
+      if (spy.vib.length) err(tag + ' 超特大以上がないのに振動');
+      if (log.sounds.some((s) => /^(homeRun|grandSlam)/.test(s))) err(tag + ' 超特大以上がないのに超特大・ドパ級の音');
     } else {
-      if (!log.flashes.length) err(tag + ' 本塁打以上があるのに光がない（' + outcomes.join('/') + '）');
+      if (!log.flashes.length) err(tag + ' 超特大以上があるのに光がない（' + outcomes.join('/') + '）');
       const hasHr = outcomes.some((o) => rank(o) >= from && rank(o) < slam);
       names.forEach((nm) => {
-        if (nm !== 'homeRun' && nm !== 'grandSlam') err(tag + ' 本塁打・満塁弾でない光 ' + nm);
-        if (nm === 'grandSlam' && !hasSlam) err(tag + ' 満塁弾がないのに満塁弾の光');
-        if (nm === 'homeRun' && !hasHr) err(tag + ' 本塁打がないのに本塁打の光');
+        if (nm !== 'homeRun' && nm !== 'grandSlam') err(tag + ' 超特大・ドパ級でない光 ' + nm);
+        if (nm === 'grandSlam' && !hasSlam) err(tag + ' ドパ級がないのにドパ級の光');
+        if (nm === 'homeRun' && !hasHr) err(tag + ' 超特大がないのに超特大の光');
       });
       const top = hasSlam ? 'grandSlam' : 'homeRun';
       if (!names.includes(top)) err(tag + ' いちばん強い光が ' + top + ' でない：' + names.join(','));
@@ -294,7 +294,7 @@
           const outs = $$('.reel[data-reel]', app()).map((x) => x.dataset.outcome);
           const big = outs.some((o) => rank(o) >= from);
           const zoneNow = !!(ui.currentContext().events || []).some((e) => e.type === 'zone');
-          // 本塁打以上・ゾーンの出入りは実時間で（予算の範囲）。ほかは早送り
+          // 超特大以上・ゾーンの出入りは実時間で（予算の範囲）。ほかは早送り
           const real = budget.n > 0 && (big || zoneNow || n % 9 === 0);
           if (real) budget.n--;
           await checkSpin('g' + g + 's' + n, real);
@@ -315,11 +315,11 @@
     const games = reduced ? 30 : 22;
     for (let g = 0; g < games; g++) await playGame(g, budget);
     out.push(
-      'B・C：本物の操作で' + games + 'プレイ・' + stat.spins + 'スピン（実時間 ' + stat.timed + '、本塁打以上を含む ' + stat.big + '、満塁弾を含む ' + stat.slam + '）、光 ' + stat.flashes + '回、振動 ' + stat.vib + '回、ゾーンの帯 ' + JSON.stringify(stat.zone) + '、AudioContext ' + spy.ac + '個、鳴らした部品 ' + spy.osc
+      'B・C：本物の操作で' + games + 'プレイ・' + stat.spins + 'スピン（実時間 ' + stat.timed + '、超特大以上を含む ' + stat.big + '、ドパ級を含む ' + stat.slam + '）、光 ' + stat.flashes + '回、振動 ' + stat.vib + '回、ゾーンの帯 ' + JSON.stringify(stat.zone) + '、AudioContext ' + spy.ac + '個、鳴らした部品 ' + spy.osc
     );
     out.push('帯：' + stat.bannerShots.join(' ／ '));
-    if (stat.big < 6) err('本塁打以上を含むスピンが少ない（' + stat.big + '）');
-    if (stat.slam < 1) err('満塁弾を含むスピンがない');
+    if (stat.big < 6) err('超特大以上を含むスピンが少ない（' + stat.big + '）');
+    if (stat.slam < 1) err('ドパ級を含むスピンがない');
     if (!reduced && stat.vib < 1) err('振動が1回もない');
     if (stat.zone.enter < 1 || stat.zone.end < 1) err('ゾーンの突入と終了を両方は見られなかった ' + JSON.stringify(stat.zone));
     if (spy.ac !== 1) err('遊んでいる間に AudioContext が ' + spy.ac + ' 個');

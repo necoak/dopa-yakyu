@@ -8,13 +8,13 @@
 //   node tools/check.mjs --src DIR        検査するソースの場所（既定 src/）
 //   node tools/check.mjs --no-src         src/ の検査をしない
 //   node tools/check.mjs --max-kb N       サイズの上限（既定 500）
-//   node tools/check.mjs --list-words     禁止語の一覧を出して終わる
+//   node tools/check.mjs --list-words     禁止語（と打球の名前）の一覧を出して終わる
 //   node tools/check.mjs --help
 //
 // 終了コード: 0 全部合格 / 1 1つでも不合格 / 2 引数の誤りなど道具の失敗
 //
 // 検査（CLAUDE.md の「成果物の中に http:// や https:// の参照を入れない」、D-011、計画書の品質ゲート）
-//   dist: 1枚であること / 別ファイルを参照しない / 外部URLがない / 通信APIがない / 500KB以下 / viewport / 禁止語
+//   dist: 1枚であること / 別ファイルを参照しない / 外部URLがない / 通信APIがない / 500KB以下 / viewport / 禁止語 / 打球の名前がない（M7）
 //   src : 外部URLがない / 別ファイルを参照しない（html と css）/ 禁止語がない
 //
 // 禁止語の考え方: 実在の大会・球団・球場・リーグ名、既存の野球ゲームの作品名と特殊能力名は使わない。
@@ -150,6 +150,12 @@ const FORBIDDEN = [
     ],
   },
 ];
+
+// 打球の名前（M7、D-062・D-065）。スロットの役は格（伸びなし・小・中・大・特大・超特大・ドパ級）で言うので、
+// 成果物（minify のあとの dist/index.html）に出さない。内部の識別子（miss・homeRun など）とコメント（minify で消える）は対象外。
+// 自己テストの禁止語の一覧は、この検査に引っかからないよう文字コード（\u）で持つ
+const HIT_NAMES = ['空振り', 'ゴロ', 'ヒット', '二塁打', '三塁打', '本塁打', '満塁弾'];
+const HIT_NAMES_RE = new RegExp(HIT_NAMES.join('|'), 'u');
 
 const FORBIDDEN_COMPILED = FORBIDDEN.flatMap((g) =>
   g.words.map((w) => ({ group: g.group, source: w.pattern, re: new RegExp(w.pattern, 'iu') })),
@@ -364,6 +370,18 @@ function findForbiddenWords(text, label) {
   return problems;
 }
 
+function findHitNames(text, label) {
+  const problems = [];
+  const lines = text.split('\n');
+  for (let i = 0; i < lines.length; i++) {
+    const line = lines[i].normalize('NFKC');
+    const g = new RegExp(HIT_NAMES_RE.source, 'gu');
+    let m;
+    while ((m = g.exec(line))) problems.push({ where: `${label}:${i + 1}`, what: `「${m[0]}」（打球の名前。格で言う）` });
+  }
+  return problems;
+}
+
 function hasViewport(html) {
   const metas = html.match(/<meta\b[^>]*>/gi) || [];
   for (const tag of metas) {
@@ -450,6 +468,8 @@ function main() {
       console.log(`## ${g.group}`);
       for (const w of g.words) console.log(`  ${w.pattern}`);
     }
+    console.log('## 打球の名前（dist のみ）');
+    for (const w of HIT_NAMES) console.log(`  ${w}`);
     return 0;
   }
 
@@ -502,6 +522,8 @@ function main() {
     record('viewport の指定がある', distLabel, vp.ok ? [] : [{ where: distLabel, what: vp.detail }], vp.detail, vp.detail);
 
     record('禁止語がない', distLabel, findForbiddenWords(html, distLabel), `${FORBIDDEN_COMPILED.length}パターン`);
+
+    record('打球の名前がない（空振り・ゴロ・ヒット・二塁打・三塁打・本塁打・満塁弾）', distLabel, findHitNames(html, distLabel), `${HIT_NAMES.length}語`);
   }
 
   // ---- src ----

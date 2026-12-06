@@ -1,5 +1,8 @@
 // 画面の短い演出（T-403、beats.js）の通し確認。shot.mjs の --eval で動かす。
 //   node tools/shot.mjs title --no-presets --sizes 390x844 --motion normal --eval tests/flow/eval/beats.eval.js
+// M7：段の名前は config.tournament.tierLabels[段階]（リーグ戦は「リーグ4位以下」〜「春秋連覇」「前後期完全優勝」、0段目の絵柄は「開幕」）、
+// 最上段の発表は「<最上段の名前>！」。見本のページ（tournament:league-champion・league-univ・league-work・champion・choked など）でも動かす
+// （tournament:league-before は演出の前の静止画なので対象外。「演出がない」と出る）。
 // 動きを減らす設定（既定）と --motion normal の両方で動かす。作りものの AudioContext・振動を差し込んだ HTML（--dist。
 // tests/flow/eval/fx-effects.spy.txt を dist/index.html の <head> の直後に入れる）で動かすと、光・振動・音も確かめる（なくても動く）。
 //
@@ -32,6 +35,8 @@
   const err = (m) => { if (bad.length < 60) bad.push(m); };
   const tiers = cfg.tournament.tiers;
   const TOP = tiers.length - 1;
+  // 全段階の最上段の名前（全国優勝・春秋連覇・前後期完全優勝）
+  const topLabels = Array.from(new Set(Object.keys(cfg.tournament.tierLabels).map((k) => cfg.tournament.tierLabels[k][TOP])));
 
   // ---- 見えているか ----
   function isVisible(n) {
@@ -86,7 +91,7 @@
 
   // ---- 統計 ----
   const stat = {
-    games: 0, shown: {}, variants: {}, timed: {}, sigs: {}, effects: {}, tierResult: {}, draftResult: {}, regularResult: {}, luck: {}, zone: {}, choices: {}, genius: 0, nonGenius: 0, summaryMoments: {},
+    games: 0, shown: {}, variants: {}, timed: {}, sigs: {}, effects: {}, tierResult: {}, tierByStage: {}, draftResult: {}, regularResult: {}, luck: {}, zone: {}, choices: {}, genius: 0, nonGenius: 0, summaryMoments: {},
   };
   const count = (o, k) => { o[k] = (o[k] || 0) + 1; };
   const sigNote = (key, sig, tag) => { const m = stat.sigs[key] || (stat.sigs[key] = new Map()); if (!m.has(sig)) m.set(sig, tag); };
@@ -167,7 +172,8 @@
       if ($$('.path__mark, .champ__trophy, .tres__tags, .tag', section).some(isVisible)) err(tag + ' 印・トロフィー・タグが見える');
       const gains = $('.statlist, .stats', section);
       if (gains && $$('.stat-up, .pstat__up, .gain', section).some(isVisible)) err(tag + ' 伸びが見える');
-      ['全国優勝！', '下剋上', '本番に弱い', '全能力', '能力の伸びなし', 'ここまで'].forEach((s) => { if (has(text, s)) err(tag + ' 結果の文字「' + s + '」が見える'); });
+      // 結果の文字（最上段の発表「全国優勝！」「春秋連覇！」「前後期完全優勝！」を含む。段の名前は段階ごと〔M7〕）
+      ['下剋上', '本番に弱い', '全能力', '能力の伸びなし', 'ここまで'].concat(topLabels.map((s) => s + '！')).forEach((s) => { if (has(text, s)) err(tag + ' 結果の文字「' + s + '」が見える'); });
       // 道のり：1段目（地方大会で敗退）だけが点いていて、ほかの段は点いていない。結果によらず同じ見た目
       const rungs = $$('.path__step', section);
       rungs.forEach((n) => {
@@ -237,20 +243,29 @@
       const want = t.tier === 0 && !t.choked ? 0 : t.tier + 1;
       const items = $$('.breel__item', reel).map((n) => n.textContent);
       if (reel.getAttribute('data-k') !== String(want)) err(tag + '（' + how + '）リールの段 ' + reel.getAttribute('data-k') + '（結果は ' + want + '）');
-      if (want > 0 && items[want] !== tiers[t.tier].label) err(tag + '（' + how + '）リールの止まった絵柄 ' + items[want] + '（結果は ' + tiers[t.tier].label + '）');
-      if (want === 0 && items[0] !== '試合開始') err(tag + ' 0 段目の絵柄 ' + items[0]);
-      for (let i = 0; i < tiers.length; i++) if (items[i + 1] !== tiers[i].label) err(tag + ' リールの絵柄 ' + (i + 1) + ' = ' + items[i + 1] + '（config は ' + tiers[i].label + '）');
+      // 段の名前は config.tournament.tierLabels[段階]（M7、D-063・D-065）。0 段目の絵柄は大会の形で決まる（カップ「試合開始」、リーグ戦「開幕」）
+      const labs = cfg.tournament.tierLabels[t.stage];
+      if (!labs || labs.length !== tiers.length) err(tag + ' config の段階の名前の表がない: ' + t.stage);
+      const fmt = Dopa.view.tournamentFormat(t.stage);
+      if (t.format !== fmt) err(tag + ' イベントの format ' + t.format + '（view は ' + fmt + '）');
+      if (fmt !== (cfg.tournament.names[t.stage] || {}).format) err(tag + ' format が config.tournament.names と違う');
+      if (want > 0 && items[want] !== labs[t.tier]) err(tag + '（' + how + '）リールの止まった絵柄 ' + items[want] + '（結果は ' + labs[t.tier] + '）');
+      const startLabel = fmt === 'league' ? '開幕' : '試合開始';
+      if (want === 0 && items[0] !== startLabel) err(tag + ' 0 段目の絵柄 ' + items[0] + '（期待 ' + startLabel + '）');
+      for (let i = 0; i < tiers.length; i++) if (items[i + 1] !== labs[i]) err(tag + ' リールの絵柄 ' + (i + 1) + ' = ' + items[i + 1] + '（config は ' + labs[i] + '）');
       const big = $('.announce__big', section);
-      const wantBig = t.tier === TOP ? '全国優勝！' : ui.tierLabel(t.tier);
+      const wantBig = t.tier === TOP ? labs[TOP] + '！' : labs[t.tier];
       if (!big || big.textContent !== wantBig || !isVisible(big)) err(tag + '（' + how + '）発表の文字 ' + (big && big.textContent) + '（結果は ' + wantBig + '）');
       const lit = $$('.path__step[data-fx-on]', section).length;
       const wantLit = (t.choked ? t.naturalTier : t.tier) + 1;
       if (lit !== wantLit) err(tag + '（' + how + '）点いた段 ' + lit + '（期待 ' + wantLit + '）');
-      if (!!$('.tres--champ', section) !== (t.tier === TOP)) err(tag + ' 全国優勝の表示と結果が合わない');
+      if (!!$('.tres--champ', section) !== (t.tier === TOP)) err(tag + ' 最上段（優勝・連覇）の表示と結果が合わない');
+      if (section.getAttribute('data-format') !== fmt) err(tag + ' 画面の data-format が ' + fmt + ' でない');
       if (t.upset && !has(text, '下剋上')) err(tag + ' 下剋上が出ていない');
       if (t.choked && !has(text, '本番に弱い')) err(tag + ' 本番に弱いが出ていない');
       if (t.growth > 0 && !has(text, '全能力')) err(tag + ' 全能力の伸びが出ていない');
       count(stat.tierResult, t.tier + (t.choked ? 'c' : '') + (t.upset ? 'u' : ''));
+      count(stat.tierByStage, t.stage + ':' + t.format + ':' + (t.tier === TOP ? 'top' : 'other'));
     } else if (screen === 'draft' && ev('draft')) {
       const d = ev('draft');
       const reel = $('.dr__reel', section);
@@ -620,6 +635,7 @@
     out.push('天才型 ' + stat.genius + '人（天才型でない ' + stat.nonGenius + '人は演出なし）、通しプレイ ' + stat.games + '回・演出のあった画面 ' + totalBeats + '回');
     out.push('画面 ' + JSON.stringify(stat.shown));
     out.push('操作 ' + JSON.stringify(stat.variants));
+    out.push('大会の段階別（段階:形:最上段か） ' + JSON.stringify(stat.tierByStage));
     out.push('大会の結果（段 c=本番に弱い u=下剋上） ' + JSON.stringify(stat.tierResult) + '、ドラフト ' + JSON.stringify(stat.draftResult) + '、ドラフトの選択の画面 ' + JSON.stringify(stat.choices) + '、レギュラー ' + JSON.stringify(stat.regularResult) + '、貧乏校の年 ' + JSON.stringify(stat.luck) + '、ドパゾーン ' + JSON.stringify(stat.zone));
     out.push('光・振動の確認 ' + JSON.stringify(stat.effects));
     const tt = Object.keys(stat.timed).sort().map((k) => k + ' ' + Math.min.apply(null, stat.timed[k]) + '〜' + Math.max.apply(null, stat.timed[k]) + 'ms（' + stat.timed[k].length + '回）');

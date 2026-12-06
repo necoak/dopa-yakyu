@@ -184,7 +184,7 @@ function playThrough(Dopa, opts) {
       assertPlain(e, 'event ' + e.type);
     }
     // 特殊能力を得た段階と学年（作成時は stage: null、year: 0。ほかはその時の段階と学年）
-    // 節目の抽選（ひらめき・継承）は、段階の最終年の終わりに行う。本塁打の才は、スピンした年
+    // 節目の抽選（ひらめき・継承）は、段階の最終年の終わりに行う。超特大の才は、スピンした年
     for (const e of r.events) {
       if (e.type !== 'abilityGained') continue;
       if (e.source === 'start') assert.ok(e.ability.stage === null && e.ability.year === 0);
@@ -322,6 +322,17 @@ function assertState(Dopa, s, caps) {
 }
 
 // events の中身の確認
+// 企画書「大会 ＞ 結果とボーナス」（段の名前と大会名の表）を写したもの。高校の名前は地方大会、小学・中学は地区大会（D-065 (1)）
+const CUP_TIERS = (local) => [local + 'で敗退', local + 'ベスト8', local + '優勝（全国出場）', '全国ベスト8', '全国優勝'];
+const SPEC_TOURNAMENT = {
+  elementary: { format: 'cup', title: 'ドパっ子杯', local: 'ドパっ子杯 地区大会', national: 'ドパっ子杯 全国大会', tiers: CUP_TIERS('地区大会') },
+  junior: { format: 'cup', title: '翔球旗', local: '翔球旗 地区大会', national: '翔球旗 全国大会', tiers: CUP_TIERS('地区大会') },
+  high: { format: 'cup', title: '白陽旗', local: '白陽旗 地方大会', national: '白陽旗 全国大会', tiers: CUP_TIERS('地方大会') },
+  university: { format: 'league', title: '星彩大学リーグ', local: '星彩大学リーグ 春', national: '星彩大学リーグ 秋', tiers: ['リーグ4位以下', 'リーグ3位', 'リーグ2位', 'リーグ優勝', '春秋連覇'] },
+  workHigh: { format: 'league', title: '鋼星リーグ', local: '鋼星リーグ 前期', national: '鋼星リーグ 後期', tiers: ['リーグ4位以下', 'リーグ3位', 'リーグ2位', 'リーグ優勝', '前後期完全優勝'] },
+  workUniv: { format: 'league', title: '鋼星リーグ', local: '鋼星リーグ 前期', national: '鋼星リーグ 後期', tiers: ['リーグ4位以下', 'リーグ3位', 'リーグ2位', 'リーグ優勝', '前後期完全優勝'] },
+};
+
 function assertEventsDetail(Dopa, before, action, after, events) {
   const C = Dopa.config;
   for (const e of events) {
@@ -336,6 +347,23 @@ function assertEventsDetail(Dopa, before, action, after, events) {
     if (e.type === 'tournament') {
       assert.ok(e.tier >= 0 && e.tier <= 4 && e.tier <= e.naturalTier);
       assert.ok(e.bestTier >= e.tier);
+      // M7（D-063・D-065）：形（小学・中学・高校はトーナメント 'cup'、大学・社会人はリーグ戦 'league'）、大会のまとめの名前、段の名前（段階ごと）。
+      // 期待する値は企画書「大会」の表から書き写した（config を読まない）
+      const want = SPEC_TOURNAMENT[e.stage];
+      assert.ok(want, '知らない段階 ' + e.stage);
+      assert.equal(e.format, want.format, 'tournament.format（' + e.stage + '）');
+      assert.equal(e.title, want.title, 'tournament.title（' + e.stage + '）');
+      assert.equal(e.localName, want.local, 'tournament.localName');
+      assert.equal(e.nationalName, want.national, 'tournament.nationalName');
+      assert.equal(Dopa.view.tournamentFormat(e.stage), want.format);
+      assert.equal(Dopa.view.tierLabel(e.tier, e.stage), want.tiers[e.tier], 'view.tierLabel（' + e.stage + '・' + e.tier + '）');
+      assert.equal(Dopa.view.tierLabel(e.naturalTier, e.stage), want.tiers[e.naturalTier]);
+      assert.equal(before.pending && before.pending.type, 'playTournament');
+      assert.equal(before.pending.format, want.format, 'pending.format');
+      assert.equal(before.pending.title, want.title, 'pending.title');
+      assert.equal(before.pending.localName, want.local);
+      assert.equal(before.pending.nationalName, want.national);
+      if (want.format === 'league') for (const label of want.tiers) assert.ok(!/全国|地方|地区/.test(label), 'リーグ戦の段の名前に全国・地方・地区が出る: ' + label);
     }
     if (e.type === 'zone') assert.ok(['enter', 'continue', 'end'].includes(e.status));
     if (e.type === 'routeDecided') {
