@@ -8,10 +8,9 @@
   var ui = Dopa.ui;
   var el = ui.el;
 
+  // 名鑑に残るのは入団した選手だけ（D-053）。順位は「〇位」だけ（D-055・D-057）
   function playerMeta(p) {
-    var route = Dopa.view.routeLabel(p.route, p.drafted);
-    if (p.drafted) route += ' ' + Dopa.view.draftRankLabel(p.draftRank);
-    return ui.positionLabel(p.position) + '・' + route;
+    return ui.positionLabel(p.position) + '・' + Dopa.view.routeLabel(p.route, true) + ' ' + Dopa.view.draftRankLabel(p.draftRank);
   }
 
   ui.registerScreen('teammates', {
@@ -183,13 +182,17 @@
   // 見本の名前（見た目の確認用。長い名前と短い名前を混ぜる）
   var SAMPLE_NAMES = ['ドパ太郎', '球野ひかる', 'スライダー健', '剛速球之介丸', '鉄壁まもる', 'ミート一郎', 'あおい', '走れ快足', '晩成の星', '超接待マン'];
 
+  // 入団した選手だけを集める（引退した seed は飛ばす。M6：引退は保存しない）
+  var SAMPLE_GUARD = 50;
   function samples(seed, count) {
     var modes = Object.keys(Dopa.config.modes);
     var out = [];
-    for (var i = 0; i < count; i++) {
-      var r = Dopa.sim.playOne({ seed: (seed >>> 0) + i, now: i + 1, mode: modes[i % modes.length], policy: 'smart' });
+    for (var i = 0; out.length < count && i < count * SAMPLE_GUARD; i++) {
+      var n = out.length;
+      var r = Dopa.sim.playOne({ seed: (seed >>> 0) + i, now: i + 1, mode: modes[n % modes.length], policy: 'smart' });
+      if (!r.saved) continue;
       var p = JSON.parse(JSON.stringify(r.saved));
-      p.name = SAMPLE_NAMES[i % SAMPLE_NAMES.length];
+      p.name = SAMPLE_NAMES[n % SAMPLE_NAMES.length];
       out.push(p);
     }
     return out;

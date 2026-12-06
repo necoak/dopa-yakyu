@@ -216,8 +216,8 @@
             : 'この端末では保存できません。';
       return [why, 'この回に遊んだ選手だけ呼べます。'];
     }
-    if (s.dropped > 0) return ['読めなかった選手は呼べません。', '遊び終えた選手は、次からここで呼べます。'];
-    return ['遊び終えた選手は、次からここで呼べます。', '今回はひとりで始めましょう。'];
+    if (s.dropped > 0) return ['名鑑に残せなかった選手は呼べません。', '入団した選手は、次からここで呼べます。'];
+    return ['ドラフトで指名されて入団した選手は、次からここで呼べます。', '今回はひとりで始めましょう。'];
   };
 
   // 知らせる文の一覧（なければ空）。[{ kind, text }]、kind は 'memory'（保存できていない）か 'dropped'
@@ -246,7 +246,8 @@
             ? '（以前のデータは控えに残しています。今回読めなかった分は控えにありません）'
             : '（データは控えに残しています）'
           : '（データは次の保存で控えに残します）';
-      out.push({ kind: 'dropped', text: '読めなかった選手が' + s.dropped + '人います' + kept });
+      // dropped には、壊れた選手のほか、いまの決まりでは残せない選手（M5 までに残した指名されなかった選手。D-053）も入る
+      out.push({ kind: 'dropped', text: '名鑑に残せない選手が' + s.dropped + '人いました。指名されなかった選手など、いまの決まりでは残せない選手や壊れたデータです' + kept });
     }
     return out;
   };
@@ -257,7 +258,7 @@
     if (list.length === 0) return null;
     var el = ui.el;
     if (opts && opts.compact) {
-      var text = list[0].kind === 'memory' ? '保存できない状態です（名鑑で詳しく）' : '読めなかった選手がいます（名鑑で詳しく）';
+      var text = list[0].kind === 'memory' ? '保存できない状態です（名鑑で詳しく）' : '名鑑に残せない選手がいました（名鑑で詳しく）';
       return el('p', { class: 'save-note save-note--compact', role: 'status', 'data-save-note': list[0].kind }, [ui.icon('info'), el('span', { text: text })]);
     }
     return el(

@@ -17,6 +17,8 @@
 //   data-allow-scroll   : #app の中にこの属性があれば「縦に1画面に収まる」の検査を外す
 //   .scroll             : 中だけが縦に動く箱。箱の中の要素は「縦に1画面に収まる」で比べない（箱そのものは比べる）
 //   ui.screenBusy       : 画面が分けて計算している途中なら、終わると解決する Promise を置く。自己テストはそれを待ってから測る
+//   ui.screenSettle     : 短い間だけ見た目が変わっている途中（選択のボタンの受け付け待ちなど）なら、落ち着くと解決する Promise を置く。
+//                         自己テストは全部終わったあと、結果を書く前にそれを待つ（スクリーンショットを落ち着いた見た目で撮る）
 (function () {
   'use strict';
   var Dopa = (globalThis.Dopa = globalThis.Dopa || {});
@@ -222,6 +224,15 @@
     return Promise.race([busy, new Promise(function (resolve) { setTimeout(resolve, BUSY_WAIT_MS); })]).then(nextFrame);
   }
 
+  // 終わりの見た目に落ち着くのを待つ（ui.screenSettle：選択のボタンの受け付け待ちなど、短い間だけ見た目が変わるもの。D-059）。
+  // 自己テストが描き直したあとに待ってから結果を書くので、スクリーンショットは落ち着いた見た目で撮れる。待つのは SETTLE_WAIT_MS まで
+  var SETTLE_WAIT_MS = 2000;
+  function waitSettle() {
+    var settle = ui.screenSettle;
+    if (!settle || typeof settle.then !== 'function') return null;
+    return Promise.race([settle, new Promise(function (resolve) { setTimeout(resolve, SETTLE_WAIT_MS); })]).then(nextFrame);
+  }
+
   function nextFrame() {
     return new Promise(function (resolve) {
       if (typeof requestAnimationFrame === 'function') requestAnimationFrame(function () { resolve(); });
@@ -282,6 +293,7 @@
         });
         return chain;
       })
+      .then(waitSettle)
       .then(function () {
         var failed = results.filter(function (r) { return !r.ok; }).length;
         var summary = {

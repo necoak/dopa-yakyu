@@ -261,7 +261,7 @@
             return;
           }
           if (st.reason !== c.reason) bad.push(c.label + '：reason=' + st.reason);
-          var play = ui.selftestPlay({ name: 'ほぞんなし' });
+          var play = ui.selftestPlay({ name: 'ほぞんなし', join: true });
           if (!play.ok) {
             bad.push(c.label + '：' + play.error);
             return;
@@ -355,7 +355,7 @@
       var second = null;
       try {
         ui.openStore(storage, key());
-        var play = ui.selftestPlay({ name: 'いちねんめ', pickTeammates: function () {} });
+        var play = ui.selftestPlay({ name: 'いちねんめ', pickTeammates: function () {}, join: true });
         if (!play.ok) return '1回目：' + play.error;
         first = ui.game.state.result;
         var root = document.getElementById('app');
@@ -374,6 +374,7 @@
         var picked = false;
         play = ui.selftestPlay({
           name: 'にねんめ',
+          join: true,
           pickTeammates: function (r) {
             picked = !!r.querySelector('[data-player="' + first.id + '"]');
             click('[data-player="' + first.id + '"]');
@@ -426,7 +427,7 @@
         ui.closeStore('seed');
         if (ui.isPersisted()) bad.push('?seed だけで開いたのに isPersisted が true');
         if (ui.saveProblems().length) bad.push('?seed だけで開いたのに保存の知らせが出る');
-        var play = ui.selftestPlay({ name: 'かくにん' });
+        var play = ui.selftestPlay({ name: 'かくにん', join: true });
         if (!play.ok) bad.push('遊べない：' + play.error);
         else {
           var sec = document.querySelector('#app section.result');

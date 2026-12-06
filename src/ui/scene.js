@@ -24,6 +24,7 @@
   //   play     autoAction の opts（既定 { policy: 'smart', mode: 'normal' }）。teammatesFor(seed) で連れていく選手を決めてもよい
   //   position 守備位置を固定する
   //   match(prev, r, action)  true で採用（prev は step の前の state、r は step の戻り値）
+  //   override(state, action) 自動の行動を差し替える（ドラフトのあとに拒否する見本など）。返した行動を使う（null ならそのまま）
   //   seeds    何人分さがすか
   // 見つかれば { prev, state, events, action, seed }、なければ null
   ui.findScene = function (params, opts) {
@@ -41,6 +42,7 @@
       for (var g = 0; g < STEP_GUARD && state.phase !== 'result'; g++) {
         var action = Dopa.sim.autoAction(state, play);
         if (action.type === 'createPlayer' && opts.position) action.position = opts.position;
+        if (opts.override) action = opts.override(state, action) || action;
         var r = Dopa.engine.step(state, action);
         if (opts.match(state, r, action)) return { prev: state, state: r.state, events: r.events, action: action, seed: seed };
         state = r.state;

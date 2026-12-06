@@ -119,7 +119,7 @@
     var lead = route
       ? el('p', { class: 'school__lead school__lead--route' }, [
           el('span', { class: 'school__lead-tag', 'data-nowrap': true, text: '進路' }),
-          el('span', { text: ui.stageLabel(route.from) + 'で指名漏れ。総合 ' + Dopa.view.statValue(route.overall) + 'で' + ui.stageLabel(route.next) + 'へ' }),
+          el('span', { text: ui.stageLabel(route.from) + (route.reason === 'refused' ? 'で指名を拒否。' : 'で指名漏れ。') + '総合 ' + Dopa.view.statValue(route.overall) + 'で' + ui.stageLabel(route.next) + 'へ' }),
         ])
       : el('p', { class: 'school__lead' }, [el('span', { text: 'いまの能力（総合 ' + Dopa.view.statValue(Dopa.view.overall(p.stats)) + '）で入ったときの目安' })]);
 
@@ -212,6 +212,19 @@
         return !!ended && ended.bestTier === longest;
       },
     }, '最高成績の名前が長い小学の終わり');
+  });
+
+  // 高校のドラフトで指名を拒否したあとの進学先（D-054。「指名を拒否。…へ」の知らせ）
+  ui.registerPreset('school', 'refused', function (params) {
+    return schoolScene(params, {
+      override: function (state, action) {
+        return action.type === 'decideDraft' && state.pending.drafted ? { type: 'decideDraft', choice: 'refuse' } : null;
+      },
+      match: function (prev, r) {
+        var route = ui.findEvent(r.events, 'routeDecided');
+        return r.state.phase === 'school' && !!route && route.reason === 'refused';
+      },
+    }, '指名を拒否したあとの進学先');
   });
 
   // ドラフトで指名漏れのあとの進学先（大学・社会人へ進む知らせ）

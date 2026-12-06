@@ -101,6 +101,11 @@
     });
   };
 
+  // 伸びの量の表示（小数1桁に丸め、末尾の .0 は付けない。結果カードの伸びの帯とドラフトの選択の目安が同じ丸めを使う）
+  ui.gainText = function (v) {
+    return String(Math.round(v * 10) / 10);
+  };
+
   // ランクの札（S〜G で色が変わる）
   ui.rankBadge = function (rank, extraClass) {
     return el('span', { class: 'rank rank--' + rank + (extraClass ? ' ' + extraClass : ''), text: rank });

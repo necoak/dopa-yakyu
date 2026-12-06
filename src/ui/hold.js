@@ -7,6 +7,8 @@
 // - 主ボタン以外（右クリック・2本目の指）は見ない。演出の間の長押しでは端末のメニュー（contextmenu）を出さない
 //   ui.hold.HOLD      { ms, slop, swallowMs }（自己テストは ms を一時的に短くして試す）
 //   ui.hold.active()  いま長押しで早送りした状態（印を出している）か
+//   ui.hold.releasedAt()  早送りした長押しを最後に離した時刻（Date.now()。なければ 0）。ドラフトの選択の受け付け待ち（D-059）は
+//                     演出の終わりとこの時刻の遅い方から数える（長押しを離したあとの素早いタップも選択にしない）
 (function () {
   'use strict';
   var Dopa = globalThis.Dopa;
@@ -18,6 +20,7 @@
 
   var press = null; // { id, x, y, timer, fired }
   var swallowUntil = 0;
+  var releasedAt = 0;
   var badge = null;
 
   function now() {
@@ -73,7 +76,10 @@
   function onUp(e) {
     if (!press || e.pointerId !== press.id) return;
     // 早送りしたあとに離した：続く click を捨てる
-    if (press.fired) swallowUntil = now() + HOLD.swallowMs;
+    if (press.fired) {
+      releasedAt = now();
+      swallowUntil = releasedAt + HOLD.swallowMs;
+    }
     cancel();
     hideBadge();
   }
@@ -109,6 +115,9 @@
     HOLD: HOLD,
     active: function () {
       return !!badge;
+    },
+    releasedAt: function () {
+      return releasedAt;
     },
   };
 })();

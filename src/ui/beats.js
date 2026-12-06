@@ -20,6 +20,8 @@
 //   演出中のタップ（section の中の click）は次へ進まず、早送りする（climax の拍の光と音は、まだなら出す）。
 //   その間、主ボタン（[data-primary]）の文字は「早送り」にし、[data-fx-skip] を付ける（終わると元の文字に戻す）。
 //   ctx.fxFreeze が拍の名前（か tag）なら、その拍まで進めた見た目で止める（見本。音・振動は出さず、その拍の光は止めて出す）。
+//   終わると section に 'fxend' イベントを送る（時間で終わった・タップや長押しで早送りした・skip() のどれでも。
+//   見本で止めたときと、途中で画面を離れたときは送らない）。ドラフトの選択の押し間違い対策（D-059）が使う。
 // ui.beats.skip()   残りをすぐに見せて終わる（光と音は出さない。長押しの早送り T-404 と自己テストが使う）。動いていなければ false
 // ui.beats.running()
 (function () {
@@ -147,6 +149,7 @@
         section.setAttribute('data-fx', 'end');
         section.setAttribute('data-fx-shown', '');
         ctl.stop();
+        if (typeof CustomEvent === 'function') section.dispatchEvent(new CustomEvent('fxend'));
       },
     };
     current = ctl;

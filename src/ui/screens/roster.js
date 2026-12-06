@@ -1,7 +1,8 @@
 // 選手名鑑（T-205、T-303）。保存データ（ui.store、storage.js）を見せる。
 // 保存した選手の一覧（評価ランク、名前、作成モードの印は通常も含めて付ける D-032、ポジション、ルートと指名順位、総合、特殊能力）、
 // 並べ替え（Dopa.view.sortPlayers）、削除（押すと確かめてから消す）、カードを押すと結果カードで詳しく見る。
-// 上限（config.save.maxPlayers、D-008）を超えたら、古い順に削除を促す帯を出す。
+// 上限（config.save.maxPlayers＝20、D-058）を超えたら、古い順に削除を促す帯を出す。
+// M6：名鑑に残るのは入団した選手だけ（D-053）。順位は「〇位」だけ（育成・球団は出さない。D-055・D-057）。
 // 保存できない状態・読めなかった選手がいるときは、その知らせ（ui.saveNote）を出す。削除はその場で保存する（ui.removePlayer）。
 // 長い一覧は .scroll の中だけが動く（画面は data-allow-scroll）。
 (function () {
@@ -22,8 +23,7 @@
   }
 
   function outcomeText(p) {
-    if (!p.drafted) return Dopa.view.routeLabel(p.route, false);
-    return Dopa.view.routeLabel(p.route, true) + ' ' + (p.draftRank === 'development' ? '育成' : Dopa.view.draftRankLabel(p.draftRank));
+    return Dopa.view.routeLabel(p.route, true) + ' ' + Dopa.view.draftRankLabel(p.draftRank);
   }
 
   function renderDetail(root, ctx, player) {
@@ -139,7 +139,7 @@
           el('div', { class: 'empty--box' }, [
             art,
             el('p', { class: 'empty__title', text: 'まだ選手がいません' }),
-            el('p', { class: 'empty__text', text: '1プレイを終えると、結果がここに残ります。残した選手は次からチームメイトにできます' }),
+            el('p', { class: 'empty__text', text: 'ドラフトで指名されて入団した選手が、ここに' + maxPlayers() + '人まで残ります。残した選手は次からチームメイトにできます' }),
           ]),
         );
         return;
@@ -185,7 +185,7 @@
     return null;
   });
 
-  // 上限を超えた名鑑（D-008）。見本の選手を上限+1人ぶん作る
+  // 上限（20人。D-058）を超えた名鑑。見本の選手を上限+1人ぶん作る
   ui.registerPreset('roster', 'full', function (params) {
     var seed = params.seed === null || params.seed === undefined ? 1 : params.seed;
     ui.setPlayers(Dopa.fixtures.samplePlayers(seed, maxPlayers() + 1));

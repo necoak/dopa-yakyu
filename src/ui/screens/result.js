@@ -1,7 +1,12 @@
-// 結果カード（T-205）。state.result（SavedPlayer、docs/api.md 11節）を見せる。選手名鑑の詳しい表示でも同じカードを使う。
+// 結果カード（T-205、M6 の T-602）。選手名鑑の詳しい表示でも同じカードを使う。
 // 名前、ポジション、総合、全能力、特殊能力、成長型、天才型、作成モードの印（通常も含めて付ける。D-005、D-032）、
-// 進学先と大会成績の経歴、ルート、指名順位、チームメイトと受け継いだ特殊能力。
-// 名鑑への追加は、描画ではなく行動の側（app.js の ui.act が gameEnded を受けたとき）で行う。この画面は保存の有無を見せるだけ。
+// 進学先と大会成績の経歴（各ドラフトの「〇位指名・入団／拒否」「指名漏れ」）、ルート、指名順位、チームメイトと受け継いだ特殊能力。
+// - 入団（state.ending.type 'joined'）：state.result（SavedPlayer、docs/api.md 11節）を描く。直前の events に draftBonus が
+//   あれば、入団したときの伸び（D-056）を小さく見せる（帯と、能力の一覧の +値。光は控えめ）
+// - 引退（'retired'。D-053・D-054）：state.result は null。state.player・state.career・state.ending から同じ形の
+//   カードを描き、「この選手は名鑑に残りません」と出す（保存しない）
+// 球団名・育成は出さない（D-055・D-057）。
+// 名鑑への追加は、描画ではなく行動の側（app.js の ui.act が gameEnded の saved を受けたとき）で行う。この画面は保存の有無を見せるだけ。
 (function () {
   'use strict';
   var Dopa = globalThis.Dopa;
@@ -33,11 +38,13 @@
     );
   }
 
+  // 経歴の各ドラフト（decision は M6。'refuse' なら拒否、'join' なら入団。古いデータは parse が読み替える）
+  var DECISION_TEXT = { join: '・入団', refuse: '・拒否' };
   function draftText(d) {
     if (!d) return null;
     var head = Dopa.view.routeLabel(d.kind, true) + 'ドラフト：';
     if (!d.drafted) return head + '指名漏れ';
-    return head + (d.rank === 'development' ? '育成' : Dopa.view.draftRankLabel(d.rank)) + '指名';
+    return head + Dopa.view.draftRankLabel(d.rank) + '指名' + (DECISION_TEXT[d.decision] || '');
   }
 
   // 経歴の左の段。「社会人（高卒）」のように括弧の付く名前は、括弧の中を下の行に小さく出す
@@ -70,7 +77,10 @@
             ? null
             : el('span', { class: 'career__reg', 'data-nowrap': true, text: c.regularYear ? 'レギュラー' + c.regularYear + '年〜' : 'レギュラーなし' }),
           draft
-            ? el('span', { class: 'career__draft' + (c.draft.drafted ? ' career__draft--yes' : ''), text: draft })
+            ? el('span', {
+                class: 'career__draft' + (c.draft.drafted ? ' career__draft--yes' : '') + (c.draft.decision === 'refuse' ? ' career__draft--refused' : ''),
+                text: draft,
+              })
             : null,
         ]);
       }),
@@ -98,23 +108,33 @@
     ]);
   }
 
-  ui.resultCard = function (r) {
+  // カードの「結果」の段。入団した選手は「〇位指名・入団」、引退（r.ending）は「現役引退」
+  function outcomeBox(r) {
+    var ending = r.ending || null;
+    if (ending && ending.type === 'retired') {
+      return el('div', { class: 'rcard__outcome rcard__outcome--retired' }, [
+        el('p', { class: 'rcard__outcome-main' }, [el('span', { class: 'rcard__rank', 'data-nowrap': true, text: '現役引退' })]),
+        el('p', {
+          class: 'rcard__route',
+          text: Dopa.view.routeLabel(ending.route, true) + 'ドラフトで指名漏れ・' + ending.draftAge + '歳',
+        }),
+      ]);
+    }
+    return el('div', { class: 'rcard__outcome rcard__outcome--yes' }, [
+      el('p', { class: 'rcard__outcome-main' }, [
+        el('span', { class: 'rcard__rank', 'data-nowrap': true, text: Dopa.view.draftRankLabel(r.draftRank) + '指名・入団' }),
+      ]),
+      el('p', { class: 'rcard__route', text: Dopa.view.routeLabel(r.route, true) + '・' + r.draftAge + '歳' }),
+    ]);
+  }
+
+  // r は SavedPlayer（入団）か、引退の見た目用の形（retiredView）。opts.gains：入団したときの伸び（能力の一覧に +値）
+  ui.resultCard = function (r, opts) {
+    opts = opts || {};
     var gt = cfg().growthTypes[r.growthType];
     var style = r.pitcherStyle ? cfg().player.pitcherStyles[r.pitcherStyle].label : null;
-    var rankText = r.drafted ? (r.draftRank === 'development' ? '育成' : Dopa.view.draftRankLabel(r.draftRank)) + '指名' : '指名なし';
-    var outcome = el('div', { class: 'rcard__outcome' + (r.drafted ? ' rcard__outcome--yes' : '') }, [
-      el('p', { class: 'rcard__outcome-main' }, [
-        r.drafted && r.team ? el('span', { class: 'rcard__team', text: r.team }) : null,
-        el('span', { class: 'rcard__rank', 'data-nowrap': true, text: rankText }),
-      ]),
-      el('p', {
-        class: 'rcard__route',
-        text: r.drafted
-          ? Dopa.view.routeLabel(r.route, true) + '・' + r.draftAge + '歳'
-          : Dopa.view.routeLabel(r.route, false) + '（最後は' + Dopa.view.routeLabel(r.route, true) + 'ドラフト・' + r.draftAge + '歳）',
-      }),
-    ]);
-    return el('article', { class: 'card rcard' + (r.drafted ? ' rcard--drafted' : '') + (r.genius ? ' rcard--genius' : ''), 'data-player': r.id }, [
+    var retired = !!(r.ending && r.ending.type === 'retired');
+    return el('article', { class: 'card rcard' + (retired ? ' rcard--retired' : ' rcard--drafted') + (r.genius ? ' rcard--genius' : ''), 'data-player': r.id }, [
       el('div', { class: 'rcard__top' }, [
         el('div', { class: 'rcard__overall' }, [
           ui.rankBadge(Dopa.view.rank(r.overall), 'rank--big'),
@@ -130,105 +150,205 @@
           ]),
         ]),
       ]),
-      outcome,
-      ui.statList(r.stats, r.kind, { compact: true }),
+      outcomeBox(r),
+      ui.statList(r.stats, r.kind, { compact: true, gains: opts.gains || null }),
       ui.abilityChips(r.abilities, { emptyText: '特殊能力なし' }),
       el('div', { class: 'rcard__career' }, [el('p', { class: 'rcard__section', text: '経歴' }), careerList(r)]),
       teammateList(r),
     ]);
   };
 
+  // 引退した選手の見た目用の形（SavedPlayer と同じ名前の項目だけ。保存はしない）。
+  // state.player・state.career・state.ending の値を写すだけで、計算は Dopa.view に任せる
+  function retiredView(state) {
+    var p = state.player;
+    return {
+      id: p.id,
+      name: p.name,
+      kind: p.kind,
+      position: p.position,
+      pitcherStyle: p.pitcherStyle || null,
+      stats: p.stats,
+      overall: Dopa.view.overall(p.stats),
+      abilities: (p.abilities || []).map(function (a) { return a.id; }),
+      growthType: p.growthType,
+      genius: !!p.genius,
+      mode: state.mode,
+      career: state.career.stages.map(function (rec) {
+        return {
+          stage: rec.stage,
+          school: rec.school,
+          regularYear: rec.regularYear === undefined ? null : rec.regularYear,
+          tiers: (rec.years || []).map(function (y) { return y.tier === undefined ? null : y.tier; }),
+          bestTier: rec.bestTier,
+          draft: rec.draft || null,
+        };
+      }),
+      teammates: (state.teammates || []).map(function (t) {
+        return { id: t.id, name: t.name, evalRank: t.eval && t.eval.rank, inherited: t.inherited || null };
+      }),
+      ending: state.ending,
+    };
+  }
+
+  function fmtGain(v) {
+    return ui.gainText(v);
+  }
+
+  // 入団したときの伸び（draftBonus。D-056）の帯。小さく、光は控えめ（CSS の rbonus）
+  function bonusBand(ev) {
+    var notes = [];
+    if (ev.halved && ev.halved.length) notes.push('80以上の能力は半分');
+    if (ev.capped && ev.capped.length) notes.push('上限で止まった能力あり');
+    return el('div', { class: 'rbonus', role: 'status', 'data-rank': String(ev.rank) }, [
+      el('span', { class: 'rbonus__label', 'data-nowrap': true, text: Dopa.view.draftRankLabel(ev.rank) + '指名で入団' }),
+      el('span', { class: 'rbonus__value', 'data-nowrap': true, text: '全能力 +' + fmtGain(ev.growth) }),
+      el('span', { class: 'rbonus__sub' }, [
+        el('span', { 'data-nowrap': true, text: '総合 ' + Dopa.view.statValue(ev.overallBefore) + ' → ' + Dopa.view.statValue(ev.overallAfter) }),
+        notes.length ? el('span', { class: 'rbonus__note', text: '（' + notes.join('・') + '）' }) : null,
+      ]),
+    ]);
+  }
+
+  function footButtons() {
+    return el('footer', { class: 'foot' }, [
+      ui.button('もう一度遊ぶ', function () { ui.startNewGame(); }, { primary: true, action: 'again' }),
+      el('div', { class: 'foot__row' }, [
+        ui.button('選手名鑑', function () { ui.show('roster'); }, { action: 'roster' }),
+        ui.button('タイトルへ', function () { ui.show('title'); }, { action: 'title' }),
+      ]),
+    ]);
+  }
+
+  function renderJoined(root, ctx, r) {
+    var saved = ui.hasPlayer(r.id);
+    var max = cfg().save.maxPlayers;
+    var count = ui.players().length;
+    var over = saved && count > max;
+    var bonus = ui.findEvent(ctx.events, 'draftBonus');
+    // 名鑑に入っていても、この端末に書けていなければ（storage.js）そう書く
+    var sub = !saved
+      ? '選手名鑑には保存していません'
+      : ui.saveStatus.reason === 'seed'
+        ? '名鑑に入れました（確認用の URL なので保存しません）'
+        : ui.isPersisted()
+          ? '選手名鑑に保存しました（' + count + '人目）'
+          : '名鑑に入れました（保存はできていません）';
+    root.appendChild(
+      el('section', { class: 'screen result', 'data-ending': 'joined', 'data-drafted': '1', 'data-saved': saved && ui.isPersisted() ? '1' : '0' }, [
+        ui.head(Dopa.view.draftRankLabel(r.draftRank) + '指名で入団！', sub),
+        el('div', { class: 'body' }, [
+          ui.saveNote(),
+          over
+            ? el('p', { class: 'warn', role: 'status', text: '名鑑が' + max + '人を超えました。名鑑で古い選手を消してください' })
+            : null,
+          bonus ? bonusBand(bonus) : null,
+          ui.scrollBox([ui.resultCard(r, { gains: bonus ? bonus.gains : null })]),
+        ]),
+        footButtons(),
+      ]),
+    );
+  }
+
+  function renderRetired(root, ctx) {
+    var state = ctx.state;
+    root.appendChild(
+      el('section', { class: 'screen result', 'data-ending': 'retired', 'data-drafted': '0', 'data-saved': '0' }, [
+        ui.head('現役引退', 'この選手は名鑑に残りません'),
+        el('div', { class: 'body' }, [
+          el('p', { class: 'result__note', role: 'status' }, [
+            ui.icon('info'),
+            el('span', { text: '名鑑に残り、チームメイトにできるのは入団した選手だけです' }),
+          ]),
+          ui.scrollBox([ui.resultCard(retiredView(state))]),
+        ]),
+        footButtons(),
+      ]),
+    );
+  }
+
   ui.registerScreen('result', {
     render: function (root, ctx) {
       var state = ctx.state;
-      if (!state || !state.result) return ui.show('title');
-      var r = state.result;
-      var saved = ui.hasPlayer(r.id);
-      var max = cfg().save.maxPlayers;
-      var count = ui.players().length;
-      var over = saved && count > max;
-      // 名鑑に入っていても、この端末に書けていなければ（storage.js）そう書く
-      var sub = !saved
-        ? '選手名鑑には保存していません'
-        : ui.saveStatus.reason === 'seed'
-          ? '名鑑に入れました（確認用の URL なので保存しません）'
-          : ui.isPersisted()
-            ? '選手名鑑に保存しました（' + count + '人目）'
-            : '名鑑に入れました（保存はできていません）';
-      root.appendChild(
-        el('section', { class: 'screen result', 'data-drafted': r.drafted ? '1' : '0', 'data-saved': saved && ui.isPersisted() ? '1' : '0' }, [
-          ui.head(r.drafted ? 'ドラフト指名！' : '現役引退', sub),
-          el('div', { class: 'body' }, [
-            ui.saveNote(),
-            over
-              ? el('p', { class: 'warn', role: 'status', text: '名鑑が' + max + '人を超えました。名鑑で古い選手を消してください' })
-              : null,
-            ui.scrollBox([ui.resultCard(r)]),
-          ]),
-          el('footer', { class: 'foot' }, [
-            ui.button('もう一度遊ぶ', function () { ui.startNewGame(); }, { primary: true, action: 'again' }),
-            el('div', { class: 'foot__row' }, [
-              ui.button('選手名鑑', function () { ui.show('roster'); }, { action: 'roster' }),
-              ui.button('タイトルへ', function () { ui.show('title'); }, { action: 'title' }),
-            ]),
-          ]),
-        ]),
-      );
+      var ending = state && state.phase === 'result' ? state.ending : null;
+      if (!ending) return ui.show('title');
+      if (ending.type === 'joined' && state.result) return renderJoined(root, ctx, state.result);
+      if (ending.type === 'retired' && state.player && state.career) return renderRetired(root, ctx);
+      return ui.show('title');
     },
   });
 
   // ---- 見本（?screen=result&preset=…） ----
-  // 見本は名鑑に足した形で描く（保存の表示を見るため）
+  // 入団の見本は名鑑に足した形で描く（保存の表示を見るため）。引退は足さない
 
-  function resultScene(params, label, test, play) {
+  function resultScene(params, label, test, play, override) {
     var scene = ui.findScene(params, {
       play: play,
+      override: override || null,
       teammatesFor: play && play.withTeammates ? function (seed) { return Dopa.fixtures.samplePlayers(seed + 1000, 3); } : null,
       match: function (prev, r) {
-        return r.state.phase === 'result' && test(r.state.result, r);
+        return r.state.phase === 'result' && test(r.state, r);
       },
       seeds: 200,
     });
     if (!ui.useScene(scene)) return ui.sceneMissing(label);
-    ui.addPlayer(scene.state.result);
+    if (scene.state.result) ui.addPlayer(scene.state.result);
     return null;
   }
 
-  // 社会人まで進んで引退
+  function joined(st) {
+    return st.ending.type === 'joined' && !!st.result;
+  }
+
+  // 引退で終わった（社会人のドラフトで指名漏れ。保存しない。D-053）
   ui.registerPreset('result', 'retired', function (params) {
-    return resultScene(params, '引退', function (r) {
-      return !r.drafted;
+    return resultScene(params, '引退', function (st) {
+      return st.ending.type === 'retired';
     });
   });
 
-  // 大卒で指名（経歴が長い）、チームメイトあり
+  // 入団したときの伸び（draftBonus。D-056）。80以上の半減がかかった選手（なければ入団した選手）
+  ui.registerPreset('result', 'bonus', function (params) {
+    var found = resultScene(params, '入団時の伸びの半減', function (st, r) {
+      var ev = ui.findEvent(r.events, 'draftBonus');
+      return joined(st) && !!ev && ev.halved.length > 0;
+    }, { policy: 'smart', mode: 'normal', forcedSchools: { high: 'elite' } });
+    return found ? resultScene(params, '入団', joined) : null;
+  });
+
+  // 高校で指名を拒否して進み、あとで入団した（経歴に「拒否」。D-054）
+  ui.registerPreset('result', 'refused', function (params) {
+    return resultScene(params, '拒否のあとの入団', function (st) {
+      return joined(st) && st.ending.refused.length > 0;
+    }, null, function (state, action) {
+      return action.type === 'decideDraft' && state.pending.drafted && state.pending.kind === 'high' ? { type: 'decideDraft', choice: 'refuse' } : null;
+    });
+  });
+
+  // 大卒で入団（経歴が長い）、チームメイトあり
   ui.registerPreset('result', 'university', function (params) {
-    return resultScene(params, '大卒で指名', function (r) {
-      return r.drafted && r.route === 'university';
+    return resultScene(params, '大卒で入団', function (st) {
+      return joined(st) && st.result.route === 'university';
     }, { policy: 'smart', mode: 'normal', withTeammates: true });
   });
 
   // 保存に失敗した（容量がいっぱいなど）。書き込みで例外を投げる見本の入れ物を使い、localStorage には触らない
   ui.registerPreset('result', 'unsaved', function (params) {
     ui.openStore(ui.memoryStorage(null, { failSet: true }), Dopa.config.save.storageKey);
-    return resultScene(params, '引退', function (r) {
-      return !r.drafted;
-    });
+    return resultScene(params, '入団', joined);
   });
 
-  // 名鑑が上限を超えた（D-008）：上限ちょうどの名鑑に、この回の選手を足した形。帯「名鑑が○人を超えました」を見る
+  // 名鑑が上限を超えた（D-058）：上限ちょうどの名鑑に、この回の選手を足した形。帯「名鑑が○人を超えました」を見る
   ui.registerPreset('result', 'over', function (params) {
     var seed = params.seed === null || params.seed === undefined ? 1 : params.seed;
     ui.setPlayers(Dopa.fixtures.samplePlayers(seed + 1000, cfg().save.maxPlayers));
-    return resultScene(params, '引退', function (r) {
-      return !r.drafted;
-    });
+    return resultScene(params, '入団', joined);
   });
 
   // 超接待の天才型（モードの印と天才型の印）
   ui.registerPreset('result', 'genius', function (params) {
-    return resultScene(params, '超接待の天才型', function (r) {
-      return r.genius;
+    return resultScene(params, '超接待の天才型', function (st) {
+      return joined(st) && st.result.genius;
     }, { policy: 'smart', mode: 'veryEasy' });
   });
 })();

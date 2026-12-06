@@ -82,8 +82,10 @@
     if (ui.persistStore) ui.persistStore();
   };
 
-  function hasEvent(events, type) {
-    return (events || []).some(function (e) { return e && e.type === type; });
+  function findEvent(events, type) {
+    var list = events || [];
+    for (var i = 0; i < list.length; i++) if (list[i] && list[i].type === type) return list[i];
+    return null;
   }
 
   // 年の始めの発表（regular の画面）を出すか：regularCheck があるか、貧乏校の大当たり年・外れ年（D-032）。
@@ -98,11 +100,12 @@
   }
   ui.hasYearAnnouncement = hasYearAnnouncement;
 
-  // いまの局面に対応する画面（docs/api.md 6節の表）
+  // いまの局面に対応する画面（docs/api.md 6節の表）。ドラフトのあとの選択（draftChoice）はドラフト会議の画面の中で選ぶ（M6）
+  var PHASE_SCREENS = { draftChoice: 'draft' };
   ui.screenFor = function (state, events) {
     if (!state) return DEFAULT_SCREEN;
     if (state.phase === 'spin') return hasYearAnnouncement(events) ? 'regular' : 'play';
-    return state.phase;
+    return PHASE_SCREENS[state.phase] || state.phase;
   };
 
   // タイトルの「はじめる」で使う seed（T-309）。?seed=N で開いたら、そのページで1回目は N、2回目は N+1、… と1つずつずらす。
@@ -134,8 +137,10 @@
       return null;
     }
     ui.game = { state: r.state, events: r.events };
-    // 1プレイが終わったら、結果を名鑑に足して保存する（描画ではなく行動の側で行う）
-    if (hasEvent(r.events, 'gameEnded') && r.state && r.state.result) ui.lastSave = ui.addPlayer(r.state.result);
+    // 1プレイが終わったら、結果を名鑑に足して保存する（描画ではなく行動の側で行う）。
+    // 足すのは入団したとき（gameEnded の saved が true）だけ。引退は保存しない（D-053・D-054）
+    var ended = findEvent(r.events, 'gameEnded');
+    if (ended && ended.saved === true && r.state && r.state.result) ui.lastSave = ui.addPlayer(r.state.result);
     if (opts && opts.stay) ui.show(opts.stay, ui.context(opts.extra));
     else ui.proceed();
     return r;
