@@ -3,17 +3,29 @@
 // 企画書：チームメイト ＞ 成長ボーナス（評価ランクの表）、特殊能力の継承（継承率の表）、接待・超接待で作った選手 /
 //         バランス設計 ＞ 社会人ルートが有利になりすぎない仕掛け（伸びしろ補正）
 // docs/api.md 4節（state.teammates、TeammateEntry、teammateBonus）、5節（chooseTeammates）、
-//   8節（teammatesJoined、abilityGained の source: 'inherit' と from）、9節（teammateEval、teammateBonusTotal）
+//   8節（teammatesJoined、abilityGained の source: 'inherit' と from）、9節（teammateEval、teammateBonusTotal、
+//   M8：teammateMatch、teammateBonusTotalFor）
 // 決定：D-053（チームメイトにできるのは入団した選手だけ。補正 −5 はない）、D-006・D-024（接待・超接待の
 //   選手は伸びしろ補正なし）、D-020（頼れる先輩の +2% も上限15%に含める）、D-022（ランクは切り捨てた値で決める）、
-//   D-026（継承は節目の最後。ドラフトの前）
+//   D-026（継承は節目の最後。ドラフトの前）、D-067（同じ選手を2つ以上の枠に選べない）、D-068（ポジションの相性）
 //
 // 評価（evalOf）：
 //   score = 総合（保存データの overall）+ 伸びしろ補正（保存データの potentialAdjust）
 //   ただし teammates.potentialAdjustModes にないモード（接待・超接待）で作った選手は、保存データの値によらず補正0。
 //   rank は floor(score) を stats.ranks に当てて決める（0未満は最下位のランク）。
 //   bonus = teammates.bonusByRank[rank] + 頼れる先輩なら abilities.rare.reliableSenior.teammateBonusAdd
-// 合計（bonusTotal）：各人の bonus の和に teammates.bonusCap の上限をかける（頼れる先輩込み。D-020）
+// 合計（bonusTotal）：各人の bonus の和に teammates.bonusCap の上限をかける（頼れる先輩込み。D-020）。
+//   M8 からは相性をかけない合計として残すだけ（画面では使わない。docs/api.md 9節）
+//
+// ポジションの相性（M8、D-068。matchOf = docs/api.md 9節 teammateMatch）：
+//   type = 守備位置（position）が同じなら 'same'（投手は 'pitcher' 1つなので速球派・技巧派によらず同じ）、
+//          kind が同じで守備位置が違えば 'otherField'（野手どうしだけ）、kind が違えば 'cross'
+//   mult = teammates.positionMatch[type].mult、baseBonus = evalOf(saved).bonus（ランク + 頼れる先輩）、
+//   bonus = baseBonus × mult（丸めない）
+// 相性のあとの合計（bonusTotalFor = teammateBonusTotalFor）：各人の matchOf(...).bonus の和に bonusCap の上限。
+//   chooseTeammates のあとの state.teammateBonus はこの値（sim の固定値がないとき）。継承率（inheritProb）は変えない
+//
+// チームメイトを決める（join）：同じ id の選手が2人以上いれば BAD_ACTION（M8、D-067）
 //
 // 継承（rollInherit）：節目ごとに、チームメイトの並び順に1人ずつ
 //   - そのチームメイトから、このプレイでまだ何も受け継いでいない（inherited が null）こと
@@ -93,10 +105,44 @@
     return Math.min(cfg(config).teammates.bonusCap, Math.max(0, sum));
   }
 
-  // docs/api.md 9節 teammateBonusTotal。savedPlayers は SavedPlayer の配列（同じ選手が何人分あってもよい）
+  // docs/api.md 9節 teammateBonusTotal（相性をかけない合計。M7 までの値。互換のために残す）。
+  // savedPlayers は SavedPlayer の配列（重複の検査はしない）
   function bonusTotal(savedPlayers, config) {
     const C = cfg(config);
     return capTotal((savedPlayers || []).map((s) => evalOf(s, C).bonus), C);
+  }
+
+  // 自分（Player。kind と position を読む）が読めなければ例外（docs/api.md 9節 teammateMatch）
+  function checkSelf(player) {
+    if (!player || typeof player !== 'object' || typeof player.kind !== 'string' || typeof player.position !== 'string') {
+      throw new Error('相性を決める自分の選手（kind・position）がありません');
+    }
+  }
+
+  // 相性の種類（'same' | 'otherField' | 'cross'）。other は SavedPlayer か TeammateEntry（kind と position を読む）
+  function matchType(player, other) {
+    checkSelf(player);
+    if (!other || typeof other !== 'object') throw new Error('チームメイトの保存データがありません');
+    if (player.position === other.position) return 'same';
+    if (player.kind === other.kind) return 'otherField';
+    return 'cross';
+  }
+
+  // docs/api.md 9節 teammateMatch（M8、D-068）。戻り値 TeammateMatch { type, mult, baseBonus, bonus }
+  function matchOf(player, saved, config) {
+    const C = cfg(config);
+    const type = matchType(player, saved);
+    const row = C.teammates.positionMatch[type];
+    if (!row || !isFiniteNumber(row.mult)) throw new Error('相性の倍率がありません: ' + type);
+    const baseBonus = evalOf(saved, C).bonus;
+    return { type, mult: row.mult, baseBonus, bonus: baseBonus * row.mult };
+  }
+
+  // docs/api.md 9節 teammateBonusTotalFor（M8）。相性をかけたあとの和に上限。重複の検査はしない（拒むのは step）
+  function bonusTotalFor(player, savedPlayers, config) {
+    const C = cfg(config);
+    checkSelf(player);
+    return capTotal((savedPlayers || []).map((s) => matchOf(player, s, C).bonus), C);
   }
 
   // そのチームメイトが高卒で入団したか（継承率の上乗せ）。route は入団したドラフトの種類なので、
@@ -105,8 +151,8 @@
     return saved.drafted === true && saved.route === 'high';
   }
 
-  // SavedPlayer → TeammateEntry（docs/api.md 4節）
-  function toEntry(saved, config) {
+  // SavedPlayer → TeammateEntry（docs/api.md 4節）。player は自分（相性 match を決める。M8）
+  function toEntry(saved, player, config) {
     const C = cfg(config);
     return {
       id: saved.id,
@@ -116,29 +162,46 @@
       abilities: (saved.abilities || []).slice(),
       highSchoolDrafted: isHighSchoolDrafted(saved),
       eval: evalOf(saved, C),
+      match: matchOf(player, saved, C),
       inherited: null,
     };
   }
 
-  // チームメイトを決める（chooseTeammates の中身）。
+  // チームメイトを決める（chooseTeammates の中身）。player は自分（state.player）。
   // 戻り値 { teammates: TeammateEntry[], bonusTotal, event: teammatesJoined }。
-  // 人数が teammates.maxCount を超える、または保存データとして読めない選手がいれば BAD_ACTION
-  function join(savedPlayers, config) {
+  // 人数が teammates.maxCount を超える、保存データとして読めない選手がいる、
+  // または同じ id の選手が2人以上いる（M8、D-067）と BAD_ACTION
+  function join(savedPlayers, player, config) {
     const C = cfg(config);
+    checkSelf(player);
     if (!Array.isArray(savedPlayers)) throw actionError('チームメイトは配列で渡してください');
     if (savedPlayers.length > C.teammates.maxCount) {
       throw actionError('チームメイトは' + C.teammates.maxCount + '人までです');
     }
     // 保存データは normalizePlayer で正規の形にしてから写す（知らない特殊能力の識別子や余計な項目を持ち込まない。T-108）
-    const teammates = savedPlayers.map((s) => {
-      const normalized = core.save.normalizePlayer(s, C);
-      if (!normalized) throw actionError('チームメイトの保存データの形が正しくありません');
-      return toEntry(normalized, C);
+    const normalized = savedPlayers.map((s) => {
+      const n = core.save.normalizePlayer(s, C);
+      if (!n) throw actionError('チームメイトの保存データの形が正しくありません');
+      return n;
     });
-    const total = capTotal(teammates.map((t) => t.eval.bonus), C);
+    const seen = [];
+    for (const n of normalized) {
+      if (seen.includes(n.id)) throw actionError('同じ選手を2つ以上の枠に選ぶことはできません: ' + n.id);
+      seen.push(n.id);
+    }
+    const teammates = normalized.map((n) => toEntry(n, player, C));
+    const total = capTotal(teammates.map((t) => t.match.bonus), C);
     const event = {
       type: 'teammatesJoined',
-      teammates: teammates.map((t) => ({ id: t.id, name: t.name, evalRank: t.eval.rank, bonus: t.eval.bonus })),
+      teammates: teammates.map((t) => ({
+        id: t.id,
+        name: t.name,
+        evalRank: t.eval.rank,
+        match: t.match.type,
+        mult: t.match.mult,
+        baseBonus: t.match.baseBonus,
+        bonus: t.match.bonus,
+      })),
       bonusTotal: total,
     };
     return { teammates, bonusTotal: total, event };
@@ -224,6 +287,9 @@
     evalOf,
     bonusTotal,
     capTotal,
+    matchType,
+    matchOf,
+    bonusTotalFor,
     isHighSchoolDrafted,
     toEntry,
     join,

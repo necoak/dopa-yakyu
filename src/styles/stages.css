@@ -7,7 +7,7 @@
   width: 100%;
   height: 6px;
   border-radius: 3px;
-  background: rgba(255, 255, 255, 0.12);
+  background: var(--c-tint-2);
   overflow: hidden;
 }
 
@@ -19,7 +19,7 @@
 }
 
 .meter--gold .meter__fill {
-  background: linear-gradient(90deg, #ffb300, var(--c-accent));
+  background: linear-gradient(90deg, #ffb300, var(--c-gold));
 }
 
 .face {
@@ -45,9 +45,9 @@
   margin: 0;
   padding: 8px 12px;
   border-radius: 10px;
-  background: rgba(255, 107, 107, 0.14);
-  border: 1px solid rgba(255, 107, 107, 0.5);
-  color: #ffd2d2;
+  background: #fde4e6;
+  border: 1px solid rgba(200, 38, 47, 0.4);
+  color: #8a1520;
   font-size: 13px;
   overflow-wrap: anywhere;
 }
@@ -60,8 +60,8 @@
   margin: 0 0 8px;
   padding: 6px 10px;
   border-radius: 10px;
-  background: rgba(255, 207, 63, 0.1);
-  border: 1px solid rgba(255, 207, 63, 0.35);
+  background: #fff6db;
+  border: 1px solid rgba(214, 150, 0, 0.45);
   color: var(--c-text);
   font-size: 12px;
   line-height: 1.45;
@@ -115,7 +115,7 @@
 }
 
 .mini-tag--growth {
-  background: rgba(255, 255, 255, 0.12);
+  background: var(--c-tint-2);
   color: var(--c-text);
 }
 
@@ -177,8 +177,8 @@
   gap: 2px;
   padding: 12px 8px;
   border-radius: 12px;
-  background: linear-gradient(135deg, rgba(99, 164, 255, 0.25), rgba(180, 77, 255, 0.25));
-  border: 1px solid rgba(160, 140, 255, 0.5);
+  background: linear-gradient(135deg, #e3eeff, #f0e6ff);
+  border: 1px solid rgba(120, 100, 220, 0.4);
 }
 
 .sum__reveal-label {
@@ -194,9 +194,9 @@
   letter-spacing: 0.1em;
 }
 
-.sum__reveal[data-growth="early"] .sum__reveal-value { color: #ff9f43; }
+.sum__reveal[data-growth="early"] .sum__reveal-value { color: #b04a00; }
 .sum__reveal[data-growth="normal"] .sum__reveal-value { color: var(--c-text); }
-.sum__reveal[data-growth="late"] .sum__reveal-value { color: #63e6be; }
+.sum__reveal[data-growth="late"] .sum__reveal-value { color: #0b7a70; }
 
 .sum__moments {
   display: flex;
@@ -222,7 +222,7 @@
   border-radius: 999px;
   font-size: 12px;
   font-weight: 800;
-  background: rgba(255, 255, 255, 0.12);
+  background: var(--c-tint-2);
 }
 
 .sum__moment--inspiration .sum__badge { background: var(--c-rare); color: #2a1a00; }
@@ -232,7 +232,7 @@
 .sum__moment--inherit {
   padding: 6px 8px;
   border-radius: 10px;
-  background: rgba(255, 207, 63, 0.1);
+  background: #fff6db;
 }
 
 .sum__text {
@@ -290,7 +290,7 @@
   flex: 0 0 auto;
   padding: 1px 8px;
   border-radius: 6px;
-  background: var(--c-accent);
+  background: var(--c-gold);
   color: #2a1a00;
   font-size: 12px;
   font-weight: 800;
@@ -306,12 +306,12 @@
   gap: 8px;
   padding: 10px 12px;
   border-left-width: 5px;
-  border-left-color: #63a4ff;
+  border-left-color: #4c94ff;
 }
 
-.scard--elite { border-left-color: #ff9f43; }
-.scard--rising { border-left-color: #4fd1c5; }
-.scard--poor { border-left-color: #b44dff; }
+.scard--elite { border-left-color: #ff9330; }
+.scard--rising { border-left-color: #2ec4b6; }
+.scard--poor { border-left-color: #a046e0; }
 
 .scard__top {
   display: flex;
@@ -328,13 +328,13 @@
   height: 36px;
   padding: 6px;
   border-radius: 10px;
-  background: rgba(99, 164, 255, 0.18);
-  color: #9cc7ff;
+  background: rgba(76, 148, 255, 0.14);
+  color: #1f5fc8;
 }
 
-.scard--elite .scard__icon { background: rgba(255, 159, 67, 0.2); color: #ffbe7a; }
-.scard--rising .scard__icon { background: rgba(79, 209, 197, 0.2); color: #7de8dd; }
-.scard--poor .scard__icon { background: rgba(180, 77, 255, 0.22); color: #d3a1ff; }
+.scard--elite .scard__icon { background: rgba(255, 147, 48, 0.14); color: #b04a00; }
+.scard--rising .scard__icon { background: rgba(46, 196, 182, 0.14); color: #0b7a70; }
+.scard--poor .scard__icon { background: rgba(160, 70, 224, 0.12); color: #7d2fc4; }
 
 .scard__id {
   display: flex;
@@ -381,7 +381,7 @@
 }
 
 .scard__chance--sure .scard__chance-value {
-  color: var(--rank-D);
+  color: var(--c-gain);
 }
 
 .scard__stars {
@@ -442,8 +442,8 @@
   overflow-wrap: anywhere;
 }
 
-.scard__note--wait { background: rgba(79, 209, 197, 0.16); color: #7de8dd; }
-.scard__note--luck { background: rgba(180, 77, 255, 0.2); color: #d3a1ff; }
+.scard__note--wait { background: rgba(46, 196, 182, 0.14); color: #0b7a70; }
+.scard__note--luck { background: rgba(160, 70, 224, 0.12); color: #7d2fc4; }
 
 /* ---- レギュラー発表（年の始め） ---- */
 .yr__body {
@@ -505,8 +505,8 @@
 
 .yr__regular--win,
 .yr__regular--sure {
-  background: radial-gradient(120% 120% at 50% 0%, rgba(255, 207, 63, 0.28), var(--c-surface) 70%);
-  box-shadow: 0 0 0 2px rgba(255, 207, 63, 0.55);
+  background: radial-gradient(120% 120% at 50% 0%, #ffeaa6, var(--c-surface) 70%);
+  box-shadow: 0 0 0 2px rgba(230, 160, 0, 0.6), 0 0 16px rgba(255, 180, 20, 0.35);
 }
 
 .yr__regular--win .yr__regular-icon,
@@ -516,11 +516,11 @@
 
 .yr__regular--win .yr__big {
   color: var(--c-accent);
-  text-shadow: 0 3px 0 #b37400;
+  text-shadow: 0 3px 0 rgba(255, 194, 41, 0.55);
 }
 
 .yr__regular--sure .yr__big {
-  color: var(--rank-D);
+  color: var(--c-gain);
 }
 
 .yr__regular--lose .yr__big {
@@ -540,7 +540,7 @@
 .yr__luck-icon {
   width: 34px;
   height: 34px;
-  color: #d3a1ff;
+  color: #7d2fc4;
 }
 
 .yr__luck-text {
@@ -583,7 +583,7 @@
 .yr__luck--jackpot {
   background: linear-gradient(135deg, #fff2a8, #ffcf3f 50%, #ff9f1c);
   color: #3a2200;
-  box-shadow: 0 0 18px rgba(255, 207, 63, 0.45);
+  box-shadow: 0 0 0 1px rgba(200, 130, 0, 0.5), 0 0 18px rgba(255, 180, 20, 0.55);
 }
 
 .yr__luck--jackpot .yr__luck-icon,
@@ -593,8 +593,8 @@
 }
 
 .yr__luck--bust {
-  background: #2a2230;
-  border: 1px dashed rgba(255, 107, 107, 0.6);
+  background: #fbe9ea;
+  border: 1px dashed rgba(200, 38, 47, 0.6);
 }
 
 .yr__luck--bust .yr__luck-label,
@@ -613,19 +613,23 @@
   gap: 10px;
   padding: 10px 14px;
   border-radius: 14px;
-  background: rgba(180, 77, 255, 0.18);
-  border: 1px solid rgba(180, 77, 255, 0.6);
+  background: rgba(138, 53, 214, 0.1);
+  border: 1px solid rgba(138, 53, 214, 0.5);
   font-weight: 800;
 }
 
 .yr__zone-icon {
-  color: #e0b3ff;
+  color: #8a35d6;
 }
 
 .yr__zone--enter {
-  background: linear-gradient(135deg, #6b2a7a, var(--c-zone));
+  background: linear-gradient(135deg, #5e24a0, var(--c-zone));
   color: #fff;
-  box-shadow: 0 0 16px rgba(180, 77, 255, 0.5);
+  box-shadow: 0 0 16px rgba(160, 70, 224, 0.55);
+}
+
+.yr__zone--enter .yr__zone-icon {
+  color: #fff3b0;
 }
 
 .yr__zone--end {
@@ -690,7 +694,7 @@
   top: 50%;
   height: 28px;
   width: 2px;
-  background: rgba(255, 255, 255, 0.12);
+  background: var(--c-tint-2);
 }
 
 .path__list:last-child .path__step:last-child::before {
@@ -704,8 +708,8 @@
   width: 16px;
   height: 16px;
   border-radius: 50%;
-  border: 2px solid rgba(255, 255, 255, 0.3);
-  background: var(--c-bg);
+  border: 2px solid rgba(20, 50, 90, 0.3);
+  background: var(--c-surface);
 }
 
 .path__label {
@@ -724,7 +728,7 @@
 }
 
 .path__mark--here {
-  background: var(--c-accent);
+  background: var(--c-gold);
   color: #2a1a00;
 }
 
@@ -737,17 +741,17 @@
 }
 
 .path__step--on .path__dot {
-  border-color: var(--c-accent);
-  background: var(--c-accent);
+  border-color: #d08a00;
+  background: var(--c-gold);
 }
 
 .path__step--on::before {
-  background: var(--c-accent);
+  background: var(--c-gold);
 }
 
 /* いちばん上の点いた段より上は線を消したまま（上の段の線は下へ伸びる） */
 .path__step--here::before {
-  background: var(--c-accent);
+  background: var(--c-gold);
 }
 
 .path__step--here {
@@ -756,7 +760,7 @@
 }
 
 .path__step--here .path__dot {
-  box-shadow: 0 0 0 4px rgba(255, 207, 63, 0.3);
+  box-shadow: 0 0 0 4px rgba(255, 194, 41, 0.4);
 }
 
 .path__step--here[data-tier="0"] {
@@ -857,7 +861,7 @@
     repeating-conic-gradient(from 0deg at 50% 40%, rgba(255, 255, 255, 0.22) 0 8deg, transparent 8deg 20deg),
     linear-gradient(135deg, #fff2a8, #ffcf3f 45%, #ff9f1c);
   color: #3a2200;
-  box-shadow: 0 0 0 2px #fff2a8, 0 0 24px rgba(255, 207, 63, 0.6);
+  box-shadow: 0 0 0 2px #fff2a8, 0 0 0 4px rgba(214, 140, 0, 0.45), 0 0 26px rgba(255, 170, 20, 0.6);
 }
 
 .tres--champ .announce__big {
@@ -869,6 +873,21 @@
 .tres--champ .announce__sub {
   color: #5a3a00;
   font-weight: 800;
+}
+
+/* いちばん上の段の名前が長い（前後期完全優勝！）ときは少し小さくして1行に収める */
+.tres--champ.tres--long .announce__big {
+  font-size: clamp(26px, 8.4vw, 38px);
+  white-space: nowrap;
+}
+
+/* リーグ戦（M7）：順位の段は角の丸い四角の点、見出しは青緑 */
+.path--league .path__dot {
+  border-radius: 5px;
+}
+
+.path--league .path__group {
+  color: #0b7a70;
 }
 
 .tres__name {
@@ -894,8 +913,8 @@
 /* 演出（T-403）の間は、結果を出すまで金色にしない */
 .app:has(.tour[data-champion="1"]:not([data-fx="run"]:not([data-fx-shown]))) {
   background:
-    radial-gradient(120% 60% at 50% 30%, rgba(255, 207, 63, 0.3), transparent 70%),
-    var(--c-bg);
+    radial-gradient(120% 60% at 50% 30%, rgba(255, 200, 50, 0.28), transparent 70%),
+    linear-gradient(180deg, #fff3cf 0, var(--c-bg) 340px);
 }
 
 /* ---- ドラフト会議 ---- */
@@ -961,8 +980,8 @@
   padding: 20px 12px;
   border-radius: 18px;
   text-align: center;
-  background: radial-gradient(120% 90% at 50% 0%, rgba(255, 207, 63, 0.3), var(--c-surface) 70%);
-  box-shadow: 0 0 0 2px rgba(255, 207, 63, 0.6);
+  background: radial-gradient(120% 90% at 50% 0%, #ffeaa6, var(--c-surface) 70%);
+  box-shadow: 0 0 0 2px rgba(230, 160, 0, 0.6), 0 0 16px rgba(255, 180, 20, 0.35);
 }
 
 .dr__rank {
@@ -971,7 +990,7 @@
   font-weight: 900;
   line-height: 1.2;
   color: var(--c-accent);
-  text-shadow: 0 3px 0 #b37400;
+  text-shadow: 0 3px 0 rgba(255, 194, 41, 0.55);
 }
 
 .dr__next {
@@ -1061,7 +1080,7 @@
 
 /* 2回押しの確かめ（1回押したところ） */
 .dr__choice-sub[data-armed] {
-  box-shadow: 0 0 0 2px rgba(255, 255, 255, 0.6);
+  box-shadow: 0 0 0 3px rgba(20, 35, 61, 0.55);
 }
 
 /* 選択のボタンの受け付け待ち（D-059。出た直後の短い間は押せない）：少し薄くし、解けたら戻す */
@@ -1090,7 +1109,7 @@
 }
 
 .rcard--genius {
-  background: linear-gradient(180deg, rgba(255, 207, 63, 0.16), var(--c-surface) 30%);
+  background: linear-gradient(180deg, #fff1c2, var(--c-surface) 30%);
 }
 
 .rcard__top {
@@ -1145,12 +1164,12 @@
 .rcard__outcome {
   padding: 8px 10px;
   border-radius: 10px;
-  background: rgba(255, 255, 255, 0.07);
+  background: var(--c-tint);
   text-align: center;
 }
 
 .rcard__outcome--yes {
-  background: rgba(255, 207, 63, 0.14);
+  background: #fff3cc;
 }
 
 .rcard__outcome p {
@@ -1241,14 +1260,14 @@
   border-radius: 4px;
   font-size: 11px;
   font-weight: 800;
-  background: rgba(99, 164, 255, 0.2);
-  color: #9cc7ff;
+  background: rgba(76, 148, 255, 0.14);
+  color: #1f5fc8;
 }
 
-.career__type--elite { background: rgba(255, 159, 67, 0.2); color: #ffbe7a; }
-.career__type--rising { background: rgba(79, 209, 197, 0.2); color: #7de8dd; }
-.career__type--poor { background: rgba(180, 77, 255, 0.22); color: #d3a1ff; }
-.career__type--kids { background: rgba(255, 255, 255, 0.1); color: var(--c-text-dim); }
+.career__type--elite { background: rgba(255, 147, 48, 0.14); color: #9a3f00; }
+.career__type--rising { background: rgba(46, 196, 182, 0.14); color: #0b7a70; }
+.career__type--poor { background: rgba(160, 70, 224, 0.12); color: #7d2fc4; }
+.career__type--kids { background: var(--c-tint-2); color: var(--c-text-dim); }
 
 .career__tier {
   min-width: 0;
@@ -1290,8 +1309,8 @@
   margin: 0 0 8px;
   padding: 6px 12px;
   border-radius: 10px;
-  background: linear-gradient(90deg, rgba(255, 207, 63, 0.16), rgba(255, 207, 63, 0.05));
-  border: 1px solid rgba(255, 207, 63, 0.45);
+  background: linear-gradient(90deg, #fff1c2, #fffaeb);
+  border: 1px solid rgba(214, 150, 0, 0.5);
   animation: rbonus-in 0.6s ease-out both, rbonus-glow 1.6s 0.4s ease-in-out 1;
 }
 
@@ -1331,7 +1350,7 @@
 }
 
 @keyframes rbonus-glow {
-  50% { box-shadow: 0 0 14px rgba(255, 207, 63, 0.35); }
+  50% { box-shadow: 0 0 14px rgba(255, 180, 20, 0.5); }
 }
 
 /* 結果カード：引退（保存しない旨） */
@@ -1342,7 +1361,7 @@
   margin: 0 0 8px;
   padding: 6px 10px;
   border-radius: 10px;
-  background: rgba(255, 255, 255, 0.06);
+  background: var(--c-tint);
   border: 1px solid var(--c-line);
   font-size: 12px;
   line-height: 1.45;
@@ -1368,15 +1387,15 @@
   width: 10px;
   height: 10px;
   border-radius: 3px;
-  background: rgba(255, 255, 255, 0.25);
+  background: rgba(20, 50, 90, 0.2);
 }
 
-.pip--none { background: transparent; box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.25); }
-.pip--t0 { background: #5b6b8c; }
-.pip--t1 { background: #63a4ff; }
-.pip--t2 { background: #7bd88f; }
-.pip--t3 { background: #ff9f43; }
-.pip--t4 { background: var(--c-accent); box-shadow: 0 0 6px rgba(255, 207, 63, 0.8); }
+.pip--none { background: transparent; box-shadow: inset 0 0 0 1px rgba(20, 50, 90, 0.3); }
+.pip--t0 { background: #7a869f; }
+.pip--t1 { background: #4c94ff; }
+.pip--t2 { background: #3fb860; }
+.pip--t3 { background: #ff9330; }
+.pip--t4 { background: var(--c-gold); box-shadow: inset 0 0 0 1px rgba(160, 90, 0, 0.6), 0 0 6px rgba(255, 170, 20, 0.9); }
 
 .mates {
   display: flex;
@@ -1544,12 +1563,12 @@
   gap: 2px;
   padding: 6px 2px;
   border-radius: 10px;
-  background: rgba(255, 255, 255, 0.06);
-  color: #9cc7ff;
+  background: var(--c-tint);
+  color: #1f5fc8;
   font-size: 12px;
 }
 
-.howto__role[data-outcome="miss"] { color: var(--rank-G); }
+.howto__role[data-outcome="miss"] { color: #5d6880; }
 .howto__role[data-outcome="homeRun"],
 .howto__role[data-outcome="grandSlam"] { color: var(--c-accent); }
 
@@ -1567,6 +1586,49 @@
 .howto__role-label {
   color: var(--c-text);
   font-weight: 700;
+}
+
+.howto__role-gain {
+  font-size: 11px;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+}
+
+/* 大会の段の名前（段階ごと。トーナメントとリーグ戦。M7） */
+.howto__tiers {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.howto__tier {
+  display: flex;
+  flex-direction: column;
+  padding: 6px 10px;
+  border-radius: 10px;
+  background: var(--c-tint);
+  font-size: 13px;
+  line-height: 1.45;
+}
+
+.howto__tier-head {
+  font-size: 11px;
+  font-weight: 800;
+  color: var(--c-text-dim);
+}
+
+.howto__tier--league .howto__tier-head {
+  color: #0b7a70;
+}
+
+.howto__version {
+  margin: 12px 0 4px;
+  text-align: center;
+  font-size: 12px;
+  color: var(--c-text-dim);
 }
 
 .howto__schools {
@@ -1587,12 +1649,12 @@
 
 .howto__school > .icon {
   margin-top: 2px;
-  color: #9cc7ff;
+  color: #1f5fc8;
 }
 
-.howto__school--elite > .icon { color: #ffbe7a; }
-.howto__school--rising > .icon { color: #7de8dd; }
-.howto__school--poor > .icon { color: #d3a1ff; }
+.howto__school--elite > .icon { color: #b04a00; }
+.howto__school--rising > .icon { color: #0b7a70; }
+.howto__school--poor > .icon { color: #7d2fc4; }
 
 .howto__school-body {
   display: flex;

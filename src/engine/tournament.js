@@ -101,11 +101,13 @@
     return scaleDist(d, mult, C.teammates.tournament.normalize, C);
   }
 
-  // 段階ごとの架空の大会名 { localName, nationalName }（docs/api.md 6節 pending、8節 tournament）
+  // 段階ごとの架空の大会名 { format, title, localName, nationalName }（docs/api.md 6節 pending、8節 tournament）。
+  // M7（D-063・D-065）：format は 'cup' トーナメント / 'league' リーグ戦、title は大会のまとめの名前。
+  // リーグ戦の localName・nationalName は前半と後半のリーグの名前
   function names(stage, config) {
     const n = cfg(config).tournament.names[stage];
     if (!n) throw new Error('大会名がない段階です: ' + stage);
-    return { localName: n.local, nationalName: n.national };
+    return { format: n.format, title: n.title, localName: n.local, nationalName: n.national };
   }
 
   // 下剋上の学校か（貧乏校）
@@ -180,6 +182,8 @@
       type: 'tournament',
       stage: input.stage,
       year: input.year,
+      format: n.format,
+      title: n.title,
       localName: n.localName,
       nationalName: n.nationalName,
       tier,

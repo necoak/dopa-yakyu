@@ -147,10 +147,13 @@ test('newGame の teammateBonus（sim 専用）：0〜0.15 に収め、チーム
   assert.equal(firstSpin.before.teammateBonus, 0.09);
   const ev = firstSpin.events.find((e) => e.type === 'spin');
   assert.ok(Math.abs(ev.multParts.teammates - 1.09) < 1e-12);
-  // 指定がなければ選んだチームメイトの合計
+  // 指定がなければ選んだチームメイトの合計（M8：相性をかけたあとの合計。D-068）
   const mates = [makeSaved(C, { id: 'pm1', overall: 80 }), makeSaved(C, { id: 'pm2', overall: 72 })];
   const log2 = playLog({ seed: 1, teammates: mates });
-  assert.ok(Math.abs(log2.state.teammateBonus - E.teammateBonusTotal(mates)) < 1e-12);
+  assert.ok(Math.abs(log2.state.teammateBonus - E.teammateBonusTotalFor(log2.state.player, mates)) < 1e-12);
+  // 固定値があれば相性によらずその値（sim 専用。相性のあとの合計として扱う）
+  const log3 = playLog({ seed: 1, teammates: mates, teammateBonus: 0.09 });
+  assert.equal(log3.state.teammateBonus, 0.09);
 });
 
 // ---------------------------------------------------------------------------
@@ -444,7 +447,9 @@ test('1プレイ：チームメイトを連れていくと、継承が起き、�
       assert.equal(t.inherited, g.ability.id);
     }
     if (st.result) deq(st.result.teammates, st.teammates.map((t) => ({ id: t.id, name: t.name, evalRank: t.eval.rank, inherited: t.inherited })));
-    assert.ok(Math.abs(st.teammateBonus - E.teammateBonusTotal(mates)) < 1e-12);
+    // M8（D-068）：相性をかけたあとの合計（遊撃手どうしなので同じポジション。B評価 3% × 1.5 × 3人 = 13.5%）
+    assert.ok(Math.abs(st.teammateBonus - E.teammateBonusTotalFor(st.player, mates)) < 1e-12);
+    assert.ok(Math.abs(st.teammateBonus - 0.135) < 1e-12);
   }
   assert.ok(inherits > 0, '40人のうち誰も受け継がないことはまずない');
 });
@@ -508,13 +513,13 @@ test('行動ごとの events（7節の例）：chooseMode・createPlayer・choos
   let { state } = E.newGame({ seed: 8 });
   let r = E.step(state, { type: 'chooseMode', mode: 'veryEasy' });
   deq(r.events, [{ type: 'modeChosen', mode: 'veryEasy' }]);
-  deq(r.state.pending, { type: 'createPlayer', positions: POSITIONS, nameMaxLength: 8 });
+  deq(r.state.pending, { type: 'createPlayer', positions: POSITIONS, nameMaxLength: 8, canBack: true });
   r = E.step(r.state, { type: 'createPlayer', name: 'ドパ', position: 'catcher' });
   assert.equal(r.events[0].type, 'playerCreated');
   deq(r.events[0].player, r.state.player);
   assert.equal(r.events.filter((e) => e.type === 'geniusRevealed').length, r.state.player.genius ? 1 : 0);
   assert.equal(r.events.filter((e) => e.type === 'abilityGained').length, r.state.player.abilities.length);
-  deq(r.state.pending, { type: 'chooseTeammates', max: 3 });
+  deq(r.state.pending, { type: 'chooseTeammates', max: 3, canBack: true });
   r = E.step(r.state, { type: 'chooseTeammates', teammates: [] });
   deq(r.events[0], { type: 'teammatesJoined', teammates: [], bonusTotal: 0 });
   const ss = r.events[1];
@@ -650,5 +655,8 @@ test('Dopa.engine の補助関数は core の規則とつながっている', ()
   const s = makeSaved(C);
   deq(E.teammateEval(s), Dopa.core.teammates.evalOf(s));
   assert.equal(E.teammateBonusTotal([s, s, s]), Dopa.core.teammates.bonusTotal([s, s, s]));
+  const me = { kind: 'batter', position: 'short' };
+  deq(E.teammateMatch(me, s), Dopa.core.teammates.matchOf(me, s));
+  assert.equal(E.teammateBonusTotalFor(me, [s]), Dopa.core.teammates.bonusTotalFor(me, [s]));
   assert.equal(E.kind, 'real');
 });

@@ -62,9 +62,10 @@
     { screen: 'create' },
   );
 
-  // チームメイト選択：同じ選手を何人分でも、最大 max 人、枠を押すと外れる、合計はエンジンの値
+  // チームメイト選択（M8、D-067）：選んだ選手はもう選べない（押しても枠が増えない）、最大 max 人、枠を押すと外れてまた選べる、
+  // 合計はエンジンの値（teammateBonusTotalFor）、送る chooseTeammates に同じ id が入らない（ui.act を差し替えて送る中身だけ見る）
   ui.registerSelfTest(
-    'チームメイトの選び方',
+    'チームメイトの選び方（選んだ選手はもう選べない）',
     function (ctx) {
       var root = ctx.root;
       var state = ui.game.state;
@@ -76,34 +77,103 @@
       }
       var max = state.pending.max;
       var bad = [];
+      var act = ui.act;
+      var sent = null;
       try {
+        var byId = {};
+        (ui.currentContext().players || []).forEach(function (p) { byId[p.id] = p; });
+        function filled() { return root.querySelectorAll('.slot--filled').length; }
+        function total(list) { return Dopa.view.bonusText(Dopa.engine.teammateBonusTotalFor(state.player, list)); }
+        if (q(root, '.pcard__count')) bad.push('人数の表示（.pcard__count）が残っている');
+        if (root.textContent.indexOf('何人分') >= 0) bad.push('「何人分」の文言が出ている');
         // いったん全部外す
         var guard = 0;
         while (q(root, '.slot--filled') && guard++ < 10) q(root, '.slot--filled').click();
         var card = cards[0];
         for (var i = 0; i < max + 1; i++) card.click();
-        var filled = root.querySelectorAll('.slot--filled').length;
-        if (filled !== max) bad.push('同じ選手を' + (max + 1) + '回押して枠が ' + filled + '（' + max + 'のはず）');
-        var count = card.querySelector('.pcard__count').textContent;
-        if (count !== '×' + max) bad.push('カードの人数表示が ' + count);
-        var p = Dopa.view.sortPlayers(ui.currentContext().players, 'eval')[0];
-        var list = [];
-        for (var j = 0; j < max; j++) list.push(p);
-        var want = ui.plusPct(Dopa.engine.teammateBonusTotal(list));
+        if (filled() !== 1) bad.push('同じ選手を' + (max + 1) + '回押して枠が ' + filled() + '（1のはず）');
+        if (card.getAttribute('aria-disabled') !== 'true' || !card.hasAttribute('data-picked')) bad.push('選んだカードに aria-disabled・data-picked がない');
+        if (!q(root, '.tm__hint--warn')) bad.push('選んだカードをもう一度押しても知らせがない');
+        // ほかのカードで枠を埋める（1枚に1回ずつ。最後にもう1枚押しても増えない）
+        for (var j = 1; j < cards.length && filled() < max; j++) cards[j].click();
+        var want = Math.min(max, cards.length);
+        if (filled() !== want) bad.push('別々の選手で枠が ' + filled() + '（' + want + 'のはず）');
+        if (cards.length > max) {
+          cards[max].click();
+          if (filled() !== want) bad.push(max + 1 + '人目で枠が増えた');
+        }
+        var chosen = [];
+        Array.prototype.forEach.call(cards, function (c) { if (c.hasAttribute('data-picked')) chosen.push(byId[c.getAttribute('data-player')]); });
+        if (chosen.length !== want) bad.push('選んだ印の数 ' + chosen.length);
         var got = q(root, '.bonus__value').textContent;
-        if (got !== want) bad.push('合計 ' + got + '（エンジンは ' + want + '）');
+        if (got !== total(chosen)) bad.push('合計 ' + got + '（エンジンは ' + total(chosen) + '）');
+        // 送る中身：同じ id がない、選んだ選手と同じ
+        ui.act = function (action) { sent = action; return null; };
+        q(root, '[data-action="start"]').click();
+        ui.act = act;
+        if (!sent || sent.type !== 'chooseTeammates') bad.push('始めるで chooseTeammates を送らない');
+        else {
+          var ids = sent.teammates.map(function (t) { return t.id; });
+          var uniq = ids.filter(function (id, k) { return ids.indexOf(id) === k; });
+          if (uniq.length !== ids.length) bad.push('送る選手に同じ id がある（' + ids.join(',') + '）');
+          if (ids.length !== want) bad.push('送る人数 ' + ids.length);
+        }
+        // 枠を押すと外れて、そのカードをまた選べる
         q(root, '[data-slot="0"]').click();
-        filled = root.querySelectorAll('.slot--filled').length;
-        if (filled !== max - 1) bad.push('枠を押しても外れない（' + filled + '）');
+        if (filled() !== want - 1) bad.push('枠を押しても外れない（' + filled() + '）');
+        if (card.hasAttribute('data-picked') || card.getAttribute('aria-disabled') === 'true') bad.push('外したカードが選べないまま');
+        card.click();
+        if (filled() !== want) bad.push('外したカードをまた選べない');
         var label = q(root, '[data-action="start"]').textContent;
-        if (label.indexOf(String(max - 1)) < 0) bad.push('始めるボタンの文言: ' + label);
+        if (label.indexOf(String(want)) < 0) bad.push('始めるボタンの文言: ' + label);
       } finally {
+        ui.act = act;
         redraw('teammates');
       }
-      return { ok: bad.length === 0, detail: bad.length ? bad.join(' / ') : '同じ選手で' + max + '枠、' + (max + 1) + '人目は入らず、枠を押すと外れ、合計はエンジンと一致' };
+      return {
+        ok: bad.length === 0,
+        detail: bad.length ? bad.join(' / ') : '同じ選手を' + (max + 1) + '回押しても1枠、別々の選手で' + Math.min(max, cards.length) + '枠、送る id に重複なし、外すとまた選べ、合計はエンジンと一致',
+      };
     },
     { screen: 'teammates' },
   );
+
+  // チームメイトのカード（M8、D-068）：相性（.pcard__match[data-match]、teammateMatchLabel）とかけたあとのボーナス（.pcard__bonus）が
+  // teammateMatch と同じ。合計（.bonus__value）は、選んだ印のカードの teammateBonusTotalFor と同じ
+  ui.registerSelfTest(
+    'チームメイトのカードの相性・ボーナスがエンジンと同じ',
+    function (ctx) {
+      var root = ctx.root;
+      var state = ui.game.state;
+      if (!state || state.phase !== 'teammates') return '局面が teammates ではありません';
+      var cards = root.querySelectorAll('[data-player]');
+      if (cards.length === 0) return { ok: true, detail: '保存した選手0人（カードなし）' };
+      var byId = {};
+      (ui.currentContext().players || []).forEach(function (p) { byId[p.id] = p; });
+      var bad = [];
+      var types = {};
+      var chosen = [];
+      Array.prototype.forEach.call(cards, function (c) {
+        var p = byId[c.getAttribute('data-player')];
+        if (!p) return bad.push('カードの選手が見つからない: ' + c.getAttribute('data-player'));
+        var m = Dopa.engine.teammateMatch(state.player, p);
+        var tag = c.querySelector('.pcard__match');
+        var b = c.querySelector('.pcard__bonus');
+        if (!tag || tag.getAttribute('data-match') !== m.type) bad.push(p.name + ' の相性 ' + (tag ? tag.getAttribute('data-match') : 'なし') + '（エンジンは ' + m.type + '）');
+        else if (tag.textContent !== Dopa.view.teammateMatchLabel(m.type)) bad.push(p.name + ' の相性の文字 ' + tag.textContent);
+        if (!b || b.textContent !== Dopa.view.bonusText(m.bonus)) bad.push(p.name + ' のボーナス ' + (b ? b.textContent : 'なし') + '（エンジンは ' + Dopa.view.bonusText(m.bonus) + '）');
+        types[m.type] = (types[m.type] || 0) + 1;
+        if (c.hasAttribute('data-picked')) chosen.push(p);
+      });
+      var want = Dopa.view.bonusText(Dopa.engine.teammateBonusTotalFor(state.player, chosen));
+      var got = q(root, '.bonus__value').textContent;
+      if (got !== want) bad.push('合計 ' + got + '（エンジンは ' + want + '）');
+      var seen = Object.keys(types).map(function (t) { return t + ' ' + types[t]; }).join('・');
+      return { ok: bad.length === 0, detail: bad.length ? bad.slice(0, 5).join(' / ') : cards.length + '枚（' + seen + '）と合計 ' + got + ' がエンジンと一致' };
+    },
+    { screen: 'teammates' },
+  );
+
   // 進学先選択：カードを押すまで決定できず、押すとそのカードだけが選ばれる（まとめの段なら「進学先を選ぶ」が押せる）
   ui.registerSelfTest(
     '進学先の選び方',

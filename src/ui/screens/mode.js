@@ -1,6 +1,7 @@
 // モード選択。pending.modes の大きなボタンと1行の説明。
 // 接待・超接待は「指名されやすい代わりに、育つ選手は小粒になる」ことを、説明の文と
 // 右側のボールの大きさ（育つ大きさの目安。数値ではない）で伝える。
+// 左上の「‹」はタイトルへ（UI だけ。遊びかけの state を捨てる）。選手作成の入力の「‹」はエンジンの back でここへ戻る（M8）。
 (function () {
   'use strict';
   var Dopa = globalThis.Dopa;
@@ -63,5 +64,15 @@
         ]),
       );
     },
+  });
+
+  // ---- 見本（?screen=mode&preset=…） ----
+
+  // 選手作成の入力から「‹」で戻ったモード選択（M8。エンジンの back で戻した state）
+  ui.registerPreset('mode', 'back', function () {
+    var chosen = Dopa.engine.step(ui.game.state, { type: 'chooseMode', mode: ui.game.state.pending.modes[0] });
+    var r = Dopa.engine.step(chosen.state, { type: 'back' });
+    ui.game = { state: r.state, events: r.events };
+    return null;
   });
 })();

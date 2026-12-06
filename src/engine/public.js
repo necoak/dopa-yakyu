@@ -15,6 +15,8 @@
     validateName: core.player.validateName,
     teammateEval: core.teammates.evalOf,
     teammateBonusTotal: core.teammates.bonusTotal,
+    teammateMatch: core.teammates.matchOf, // M8（D-068）
+    teammateBonusTotalFor: core.teammates.bonusTotalFor, // M8
     regularChance: core.school.regularChance,
     scoutBreakdown: core.draft.scoutBreakdownOfState,
     draftChance: core.draft.chance,

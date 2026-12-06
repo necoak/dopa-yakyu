@@ -14,6 +14,9 @@
 //   --mode a,b      --overview の行のモード（normal,easy,veryEasy）
 //   --bonus a,b     --overview の行のチームメイトボーナス（例 0,0.09）
 //   --reference     --overview を参照モードで回す
+//   --big-bonus X   段階2で I3・I8・I9 と上位の内訳・全国優勝の回数に使う行のチームメイトボーナスを X にする
+//                   （既定は config.sim.invariants の値〔+9%〕。参考の測定用で、しきい値は変えない。M8、D-071 (3)。
+//                    例：--big-bonus 0.135〔B評価3人が同じポジション〕、--big-bonus 0.15〔上限〕）
 //   --workers K     並列の数（既定は CPU の数。1 なら並列にしない）
 //   --json          表の代わりに結果を JSON で出す
 //
@@ -76,7 +79,7 @@ function parseArgs(argv) {
 }
 
 const FLAGS = ['stage1', 'stage2', 'overview', 'reference', 'json', 'help'];
-const VALUES = ['seed', 'scale', 'n', 'n-big', 'n-school', 'n-i9', 'mode', 'bonus', 'workers'];
+const VALUES = ['seed', 'scale', 'n', 'n-big', 'n-school', 'n-i9', 'mode', 'bonus', 'workers', 'big-bonus'];
 
 function num(args, key, def) {
   if (args[key] === undefined) return def;
@@ -91,6 +94,36 @@ function seedArg(args) {
   const v = Number(args.seed);
   if (!Number.isInteger(v) || v < 0) throw usageError('--seed は0以上の整数にしてください: ' + args.seed);
   return v;
+}
+
+// --big-bonus：0〜config.teammates.bonusCap の数。なければ null
+function bigBonusArg(args, C) {
+  if (args['big-bonus'] === undefined) return null;
+  const v = Number(args['big-bonus']);
+  if (args['big-bonus'] === true || !Number.isFinite(v) || v < 0 || v > C.teammates.bonusCap) {
+    throw usageError('--big-bonus は0〜' + C.teammates.bonusCap + 'の数にしてください: ' + args['big-bonus']);
+  }
+  return v;
+}
+
+// --big-bonus のときの config：I3・I8・I9 のボーナスを X にし、概要の行に X を足す（しきい値は変えない）。
+// ゲームの規則の値は変えないので、worker は既定の config のままで同じ結果になる（行のボーナスは spec が持つ）
+function bigBonusConfig(Dopa, x) {
+  const C = Dopa.config;
+  const I = C.sim.invariants;
+  const bonuses = C.sim.overviewTeammateBonuses.slice();
+  if (!bonuses.some((b) => Math.abs(b - x) < 1e-9)) bonuses.push(x);
+  bonuses.sort((a, b) => a - b);
+  return Dopa.createConfig({
+    sim: {
+      overviewTeammateBonuses: bonuses,
+      invariants: {
+        I3: Object.assign({}, I.I3, { bonus: x }),
+        I8: Object.assign({}, I.I8, { bonus: x }),
+        I9: Object.assign({}, I.I9, { bonus: x }),
+      },
+    },
+  });
 }
 
 function list(args, key) {
@@ -294,8 +327,9 @@ function modeLabel(C, m) {
   return C.modes[m].label;
 }
 
+// +9%、+13.5%（小数1桁まで。末尾の0は付けない）
 function bonusLabel(b) {
-  return '+' + Math.round(b * 100) + '%';
+  return '+' + String(Math.round(b * 1000) / 10) + '%';
 }
 
 function bandLabel(b) {
@@ -422,9 +456,10 @@ function invariantValue(C, item) {
 // ---------------------------------------------------------------------------
 
 async function stage2(Dopa, args, workers) {
-  const C = Dopa.config;
+  const bigBonus = bigBonusArg(args, Dopa.config);
+  const C = bigBonus === null ? Dopa.config : bigBonusConfig(Dopa, bigBonus);
   const seed = seedArg(args);
-  const plan = Dopa.sim.stage2Plan({ seed, scale: num(args, 'scale', 1), n: num(args, 'n'), nBig: num(args, 'n-big'), nSchool: num(args, 'n-school'), nI9: num(args, 'n-i9') });
+  const plan = Dopa.sim.stage2Plan({ seed, scale: num(args, 'scale', 1), n: num(args, 'n'), nBig: num(args, 'n-big'), nSchool: num(args, 'n-school'), nI9: num(args, 'n-i9') }, C);
   const jobs = plan.overview.concat(plan.schools).map((spec) => ({ spec, reference: false }));
   const t0 = Date.now();
   const reports = await runSpecs(Dopa, jobs, workers, makeProgress(!args.json && process.stderr.isTTY));
@@ -432,9 +467,9 @@ async function stage2(Dopa, args, workers) {
   const overview = reports.slice(0, plan.overview.length);
   const schools = {};
   plan.schools.forEach((s, i) => (schools[s.forcedSchools.high] = reports[plan.overview.length + i]));
-  const judged = Dopa.sim.stage2({ overview, schools });
+  const judged = Dopa.sim.stage2({ overview, schools }, C);
   if (args.json) {
-    process.stdout.write(JSON.stringify({ stage: 2, seed, workers, seconds, overview, schools, invariants: judged }, null, 1) + '\n');
+    process.stdout.write(JSON.stringify({ stage: 2, seed, workers, seconds, bigBonus, overview, schools, invariants: judged }, null, 1) + '\n');
     return judged.pass ? 0 : 1;
   }
   const I = C.sim.invariants;
@@ -442,6 +477,9 @@ async function stage2(Dopa, args, workers) {
   const i4n = Math.min(...I.I4.modes.map((m) => overview.find((r) => r.mode === m && r.teammateBonus === I.I4.bonus).n));
   const out = [];
   out.push('ドパ球 バランス検証 段階2：全機能での不変条件（docs/dev-plan.md 5節）');
+  if (bigBonus !== null) {
+    out.push('参考の測定（--big-bonus）：I3・I8・I9 と上位の内訳・全国優勝の回数の行のチームメイトボーナスを ' + bonusLabel(bigBonus) + ' にした。しきい値は同じ（条件の文の「+9%」は ' + bonusLabel(bigBonus) + ' と読む）');
+  }
   out.push('seed ' + seed + '・並列 ' + workers + '・人数：概要の各行 ' + Math.min(...plan.overview.map((x) => x.n)) + '人（I4 に使う行は ' + i4n + '人、I3・I8・I9 に使う行〔' + modeLabel(C, big.mode) + ' ' + bonusLabel(big.teammateBonus) + '〕は ' + big.n + '人）、高校の種類の固定は各 ' + plan.schools[0].n + '人');
   out.push('');
   out.push('[概要] モード × チームメイトの成長ボーナス（指名率、ルート別の指名率・最終総合の平均〔入団した人は入団時の伸びのあと。引退も〕・補正後の評価の平均、最終総合の分位）');
@@ -565,6 +603,7 @@ async function main() {
   }
   const Dopa = loadEngine();
   const workers = Math.max(1, Math.floor(num(args, 'workers', os.availableParallelism ? os.availableParallelism() : os.cpus().length)));
+  if ((args.stage1 || args.overview) && args['big-bonus'] !== undefined) throw usageError('--big-bonus は段階2（既定）でだけ使えます');
   if (args.stage1) return stage1(Dopa, args, workers);
   if (args.overview) return overviewOnly(Dopa, args, workers);
   return stage2(Dopa, args, workers);

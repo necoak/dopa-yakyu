@@ -42,16 +42,16 @@
     return p ? p.label : String(pos);
   };
 
-  ui.tierLabel = function (tier) {
-    if (tier === null || tier === undefined || tier < 0) return '出場なし';
-    var t = cfg().tournament.tiers[tier];
-    return t ? t.label : String(tier);
+  // 大会の段の名前（M7、D-063）。段の名前は段階ごとに変わる（小学・中学は地区大会、大学・社会人はリーグ戦の順位）ので、
+  // 画面では必ず段階を渡す（省くと高校の名前）。段がない（null・負）なら「出場なし」
+  ui.tierLabel = function (tier, stage) {
+    return Dopa.view.tierLabel(tier, stage);
   };
 
   // 大会成績の文字。「地方大会優勝（全国出場）」のような長い名前は、狭い幅でも括弧の前でだけ折れるよう、
-  // 括弧の前とうしろを1行の塊（data-nowrap）に分けて入れる。cls は外側の span の class
-  ui.tierText = function (tier, cls) {
-    var label = ui.tierLabel(tier);
+  // 括弧の前とうしろを1行の塊（data-nowrap）に分けて入れる。cls は外側の span の class、stage は段階（M7）
+  ui.tierText = function (tier, cls, stage) {
+    var label = ui.tierLabel(tier, stage);
     var cut = label.indexOf('（');
     var parts = cut > 0 ? [label.slice(0, cut), label.slice(cut)] : [label];
     return el(
@@ -208,7 +208,7 @@
       case 'growthTypeRevealed':
         return '成長型が判明：' + (cfg().growthTypes[ev.growthType] || {}).label;
       case 'stageEnded':
-        return ui.stageLabel(ev.stage) + 'の最高成績：' + ui.tierLabel(ev.bestTier);
+        return ui.stageLabel(ev.stage) + 'の最高成績：' + ui.tierLabel(ev.bestTier, ev.stage);
       case 'routeDecided':
         return '進路：' + ui.stageLabel(ev.next) + 'へ';
       case 'stageStarted':
@@ -265,7 +265,7 @@
     var span = el('span', { class: 'ball' + (extraClass ? ' ' + extraClass : ''), 'aria-hidden': label ? null : 'true' });
     span.innerHTML =
       '<svg viewBox="0 0 100 100"' + (label ? ' role="img" aria-label="' + label + '"' : '') + '>' +
-      '<circle cx="50" cy="50" r="46" fill="#fbfbf7" stroke="#d9d6cc" stroke-width="3"/>' +
+      '<circle cx="50" cy="50" r="46" fill="#fbfbf7" stroke="#c2bdae" stroke-width="3"/>' +
       '<path d="M22 16 C38 34 38 66 22 84" fill="none" stroke="#e0464b" stroke-width="4" stroke-dasharray="6 5"/>' +
       '<path d="M78 16 C62 34 62 66 78 84" fill="none" stroke="#e0464b" stroke-width="4" stroke-dasharray="6 5"/>' +
       '</svg>';
@@ -303,7 +303,7 @@
     rows.push(
       el('div', { class: 'sum__row' }, [
         el('span', { class: 'sum__key' }, [ui.icon('trophy'), el('span', { text: '大会の最高成績' })]),
-        ui.tierText(ended.bestTier, 'sum__val' + (ended.bestTier > 0 ? ' sum__val--gold' : '')),
+        ui.tierText(ended.bestTier, 'sum__val' + (ended.bestTier > 0 ? ' sum__val--gold' : ''), ended.stage),
       ]),
     );
     var reveal = ui.findEvent(events, 'growthTypeRevealed');

@@ -141,7 +141,14 @@ function checkSpin(ctx, label) {
   const entry = core.tournament.entry({ schoolType: c.school.type, stage: c.stage, year: c.year, regular: c.regular }, C);
   if (entry.ok) {
     const n = core.tournament.names(c.stage, C);
-    deq(after.pending, { type: 'playTournament', stage: c.stage, year: c.year, localName: n.localName, nationalName: n.nationalName }, label);
+    deq(
+      after.pending,
+      { type: 'playTournament', stage: c.stage, year: c.year, format: n.format, title: n.title, localName: n.localName, nationalName: n.nationalName },
+      label
+    );
+    // M7（D-063）：大学・社会人はリーグ戦、小学・中学・高校はトーナメント
+    assert.equal(after.pending.format, C.tournament.names[c.stage].format, label + '：format');
+    assert.equal(after.pending.title, C.tournament.names[c.stage].title, label + '：title');
     deq(after.rng, exp.rng, label + '：乱数');
     deq(after.player, exp.player, label + '：選手');
     return;

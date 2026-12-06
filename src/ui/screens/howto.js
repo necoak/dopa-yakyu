@@ -22,7 +22,11 @@
     ].concat(children));
   }
 
-  // 役の一覧（下ほど大きく伸びる）。絵柄はプレイ画面と同じもの
+  // 役の一覧（下ほど大きく伸びる）。絵柄はプレイ画面と同じもの。格の名前と伸び（config の min〜max）
+  function gainRange(o) {
+    return o.min === o.max ? '+' + o.min : '+' + o.min + '〜' + o.max;
+  }
+
   function outcomeList() {
     var list = cfg().slot.outcomes;
     return el(
@@ -32,9 +36,63 @@
         return el('li', { class: 'howto__role', 'data-outcome': o.id }, [
           ui.outcomeSvg ? ui.outcomeSvg(o.id, 'howto__role-icon') : null,
           el('span', { class: 'howto__role-label', 'data-nowrap': true, text: o.label }),
+          el('span', { class: 'howto__role-gain', 'data-nowrap': true, text: gainRange(o) }),
         ]);
       }),
     );
+  }
+
+  // 役の格の名前と、その伸びの下限（「大以上（+4以上）」の形。D-062・D-064）
+  function gradeFrom(id) {
+    var o = cfg().slot.outcomes.filter(function (x) { return x.id === id; })[0];
+    return o ? o.label + '以上（+' + o.min + '以上）' : String(id);
+  }
+
+  // 「今年の成績」の例：能力名と、ある役の成績（「パワー：ホームラン40本！！」）
+  function reelExample(stat, id) {
+    var line = Dopa.view.reelLine({ stat: stat, outcome: id, gain: 0, after: 0 }, null);
+    return ui.statLabel(stat) + 'の' + Dopa.view.outcomeLabel(id) + 'なら「' + line.metric + line.value + line.mark + '」';
+  }
+
+  // 大会の段の名前を、同じ名前の並びを持つ段階ごとにまとめる（トーナメントとリーグ戦。M7、D-063）。
+  // 戻り値 [{ format, stages: [段階の名前], low: いちばん下の段, top: いちばん上の段 }]
+  function tierGroups() {
+    var T = cfg().tournament;
+    var top = T.tiers.length - 1;
+    var groups = [];
+    Object.keys(T.names).forEach(function (stage) {
+      var labels = T.tiers.map(function (x, i) { return ui.tierLabel(i, stage); }).join('|');
+      var format = Dopa.view.tournamentFormat(stage);
+      var g = groups.filter(function (x) { return x.key === labels; })[0];
+      if (!g) {
+        g = { key: labels, format: format, stages: [], low: ui.tierLabel(0, stage), top: ui.tierLabel(top, stage) };
+        groups.push(g);
+      }
+      g.stages.push(ui.stageLabel(stage));
+    });
+    return groups;
+  }
+
+  var FORMAT_WORDS = { cup: 'トーナメント', league: 'リーグ戦' };
+
+  function tierList() {
+    return el(
+      'ul',
+      { class: 'howto__tiers' },
+      tierGroups().map(function (g) {
+        return el('li', { class: 'howto__tier howto__tier--' + g.format, 'data-format': g.format }, [
+          el('span', { class: 'howto__tier-head', text: g.stages.join('・') + '（' + FORMAT_WORDS[g.format] + '）' }),
+          el('span', { class: 'howto__tier-range', text: '「' + g.low + '」〜「' + g.top + '」' }),
+        ]);
+      }),
+    );
+  }
+
+  // リーグ戦の大会の名前の例（前半と後半のリーグ）
+  function leagueExample() {
+    var N = cfg().tournament.names;
+    var keys = Object.keys(N).filter(function (k) { return N[k].format === 'league'; });
+    return keys.length ? N[keys[0]].local + '・' + N[keys[0]].national : '';
   }
 
   // 進学先の4種類（呼び名は config、ひとことは企画書「種類ごとの違い」）
@@ -94,8 +152,9 @@
           p('決めるのは名前とポジションだけ。初期能力と成長型（' + labels(cfg().growthTypes) + '）は抽選で、成長型は中学を終えたときに分かります。まれに「天才型」が生まれます。'),
         ]),
         section('spark', '役とドパゾーン', [
-          p('役は' + cfg().slot.outcomes.length + '種類。あとの役ほど大きく伸びます。本塁打以上が出ると、その能力の「〇〇の才」が手に入ることがあります。'),
+          p('役は伸びの大きさで' + cfg().slot.outcomes.length + '種類の格があり、後ろの格ほど大きく伸びます。' + gradeFrom(cfg().slot.homeRunOrBetterFrom) + 'が出ると、その能力の「〇〇の才」が手に入ることがあります。'),
           outcomeList(),
+          p('止まったリールには、その能力の「今年の成績」が出ます（' + reelExample('power', cfg().slot.homeRunOrBetterFrom) + '）。格が上がるほど成績が良くなり、' + gradeFrom(cfg().slot.doubleOrBetterFrom) + 'には「！」、' + Dopa.view.outcomeLabel(cfg().slot.homeRunOrBetterFrom) + '以上には「！！」が付きます。'),
           p('ときどき「ドパゾーン」に入ります。ゾーン中は大きな役が出やすく、背景の色と音が変わります。最長' + cfg().zone.maxYears + '年続きます。'),
         ]),
         section('school', '進学先は4種類', [
@@ -106,7 +165,9 @@
           p('毎年の春にレギュラーの発表があります。総合が学校の基準より高いほど取りやすく、一度取れば卒業までレギュラーです。レギュラーでないと大会に出られません。'),
         ]),
         section('trophy', '大会', [
-          p('レギュラーは毎年大会に出ます。成績は「' + tiers[0].label + '」から「' + tiers[tiers.length - 1].label + '」までの' + tiers.length + '段階です。勝ち上がるほど全能力が伸び、スカウトの目にも留まります。'),
+          p('レギュラーは毎年大会に出ます。成績は' + tiers.length + '段階で、上の段ほど全能力が伸び、スカウトの目にも留まります。'),
+          p('小学・中学・高校はトーナメントで、地区や地方の大会から全国大会へ勝ち上がります。大学と社会人はリーグ戦で、1年に2つのリーグ（' + leagueExample() + 'など）の順位がその年の成績です。'),
+          tierList(),
         ]),
         section('eye', 'ドラフトとルート', [
           p('高校・大学・社会人の最後にドラフト会議があります。能力、大会の実績、学校、特殊能力でスカウトの評価が決まります。指名は1位から' + lastRank() + '位までです。'),
@@ -118,7 +179,7 @@
           p('入団すると、指名順位に応じて全能力が少し伸びます（上位ほど大きい）。指名を拒否したときは伸びません。'),
         ]),
         section('team', 'チームメイトと継承', [
-          p('入団した選手は選手名鑑に残り、次から' + cfg().teammates.maxCount + '人までチームメイトにできます。評価が高い選手ほど成長を後押しし、大会でも勝ち上がりやすくなります。指名されずに引退した選手と、途中でやめた選手は名鑑に残りません。'),
+          p('入団した選手は選手名鑑に残り、次から' + cfg().teammates.maxCount + '人までチームメイトにできます。評価が高い選手ほど成長を後押しし、大会でも勝ち上がりやすくなります。自分と同じポジションの選手ほどよく効き、投手と野手の組み合わせは効きが小さくなります。同じ選手は1つの枠にだけ入れられます。指名されずに引退した選手と、途中でやめた選手は名鑑に残りません。'),
           p('小学・中学・高校・大学の終わりに、チームメイトから特殊能力を受け継ぐことがあります。'),
         ]),
         section('crown', '特殊能力', [
@@ -133,7 +194,12 @@
       root.appendChild(
         el('section', { class: 'screen howto' }, [
           ui.head('遊び方', null, { back: function () { ui.show('title'); } }),
-          el('div', { class: 'body' }, [ui.scrollBox([el('div', { class: 'card-list' }, items)], { allowScroll: true })]),
+          el('div', { class: 'body' }, [
+            ui.scrollBox([
+              el('div', { class: 'card-list' }, items),
+              el('p', { class: 'howto__version', 'data-version': true, text: Dopa.view.versionLabel() }),
+            ], { allowScroll: true }),
+          ]),
         ]),
       );
     },

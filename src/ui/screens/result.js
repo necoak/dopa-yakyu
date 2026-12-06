@@ -23,7 +23,7 @@
   }
 
   // 毎年の大会成績の小さな印（段ごとに色。出ていない年は空の印）
-  function tierPips(tiers) {
+  function tierPips(tiers, stage) {
     return el(
       'span',
       { class: 'pips' },
@@ -31,7 +31,7 @@
         var has = t !== null && t !== undefined;
         return el('span', {
           class: 'pip' + (has ? ' pip--t' + t : ' pip--none'),
-          title: i + 1 + '年目：' + (has ? ui.tierLabel(t) : '出場なし'),
+          title: i + 1 + '年目：' + ui.tierLabel(has ? t : null, stage),
           'data-tier': has ? String(t) : null,
         });
       }),
@@ -69,8 +69,8 @@
           el('span', { class: 'career__school', text: c.school.name }),
           el('span', { class: 'career__type career__type--' + c.school.type, 'data-nowrap': true, text: schoolTypeLabel(c.school.type) }),
           el('span', { class: 'career__res' }, [
-            tierPips(c.tiers),
-            ui.tierText(c.bestTier, 'career__tier' + (c.bestTier > 0 ? ' career__tier--good' : '')),
+            tierPips(c.tiers, c.stage),
+            ui.tierText(c.bestTier, 'career__tier' + (c.bestTier > 0 ? ' career__tier--good' : ''), c.stage),
           ]),
           // 小学（地元チーム）は全員が出るのでレギュラーの表示を出さない（D-033）
           c.stage === 'elementary'

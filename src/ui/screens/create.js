@@ -4,6 +4,9 @@
 // 名前の決まり（文字数など）は持たない。Dopa.engine.validateName の結果を見せるだけ。
 // スマホのキーボードが出ても決定ボタンが隠れにくいよう、入力欄は上、決定は下の帯に置き、
 // キーボードが出ている間は .app の高さを見えている高さに合わせる（app.js の watchKeyboard）。
+// 左上の「‹」（M8、D-070・D-071）：入力 → モード選択、抽選の結果 → 入力は step(state, { type: 'back' })（pending.canBack のときだけ）。
+// 結果から戻ったときは入力欄に前の名前と守備位置を入れておく。演出中（ui.screenBusy）は戻らない。
+// チームメイト選択から戻ったとき（ctx.still）は、抽選の結果を演出なしの止まった形で出す（演出と音をくり返さない）。
 (function () {
   'use strict';
   var Dopa = globalThis.Dopa;
@@ -19,6 +22,15 @@
   function kindOf(pos) {
     var p = Dopa.config.player.positions[pos];
     return p ? p.kind : null;
+  }
+
+  function canBack(ctx) {
+    return !!(ctx.state && ctx.state.pending && ctx.state.pending.canBack === true);
+  }
+
+  // 「‹」の付いた見出し（戻れる局面のときだけ「‹」を置く）
+  function headWithBack(title, sub, ctx, onBack) {
+    return ui.head(title, sub, canBack(ctx) ? { back: onBack } : null);
   }
 
   function renderForm(root, ctx) {
@@ -146,7 +158,10 @@
 
     root.appendChild(
       el('section', { class: 'screen create' }, [
-        ui.head('選手をつくる', ui.modeLabel(ctx.state.mode) + 'モード'),
+        headWithBack('選手をつくる', ui.modeLabel(ctx.state.mode) + 'モード', ctx, function () {
+          if (ui.screenBusy || !canBack(ctx)) return;
+          ui.act({ type: 'back' });
+        }),
         el('div', { class: 'body create__body scroll' }, [
           el('div', { class: 'field' }, [
             el('div', { class: 'field__row' }, [el('label', { class: 'field__label', for: 'create-name', text: '名前' }), count]),
@@ -217,7 +232,11 @@
         ui.abilityChips(p.abilities, { emptyText: 'なし' }),
       ]), 'stats'),
     ]);
-    var head = ui.head(genius ? '天才型の選手が生まれた！' : '選手が生まれた', '成長型は中学の終わりに分かります');
+    var head = headWithBack(genius ? '天才型の選手が生まれた！' : '選手が生まれた', '成長型は中学の終わりに分かります', ctx, function () {
+      // 演出中は戻らない（演出中のタップは beats.js が早送りにする）
+      if (ui.screenBusy || ui.beats.running() || !canBack(ctx)) return;
+      ui.act({ type: 'back' }, { stay: 'create', extra: { formName: p.name, formPosition: p.position } });
+    });
     if (genius) {
       // 光るまでは見出しで天才型と言わない
       var h = head.querySelector('.head__title');
@@ -232,7 +251,7 @@
         ui.foot([ui.button('つぎへ（チームメイト選び）', function () { ui.proceed(); }, { primary: true, action: 'next' })]),
       ]),
     );
-    return genius ? ui.beats.start(section, GENIUS_BEATS, ctx) : null;
+    return genius && !ctx.still ? ui.beats.start(section, GENIUS_BEATS, ctx) : null;
   }
 
   ui.registerScreen('create', {
@@ -274,6 +293,23 @@
   ui.registerPreset('create', 'reveal', function (params) {
     var state = ui.game.state;
     createWith(state, 'ドパ太郎', positionFor(state, params.seed));
+  });
+
+  // 抽選の結果から「‹」で戻った入力（名前と守備位置が残っている。M8）
+  ui.registerPreset('create', 'back-input', function (params) {
+    var state = ui.game.state;
+    var r = createWith(state, SAMPLE_NAME, positionFor(state, params.seed));
+    var p = r.state.player;
+    var b = Dopa.engine.step(r.state, { type: 'back' });
+    ui.game = { state: b.state, events: b.events };
+    return { formName: p.name, formPosition: p.position };
+  });
+
+  // チームメイト選択から「‹」で戻った抽選の結果（同じ選手、演出なしの止まった形。M8）
+  ui.registerPreset('create', 'back-result', function (params) {
+    var state = ui.game.state;
+    createWith(state, 'ドパ太郎', positionFor(state, params.seed));
+    return { still: true };
   });
 
   // 投手の抽選結果（球速の km/h が付く形。能力名が1行に収まるかを見る）
