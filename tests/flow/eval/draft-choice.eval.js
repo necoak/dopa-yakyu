@@ -1,0 +1,747 @@
+// ドラフトのあとの選択（M6、T-602、D-054）の画面操作の通し確認。shot.mjs の --eval で動かす。
+//   node tools/shot.mjs title --no-presets --no-extra --sizes 390x844 --eval tests/flow/eval/draft-choice.eval.js
+//   node tools/shot.mjs title --no-presets --no-extra --sizes 390x844 --motion normal --eval tests/flow/eval/draft-choice.eval.js
+// 本物のゲーム（画面のボタンを押して進める）を高校・大学のドラフトの選択まで進め、4つの選択（入団する・指名を拒否して進む・やめる・次の進路へ進む）を
+// 画面のボタンで押し、エンジンに正しく届くか（ui.act の行動と、そのあとの state・画面）を確かめる。
+//   A. 選択のボタンは pending.options のとおり。主ボタンは確かめの要らない方（join / continue）。文言に進む先（pending.nextRoute）が入る
+//   B. 拒否・やめるは2回押し：1回目は何も送らず（state は同じ）、そのボタンが赤くなって「もう一度押すと…」に変わる。2回目で送る
+//      2回押しの1回目のあとに別のボタン（主ボタン）を押すと、その選択だけが送られる（拒否・やめるは送られない）
+//      描き直すと押した状態が消える（もう一度2回押しが要る）
+//   C. 演出の途中は押せない：隠れているボタンをプログラムから押しても、何も送らず、早送りになるだけ（2回押しの1回目にもならない）
+//   D. 結果：join → 結果カード（入団・名鑑に入る）。retire → 結果カード（現役引退・名鑑に入らない）。refuse・continue → 次の進路の選択（school）で、
+//      イベントの routeDecided.reason が refused / undrafted、進む先が pending.nextRoute、能力は変わらない
+//   E. 社会人のドラフト：選択のボタンがなく、入団か引退が決まった形（入団決定／現役引退）。結果カードへ進める
+//   F. 本物の localStorage（クエリなしで開く経路）：入団は保存に足され、引退は保存に触れない（本体も .bak も同じ）。20人を超えたら名鑑に帯。「球団」「育成」が画面に出ない
+//   G. 押し間違い対策（D-059、ui.choiceGuard）：早送りの直後（演出が終わって選択のボタンが出た直後）は押下を受け付けない。時間・早送り・長押しのどれで
+//      出ても同じ。受け付けない間は薄い（data-locked・aria-disabled）。lockMs 過ぎたら受け付ける。2回押しは1回目から gapMs 未満の2回目を受け付けず、
+//      armMs たつと元の形に戻る。長押しの早送りは離した時刻から lockMs 数える
+// A〜F の通しは、受け付け待ち（lockMs）と2回押しの間（gapMs）を待たない：冒頭で GUARD.gapMs を 0 にし、演出を早送りしたあとに ui.choiceGuard.release()
+// で受け付け待ちを解く。G だけは本物の値で確かめる（待ち時間の合計は約 12 秒）。
+// 数値・ルールは持たない。期待値はイベントと pending から取る。
+(async () => {
+  const ui = Dopa.ui;
+  const K = Dopa.config.save.storageKey;
+  const BAK = ui.backupKeyOf ? ui.backupKeyOf(K) : K + '.bak';
+  const MAXP = Dopa.config.save.maxPlayers;
+  const bad = [];
+  const out = [];
+  const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+  const G = ui.choiceGuard.GUARD;
+  const REAL = Object.assign({}, G);
+  G.gapMs = 0; // A〜F は2回押しの間を待たない（G で本物の値に戻して確かめる）
+  const settleChoice = () => { ui.beats.skip(); ui.choiceGuard.release(); }; // 早送りして、受け付け待ちを解く
+  const err = (m) => { if (bad.length < 60) bad.push(m); };
+  const app = () => document.getElementById('app');
+  const $ = (s, r) => (r || document).querySelector(s);
+  const $$ = (s, r) => Array.from((r || document).querySelectorAll(s));
+  const cs = (n) => getComputedStyle(n);
+  const reopen = (q) => { history.replaceState(null, '', location.pathname + (q || '')); ui.start(); };
+  const text = (n) => (n ? n.textContent.replace(/\s+/g, '') : '');
+  const ev = (t) => ui.findEvent(ui.game.events, t);
+  const BAN = ['球団', '育成'];
+  const banCheck = (tag) => { const t = text(app()); BAN.forEach((w) => { if (t.indexOf(w) >= 0) err(tag + ' 「' + w + '」が画面に出ている'); }); };
+
+  // ui.act の記録（画面のボタンが送った行動）
+  const acts = [];
+  const origAct = ui.act;
+  ui.act = function (a) { acts.push(JSON.parse(JSON.stringify(a))); return origAct.apply(this, arguments); };
+
+  const MAX_CLICKS = 600;
+  // 選択以外の画面を1つ進める（selftestPlay と同じ操作）
+  function stepOnce() {
+    const screen = ui.currentScreen();
+    const st = ui.game.state;
+    if (screen === 'mode') { ui.act({ type: 'chooseMode', mode: stepOnce.mode || 'normal' }); return true; }
+    if (screen === 'create' && st.phase === 'create') {
+      const input = $('#create-name');
+      input.value = 'ち' + (stepOnce.n = (stepOnce.n || 0) + 1);
+      input.dispatchEvent(new Event('input'));
+      const pos = $$('[data-position]', app());
+      if (pos.length) pos[stepOnce.n % pos.length].click();
+    } else if (screen === 'teammates') {
+      const c = $('[data-player]', app()); if (c) c.click();
+    } else if (screen === 'school') {
+      const o = $('[data-offer]', app()); if (o) o.click();
+    }
+    if (screen === 'play' && ui.playFx && ui.playFx.skip) ui.playFx.skip();
+    ui.beats.skip();
+    const prim = $('[data-primary]', app());
+    if (!prim || prim.disabled) { err('主ボタンが押せない ' + screen); return false; }
+    prim.click();
+    if (ui.game.state.phase !== 'draftChoice') ui.beats.skip(); // 選択の演出は、演出の途中の確認（via: beats）のため残す（受け付け待ちも press で解く）
+    const notice = $('.notice', app());
+    if (notice) { err(ui.currentScreen() + ' でエラー表示 ' + notice.textContent); return false; }
+    return true;
+  }
+  // 選択を待つ局面か、結果カードまで進める
+  // stopAtWork：社会人のドラフトの結果の画面（phase は result のまま、画面は draft）で止める
+  function advance(stopAtWork) {
+    let n = 0;
+    while (ui.currentScreen() !== 'result' && ui.game.state.phase !== 'draftChoice' && !(stopAtWork && ui.game.state.phase === 'result' && ui.currentScreen() === 'draft') && n++ < MAX_CLICKS) if (!stepOnce()) return false;
+    return n < MAX_CLICKS;
+  }
+  const st = () => ui.game.state;
+
+  // 能力の写し（変わっていないことの確認）
+  const statsOf = (s) => JSON.stringify(s.player.stats);
+
+  // ---- 1つの選択を押す ----
+  // via: 'direct'（必要なら2回押し）| 'armOther'（確かめの要る方を1回押してから、別のボタンを押す）| 'rerender'（1回押したあと描き直す）| 'beats'（演出の途中に押してみる）
+  const tally = {};
+  const count = (k) => { tally[k] = (tally[k] || 0) + 1; };
+
+  function press(choice, via, tag) {
+    const pend = st().pending;
+    const before = ui.game;
+    const beforeStats = statsOf(st());
+    const playersBefore = ui.players().length;
+    const kind = pend.kind;
+    // 演出の途中（描いた直後）：隠れているボタンを押しても何も送らない
+    const section0 = $('.screen[data-step="choice"]', app());
+    if (!section0) return err(tag + ' 選択の画面（data-step=choice）が出ていない: ' + ui.currentScreen());
+    if (!ui.beats.running() && via === 'beats') err(tag + ' 演出が動いていない');
+    if (via === 'beats') {
+      acts.length = 0;
+      // 隠れているボタン（確かめの要る方。なければ先頭）を1つ押す。早送りになるだけで、行動は送られない
+      const hidden = $$('[data-choice]', section0).find((b) => b.hasAttribute('data-confirm')) || $$('[data-choice]', section0)[0];
+      if (hidden.hasAttribute('data-primary')) err(tag + ' 主ボタンが「早送り」のはずが選択のボタンのまま');
+      hidden.click();
+      if (acts.length) err(tag + ' 演出の途中のタップで行動が送られた ' + JSON.stringify(acts));
+      if (ui.game !== before || st().phase !== 'draftChoice') err(tag + ' 演出の途中のタップで state が進んだ');
+      if (ui.beats.running()) err(tag + ' 演出の途中のタップが早送りにならない');
+      if ($$('[data-armed]', section0).length) err(tag + ' 演出の途中のタップで2回押しの1回目になった');
+      count('beats-tap');
+    }
+    settleChoice();
+    const section = $('.screen[data-step="choice"]', app());
+    const btns = $$('[data-choice]', section);
+    const btn = btns.find((b) => b.getAttribute('data-choice') === choice);
+    if (!btn) return err(tag + ' ' + choice + ' のボタンがない（' + btns.map((b) => b.getAttribute('data-choice')) + '）');
+    // A. ボタンは pending.options のとおり
+    if (btns.map((b) => b.getAttribute('data-choice')).join() !== pend.options.join()) err(tag + ' ボタン ' + btns.map((b) => b.getAttribute('data-choice')) + ' ≠ options ' + pend.options);
+    if (!btns.every((b) => b.getClientRects().length && cs(b).visibility !== 'hidden' && cs(b).display !== 'none')) err(tag + ' 演出が終わったのに選択のボタンが見えない');
+    const prims = btns.filter((b) => b.hasAttribute('data-primary')).map((b) => b.getAttribute('data-choice'));
+    if (prims.length !== 1 || !['join', 'continue'].includes(prims[0])) err(tag + ' 主ボタンが確かめの要らない方でない: ' + prims);
+    const nextName = ui.stageLabel(pend.nextRoute);
+    const label = text(btn);
+    if (choice === 'refuse' && !(label.indexOf('指名を拒否') >= 0 && label.indexOf(nextName) >= 0)) err(tag + ' 拒否の文言 ' + label + '（進む先 ' + nextName + '）');
+    if (choice === 'continue' && label.indexOf(nextName + 'へ進む') < 0) err(tag + ' 進むの文言 ' + label + '（進む先 ' + nextName + '）');
+    if (choice === 'join' && label.indexOf('入団する') < 0) err(tag + ' 入団の文言 ' + label);
+    if (choice === 'retire' && label.indexOf('やめる') < 0) err(tag + ' やめるの文言 ' + label);
+    // 進む先は pending.nextRoute と、説明の行にも出ている
+    if ((choice === 'refuse' || choice === 'continue') && text($('.dr__opts', section)).indexOf(nextName) < 0) err(tag + ' 説明に進む先 ' + nextName + ' が出ていない');
+    banCheck(tag);
+    const confirm = btn.hasAttribute('data-confirm');
+    if ((choice === 'refuse' || choice === 'retire') !== confirm) err(tag + ' 確かめの要否が違う choice=' + choice + ' confirm=' + confirm);
+
+    acts.length = 0;
+    const armCheck = () => {
+      // B. 1回目：何も送らず、赤くなり、文言が変わる
+      btn.click();
+      if (acts.length) err(tag + ' 1回目で行動が送られた ' + JSON.stringify(acts));
+      if (ui.game !== before) err(tag + ' 1回目で state が変わった');
+      if (!btn.hasAttribute('data-armed') || !btn.classList.contains('btn--danger')) err(tag + ' 1回目で赤くならない');
+      if (text(btn).indexOf('もう一度押すと') < 0) err(tag + ' 1回目で「もう一度押すと」に変わらない: ' + text(btn));
+      if (text(btn).indexOf(choice === 'retire' ? '引退' : '拒否') < 0) err(tag + ' 確かめの文が何をするか分からない: ' + text(btn));
+      btns.filter((b) => b !== btn).forEach((b) => { if (b.hasAttribute('data-armed') || b.classList.contains('btn--danger')) err(tag + ' ほかのボタンまで赤くなった'); });
+      if (ui.currentScreen() !== 'draft') err(tag + ' 1回目で画面が変わった');
+      count('arm-' + choice);
+    };
+
+    if (via === 'armOther' && confirm) {
+      armCheck();
+      const other = btns.find((b) => b.hasAttribute('data-primary'));
+      const otherChoice = other.getAttribute('data-choice');
+      other.click();
+      if (acts.length !== 1 || acts[0].type !== 'decideDraft' || acts[0].choice !== otherChoice) err(tag + ' 1回目のあとに ' + otherChoice + ' を押したが ' + JSON.stringify(acts));
+      count('armOther-' + choice + '→' + otherChoice);
+      return after(otherChoice, kind, pend, beforeStats, playersBefore, tag + ' [armOther]');
+    }
+    if (via === 'rerender' && confirm) {
+      armCheck();
+      ui.show('draft', ui.context());
+      settleChoice();
+      const again = $$('[data-choice]', $('.screen[data-step="choice"]', app())).find((b) => b.getAttribute('data-choice') === choice);
+      if (!again || again.hasAttribute('data-armed') || text(again).indexOf('もう一度') >= 0) err(tag + ' 描き直しても押した状態が残る');
+      acts.length = 0;
+      again.click();
+      if (acts.length) err(tag + ' 描き直したあとの1回目で行動が送られた');
+      again.click();
+      count('rerender-' + choice);
+      return after(choice, kind, pend, beforeStats, playersBefore, tag + ' [rerender]');
+    }
+    if (confirm) armCheck();
+    btn.click();
+    if (acts.length !== 1 || acts[0].type !== 'decideDraft' || acts[0].choice !== choice) err(tag + ' 送られた行動 ' + JSON.stringify(acts) + '（期待 decideDraft ' + choice + '）');
+    return after(choice, kind, pend, beforeStats, playersBefore, tag);
+  }
+
+  // 選択を送ったあとの state・画面
+  function after(choice, kind, pend, beforeStats, playersBefore, tag) {
+    const s = st();
+    const dd = ev('draftDecision');
+    if (!dd || dd.choice !== choice || dd.kind !== kind || dd.auto) err(tag + ' draftDecision ' + JSON.stringify(dd));
+    count('sent-' + kind + '-' + choice);
+    if (choice === 'join') {
+      if (!s.ending || s.ending.type !== 'joined' || s.ending.saved !== true || !s.result) err(tag + ' 入団なのに ending が joined でない ' + JSON.stringify(s.ending));
+      if (ui.currentScreen() !== 'result') err(tag + ' 入団のあと結果カードでない: ' + ui.currentScreen());
+      if (!ev('draftBonus')) err(tag + ' draftBonus がない');
+      if (s.result && !ui.hasPlayer(s.result.id) && ui.saveStatus.mode !== 'off') err(tag + ' 入団した選手が名鑑にいない');
+      const t = text(app());
+      if (t.indexOf('入団') < 0) err(tag + ' 結果カードに入団が出ていない');
+      const band = $('.rbonus', app());
+      if (!band) err(tag + ' 入団時の伸びの帯がない');
+      else if (ev('draftBonus') && text(band).indexOf('全能力+' + (Math.round(ev('draftBonus').growth * 10) / 10)) < 0 && text(band).indexOf('全能力+') < 0) err(tag + ' 伸びの帯 ' + text(band));
+      if (ui.saveStatus.mode === 'local' && ui.players().length !== playersBefore + 1) err(tag + ' 名鑑が1人増えない ' + playersBefore + '→' + ui.players().length);
+    } else if (choice === 'retire') {
+      if (!s.ending || s.ending.type !== 'retired' || s.result) err(tag + ' やめるなのに ending が retired でない ' + JSON.stringify(s.ending));
+      if (ui.currentScreen() !== 'result') err(tag + ' やめるのあと結果カードでない: ' + ui.currentScreen());
+      const t = text(app());
+      if (t.indexOf('現役引退') < 0 || t.indexOf('名鑑に残りません') < 0) err(tag + ' 引退の結果カードに「現役引退」「名鑑に残りません」がない');
+      if (ev('draftBonus')) err(tag + ' 引退なのに draftBonus');
+      if ($('.rbonus', app())) err(tag + ' 引退なのに伸びの帯');
+      if (ui.players().length !== playersBefore) err(tag + ' 引退で名鑑が変わった ' + playersBefore + '→' + ui.players().length);
+      if (ev('gameEnded') && ev('gameEnded').saved === true) err(tag + ' 引退なのに saved=true');
+      if (statsOf(s) !== beforeStats) err(tag + ' 引退で能力が変わった');
+    } else {
+      if (s.ending || s.phase !== 'school') err(tag + ' 進むのに phase=' + s.phase + ' ending=' + JSON.stringify(s.ending));
+      if (ui.currentScreen() !== 'school') err(tag + ' 進むのあと進学先の画面でない: ' + ui.currentScreen());
+      const rd = ev('routeDecided');
+      if (!rd) err(tag + ' routeDecided がない');
+      else {
+        if (rd.reason !== (choice === 'refuse' ? 'refused' : 'undrafted')) err(tag + ' routeDecided.reason=' + rd.reason);
+        if (rd.next !== pend.nextRoute) err(tag + ' 進む先 ' + rd.next + '（pending.nextRoute ' + pend.nextRoute + '）');
+      }
+      if (statsOf(s) !== beforeStats) err(tag + ' 進むのに能力が変わった（伸びは入団だけ）');
+      if (ev('draftBonus') || ev('gameEnded')) err(tag + ' 進むのに draftBonus / gameEnded');
+      if (ui.players().length !== playersBefore) err(tag + ' 進むのに名鑑が変わった');
+      // 進学先の画面に「拒否」の理由の帯がある（refused）
+      const why = text($('.screen', app()));
+      if (choice === 'refuse' && why.indexOf('拒否') < 0) err(tag + ' 進学先の画面に拒否の理由が出ていない');
+    }
+    banCheck(tag + ' 後');
+    return choice;
+  }
+
+  // ---- 通し：種類ごとに満遍なく押す ----
+  // 計画：(kind, choice, via) の組を、足りないものから順に押す
+  const PLAN = [];
+  ['high', 'university'].forEach((k) => {
+    ['join', 'continue'].forEach((c) => PLAN.push({ k, c, via: 'direct', need: 3 }));
+    PLAN.push({ k, c: 'refuse', via: 'direct', need: 3 });
+    PLAN.push({ k, c: 'retire', via: 'direct', need: 3 });
+  });
+  PLAN.push({ k: 'high', c: 'refuse', via: 'armOther', need: 2 });
+  PLAN.push({ k: 'high', c: 'retire', via: 'armOther', need: 2 });
+  PLAN.push({ k: 'university', c: 'retire', via: 'rerender', need: 1 });
+  PLAN.push({ k: 'high', c: 'refuse', via: 'rerender', need: 1 });
+  PLAN.push({ k: 'high', c: 'join', via: 'beats', need: 1 });
+  PLAN.push({ k: 'high', c: 'retire', via: 'beats', need: 1 });
+  PLAN.push({ k: 'university', c: 'refuse', via: 'beats', need: 1 });
+  PLAN.forEach((p) => { p.done = 0; });
+  // 入団する選択から「やめる」を押すなど、必要のない組を飛ばす：いまの options に入っていて、まだ足りない組を選ぶ。views は同じ選択でも via が違うので別の枠
+  const autoEnds = { join: 0, retire: 0 };
+
+  try {
+    // ---- A〜D, E：seed 付きの確認用（保存しない）で通す ----
+    let games = 0;
+    for (let seed = 1; seed <= 900 && PLAN.some((p) => p.done < p.need); seed++) {
+      ui.params = Object.assign({}, ui.params, { seed: 41000 + seed * 13 });
+      ui.startNewGame(41000 + seed * 13);
+      stepOnce.mode = ['normal', 'easy', 'veryEasy'][seed % 3];
+      games++;
+      let guard = 0;
+      while (guard++ < 8) {
+        if (!advance()) break;
+        if (ui.currentScreen() === 'result') {
+          // E. 社会人（最後）：選択なしで入団か引退
+          const e = st().ending;
+          const dr = ev('draftDecision');
+          if (dr && dr.auto) {
+            autoEnds[dr.choice] = (autoEnds[dr.choice] || 0) + 1;
+            const tagE = 'seed' + seed + ' 社会人';
+            if (!(dr.choice === 'join' ? e.type === 'joined' : e.type === 'retired')) err(tagE + ' 自動の選択と ending が合わない');
+          }
+          break;
+        }
+        const pend = st().pending;
+        if (!pend || pend.type !== 'decideDraft') { err('seed' + seed + ' draftChoice なのに pending が decideDraft でない'); break; }
+        // 選ぶ組
+        let plan = PLAN.find((p) => p.done < p.need && p.k === pend.kind && pend.options.includes(p.c));
+        if (!plan) plan = PLAN.find((p) => p.k === pend.kind && pend.options.includes(p.c) && (p.c === 'join' || p.c === 'continue') && p.via === 'direct') || { c: pend.options[0], via: 'direct', done: 0, need: 0 };
+        const tag = 'seed' + seed + ' ' + pend.kind + ' ' + plan.c + '/' + plan.via;
+        // 演出の途中（描いた直後）から押す。via が beats 以外は早送りしてから
+        const res = press(plan.c, plan.via, tag);
+        plan.done++;
+        if (!res) break;
+        if (res === 'join' || res === 'retire') break; // 結果カード
+      }
+    }
+    out.push('seed 付きで ' + games + '回遊んだ。押した選択 ' + JSON.stringify(tally));
+    out.push('社会人の自動の終わり ' + JSON.stringify(autoEnds));
+    PLAN.forEach((p) => { if (p.done < p.need) err('計画の組が足りない: ' + p.k + ' ' + p.c + ' ' + p.via + ' ' + p.done + '/' + p.need); });
+    if (!autoEnds.join) err('社会人での自動の入団を見ていない');
+    if (!autoEnds.retire) err('社会人での自動の引退を見ていない');
+
+    // E. 社会人のドラフトの画面：選択のボタンがない（高校・大学では指名されても漏れても、拒否・進むで社会人まで進む）
+    for (let seed = 1; seed <= 120 && !(tally['work-join'] >= 2 && tally['work-retire'] >= 2); seed++) {
+      ui.params = Object.assign({}, ui.params, { seed: 52000 + seed * 7 });
+      ui.startNewGame(52000 + seed * 7);
+      stepOnce.mode = 'normal';
+      let guard = 0;
+      while (guard++ < 8) {
+        if (!advance(true)) break;
+        if (ui.currentScreen() === 'result') break;
+        if (st().phase === 'result' && ui.currentScreen() === 'draft') {
+          const d = ev('draft');
+          const tagW = 'work' + seed;
+          if (!d || !/^work/.test(d.kind)) { err(tagW + ' 社会人のドラフトでないのに phase=result で draft 画面 ' + (d && d.kind)); break; }
+          ui.beats.skip();
+          const section = $('.screen', app());
+          if ($$('[data-choice]', section).length) err(tagW + ' 社会人のドラフトに選択のボタンがある');
+          const t = text(section);
+          if (t.indexOf(d.drafted ? '入団決定' : '現役引退') < 0) err(tagW + ' 社会人の結果の文字がない（' + (d.drafted ? '入団決定' : '現役引退') + '）');
+          if (t.indexOf(d.drafted ? '現役引退' : '入団決定') >= 0) err(tagW + ' 逆の結果の文字が出ている');
+          if (text($('[data-primary]', section)).indexOf('結果カードへ') < 0) err(tagW + ' 社会人のドラフトの主ボタン ' + text($('[data-primary]', section)));
+          banCheck(tagW);
+          count(d.drafted ? 'work-join' : 'work-retire');
+          $('[data-primary]', section).click();
+          if (ui.currentScreen() !== 'result') err(tagW + ' 結果カードへ進めない');
+          const e = st().ending;
+          if (d.drafted && !(e.type === 'joined' && st().result)) err(tagW + ' 社会人の入団で結果が入らない');
+          if (!d.drafted && !(e.type === 'retired' && !st().result)) err(tagW + ' 社会人の引退で結果が入る');
+          break;
+        }
+        const pend = st().pending;
+        const c = pend.options.includes('continue') ? 'continue' : 'refuse';
+        if (!press(c, 'direct', 'work' + seed + ' ' + pend.kind + ' ' + c)) break;
+      }
+    }
+    out.push('社会人の画面（選択なし）' + JSON.stringify({ join: tally['work-join'] || 0, retire: tally['work-retire'] || 0 }));
+    if (!(tally['work-join'] >= 1)) err('社会人の入団の画面を見ていない');
+    if (!(tally['work-retire'] >= 1)) err('社会人の引退の画面を見ていない');
+
+    // ---- G. 押し間違い対策（D-059）：本物の待ち時間（GUARD の lockMs・gapMs・armMs）で確かめる ----
+    Object.assign(G, REAL);
+    const pointer = (target, type, o) => {
+      const r = target.getBoundingClientRect();
+      target.dispatchEvent(new PointerEvent(type, {
+        bubbles: true, cancelable: true, pointerId: 9, isPrimary: true, button: 0, pointerType: 'touch',
+        clientX: r.left + r.width / 2 + ((o && o.dx) || 0), clientY: r.top + r.height / 2,
+      }));
+    };
+    const choiceBtn = (c) => $$('[data-choice]', app()).find((b) => b.getAttribute('data-choice') === c);
+    const primBtn = () => $('.screen[data-step="choice"] [data-primary]', app());
+    const primChoiceOf = (pend) => pend.options.find((c) => c === 'join' || c === 'continue');
+    // 選択を待つ局面（演出が始まったところ）まで進める。pred に合う pending だけ
+    function reach(pred, base, mode) {
+      for (let i = 1; i <= 400; i++) {
+        const seed = base + i * 11;
+        ui.params = Object.assign({}, ui.params, { seed });
+        ui.startNewGame(seed);
+        stepOnce.mode = mode || 'normal';
+        if (!advance()) return null;
+        if (ui.currentScreen() === 'result') continue;
+        const pend = st().pending;
+        if (pend && pend.type === 'decideDraft' && pred(pend)) return pend;
+      }
+      return null;
+    }
+    const anyAct = (tag, what) => { if (acts.length) err(tag + ' ' + what + ' ' + JSON.stringify(acts)); acts.length = 0; };
+    const stateSame = (tag, before) => { if (ui.game !== before || st().phase !== 'draftChoice') err(tag + ' 受け付け待ちのはずが state が進んだ phase=' + st().phase); };
+    const allLockedLook = (tag, want) => {
+      const bs = $$('[data-choice]', app());
+      if (!bs.length) return err(tag + ' 選択のボタンがない');
+      bs.forEach((b) => {
+        const has = b.hasAttribute('data-locked') && b.getAttribute('aria-disabled') === 'true';
+        if (want && !has) err(tag + ' ' + b.getAttribute('data-choice') + ' が受け付け待ちの見た目（data-locked・aria-disabled）でない');
+        if (!want && (b.hasAttribute('data-locked') || b.hasAttribute('aria-disabled'))) err(tag + ' ' + b.getAttribute('data-choice') + ' が受け付け待ちの見た目のまま');
+      });
+    };
+    // 受け付け待ちの間に、すべての選択のボタンを押しても何も起きない（2回押しの1回目にもならない）
+    const pressAllLocked = (tag, before) => {
+      $$('[data-choice]', app()).forEach((b) => b.click());
+      anyAct(tag, '受け付け待ちの間に行動が送られた');
+      stateSame(tag, before);
+      if ($$('[data-armed]', app()).length) err(tag + ' 受け付け待ちの間のタップが2回押しの1回目になった');
+    };
+    const gtally = {};
+    const gcount = (k) => { gtally[k] = (gtally[k] || 0) + 1; };
+    // 受け付けが解けるのを待ち、解けた形（薄くない・押せる）を確かめる
+    async function waitUnlocked(tag, t0) {
+      await sleep(Math.max(0, REAL.lockMs - (Date.now() - t0)) + 120);
+      if (ui.choiceGuard.locked()) err(tag + ' ' + REAL.lockMs + 'ms たっても受け付け待ちが解けない');
+      allLockedLook(tag + ' 解けたあと', false);
+      await sleep(250);
+      $$('[data-choice]', app()).forEach((b) => { if (Number(cs(b).opacity) < 0.99) err(tag + ' 解けたのに薄いまま opacity=' + cs(b).opacity); });
+    }
+
+    // G1. 早送りのタップの直後：T-603 の再現（早送りを素早く2回押すと、2回目が選択として決まる）
+    for (const via of ['tap', 'skip']) {
+      const tag = 'G1-' + via;
+      const pend = reach((p) => primChoiceOf(p), 61000 + (via === 'skip' ? 5 : 0));
+      if (!pend) { err(tag + ' 場面が作れない'); continue; }
+      const pc = primChoiceOf(pend);
+      const before = ui.game;
+      if (!ui.beats.running()) { err(tag + ' 演出が動いていない'); continue; }
+      const p0 = primBtn();
+      if (text(p0).indexOf('早送り') < 0) err(tag + ' 演出中の主ボタンが「早送り」でない: ' + text(p0));
+      if (p0.hasAttribute('data-locked')) err(tag + ' 演出中の主ボタン（早送り）が受け付け待ちの見た目');
+      acts.length = 0;
+      if (via === 'tap') p0.click(); else ui.beats.skip();
+      const t0 = Date.now();
+      if (ui.beats.running()) err(tag + ' 早送りが効かない');
+      anyAct(tag, '早送りで行動が送られた');
+      // 直後の2回目（素早いタップ）：選択として決まらない。主ボタンも、ほかのボタンも
+      primBtn().click();
+      anyAct(tag, '早送りの直後の2回目が選択として決まった');
+      stateSame(tag, before);
+      if (!ui.choiceGuard.locked()) err(tag + ' 早送りの直後に ui.choiceGuard.locked() が false');
+      if (text(primBtn()).indexOf(pc === 'join' ? '入団する' : 'へ進む') < 0) err(tag + ' 早送りのあと主ボタンが選択の文言でない: ' + text(primBtn()));
+      allLockedLook(tag, true);
+      pressAllLocked(tag, before);
+      await sleep(220);
+      $$('[data-choice]', app()).forEach((b) => { if (Number(cs(b).opacity) > 0.75) err(tag + ' 受け付け待ちの間に薄くならない opacity=' + cs(b).opacity); });
+      // 解ける少し前（lockMs の 120ms 手前）もまだ押せない
+      await sleep(Math.max(0, REAL.lockMs - 120 - (Date.now() - t0)));
+      primBtn().click();
+      anyAct(tag, '受け付け待ちの終わりの少し前に選択が決まった');
+      stateSame(tag, before);
+      await waitUnlocked(tag, t0);
+      primBtn().click();
+      if (acts.length !== 1 || acts[0].choice !== pc) err(tag + ' 受け付け待ちが解けたのに選択が送られない ' + JSON.stringify(acts));
+      gcount(tag);
+    }
+
+    // G2. 時間で演出が終わった直後（早送りしない）も同じ
+    {
+      const tag = 'G2-time';
+      const pend = reach((p) => primChoiceOf(p), 62000);
+      if (!pend) err(tag + ' 場面が作れない');
+      else {
+        const pc = primChoiceOf(pend);
+        const before = ui.game;
+        acts.length = 0;
+        const w0 = Date.now();
+        while (ui.beats.running() && Date.now() - w0 < 40000) await sleep(5);
+        const t0 = Date.now();
+        if (ui.beats.running()) err(tag + ' 演出が時間で終わらない');
+        else {
+          out.push('G2 時間で終わるまで ' + (t0 - w0) + 'ms');
+          primBtn().click();
+          anyAct(tag, '演出が時間で終わった直後に選択が決まった');
+          stateSame(tag, before);
+          if (!ui.choiceGuard.locked()) err(tag + ' 演出が終わった直後に locked() が false');
+          allLockedLook(tag, true);
+          pressAllLocked(tag, before);
+          await waitUnlocked(tag, t0);
+          primBtn().click();
+          if (acts.length !== 1 || acts[0].choice !== pc) err(tag + ' 受け付け待ちが解けたのに選択が送られない ' + JSON.stringify(acts));
+          gcount(tag);
+        }
+      }
+    }
+
+    // G3. 長押しの早送り：押している間は受け付けない。離した時刻から lockMs 数える（演出が終わってから十分たっていても）
+    {
+      const tag = 'G3-hold';
+      const HOLD = ui.hold.HOLD;
+      const pend = reach((p) => primChoiceOf(p), 63000);
+      if (!pend) err(tag + ' 場面が作れない');
+      else {
+        const pc = primChoiceOf(pend);
+        const before = ui.game;
+        const section = $('.screen[data-step="choice"]', app());
+        acts.length = 0;
+        pointer(section, 'pointerdown');
+        await sleep(HOLD.ms + 150);
+        if (ui.beats.running()) err(tag + ' 長押しで早送りにならない');
+        if (!ui.hold.active()) err(tag + ' 長押しの印が出ていない');
+        if (!ui.choiceGuard.locked()) err(tag + ' 長押しの間に locked() が false');
+        allLockedLook(tag + ' 押している間', true);
+        primBtn().click();
+        anyAct(tag, '長押しの間に選択が決まった');
+        // lockMs より長く押し続けても、押している間は受け付けない
+        await sleep(REAL.lockMs + 250);
+        if (!ui.hold.active() || !ui.choiceGuard.locked()) err(tag + ' 押し続けている間に受け付け待ちが解けた');
+        primBtn().click();
+        anyAct(tag, '押し続けている間に選択が決まった');
+        // 離す：続く click（ブラウザは pointerup のあとに click を出す）は捨てられ、そのあとも離した時刻から lockMs は受け付けない
+        pointer(section, 'pointerup');
+        const tr = Date.now();
+        if (Math.abs(ui.hold.releasedAt() - tr) > 100) err(tag + ' ui.hold.releasedAt() が離した時刻でない');
+        primBtn().click();
+        anyAct(tag, '離した直後の click が選択として決まった');
+        await sleep(100);
+        primBtn().click();
+        anyAct(tag, '離して100msの2回目のタップが選択として決まった（演出が終わってからは lockMs 以上たっている）');
+        if (!ui.choiceGuard.locked()) err(tag + ' 離した直後に locked() が false（離した時刻から数えていない）');
+        allLockedLook(tag + ' 離した直後', true);
+        stateSame(tag, before);
+        await sleep(Math.max(0, REAL.lockMs - 120 - (Date.now() - tr)));
+        primBtn().click();
+        anyAct(tag, '離してから lockMs の少し前に選択が決まった');
+        await waitUnlocked(tag, tr);
+        primBtn().click();
+        if (acts.length !== 1 || acts[0].choice !== pc) err(tag + ' 離して lockMs たったのに選択が送られない ' + JSON.stringify(acts));
+        gcount(tag);
+        await sleep(HOLD.swallowMs + 50);
+      }
+    }
+
+    // G4. 2回押し：1回目から gapMs 未満の2回目は受け付けず（押した形のまま）、gapMs 過ぎたら決まる。早すぎる2回目は1回目の時刻を更新しない
+    for (const c of ['refuse', 'retire']) {
+      const tag = 'G4-' + c;
+      const pend = reach((p) => p.options.includes(c), 64000 + (c === 'retire' ? 9 : 0));
+      if (!pend) { err(tag + ' 場面が作れない'); continue; }
+      const before = ui.game;
+      settleChoice();
+      const b = choiceBtn(c);
+      const label0 = text(b);
+      acts.length = 0;
+      b.click();
+      const t1 = Date.now();
+      anyAct(tag, '1回目で行動が送られた');
+      if (!b.hasAttribute('data-armed')) { err(tag + ' 1回目で押した形にならない'); continue; }
+      b.click(); // 速すぎる2回目
+      anyAct(tag, 'gapMs 未満の2回目が決まった');
+      if (!choiceBtn(c).hasAttribute('data-armed') || !choiceBtn(c).classList.contains('btn--danger')) err(tag + ' 速すぎる2回目で押した形が崩れた');
+      stateSame(tag, before);
+      await sleep(Math.max(0, REAL.gapMs - 120 - (Date.now() - t1)));
+      choiceBtn(c).click(); // gapMs の少し前
+      anyAct(tag, 'gapMs の少し前の2回目が決まった');
+      stateSame(tag, before);
+      await sleep(Math.max(0, REAL.gapMs + 100 - (Date.now() - t1)));
+      if (!choiceBtn(c).hasAttribute('data-armed')) err(tag + ' 待っている間に押した形が戻った');
+      choiceBtn(c).click();
+      if (acts.length !== 1 || acts[0].choice !== c) err(tag + ' gapMs 過ぎた2回目で ' + c + ' が送られない（速すぎる2回目が1回目の時刻をずらした疑い） ' + JSON.stringify(acts));
+      if (label0.indexOf('もう一度') >= 0) err(tag + ' 最初の文言が確かめの文');
+      gcount(tag);
+    }
+
+    // G5. 時間切れ：armMs たつと元の形（文言・色）に戻り、そのあとの1回目は決まらない。armMs の少し前は押した形のまま2回目が決まる
+    for (const c of ['refuse', 'retire']) {
+      const tag = 'G5-' + c;
+      const pend = reach((p) => p.options.includes(c), 65000 + (c === 'retire' ? 9 : 0));
+      if (!pend) { err(tag + ' 場面が作れない'); continue; }
+      const before = ui.game;
+      settleChoice();
+      const label0 = text(choiceBtn(c));
+      acts.length = 0;
+      choiceBtn(c).click();
+      const t1 = Date.now();
+      if (!choiceBtn(c).hasAttribute('data-armed')) { err(tag + ' 1回目で押した形にならない'); continue; }
+      if (c === 'refuse') {
+        // armMs の少し前：まだ押した形のまま。2回目が決まる
+        await sleep(Math.max(0, REAL.armMs - 600 - (Date.now() - t1)));
+        if (!choiceBtn(c).hasAttribute('data-armed')) err(tag + ' armMs の600ms 前に押した形が戻った');
+        choiceBtn(c).click();
+        if (acts.length !== 1 || acts[0].choice !== c) err(tag + ' armMs の少し前の2回目が決まらない ' + JSON.stringify(acts));
+        gcount(tag + '-before');
+        continue;
+      }
+      await sleep(Math.max(0, REAL.armMs + 300 - (Date.now() - t1)));
+      const b = choiceBtn(c);
+      if (b.hasAttribute('data-armed') || b.classList.contains('btn--danger')) err(tag + ' armMs たっても押した形が戻らない');
+      if (text(b) !== label0) err(tag + ' 時間切れのあと文言が元に戻らない: ' + text(b) + '（元 ' + label0 + '）');
+      b.click(); // 戻ったあとの1回目は決まらない
+      anyAct(tag, '時間切れのあとの1回目が決まった');
+      stateSame(tag, before);
+      if (!b.hasAttribute('data-armed')) err(tag + ' 時間切れのあと、もう一度押しても1回目にならない');
+      await sleep(REAL.gapMs + 80);
+      b.click();
+      if (acts.length !== 1 || acts[0].choice !== c) err(tag + ' 時間切れのあと、押し直した2回目が決まらない ' + JSON.stringify(acts));
+      gcount(tag);
+    }
+    G.gapMs = 0; // F は2回押しの間を待たない
+    out.push('G 押し間違い対策（本物の待ち時間 lockMs ' + REAL.lockMs + '・gapMs ' + REAL.gapMs + '・armMs ' + REAL.armMs + '）：' + JSON.stringify(gtally));
+    ['G1-tap', 'G1-skip', 'G2-time', 'G3-hold', 'G4-refuse', 'G4-retire', 'G5-refuse-before', 'G5-retire'].forEach((k) => { if (!gtally[k]) err('G の確認を通っていない: ' + k); });
+
+    // H. 選択の画面の目安（全能力 +N（目安））＝ pending.joinGrowth（モード補正後）＝ 結果カードの伸びの帯の値（通常・接待・超接待）
+    {
+      const seen = {};
+      for (const mode of ['normal', 'easy', 'veryEasy']) {
+        const mult = Dopa.config.modes[mode].growthMult;
+        let n = 0;
+        for (let k = 0; k < 8 && n < 5; k++) {
+          const pend = reach((p) => p.options.includes('join') && !(seen[mode + p.rank]), 66000 + k * 3000 + (mode === 'easy' ? 1 : mode === 'veryEasy' ? 2 : 0), mode);
+          if (!pend) break;
+          const tag = 'H-' + mode + '-' + pend.rank + '位';
+          seen[mode + pend.rank] = true;
+          const row = $('.dr__opt--join .dr__opt-value', app());
+          const shown = row ? (text(row).match(/全能力\+([\d.]+)（目安）/) || [])[1] : null;
+          const want = ui.gainText(pend.joinBonus * mult);
+          if (shown === undefined || shown === null) { err(tag + ' 目安の行がない: ' + (row ? text(row) : 'なし')); continue; }
+          if (typeof pend.joinGrowth !== 'number') err(tag + ' pending.joinGrowth がない');
+          if (shown !== ui.gainText(pend.joinGrowth)) err(tag + ' 目安 ' + shown + ' ≠ pending.joinGrowth ' + pend.joinGrowth);
+          if (shown !== want) err(tag + ' 目安 ' + shown + ' ≠ joinBonus ' + pend.joinBonus + ' × ' + mult + '（' + want + '）');
+          settleChoice();
+          const jb = choiceBtn('join');
+          jb.click();
+          const band = $('.rbonus__value', app());
+          const bandVal = band ? (text(band).match(/全能力\+([\d.]+)/) || [])[1] : null;
+          const dbEv = ev('draftBonus');
+          if (!band || !dbEv) { err(tag + ' 入団のあと帯・draftBonus がない'); continue; }
+          if (bandVal !== shown) err(tag + ' 結果カードの帯 ' + bandVal + ' ≠ 選択の画面の目安 ' + shown);
+          if (ui.gainText(dbEv.growth) !== shown) err(tag + ' draftBonus.growth ' + dbEv.growth + ' ≠ 目安 ' + shown);
+          if (st().ending.joinGrowth !== pend.joinGrowth) err(tag + ' ending.joinGrowth ' + st().ending.joinGrowth + ' ≠ pending.joinGrowth ' + pend.joinGrowth);
+          if (mult < 1 && shown === String(pend.joinBonus)) err(tag + ' 補正のあるモードで目安が joinBonus のまま ' + shown);
+          gcount('H-' + mode);
+          n++;
+        }
+        if (!n) err('H ' + mode + ' で入団の場面が作れない');
+      }
+      out.push('H 目安＝帯：' + JSON.stringify(Object.keys(seen).sort()) + ' ' + JSON.stringify({ n: gtally['H-normal'], e: gtally['H-easy'], v: gtally['H-veryEasy'] }));
+    }
+
+    // ---- F. 本物の localStorage ----
+    localStorage.clear();
+    reopen('');
+    if (ui.saveStatus.mode !== 'local') err('本物の保存に入れない mode=' + ui.saveStatus.mode);
+    const store = () => Dopa.save.parse(localStorage.getItem(K));
+    // 1) やめる（引退）：保存に触れない（キーがないまま）
+    let retiredDone = false;
+    for (let i = 0; i < 80 && !retiredDone; i++) {
+      reopen('');
+      ui.show('title');
+      $('[data-action="start"]').click();
+      stepOnce.mode = 'normal';
+      if (!advance()) break;
+      if (ui.currentScreen() === 'result') continue;
+      if (!st().pending.options.includes('retire')) continue;
+      const lsBefore = localStorage.getItem(K);
+      const bakBefore = localStorage.getItem(BAK);
+      press('retire', 'direct', 'real-retire#' + i);
+      if (localStorage.getItem(K) !== lsBefore || localStorage.getItem(BAK) !== bakBefore) err('やめるで本物の localStorage が変わった');
+      if (ui.lastSave && ui.lastSave.added) err('やめるで ui.lastSave に追加の記録');
+      retiredDone = true;
+    }
+    if (!retiredDone) err('本物の保存で「やめる」を押す場面が作れなかった');
+    // 2) 入団：1人保存に足される
+    let joinedDone = false;
+    for (let i = 0; i < 80 && !joinedDone; i++) {
+      reopen('');
+      ui.show('title');
+      $('[data-action="start"]').click();
+      stepOnce.mode = 'normal';
+      if (!advance()) break;
+      if (ui.currentScreen() === 'result') { if (st().ending.type === 'joined') joinedDone = true; continue; }
+      if (!st().pending.options.includes('join')) continue;
+      const n0 = (store().store || { players: [] }).players.length;
+      press('join', 'direct', 'real-join#' + i);
+      const p = store();
+      if (!p.ok || p.store.players.length !== n0 + 1 || !p.store.players.some((x) => x.id === st().result.id)) err('入団が本物の localStorage に1人足されていない');
+      if (p.store.players.some((x) => 'team' in x || x.draftRank === 'development' || x.drafted === false)) err('本物の保存に古い形（team・育成・指名漏れ）の選手が書かれた');
+      const saved = p.store.players.find((x) => x.id === st().result.id);
+      if (saved && !saved.career.some((c) => c.draft && c.draft.decision === 'join')) err('保存した選手の経歴に入団（decision: join）がない');
+      joinedDone = true;
+    }
+    if (!joinedDone) err('本物の保存で「入団する」を押す場面が作れなかった');
+    // 3) 拒否してから入団した選手の経歴に「拒否」が残る（保存と名鑑の詳しい表示）
+    let refusedJoin = false;
+    for (let i = 0; i < 200 && !refusedJoin; i++) {
+      reopen('');
+      ui.show('title');
+      $('[data-action="start"]').click();
+      stepOnce.mode = 'normal';
+      if (!advance() || ui.currentScreen() === 'result') continue;
+      if (!st().pending.options.includes('refuse')) continue;
+      press('refuse', 'direct', 'real-refuse#' + i);
+      // 進んだ先で入団するまで（選択は join / continue を優先）
+      let g = 0;
+      while (ui.currentScreen() !== 'result' && g++ < 6) {
+        if (!advance()) break;
+        if (ui.currentScreen() === 'result') break;
+        const o = st().pending.options;
+        press(o.includes('join') ? 'join' : 'continue', 'direct', 'real-refuse#' + i + '-' + g);
+        if (ui.currentScreen() === 'result') break;
+      }
+      if (ui.currentScreen() === 'result' && st().ending.type === 'joined') {
+        refusedJoin = true;
+        const r = st().result;
+        if (!r.career.some((c) => c.draft && c.draft.decision === 'refuse')) err('拒否してから入団した選手の経歴に拒否がない');
+        if (text(app()).indexOf('拒否') < 0) err('結果カードの経歴に「拒否」が出ていない');
+        if (text(app()).indexOf('入団') < 0) err('結果カードに入団が出ていない');
+        banCheck('拒否のあと入団');
+        // 名鑑の詳しい表示にも出る
+        $('[data-action="roster"]').click();
+        const card = $('[data-player="' + r.id + '"] [data-action="open"]', app());
+        if (!card) err('名鑑に入団した選手がいない');
+        else {
+          card.click();
+          if (text(app()).indexOf('拒否') < 0 || text(app()).indexOf('入団') < 0) err('名鑑の詳しい表示に「拒否」「入団」が出ていない');
+          banCheck('名鑑の詳しい表示');
+        }
+      }
+    }
+    if (!refusedJoin) err('拒否のあと入団した選手が作れなかった');
+    out.push('本物の localStorage：やめる（引退）は保存を変えず、入団は1人足される。拒否のあと入団した経歴に「拒否」・「入団」');
+
+    // 4) 20人の上限：20人は帯なし、21人で帯、削除で20人に戻ると帯が消える。入団は上限を超えても足される（削除を促すのは UI）
+    localStorage.clear();
+    const pl = Dopa.fixtures.samplePlayers(7, MAXP + 1);
+    if (pl.length < MAXP + 1) err('見本の選手が足りない ' + pl.length);
+    const mk = (n) => Dopa.save.serialize({ v: Dopa.config.save.storeVersion, players: pl.slice(0, n) });
+    const warnShown = () => { const w = $('.roster__warn', app()); return !!w && w.getClientRects().length > 0; };
+    const countText = () => text($('.roster__count', app()));
+    const openRoster = () => { ui.show('title'); $('[data-action="roster"]').click(); };
+    localStorage.setItem(K, mk(MAXP));
+    reopen('');
+    openRoster();
+    if (warnShown()) err('ちょうど' + MAXP + '人なのに帯が出ている');
+    if (countText().indexOf(MAXP + '/' + MAXP) < 0 && countText().indexOf(String(MAXP)) < 0) err('件数の表示 ' + countText());
+    // 20人のところへ入団 → 21人
+    let over = false;
+    for (let i = 0; i < 80 && !over; i++) {
+      reopen('');
+      ui.show('title');
+      $('[data-action="start"]').click();
+      stepOnce.mode = 'normal';
+      // チームメイトの選択（20人いるので出る）では何も選ばずに進む
+      if (!advance()) break;
+      if (ui.currentScreen() === 'result') { if (st().ending.type === 'joined') over = true; if (over) break; continue; }
+      if (!st().pending.options.includes('join')) continue;
+      press('join', 'direct', 'over20#' + i);
+      over = true;
+    }
+    const after = store();
+    if (!over || !after.ok || after.store.players.length !== MAXP + 1) err('20人のところへ入団して21人にならない ' + (after.store ? after.store.players.length : after.error));
+    reopen('');
+    openRoster();
+    if (!warnShown()) err('21人なのに削除を促す帯が出ていない');
+    if (countText().indexOf((MAXP + 1) + '/' + MAXP) < 0 && countText().indexOf('21') < 0) err('21人の件数の表示 ' + countText());
+    if (text($('.roster__warn', app())).indexOf(String(MAXP)) < 0) err('帯に上限の人数が出ていない: ' + text($('.roster__warn', app())));
+    banCheck('名鑑21人');
+    // 削除して20人に戻る
+    const target = ui.players()[ui.players().length - 1].id;
+    const del = $('[data-player="' + target + '"] [data-action="delete"]', app());
+    del.click();
+    $('[data-player="' + target + '"] [data-action="delete"]', app()).click();
+    if (store().store.players.length !== MAXP) err('削除して' + MAXP + '人にならない');
+    if (warnShown()) err('20人に戻っても帯が残る');
+    out.push('上限' + MAXP + '人：' + MAXP + '人は帯なし、入団で' + (MAXP + 1) + '人になり帯が出て、削除で戻ると帯が消える');
+    // 結果カードの「〇人目」と、上限を超えたときの知らせ
+    localStorage.setItem(K, mk(MAXP));
+    reopen('');
+    let overText = '';
+    for (let i = 0; i < 80 && !overText; i++) {
+      reopen('');
+      ui.show('title');
+      $('[data-action="start"]').click();
+      stepOnce.mode = 'normal';
+      if (!advance() || ui.currentScreen() === 'result') { if (ui.currentScreen() === 'result' && st().ending.type === 'joined') overText = text(app()); continue; }
+      if (!st().pending.options.includes('join')) continue;
+      press('join', 'direct', 'over20b#' + i);
+      overText = text(app());
+    }
+    out.push('上限を超えた入団の結果カードの文：' + (overText.match(/名鑑[^。]*?\d+[^。]*?(人|目)[^。]*/) || ['（見つからず）'])[0].slice(0, 80));
+    if (overText.indexOf('名鑑に保存しました') < 0 && overText.indexOf(MAXP + '人') < 0) err('上限を超えた入団の結果カードに保存の知らせも上限の知らせもない');
+  } catch (e) {
+    err('例外 ' + e.message + ' ' + (e.stack || '').split('\n').slice(0, 4).join('|'));
+  } finally {
+    Object.assign(G, REAL);
+    ui.act = origAct;
+    try { localStorage.clear(); } catch (e) { /* 使えない */ }
+  }
+  return { ok: bad.length === 0, text: out.join('\n') + (bad.length ? '\nNG(' + bad.length + '): ' + bad.join(' / ') : '') };
+})()

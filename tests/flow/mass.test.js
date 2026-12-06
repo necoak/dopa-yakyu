@@ -8,8 +8,11 @@
 //
 // 組み合わせ：3モード × 投手・野手 × smart・random（12通り）を順に回し、1回ごとに違うシードを使う。
 // チームメイトは 0〜3 人。「名鑑」（Store）を実際の保存と同じ形で持ち、そこから選ぶ：
-//   遊び終えた選手を Dopa.save.addPlayer で名鑑に足し、一定回数ごとに serialize → parse で往復して読み直す。
-//   接待・超接待で作った選手と、指名されなかった選手も名鑑に入るので、チームメイトにも選ばれる（D-001、D-006）。
+//   入団した選手だけを Dopa.save.addPlayer で名鑑に足し（D-053：引退した選手は保存しない）、一定回数ごとに
+//   serialize → parse で往復して読み直す。接待・超接待で作った選手も名鑑に入るので、チームメイトにも選ばれる（D-006）。
+//   名鑑は20人まで（D-058）。超えたら古い順に消す（利用者が名鑑で消すのと同じ）。
+// M6（D-053〜D-058）：random の方針でドラフトのあとの選択の4通り（入団・拒否・やめる・進む）と社会人の自動の
+//   入団・引退がすべて通る。入団時の伸び（draftBonus）は半減・モードの上限・モードの成長の補正を別に計算して照らす（helpers.js）。
 // 各 step の性質は helpers.js（状態が素の JSON、phase と pending、能力の範囲、events の並び、特殊能力の増減、
 // 年表とスピン数、ルート、SavedPlayer の往復、入力を書き換えない、同じ入力なら同じ結果）。ここではそれに加えて：
 //   チームメイトの並び・評価・成長ボーナスの上限・継承、伸びしろ補正の表（D-024）、名鑑の往復と上限（D-008）、
@@ -56,19 +59,23 @@ function assertTeammates(state, chosen, stats) {
   assert.equal(mates.length, chosen.length, 'チームメイトの人数');
   assert.ok(mates.length <= C.teammates.maxCount);
   assert.equal(JSON.stringify(mates.map((t) => t.id)), JSON.stringify(chosen.map((t) => t.id)), 'チームメイトの並び');
-  assert.equal(JSON.stringify(state.result.teammates.map((t) => t.id)), JSON.stringify(chosen.map((t) => t.id)), '結果のチームメイトの並び');
+  if (state.result) assert.equal(JSON.stringify(state.result.teammates.map((t) => t.id)), JSON.stringify(chosen.map((t) => t.id)), '結果のチームメイトの並び');
   let sum = 0;
   mates.forEach((t, i) => {
     const saved = chosen[i];
     const ev = Dopa.engine.teammateEval(saved);
     assert.equal(JSON.stringify(t.eval), JSON.stringify(ev), 'チームメイトの評価が teammateEval と違う');
-    // 接待・超接待で作った選手には伸びしろ補正を付けない（D-024）。指名されなかった通常の選手は −5（D-001）
+    // 接待・超接待で作った選手には伸びしろ補正を付けない（D-024）。保存する選手は入団した選手だけ（D-053）
     if (saved.mode !== 'normal') assert.equal(t.eval.potentialAdjust, 0, '接待で作った選手に伸びしろ補正が付いた');
     else assert.equal(t.eval.potentialAdjust, saved.potentialAdjust);
     assert.equal(t.eval.score, t.eval.overall + t.eval.potentialAdjust);
     sum += t.eval.bonus;
+    // 「高卒で入団」は入団したドラフト（route）で決める。高校で指名を拒否してあとで入団した選手は高卒ではない（継承率 +5% が付かない）
+    assert.equal(t.highSchoolDrafted, saved.route === 'high', '高卒で入団の判定: route ' + saved.route);
+    if (saved.career.some((c) => c.draft && c.draft.kind === 'high' && c.draft.decision === 'refuse')) assert.equal(t.highSchoolDrafted, false, '高校で拒否した選手は高卒ではない');
+    if (saved.career.some((c) => c.draft && c.draft.decision === 'refuse')) stats.refusedMates++;
     stats.mates[saved.mode] = (stats.mates[saved.mode] || 0) + 1;
-    if (!saved.drafted) stats.undraftedMates++;
+    assert.equal(saved.drafted, true, '名鑑に入団していない選手がいる');
     // 1人から受け継ぐのは1つまで。マイナスでない、相手が持っていた能力
     if (t.inherited !== null) {
       assert.ok(saved.abilities.includes(t.inherited), '相手が持っていない能力を受け継いだ');
@@ -86,11 +93,12 @@ function assertTeammates(state, chosen, stats) {
   assert.equal(state.player.abilities.filter((a) => a.source === 'inherit').length, mates.filter((t) => t.inherited !== null).length);
 }
 
-// 伸びしろ補正の表（保存する値）
+// 伸びしろ補正の表（保存する値）。入団したドラフトの種類で決まる。「指名されなかった −5」はない（D-053）
 function assertPotential(res) {
   const t = C.teammates.potentialAdjust;
-  const want = res.mode !== 'normal' ? 0 : res.drafted ? t[res.route] : t.undrafted;
-  assert.equal(res.potentialAdjust, want, res.mode + ' ' + res.route + ' ' + res.drafted + ' の伸びしろ補正');
+  assert.ok(!('undrafted' in t), '伸びしろ補正の表に undrafted が残っている');
+  const want = res.mode !== 'normal' ? 0 : t[res.route];
+  assert.equal(res.potentialAdjust, want, res.mode + ' ' + res.route + ' の伸びしろ補正');
 }
 
 // 各局面で、正しくない行動が例外になり、state が変わらない
@@ -106,6 +114,7 @@ function badActionCheck(s, pool) {
     { type: 'spin' },
     { type: 'playTournament' },
     { type: 'draft' },
+    { type: 'decideDraft', choice: 'join' },
   ].filter((a) => a.type !== t);
   for (const a of wrong) assert.equal(code(() => E.step(s, a)), 'BAD_PHASE', JSON.stringify(a) + ' in ' + s.phase);
   for (const a of [null, undefined, 5, 'spin', {}, { type: 1 }, { type: 'nope' }, [], { type: '__proto__' }, { type: 'constructor' }]) {
@@ -120,6 +129,12 @@ function badActionCheck(s, pool) {
     spin: [],
     playTournament: [],
     draft: [],
+    // 指名なら retire・continue が、指名漏れなら join・refuse が選べない。形の違う選択も BAD_ACTION
+    decideDraft: [
+      { type: 'decideDraft', choice: (s.pending.options || []).includes('join') ? 'retire' : 'join' },
+      { type: 'decideDraft', choice: (s.pending.options || []).includes('join') ? 'continue' : 'refuse' },
+      { type: 'decideDraft' }, { type: 'decideDraft', choice: 'nope' }, { type: 'decideDraft', choice: 0 }, { type: 'decideDraft', choice: ['join'] },
+    ],
   }[t];
   for (const a of inside) assert.equal(code(() => E.step(s, a)), 'BAD_ACTION', JSON.stringify(a).slice(0, 80));
   assert.equal(JSON.stringify(s), before, '正しくない行動で state が変わった');
@@ -129,7 +144,9 @@ test('通しプレイの大量実行（DOPA_FLOW_N 回。既定 600）：例外�
   const started = Date.now();
   const rand = makeRand(20240611);
   const stats = {
-    runs: 0, steps: 0, routes: {}, drafted: 0, mates: {}, matesCount: [0, 0, 0, 0], inherited: 0, undraftedMates: 0, overLimit: 0,
+    runs: 0, steps: 0, routes: {}, joined: 0, retired: 0, mates: {}, matesCount: [0, 0, 0, 0], inherited: 0, overLimit: 0,
+    choices: { join: 0, refuse: 0, retire: 0, continue: 0, autoJoin: 0, autoRetire: 0 }, refusedThenJoined: 0, ranks: [0, 0, 0, 0, 0, 0],
+    bonusHalved: 0, bonusCapped: 0, maxStoreCount: 0, refusedMates: 0,
     replay: 0, resume: 0, freeze: 0, badAction: 0, storeRoundtrip: 0, idCollisions: 0, maxStoreBytes: 0,
   };
   const ids = new Set();
@@ -137,6 +154,7 @@ test('通しプレイの大量実行（DOPA_FLOW_N 回。既定 600）：例外�
   const add = (res) => {
     const r = Dopa.save.addPlayer(store, res);
     store = r.store;
+    stats.maxStoreCount = Math.max(stats.maxStoreCount, store.players.length);
     if (r.overLimit) stats.overLimit++;
     // 上限を超えたら、名鑑の古い選手から消す（利用者が名鑑で消すのと同じ）
     while (store.players.length > C.save.maxPlayers) store = Dopa.save.removePlayer(store, store.players[0].id);
@@ -161,20 +179,33 @@ test('通しプレイの大量実行（DOPA_FLOW_N 回。既定 600）：例外�
     if (i % EVERY_BADACTION === 0 && poolForBad.length === 4) opts.beforeStep = (st) => badActionCheck(st, poolForBad);
 
     const r = playThrough(Dopa, opts);
-    const res = r.state.result;
+    const res = r.state.result; // 入団したときだけ SavedPlayer。引退（やめる・社会人で指名漏れ）は null
+    const joined = r.state.ending.type === 'joined';
     const route = assertResult(Dopa, r.state, combo.mode, r.log);
     assert.equal(r.state.player.kind, combo.kind);
     assertTeammates(r.state, chosen, stats);
-    assertPotential(res);
-    if (ids.has(res.id)) stats.idCollisions++;
-    ids.add(res.id);
+    if (res) assertPotential(res);
+    if (ids.has(r.state.player.id)) stats.idCollisions++;
+    ids.add(r.state.player.id);
+    for (const l of r.log) {
+      for (const e of l.events) {
+        if (e.type === 'draftDecision') stats.choices[e.auto ? (e.choice === 'join' ? 'autoJoin' : 'autoRetire') : e.choice]++;
+        if (e.type === 'draftBonus') {
+          stats.ranks[e.rank - 1]++;
+          if (e.halved.length) stats.bonusHalved++;
+          if (e.capped.length) stats.bonusCapped++;
+        }
+      }
+    }
+    if (r.state.ending.refused.length > 0 && joined) stats.refusedThenJoined++;
 
     stats.runs++;
     stats.steps += r.steps;
     stats.matesCount[chosen.length]++;
-    const rk = combo.mode + ':' + route + (res.drafted ? '+' : '-');
+    const rk = combo.mode + ':' + route + (joined ? '+' : '-');
     stats.routes[rk] = (stats.routes[rk] || 0) + 1;
-    if (res.drafted) stats.drafted++;
+    if (joined) stats.joined++;
+    else stats.retired++;
     if (opts.freeze) stats.freeze++;
     if (opts.beforeStep) stats.badAction++;
 
@@ -192,7 +223,7 @@ test('通しプレイの大量実行（DOPA_FLOW_N 回。既定 600）：例外�
       stats.resume++;
     }
 
-    add(res);
+    if (res) add(res); // 引退した選手は保存しない
     if (i % EVERY_STORE_ROUNDTRIP === EVERY_STORE_ROUNDTRIP - 1 || i === N - 1) {
       const text = Dopa.save.serialize(store);
       const back = Dopa.save.parse(text);
@@ -221,16 +252,24 @@ test('通しプレイの大量実行（DOPA_FLOW_N 回。既定 600）：例外�
       }
     }
     assert.ok(stats.inherited > 0, '継承が1回も起きなかった');
-    assert.ok(stats.undraftedMates > 0, '指名されなかった選手をチームメイトにした例がない');
+    // M6：4つの選択、社会人の自動の入団・引退が通り、入団・引退の両方がある。拒否してからの入団がある。入団時の伸びの半減・上限がある
+    for (const [k, n] of Object.entries(stats.choices)) assert.ok(n > 0, k + ' が1回も通らなかった: ' + JSON.stringify(stats.choices));
+    assert.ok(stats.joined > 0 && stats.retired > 0, '入団 ' + stats.joined + '・引退 ' + stats.retired);
+    assert.ok(stats.refusedThenJoined > 0, '指名を拒否してからあとで入団した例がない');
+    assert.ok(stats.bonusHalved > 0 && stats.bonusCapped > 0, '入団時の伸びの半減・上限の例: ' + stats.bonusHalved + '・' + stats.bonusCapped);
+    assert.ok(stats.refusedMates > 0, '指名を拒否した経歴の選手をチームメイトにした例がない');
+    for (let k = 0; k < 6; k++) assert.ok(stats.ranks[k] > 0, (k + 1) + '位指名で入団した例がない: ' + JSON.stringify(stats.ranks));
+    assert.ok(stats.overLimit > 0 && stats.maxStoreCount > C.save.maxPlayers, '名鑑が上限（' + C.save.maxPlayers + '人）を超えた例がない');
     assert.ok(stats.mates.easy > 0 && stats.mates.veryEasy > 0 && stats.mates.normal > 0, '接待・超接待・通常の選手をチームメイトにした例: ' + JSON.stringify(stats.mates));
     assert.ok(stats.matesCount[3] > 0 && stats.matesCount[0] > 0, 'チームメイト 0 人と 3 人の例');
   }
   const sec = (Date.now() - started) / 1000;
   log('通しプレイ ' + N + '回 ' + sec.toFixed(1) + '秒 / 総step ' + stats.steps + ' / 例外 0');
   log('  ルート ' + JSON.stringify(stats.routes));
-  log('  チームメイト人数 ' + JSON.stringify(stats.matesCount) + ' / モード別 ' + JSON.stringify(stats.mates) + ' / 継承 ' + stats.inherited + ' / 指名漏れの選手を連れた ' + stats.undraftedMates);
+  log('  チームメイト人数 ' + JSON.stringify(stats.matesCount) + ' / モード別 ' + JSON.stringify(stats.mates) + ' / 継承 ' + stats.inherited + '');
   log('  再現性 ' + stats.replay + ' / 途中から続ける ' + stats.resume + ' / 凍結 ' + stats.freeze + ' / 正しくない行動 ' + stats.badAction + ' / 名鑑の往復 ' + stats.storeRoundtrip + ' / 上限超え ' + stats.overLimit + ' / 名鑑の最大 ' + stats.maxStoreBytes + ' バイト');
-  log('  指名 ' + stats.drafted + '/' + N + ' / 選手 id の重なり ' + stats.idCollisions);
+  log('  入団 ' + stats.joined + ' / 引退 ' + stats.retired + ' / 選手 id の重なり ' + stats.idCollisions);
+  log('  選択 ' + JSON.stringify(stats.choices) + ' / 拒否してから入団 ' + stats.refusedThenJoined + ' / 入団の順位 ' + JSON.stringify(stats.ranks) + ' / 半減 ' + stats.bonusHalved + ' / 上限 ' + stats.bonusCapped);
 });
 
 // plain 判定は helpers の assertPlain を使う
@@ -241,9 +280,11 @@ function assertPlain(v) {
 test('保存データを壊して読ませても、parse は例外を投げず、読めたものだけを返す（多数回）', () => {
   const rand = makeRand(777);
   const players = [];
-  for (let i = 0; i < 12; i++) {
+  for (let i = 0; players.length < 12; i++) {
+    assert.ok(i < 600, '入団する選手が見つからない');
     const combo = COMBOS[i % COMBOS.length];
-    players.push(playThrough(Dopa, { seed: SEED0 + 500000 + i, mode: combo.mode, kind: combo.kind, policy: combo.policy }).state.result);
+    const res = playThrough(Dopa, { seed: SEED0 + 500000 + i, mode: combo.mode, kind: combo.kind, policy: combo.policy }).state.result;
+    if (res) players.push(res); // 引退した回は保存されないので使わない
   }
   const good = Dopa.save.serialize({ v: C.save.storeVersion, players });
   const rounds = Math.max(200, Math.min(2000, N));

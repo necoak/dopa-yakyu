@@ -34,7 +34,8 @@
   window.requestAnimationFrame = function (fn) { rafCalls++; return origRaf.call(window, fn); };
 
   // 1回の操作（ボタン）。描き直しのあとに押す対象を取り直す
-  const press = (sel) => { const n = $(sel, app()); if (!n || n.disabled) return false; n.click(); return true; };
+  // ドラフトの選択の画面（D-059）は、演出が終わって400ms は選択を受け付けない。この通しは待たない（ui.choiceGuard.release()）
+  const press = (sel) => { const n = $(sel, app()); if (!n || n.disabled) return false; if (ui.choiceGuard) ui.choiceGuard.release(); n.click(); return true; };
 
   // スピンの直後の検査 A。戻り値は skip の前の情報
   function checkStart(tag) {

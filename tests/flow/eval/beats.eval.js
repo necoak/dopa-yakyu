@@ -86,7 +86,7 @@
 
   // ---- 統計 ----
   const stat = {
-    games: 0, shown: {}, variants: {}, timed: {}, sigs: {}, effects: {}, tierResult: {}, draftResult: {}, regularResult: {}, luck: {}, zone: {}, genius: 0, nonGenius: 0, summaryMoments: {},
+    games: 0, shown: {}, variants: {}, timed: {}, sigs: {}, effects: {}, tierResult: {}, draftResult: {}, regularResult: {}, luck: {}, zone: {}, choices: {}, genius: 0, nonGenius: 0, summaryMoments: {},
   };
   const count = (o, k) => { o[k] = (o[k] || 0) + 1; };
   const sigNote = (key, sig, tag) => { const m = stat.sigs[key] || (stat.sigs[key] = new Map()); if (!m.has(sig)) m.set(sig, tag); };
@@ -185,10 +185,17 @@
       if (d) {
         const reel = $('.dr__reel', section);
         if (!reel || reel.getAttribute('data-k') !== '0') err(tag + ' 順位のリールが 0 段目でない');
-        if ($$('.dr__pick, .dr__miss, .dr__next, .dr__emblem', section).some(isVisible)) err(tag + ' 指名・指名漏れ・次の進路が見える');
-        const leak = ['指名！', '指名漏れ', '次の進路', 'スカウト評価', '現役引退'];
-        if (d.team) leak.push(d.team.name);
+        if ($$('.dr__pick, .dr__miss, .dr__next, .dr__opts', section).some(isVisible)) err(tag + ' 指名・指名漏れ・次の進路・選択の説明が見える');
+        // 結果を先に見せない：結果の文字に加え、選択の文言（入団する・拒否・やめる・引退・〇〇へ進む・伸びの目安）も、演出が終わるまで見えない（M6）
+        const leak = ['指名！', '指名漏れ', '次の進路', 'スカウト評価', '現役引退', '入団決定', '入団する', '指名を拒否', '拒否', 'やめる', '引退', 'へ進む', '全能力', '目安', '最後のドラフト'];
         leak.forEach((s) => { if (has(text, s)) err(tag + ' 結果の文字「' + s + '」が見える'); });
+        // ボタンは主ボタン（「早送り」）だけが見える。ほかの選択のボタンは最後の拍まで隠れる
+        $$('[data-choice]', section).forEach((b) => {
+          if (!b.hasAttribute('data-primary') && isVisible(b)) err(tag + ' 選択のボタン ' + b.getAttribute('data-choice') + ' が始まりから見える');
+        });
+        $$('.foot .btn, .foot button', section).filter(isVisible).forEach((b) => { if (!b.hasAttribute('data-primary')) err(tag + ' 始まりに主ボタン以外のボタンが見える: ' + b.textContent); });
+        // 始まりのボタンの数は結果によらず同じ（種類ごと）
+        sigNote('draft|foot|' + d.kind, String($$('.foot .btn, .foot button', section).filter(isVisible).length), tag + ' ' + (d.drafted ? 'rank ' + d.rank : 'miss'));
         sigNote('draft|bg|' + zoneNow, bg, tag + ' ' + (d.drafted ? 'rank ' + d.rank : 'miss'));
         sigNote('draft|box', sigOf($('.fx-box', section)) + sigOf(reel), tag);
         return info;
@@ -248,15 +255,42 @@
       const d = ev('draft');
       const reel = $('.dr__reel', section);
       const items = $$('.breel__item', reel).map((n) => n.textContent);
-      const wantLabel = d.drafted && d.rank !== 'development' ? Dopa.view.draftRankLabel(d.rank) + '指名' : cfg.draft.developmentLabel + '指名';
+      const wantLabel = d.drafted ? Dopa.view.draftRankLabel(d.rank) + '指名' : items[items.length - 1]; // 指名漏れは最後の段まで送る（M6：育成はない）
       const k = Number(reel.getAttribute('data-k'));
       if (items[k] !== wantLabel) err(tag + '（' + how + '）順位のリールの絵柄 ' + items[k] + '（結果は ' + wantLabel + '）');
+      if (items.length !== 6 || items.some((x, i) => x !== (i + 1) + '位指名')) err(tag + ' 順位のリールの並び ' + items.join(','));
       if (k !== Number(reel.getAttribute('data-final'))) err(tag + ' リールが final でない');
       if (!!$('.dr__pick', section) !== d.drafted) err(tag + ' 指名の表示と結果が合わない');
       if (d.drafted) {
-        if (!has(text, d.team.name)) err(tag + ' 球団名が出ていない');
-        if (!has(text, d.rank === 'development' ? '育成指名！' : Dopa.view.draftRankLabel(d.rank) + '指名！')) err(tag + ' 順位が出ていない');
+        if (!has(text, Dopa.view.draftRankLabel(d.rank) + '指名！')) err(tag + ' 順位が出ていない');
       } else if (!has(text, '指名漏れ')) err(tag + ' 指名漏れが出ていない');
+      if (has(text, '球団') || has(text, '育成')) err(tag + ' 「球団」「育成」が出ている');
+      // ドラフトのあとの選択（高校・大学）：ボタンは pending.options のとおり。進む先は pending.nextRoute。社会人は選択なし（結果が決まった形）
+      const pend = ctx.state.phase === 'draftChoice' && ctx.state.pending && ctx.state.pending.type === 'decideDraft' ? ctx.state.pending : null;
+      const btns = $$('[data-choice]', section);
+      if (pend) {
+        if (btns.map((b) => b.getAttribute('data-choice')).join() !== pend.options.join()) err(tag + ' 選択のボタン ' + btns.map((b) => b.getAttribute('data-choice')) + '（pending.options ' + pend.options + '）');
+        if (btns.some((b) => !isVisible(b))) err(tag + '（' + how + '）選択のボタンが見えない');
+        if (!isVisible($('.dr__opts', section))) err(tag + '（' + how + '）選択の説明が見えない');
+        const nextName = ui.stageLabel(pend.nextRoute);
+        pend.options.forEach((c) => {
+          const b = btns.find((x) => x.getAttribute('data-choice') === c);
+          const t = b ? b.textContent : '';
+          if (c === 'refuse' && !(has(t, '指名を拒否') && has(t, nextName))) err(tag + ' 拒否のボタンの文言 ' + t + '（進む先 ' + nextName + '）');
+          if (c === 'continue' && !has(t, nextName + 'へ進む')) err(tag + ' 進むのボタンの文言 ' + t + '（進む先 ' + nextName + '）');
+          if (c === 'join' && !has(t, '入団する')) err(tag + ' 入団のボタンの文言 ' + t);
+          if (c === 'retire' && !has(t, 'やめる')) err(tag + ' やめるのボタンの文言 ' + t);
+        });
+        if (btns.filter((b) => b.hasAttribute('data-primary')).length !== 1) err(tag + ' 主ボタンが1つでない');
+        const primaryChoice = (btns.find((b) => b.hasAttribute('data-primary')) || btns[0]).getAttribute('data-choice');
+        if (primaryChoice !== 'join' && primaryChoice !== 'continue') err(tag + ' 主ボタンが確かめの要る選択（' + primaryChoice + '）');
+        if (btns.some((b) => b.hasAttribute('data-armed'))) err(tag + ' 描いた直後に2回押しが押された形');
+        count(stat.choices, 'show:' + pend.options.join('/'));
+      } else {
+        if (btns.length) err(tag + ' 選択のない社会人のドラフトに選択のボタン');
+        if (!has(text, d.drafted ? '入団決定' : '現役引退')) err(tag + ' 社会人の結果（' + (d.drafted ? '入団決定' : '現役引退') + '）が出ていない');
+        count(stat.choices, 'show:auto-' + (d.drafted ? 'join' : 'retire'));
+      }
       count(stat.draftResult, d.drafted ? String(d.rank) : 'miss');
     } else if (screen === 'regular') {
       const check = ev('regularCheck');
@@ -296,7 +330,7 @@
     if (screen === 'create') return 'genius';
     if (screen === 'tournament') { const t = ev('tournament'); return t.tier === TOP ? 'champion' : t.upset ? 'homeRun' : null; }
     if (screen === 'regular') { const l = ev('poorLuck'); return l && l.luck === 'jackpot' ? 'homeRun' : null; }
-    if (screen === 'draft') { const d = ev('draft'); if (!d || !d.drafted || d.rank === 'development') return null; return d.rank === 1 ? 'grandSlam' : 'homeRun'; }
+    if (screen === 'draft') { const d = ev('draft'); if (!d || !d.drafted) return null; return d.rank === 1 ? 'grandSlam' : 'homeRun'; }
     return null;
   }
   function checkEffects(tag, screen, ctx, how, wantCount) {
@@ -423,7 +457,7 @@
         const d = ui.findEvent(ctx.events, 'draft');
         const k = ks.map((x) => Number(x[0]));
         const labels = $$('.breel__item', $('.dr__reel', section)).map((n) => n.textContent);
-        const wantK = d.drafted && d.rank !== 'development' ? labels.indexOf(Dopa.view.draftRankLabel(d.rank) + '指名') : labels.length - 1;
+        const wantK = d.drafted ? labels.indexOf(Dopa.view.draftRankLabel(d.rank) + '指名') : labels.length - 1;
         const upTo = k.filter((v, i) => i === 0 || v !== k[i - 1]);
         if (upTo.some((v, i) => i && v < upTo[i - 1])) err(tag + ' 順位のリールが戻る ' + upTo);
         if ((upTo[upTo.length - 1] || 0) !== wantK && !(wantK === 0 && !upTo.length)) err(tag + ' 順位のリールの最後の段 ' + upTo[upTo.length - 1] + '（結果は ' + wantK + '）');
@@ -484,6 +518,7 @@
         const cur = ui.currentScreen();
         const sameScreen = $('.screen[data-beats]', app());
         if (sameScreen) ui.beats.skip();
+        if (ui.choiceGuard) ui.choiceGuard.release(); // ドラフトの選択（D-059）の受け付け待ち（400ms）を待たない
         $('[data-primary]', app()).click();
         clicks++;
         continue;
@@ -566,7 +601,7 @@
       await exercise('見本 ' + screen + ':' + preset + ' ' + variants[i], screen, variants[i]);
       ui.beats.skip();
     }
-    out.push('見本 ' + screen + ':' + preset + ' 操作 ' + JSON.stringify(stat.variants) + ' 大会 ' + JSON.stringify(stat.tierResult) + ' ドラフト ' + JSON.stringify(stat.draftResult) + ' レギュラー ' + JSON.stringify(stat.regularResult) + ' 貧乏校 ' + JSON.stringify(stat.luck) + ' 光・振動 ' + JSON.stringify(stat.effects) + ' 実時間 ' + JSON.stringify(stat.timed));
+    out.push('見本 ' + screen + ':' + preset + ' 操作 ' + JSON.stringify(stat.variants) + ' 大会 ' + JSON.stringify(stat.tierResult) + ' ドラフト ' + JSON.stringify(stat.draftResult) + ' 選択の画面 ' + JSON.stringify(stat.choices) + ' レギュラー ' + JSON.stringify(stat.regularResult) + ' 貧乏校 ' + JSON.stringify(stat.luck) + ' 光・振動 ' + JSON.stringify(stat.effects) + ' 実時間 ' + JSON.stringify(stat.timed));
   }
 
   try {
@@ -585,7 +620,7 @@
     out.push('天才型 ' + stat.genius + '人（天才型でない ' + stat.nonGenius + '人は演出なし）、通しプレイ ' + stat.games + '回・演出のあった画面 ' + totalBeats + '回');
     out.push('画面 ' + JSON.stringify(stat.shown));
     out.push('操作 ' + JSON.stringify(stat.variants));
-    out.push('大会の結果（段 c=本番に弱い u=下剋上） ' + JSON.stringify(stat.tierResult) + '、ドラフト ' + JSON.stringify(stat.draftResult) + '、レギュラー ' + JSON.stringify(stat.regularResult) + '、貧乏校の年 ' + JSON.stringify(stat.luck) + '、ドパゾーン ' + JSON.stringify(stat.zone));
+    out.push('大会の結果（段 c=本番に弱い u=下剋上） ' + JSON.stringify(stat.tierResult) + '、ドラフト ' + JSON.stringify(stat.draftResult) + '、ドラフトの選択の画面 ' + JSON.stringify(stat.choices) + '、レギュラー ' + JSON.stringify(stat.regularResult) + '、貧乏校の年 ' + JSON.stringify(stat.luck) + '、ドパゾーン ' + JSON.stringify(stat.zone));
     out.push('光・振動の確認 ' + JSON.stringify(stat.effects));
     const tt = Object.keys(stat.timed).sort().map((k) => k + ' ' + Math.min.apply(null, stat.timed[k]) + '〜' + Math.max.apply(null, stat.timed[k]) + 'ms（' + stat.timed[k].length + '回）');
     out.push('実時間（ミリ秒。' + (reduced ? '動きを減らす設定' : '通常') + '） ' + tt.join(' / '));
