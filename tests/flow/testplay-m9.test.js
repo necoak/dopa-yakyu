@@ -499,3 +499,106 @@ test('reelLine：ベンチ外の練習（全能力・全役）、球速の最速
   // 例：特大 → 「練習 特大！」（企画書 U7）
   assert.equal(V.reelLine({ stat: 'power', outcome: 'triple', gain: 5, before: 40, after: 45 }, 'first', 'out').text, '練習 特大！');
 });
+
+// ---- T-914（M9 の最後の検証）：成長型を伏せたあと（T-921、D-084 (1)・(3)）----
+// 期待する値は企画書・api.md から書き写したもの：成長型は中学卒業（段階 junior の終わり）で分かる（growthTypeRevealed イベント）ので、
+// 小学・中学の年は伏せる、高校から先は分かっている。伏せる年も行の積は spin.mult と一致する（hidden は表示を「？」にする印で、行の内部の mult は残る）。
+test('T-921 通しプレイ：成長型を伏せた年も growthBreakdown の行の積が spin.mult と一致し、hidden は成長型の行だけ・伏せた年だけ。multInfo.growthTypeRevealed は小学・中学 false、高校から true', () => {
+  const REVEALED_FROM = { elementary: false, junior: false }; // 小学・中学（段階 id は junior）。それ以外の段階は true
+  const stat = { runs: 0, spins: 0, hiddenYears: 0, shownYears: 0, hiddenByStage: {}, shownByStage: {}, roleChances: 0, guaranteedChances: 0, bySchool: {} };
+  for (let i = 0; i < N; i++) {
+    const combo = COMBOS[i % COMBOS.length];
+    const seed = SEED0 + 7000 + i;
+    const r = playThrough(Dopa, { seed, mode: combo.mode, kind: combo.kind, policy: combo.policy, teammates: [] });
+    stat.runs++;
+    const label = 'seed ' + seed + ' ' + combo.mode + '/' + combo.kind + '/' + combo.policy;
+    let revealedEvent = false; // growthTypeRevealed イベントを受けたか（そのあとの年から分かっている）
+    for (const log of r.log) {
+      for (const e of log.events) {
+        if (e.type === 'growthTypeRevealed') { revealedEvent = true; continue; }
+        if (e.type === 'regularCheck') {
+          const rc = e.roleChances;
+          assert.ok(rc && typeof rc.regular === 'number' && typeof rc.bench === 'number' && typeof rc.out === 'number', label + ' regularCheck.roleChances がない');
+          near(rc.regular + rc.bench + rc.out, 1, 1e-9, label + ' roleChances の和');
+          assert.ok(rc.regular >= 0 && rc.bench >= 0 && rc.out >= 0 && rc.regular <= 1 && rc.bench <= 1 && rc.out <= 1, label + ' roleChances が 0〜1 に収まらない');
+          if (e.guaranteed) {
+            assert.deepEqual(json(rc), { regular: 1, bench: 0, out: 0 }, label + ' 確定の学校の roleChances');
+            stat.guaranteedChances++;
+          } else {
+            near(rc.regular, e.chance, 1e-12, label + ' roleChances.regular は chance と同じ');
+          }
+          stat.roleChances++;
+          continue;
+        }
+        if (e.type !== 'spin') continue;
+        stat.spins++;
+        const wantRevealed = !(e.stage in REVEALED_FROM);
+        assert.equal(e.multInfo.growthTypeRevealed, wantRevealed, label + ' ' + e.stage + ' spin.multInfo.growthTypeRevealed');
+        // growthTypeRevealed イベントのあとの年から true（イベントの前の年は false）
+        assert.equal(e.multInfo.growthTypeRevealed, revealedEvent, label + ' ' + e.stage + ' growthTypeRevealed イベントとの前後');
+        const bd = V.growthBreakdown(e);
+        const numeric = bd.rows.filter((row) => typeof row.mult === 'number');
+        near(numeric.reduce((a, row) => a * row.mult, 1), e.mult, 1e-9, label + ' ' + e.stage + ' 行の積 ≠ spin.mult');
+        near(bd.mult, e.mult, 0, label + ' bd.mult');
+        const hiddenRows = bd.rows.filter((row) => row.hidden);
+        const g = bd.rows.find((row) => row.id === 'growthType');
+        assert.ok(g, label + ' 成長型の行がある');
+        if (wantRevealed) {
+          assert.equal(hiddenRows.length, 0, label + ' ' + e.stage + ' 分かっている年に hidden の行がある');
+          stat.shownYears++;
+          stat.shownByStage[e.stage] = (stat.shownByStage[e.stage] || 0) + 1;
+        } else {
+          assert.deepEqual(json(hiddenRows.map((row) => row.id)), ['growthType'], label + ' ' + e.stage + ' 伏せる行は成長型だけ');
+          // 内部の値は残る（数を伏せて「？」にするのは画面）
+          assert.equal(typeof g.mult, 'number', label + ' 伏せた行の mult が数でない');
+          assert.equal(g.mult, e.multParts.growthType, label + ' 伏せた行の mult は multParts.growthType');
+          assert.equal(typeof g.text, 'string', label + ' 伏せた行の text');
+          stat.hiddenYears++;
+          stat.hiddenByStage[e.stage] = (stat.hiddenByStage[e.stage] || 0) + 1;
+        }
+        // 成長型以外の行は hidden でない（zone の行も）
+        bd.rows.filter((row) => row.id !== 'growthType').forEach((row) => assert.equal(row.hidden, false, label + ' ' + row.id + ' が hidden'));
+        // 画面（dev-ui）が使う形：hidden でない数の行と hidden の行を合わせて4つ（school・growthType・mode・teammates）。ゾーンの年だけ zone が足される
+        assert.deepEqual(json(bd.rows.map((row) => row.id)), ['school', 'growthType', 'mode', 'teammates'].concat(e.zone || (e.multInfo && e.multInfo.zone) ? ['zone'] : []), label + ' 行の並び');
+      }
+    }
+    assert.ok(revealedEvent, label + ' growthTypeRevealed イベントが出ていない');
+  }
+  assert.ok(stat.hiddenYears > 0 && stat.shownYears > 0, JSON.stringify(stat));
+  assert.ok(stat.hiddenByStage.elementary > 0 && stat.hiddenByStage.junior > 0, '小学と中学の年を伏せた: ' + JSON.stringify(stat.hiddenByStage));
+  assert.ok(stat.shownByStage.high > 0, '高校の年は伏せない');
+  assert.ok(stat.roleChances > 0 && stat.guaranteedChances > 0, 'roleChances: ' + JSON.stringify(stat));
+  assert.equal(Object.keys(stat.hiddenByStage).filter((k) => !(k in REVEALED_FROM)).length, 0, '高校以降に伏せた年がある');
+  console.log('T-921 通しプレイ ' + stat.runs + '回：スピン ' + stat.spins + '（伏せた年 ' + stat.hiddenYears + ' ' + JSON.stringify(stat.hiddenByStage) + '、分かっている年 ' + stat.shownYears + '）、regularCheck ' + stat.roleChances + '（確定の学校 ' + stat.guaranteedChances + '）');
+});
+
+test('T-921 作った spin イベント：成長型を伏せた年（growthTypeRevealed: false）も、伏せない年も、全段階・3モード・ゾーン・貧乏校の運・チームメイトで行の積が mult と一致する。growthTypeRevealed のない古い形は伏せない', () => {
+  let n = 0;
+  for (const stage of Object.keys(C.timeline.stages)) {
+    for (const mode of MODES) {
+      for (const revealed of [false, true]) {
+        for (const zone of [false, true]) {
+          for (const tb of [0, 0.15]) {
+            const base = C.growthTypes.early.mult[C.timeline.growthPeriodOfStage[stage]];
+            const parts = { growthType: base, school: 1.1, teammates: 1 + tb, mode: C.modes[mode].growthMult };
+            const e = {
+              type: 'spin', reels: [], injured: false, zone, mult: parts.growthType * parts.school * parts.teammates * parts.mode, multParts: parts,
+              stage, year: 1, grade: V.gradeLabel(stage, 1), role: 'regular',
+              multInfo: { schoolType: stage === 'elementary' ? 'kids' : 'public', role: 'regular', poorLuck: null, growthType: 'early', growthTypeBase: base, growthTypeRevealed: revealed, plateau: 0, teammateBonus: tb, mode, zone },
+            };
+            const bd = V.growthBreakdown(e);
+            near(bd.rows.filter((r) => typeof r.mult === 'number').reduce((a, r) => a * r.mult, 1), e.mult, 1e-9);
+            assert.deepEqual(json(bd.rows.filter((r) => r.hidden).map((r) => r.id)), revealed ? [] : ['growthType']);
+            // growthTypeRevealed のない形（T-918 の出力・M8 までの保存）は伏せない
+            const noFlag = json(e); delete noFlag.multInfo.growthTypeRevealed;
+            assert.equal(V.growthBreakdown(noFlag).rows.some((r) => r.hidden), false, 'growthTypeRevealed のない multInfo は伏せない');
+            const old = json(e); delete old.multInfo;
+            assert.equal(V.growthBreakdown(old).rows.some((r) => r.hidden), false, 'multInfo のない古いイベントは伏せない');
+            n++;
+          }
+        }
+      }
+    }
+  }
+  assert.ok(n >= 40, String(n));
+});

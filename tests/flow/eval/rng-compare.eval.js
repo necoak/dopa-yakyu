@@ -5,7 +5,8 @@
 // regularCheck の prevRole）を取り除き、貧乏の社会人の名前の「クラブ」を基準の名前に戻す（名前の材料の差し替えだけが違う）。
 //   git archive HEAD | tar -x -C /tmp/head   # 例：基準のエンジンの置き場
 //   DOPA_BASE_ENGINE=/tmp/head/src/engine DOPA_FLOW_N=3000 node tests/flow/eval/rng-compare.eval.js
-// 環境変数 DOPA_BASE_ENGINE（必須。基準の src/engine のパス）、DOPA_FLOW_N（既定 1000）、DOPA_FLOW_SEED（既定 500000）。
+// T-921（regularCheck の roleChances、multInfo の growthTypeRevealed。乱数を引かない）も同じく取り除いて比べる。
+// 環境変数 DOPA_LINE23（任意。T-916 前後を比べるとき 88）。DOPA_BASE_ENGINE（必須。基準の src/engine のパス）、DOPA_FLOW_N（既定 1000）、DOPA_FLOW_SEED（既定 500000）。
 // ふつうの `node --test tests/` では走らない（*.eval.js）。違いがあれば、最初の違いを出して終了コード1。
 const fs = require('node:fs');
 const path = require('node:path');
@@ -25,9 +26,17 @@ const base = process.env.DOPA_BASE_ENGINE;
 if (!base) { console.error('DOPA_BASE_ENGINE（基準の src/engine のパス）が要ります'); process.exit(2); }
 const A = load(base);
 const ENGINE = path.resolve(__dirname, '..', '..', '..', 'src', 'engine');
-const B = load(ENGINE);
+// T-921 の確認（T-914）：T-916 の指名ラインの変更（高卒社会人 23歳 86）は指名の結果を変えるので、DOPA_LINE23=88 のときは 86 → 88 に戻して比べる
+const B = load(ENGINE, process.env.DOPA_LINE23 ? (code) => {
+  const out = code.replace(/workHigh:\s*\{\s*22:\s*82,\s*23:\s*86\s*\}/, 'workHigh: { 22: 82, 23: ' + parseInt(process.env.DOPA_LINE23, 10) + ' }');
+  if (out === code) throw new Error('config.js の linesByAge.workHigh 23歳 86 が見つからない');
+  return out;
+} : null);
 // 名前の材料の差し替え（suffixesByType）だけを外した作業ツリーのエンジン。これが基準と文字列で完全に同じなら、違いは名前の差し替えだけ
-const B0 = load(ENGINE, (code) => {
+// 基準がすでに名前の材料の差し替え（T-918 以降）を持つときは、外したエンジンと比べない（B0 = B）
+const BASE_HAS_SUFFIXES = /suffixesByType:\s*\{\s*\n/.test(fs.readFileSync(path.join(base, 'config.js'), 'utf8'));
+const B0 = BASE_HAS_SUFFIXES ? B : load(ENGINE, (code0) => {
+  const code = process.env.DOPA_LINE23 ? code0.replace(/23:\s*86\s*\}/, '23: ' + parseInt(process.env.DOPA_LINE23, 10) + ' }') : code0;
   const out = code.replace(/suffixesByType:\s*\{[^]*?\n        \},/, 'suffixesByType: {},');
   if (out === code) throw new Error('config.js の suffixesByType が見つからない（この評価の書き換えを直す）');
   return out;
@@ -62,7 +71,7 @@ function strip(out) {
   };
   return out.map((x) => Object.assign({}, x, { events: x.events.map(ev) }));
 }
-const text = (v) => JSON.stringify(v, (k, x) => (k === 'multInfo' || k === 'prevRole' ? undefined : x));
+const text = (v) => JSON.stringify(v, (k, x) => (k === 'multInfo' || k === 'prevRole' || k === 'roleChances' ? undefined : x));
 // 名前の末尾を落として、prefix だけ比べる（名前の差し替えを外したエンジンとは別に、差し替えたエンジンでも prefix は同じ）
 const prefixOnly = (s) => s.replace(/"name":"([^"]*?)(クラブ|製作所|工業|電機|倶楽部)"/g, '"name":"$1"');
 

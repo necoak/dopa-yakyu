@@ -286,7 +286,7 @@
         const offers = $$('[data-offer]', app());
         if (offers.length) offers[g % offers.length].click();
       }
-      const spinBtn = screen === 'play' && $('.play__board[data-action="spin"]', app());
+      const spinBtn = screen === 'play' && $('.play__spin[data-action="spin"]', app());
       if (spinBtn) {
         resetLog();
         spinBtn.click();

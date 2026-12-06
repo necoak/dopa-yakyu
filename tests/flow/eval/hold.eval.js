@@ -93,7 +93,7 @@
       for (let g = 0; g < 40 && !spin; g++) {
         if (ui.playFx.running()) ui.playFx.skip();
         if (ui.beats.running()) ui.beats.skip();
-        spin = ui.currentScreen() === 'play' ? $('.play__board[data-action="spin"]', app()) : null;
+        spin = ui.currentScreen() === 'play' ? $('.play__spin[data-action="spin"]', app()) : null;
         if (spin || ui.currentScreen() === 'result') break;
         // 年の終わり・次の画面は進める（この試しの対象は、スピンのリール）
         const screen = ui.currentScreen();
@@ -181,7 +181,7 @@
       // 400ms 以上あけたタップは届く（演出が終わっているので、主ボタン・盤面の通常の動作になる）
       await sleep(HOLD.swallowMs + 60);
       const section = $('.screen', app());
-      const btn = presetPage ? $('[data-primary]', section) : $('.play__board[data-action="spin"]', app()) || $('[data-primary]', section);
+      const btn = presetPage ? $('[data-primary]', section) : $('.play__spin[data-action="spin"]', app()) || $('[data-primary]', section);
       if (!btn) err(prefix + '次のタップの先がない');
       else {
         const b = stamp();

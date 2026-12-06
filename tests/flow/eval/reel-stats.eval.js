@@ -12,7 +12,7 @@
 //   D. 横にはみ出さない（指標と成績が1行に収まる）：.reel__face の幅が .reel の幅以内、指標・成績の文字が折れない
 // M9（U7）：ベンチ外の年は指標を「練習」にする規則の確認は、画面の対応（T-919）ができてから true にする（T-914）。
 // false の間は、ベンチ外の年の行の数だけを出す（試合の成績が出ていても不合格にしない）。
-const CHECK_U7 = false;
+const CHECK_U7 = true;
 (async () => {
   const ui = Dopa.ui;
   const bad = [];
@@ -127,7 +127,7 @@ const CHECK_U7 = false;
   }
 
   async function oneSpin(tag, position) {
-    const board = $('.play__board[data-action="spin"]', app());
+    const board = $('.play__spin[data-action="spin"]', app());
     if (!board) return false;
     board.click();
     const section = $('.play', app());
@@ -171,10 +171,10 @@ const CHECK_U7 = false;
             if (await oneSpin('g' + g + 's' + spinsHere + '(' + position + ')', position)) { spinsHere++; clicks++; continue; }
           }
           if (ui.playFx && ui.playFx.running()) ui.playFx.skip();
-          if (!$('.play__board[data-action="spin"]', app())) {
+          if (!$('.play__spin[data-action="spin"]', app())) {
             const prim = $('[data-primary]', app());
             if (prim && !prim.disabled) { prim.click(); clicks++; }
-          } else { $('.play__board[data-action="spin"]', app()).click(); if (ui.playFx && ui.playFx.running()) ui.playFx.skip(); clicks++; }
+          } else { $('.play__spin[data-action="spin"]', app()).click(); if (ui.playFx && ui.playFx.running()) ui.playFx.skip(); clicks++; }
           continue;
         }
         const prim = $('[data-primary]', app());

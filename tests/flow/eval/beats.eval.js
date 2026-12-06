@@ -2,7 +2,7 @@
 //   node tools/shot.mjs title --no-presets --sizes 390x844 --motion normal --eval tests/flow/eval/beats.eval.js
 // M7：段の名前は config.tournament.tierLabels[段階]（リーグ戦は「リーグ4位以下」〜「春秋連覇」「前後期完全優勝」、0段目の絵柄は「開幕」）、
 // 最上段の発表は「<最上段の名前>！」。見本のページ（tournament:league-champion・league-univ・league-work・champion・choked など）でも動かす
-// （tournament:league-before は演出の前の静止画なので対象外。「演出がない」と出る）。
+// （T-917：大会の前の画面と見本 tournament:league-before はなくなった。大会は主ボタン1回で演出から結果まで進む）。
 // 動きを減らす設定（既定）と --motion normal の両方で動かす。作りものの AudioContext・振動を差し込んだ HTML（--dist。
 // tests/flow/eval/fx-effects.spy.txt を dist/index.html の <head> の直後に入れる）で動かすと、光・振動・音も確かめる（なくても動く）。
 //
@@ -287,12 +287,16 @@
         if (btns.map((b) => b.getAttribute('data-choice')).join() !== pend.options.join()) err(tag + ' 選択のボタン ' + btns.map((b) => b.getAttribute('data-choice')) + '（pending.options ' + pend.options + '）');
         if (btns.some((b) => !isVisible(b))) err(tag + '（' + how + '）選択のボタンが見えない');
         if (!isVisible($('.dr__opts', section))) err(tag + '（' + how + '）選択の説明が見えない');
-        const nextName = ui.stageLabel(pend.nextRoute);
+        const nextName = pend.nextRoute ? ui.stageLabel(pend.nextRoute) : null;
         pend.options.forEach((c) => {
           const b = btns.find((x) => x.getAttribute('data-choice') === c);
           const t = b ? b.textContent : '';
           if (c === 'refuse' && !(has(t, '指名を拒否') && has(t, nextName))) err(tag + ' 拒否のボタンの文言 ' + t + '（進む先 ' + nextName + '）');
-          if (c === 'continue' && !has(t, nextName + 'へ進む')) err(tag + ' 進むのボタンの文言 ' + t + '（進む先 ' + nextName + '）');
+          // 高校・大学の指名漏れは「<進む先>へ進む」。高卒社会人の3・4年目（M9）は同じ段階の次の年へ「続ける（社会人N年目へ）」（nextRoute は null、nextYear がある）
+          if (c === 'continue') {
+            const wantText = pend.nextRoute ? nextName + 'へ進む' : '社会人' + pend.nextYear + '年目へ';
+            if (!has(t, wantText)) err(tag + ' 進むのボタンの文言 ' + t + '（期待 ' + wantText + '）');
+          }
           if (c === 'join' && !has(t, '入団する')) err(tag + ' 入団のボタンの文言 ' + t);
           if (c === 'retire' && !has(t, 'やめる')) err(tag + ' やめるのボタンの文言 ' + t);
         });
@@ -303,7 +307,10 @@
         count(stat.choices, 'show:' + pend.options.join('/'));
       } else {
         if (btns.length) err(tag + ' 選択のない社会人のドラフトに選択のボタン');
-        if (!has(text, d.drafted ? '入団決定' : '現役引退')) err(tag + ' 社会人の結果（' + (d.drafted ? '入団決定' : '現役引退') + '）が出ていない');
+        // M9：社会人の指名漏れは、戦力外（ending.reason === 'released'。「戦力外で引退」）か、指名されずに引退（「現役引退」）
+        const released = !d.drafted && !!ctx.state.ending && ctx.state.ending.reason === 'released';
+        const wantEnd = d.drafted ? '入団決定' : released ? '戦力外で引退' : '現役引退';
+        if (!has(text, wantEnd)) err(tag + ' 社会人の結果（' + wantEnd + '）が出ていない');
         count(stat.choices, 'show:auto-' + (d.drafted ? 'join' : 'retire'));
       }
       count(stat.draftResult, d.drafted ? String(d.rank) : 'miss');
@@ -553,10 +560,12 @@
         const offers = $$('[data-offer]', app());
         const pick = (plan && offers.find((n) => n.getAttribute('data-type') === plan)) || offers[g % offers.length];
         if (pick) pick.click();
+        // U8：立場の確率が低い進学先は決めるボタンが2回押し。2回押しの間（0.3秒）を待たずに進める
+        if (pick && ui.schoolConfirm) ui.schoolConfirm.release();
       }
       if (screen === 'play') {
         if (ui.playFx && ui.playFx.skip) ui.playFx.skip();
-        const spin = $('.play__board[data-action="spin"]', app());
+        const spin = $('.play__spin[data-action="spin"]', app());
         if (spin) { spin.click(); clicks++; if (ui.playFx && ui.playFx.skip) ui.playFx.skip(); continue; }
       }
       const prim = $('[data-primary]', app());
