@@ -7,6 +7,7 @@
 // ここに載せるのは M5 のバランス調整（T-501）で動かさない数値だけ。調整で動かす数値（ゾーンに入る確率、
 // モードの倍率、学校の表、ドラフトのラインなど）は固定しない。
 // 企画書の文言が変わったときに気づけるよう、根拠の文言が企画書にあることも確かめる。
+// 探す文言は、値を含む最小限の部分にする（企画書の言い回しの小さな変更では落ちず、値が変われば落ちる。T-311）。
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
@@ -22,13 +23,13 @@ const get = (obj, dotted) => dotted.split('.').reduce((o, k) => (o === undefined
 // [config のパス, 企画書の値, 企画書の節, 企画書の文言（この文字列が企画書にある）]
 const FIXED = [
   ['zone.continueProb', 0.5, '基本ゲームループ ＞ ドパゾーン', '翌年も50%で続き'],
-  ['abilities.talent.doubleOrBetterMult', 1.3, '特殊能力 ＞ 一覧（〇〇の才）', 'その能力の二塁打以上の確率が1.3倍'],
-  ['abilities.rare.practiceDemon.missMult', 0.5, '特殊能力 ＞ 一覧（練習の鬼）', '| 練習の鬼 | 空振りの確率が半分 |'],
-  ['abilities.minus.injuryProne.yearlyProb', 0.05, '特殊能力 ＞ 一覧（ケガがち）', '| ケガがち | 毎年5%で、その年の全リールが空振り |'],
+  ['abilities.talent.doubleOrBetterMult', 1.3, '特殊能力 ＞ 一覧（〇〇の才）', '二塁打以上の確率が1.3倍'],
+  ['abilities.rare.practiceDemon.missMult', 0.5, '特殊能力 ＞ 一覧（練習の鬼）', '| 練習の鬼 | 空振りの確率が半分'],
+  ['abilities.minus.injuryProne.yearlyProb', 0.05, '特殊能力 ＞ 一覧（ケガがち）', '| ケガがち | 毎年5%で'],
   ['startingAbilities.talentProb', 0.3, '選手作成 ＞ 最初から持つ特殊能力', '30%で通常の特殊能力を1つ'],
   ['startingAbilities.minusProb', 0.1, '選手作成 ＞ 最初から持つ特殊能力', '10%でマイナス能力を1つ'],
-  // 企画書は「どちらになるかは抽選」とだけ書く。config は仮に等確率（50%）とした（config.js のコメント）
-  ['player.pitcherPowerStyleProb', 0.5, '選手作成 ＞ 初期能力（投手は速球派か技巧派）', 'どちらになるかは抽選'],
+  // T-502 で企画書に値が入った（「どちらになるかは50%ずつの抽選」）
+  ['player.pitcherPowerStyleProb', 0.5, '選手作成 ＞ 初期能力（投手は速球派か技巧派）', '50%ずつの抽選'],
 ];
 
 for (const [key, value, section, phrase] of FIXED) {
