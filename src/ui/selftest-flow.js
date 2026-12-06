@@ -128,6 +128,10 @@
         if (notice) bad.push(name + ' エラー表示: ' + notice.textContent);
         var banned = ui.selftestBannedWords(root);
         if (banned.length) bad.push(name + ' に「' + banned.join('・') + '」が出ている');
+        // 1年目が始まったあと（チームメイトを決めたあと）の遊んでいる画面に「‹」を置かない（M8、D-070）
+        var st = ui.game.state;
+        var starting = !st || (ui.selftestStartPhases || []).indexOf(st.phase) >= 0;
+        if (!starting && SIDE_SCREENS.indexOf(name) < 0 && name !== 'title' && root.querySelector('[data-action="back"]')) bad.push(name + '（' + st.phase + '）に「‹」がある');
       }
 
       var clicks = 0;

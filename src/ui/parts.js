@@ -265,7 +265,7 @@
     var span = el('span', { class: 'ball' + (extraClass ? ' ' + extraClass : ''), 'aria-hidden': label ? null : 'true' });
     span.innerHTML =
       '<svg viewBox="0 0 100 100"' + (label ? ' role="img" aria-label="' + label + '"' : '') + '>' +
-      '<circle cx="50" cy="50" r="46" fill="#fbfbf7" stroke="#d9d6cc" stroke-width="3"/>' +
+      '<circle cx="50" cy="50" r="46" fill="#fbfbf7" stroke="#c2bdae" stroke-width="3"/>' +
       '<path d="M22 16 C38 34 38 66 22 84" fill="none" stroke="#e0464b" stroke-width="4" stroke-dasharray="6 5"/>' +
       '<path d="M78 16 C62 34 62 66 78 84" fill="none" stroke="#e0464b" stroke-width="4" stroke-dasharray="6 5"/>' +
       '</svg>';

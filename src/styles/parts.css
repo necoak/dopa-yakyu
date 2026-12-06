@@ -1,18 +1,21 @@
 /* 共通の部品：見出し、本文、下のボタン列、カード、ランク、能力の一覧、特殊能力の札、★、出来事の文 */
 :root {
-  --rank-S: #ffcf3f;
-  --rank-A: #ff6b6b;
-  --rank-B: #ff9f43;
-  --rank-C: #f6e05e;
-  --rank-D: #7bd88f;
-  --rank-E: #4fd1c5;
-  --rank-F: #63a4ff;
-  --rank-G: #8a97b3;
+  /* ランクの塗り（文字は濃い色）。明るい地でも形が見えるよう、色を濃いめにして細い縁を付ける */
+  --rank-S: #ffc229;
+  --rank-A: #ff5c5c;
+  --rank-B: #ff9330;
+  --rank-C: #f5d02a;
+  --rank-D: #5fcf78;
+  --rank-E: #2ec4b6;
+  --rank-F: #4c94ff;
+  --rank-G: #9aa5bd;
 
-  --c-talent: #63a4ff;
-  --c-rare: #ffcf3f;
-  --c-minus: #ff6b6b;
-  --c-zone: #b44dff;
+  /* 文字に使う色（白・空色の地で 4.5:1 以上） */
+  --c-talent: #1f5fc8;
+  --c-rare: #8a4600;
+  --c-minus: #b81f2a;
+  --c-zone: #8a35d6;
+  --c-gain: #08562a;
 }
 
 /* ---- 画面の骨組み：head / body / foot ---- */
@@ -89,6 +92,7 @@
   border-radius: var(--radius);
   background: var(--c-surface);
   color: var(--c-text);
+  box-shadow: var(--c-shadow);
   text-align: left;
   font: inherit;
 }
@@ -101,7 +105,7 @@ button.card {
 button.card[aria-pressed="true"] {
   border-color: var(--c-accent);
   background: var(--c-surface-2);
-  box-shadow: 0 0 0 3px rgba(255, 207, 63, 0.2);
+  box-shadow: 0 0 0 3px rgba(255, 194, 41, 0.45);
 }
 
 .icon-btn {
@@ -112,6 +116,7 @@ button.card[aria-pressed="true"] {
   border-radius: 50%;
   background: var(--c-surface);
   color: var(--c-text);
+  box-shadow: inset 0 0 0 1px var(--c-line);
   font-size: 26px;
   line-height: 1;
   cursor: pointer;
@@ -154,8 +159,10 @@ button.card[aria-pressed="true"] {
   margin: 0;
   padding: 10px 12px;
   border-radius: 10px;
-  background: #5a1b25;
-  color: #ffd9de;
+  background: #fde4e6;
+  border: 1px solid rgba(200, 38, 47, 0.45);
+  color: #8a1520;
+  box-shadow: 0 4px 12px rgba(20, 50, 90, 0.18);
   font-size: 14px;
 }
 
@@ -173,9 +180,10 @@ button.card[aria-pressed="true"] {
   line-height: 1;
   color: #10131c;
   background: var(--rank-G);
+  box-shadow: inset 0 0 0 1px rgba(16, 19, 28, 0.16);
 }
 
-.rank--S { background: linear-gradient(135deg, #fff2a8, var(--rank-S) 60%, #ff9f1c); }
+.rank--S { background: linear-gradient(135deg, #fff2a8, var(--rank-S) 55%, #ff9f1c); box-shadow: inset 0 0 0 1px rgba(140, 80, 0, 0.45), 0 0 6px rgba(255, 170, 20, 0.55); }
 .rank--A { background: var(--rank-A); }
 .rank--B { background: var(--rank-B); }
 .rank--C { background: var(--rank-C); }
@@ -208,7 +216,7 @@ button.card[aria-pressed="true"] {
   min-width: 0;
   padding: 4px 8px;
   border-radius: 8px;
-  background: rgba(255, 255, 255, 0.05);
+  background: var(--c-tint);
   font-size: 14px;
 }
 
@@ -240,7 +248,7 @@ button.card[aria-pressed="true"] {
 
 .stat__gain {
   font-size: 12px;
-  color: var(--rank-D);
+  color: var(--c-gain);
 }
 
 .stats--compact .stat {
@@ -268,7 +276,7 @@ button.card[aria-pressed="true"] {
 }
 
 .chip--talent { color: var(--c-talent); }
-.chip--rare { color: var(--c-rare); }
+.chip--rare { color: var(--c-rare); background: rgba(255, 194, 41, 0.16); }
 .chip--minus { color: var(--c-minus); }
 .chip--none { color: var(--c-text-dim); border-style: dashed; }
 
@@ -294,7 +302,7 @@ button.card[aria-pressed="true"] {
   border-radius: 6px;
   font-size: 12px;
   font-weight: 700;
-  background: rgba(255, 255, 255, 0.1);
+  background: var(--c-tint-2);
   color: var(--c-text-dim);
   white-space: nowrap;
 }
@@ -313,7 +321,7 @@ button.card[aria-pressed="true"] {
   margin: 4px auto 0;
 }
 
-.tag--gold { background: var(--c-accent); color: #2a1a00; }
+.tag--gold { background: var(--c-gold); color: #2a1a00; }
 .tag--minus { background: var(--c-minus); color: #fff; }
 .tag--mode { flex: 0 0 auto; }
 
@@ -327,6 +335,7 @@ button.card[aria-pressed="true"] {
   padding: 8px 12px;
   border-radius: var(--radius);
   background: var(--c-surface);
+  box-shadow: var(--c-shadow);
 }
 
 .status__grade {
@@ -401,7 +410,7 @@ button.card[aria-pressed="true"] {
 
 .announce--win .announce__big {
   color: var(--c-accent);
-  text-shadow: 0 3px 0 #b37400;
+  text-shadow: 0 3px 0 rgba(255, 194, 41, 0.55);
 }
 
 .announce--lose .announce__big {
@@ -513,13 +522,14 @@ button.card[aria-pressed="true"] {
   border-radius: 10px;
   background: var(--c-surface);
   color: var(--c-text-dim);
+  box-shadow: inset 0 0 0 1px var(--c-line);
   font-size: 13px;
   font-weight: 700;
   cursor: pointer;
 }
 
 .seg__btn[aria-pressed="true"] {
-  background: var(--c-accent);
+  background: var(--c-gold);
   color: #2a1a00;
 }
 
@@ -567,9 +577,9 @@ button.card[aria-pressed="true"] {
   white-space: nowrap;
 }
 
-.mode-mark--easy { background: #2f9e5a; color: #fff; }
+.mode-mark--easy { background: var(--c-field); color: #fff; }
 .mode-mark--veryEasy { background: var(--c-zone); color: #fff; }
-.mini-tag--gold { background: var(--c-accent); color: #2a1a00; }
+.mini-tag--gold { background: var(--c-gold); color: #2a1a00; }
 
 /* ---- 入力欄の行（ラベルと文字数） ---- */
 .field__row {

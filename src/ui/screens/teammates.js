@@ -1,32 +1,43 @@
-// チームメイト選択。保存した選手のカード（評価ランク、特殊能力、1人あたりの成長ボーナス、作成モードの印）から
-// 最大 pending.max 人。同じ選手を何人分でも選べる（docs/api.md 5節）。選ばずに始めてもよい。
-// 評価とボーナスの合計はエンジンの補助関数（teammateEval、teammateBonusTotal）で求め、UI は計算しない。
-// 操作：カードを押すと空いている枠に入る。上の枠を押すとその枠から外す。
+// チームメイト選択。保存した選手のカード（評価ランク、特殊能力、自分とのポジションの相性と相性をかけた成長ボーナス、
+// 作成モードの印）から最大 pending.max 人。同じ選手は1つの枠にだけ入る（D-067。選んだカードはもう選べない）。選ばずに始めてもよい。
+// 評価・相性・ボーナスの合計はエンジンの補助関数（teammateEval、teammateMatch、teammateBonusTotalFor）で求め、UI は倍率を計算しない。
+// 操作：カードを押すと空いている枠に入る。上の枠を押すとその枠から外れ、そのカードをまた選べる。
+// 左上の「‹」は抽選の結果へ戻る（エンジンは動かさない。create 画面を演出なしの止まった形で出す。D-070・D-071）。
 (function () {
   'use strict';
   var Dopa = globalThis.Dopa;
   var ui = Dopa.ui;
   var el = ui.el;
 
+  var HINT = 'カードを押すと枠に入ります（同じ選手は1枠だけ）';
+
   // 名鑑に残るのは入団した選手だけ（D-053）。順位は「〇位」だけ（D-055・D-057）
+  // 投手は型（速球派・技巧派）も添える（どちらも同じポジション。D-068）
   function playerMeta(p) {
-    return ui.positionLabel(p.position) + '・' + Dopa.view.routeLabel(p.route, true) + ' ' + Dopa.view.draftRankLabel(p.draftRank);
+    var style = p.pitcherStyle && Dopa.config.player.pitcherStyles[p.pitcherStyle];
+    return ui.positionLabel(p.position) + (style ? '（' + style.label + '）' : '') + '・' + Dopa.view.routeLabel(p.route, true) + ' ' + Dopa.view.draftRankLabel(p.draftRank);
   }
 
   ui.registerScreen('teammates', {
     render: function (root, ctx) {
-      if (!ctx.state || !ctx.state.pending) return ui.show('title');
+      if (!ctx.state || !ctx.state.pending || !ctx.state.player) return ui.show('title');
+      var me = ctx.state.player;
       var max = ctx.state.pending.max;
       var cap = Dopa.config.teammates.bonusCap;
       var players = Dopa.view.sortPlayers(ctx.players || [], 'eval');
       var evals = {};
-      players.forEach(function (p) { evals[p.id] = Dopa.engine.teammateEval(p); });
+      var matches = {};
       var byId = {};
-      players.forEach(function (p) { byId[p.id] = p; });
+      players.forEach(function (p) {
+        evals[p.id] = Dopa.engine.teammateEval(p);
+        matches[p.id] = Dopa.engine.teammateMatch(me, p);
+        byId[p.id] = p;
+      });
 
-      var picked = []; // 選んだ選手の id（同じ id が何度入ってもよい）
+      var picked = []; // 選んだ選手の id（同じ id は1つだけ）
       (ctx.initialPicks || []).forEach(function (i) {
-        if (players[i] && picked.length < max) picked.push(players[i].id);
+        var p = players[i];
+        if (p && picked.length < max && picked.indexOf(p.id) < 0) picked.push(p.id);
       });
       var busy = false;
 
@@ -62,21 +73,24 @@
       ]);
       var hint = el('p', { class: 'tm__hint', 'aria-live': 'polite' });
 
+      function warn(text) {
+        hint.textContent = text;
+        hint.classList.add('tm__hint--warn');
+      }
+
       // ---- カード ----
       var cards = players.map(function (p) {
         var ev = evals[p.id];
-        var countBadge = el('span', { class: 'pcard__count' });
+        var m = matches[p.id];
         var card = el('button', {
-          class: 'card pcard pcard--pick',
+          class: 'card pcard pcard--pick pcard--' + m.type,
           type: 'button',
           'data-player': p.id,
+          'data-match': m.type,
           'aria-pressed': 'false',
           onclick: function () {
-            if (picked.length >= max) {
-              hint.textContent = max + '人までです。外すときは上の枠を押してください';
-              hint.classList.add('tm__hint--warn');
-              return;
-            }
+            if (picked.indexOf(p.id) >= 0) return warn('選んだ選手です。外すときは上の枠を押してください');
+            if (picked.length >= max) return warn(max + '人までです。外すときは上の枠を押してください');
             picked.push(p.id);
             update();
           },
@@ -92,14 +106,15 @@
               p.genius ? el('span', { class: 'mini-tag mini-tag--gold', text: '天才型' }) : null,
             ]),
             el('span', { class: 'pcard__meta', text: playerMeta(p) }),
+            el('span', { class: 'pcard__match', 'data-match': m.type, 'data-nowrap': true, text: Dopa.view.teammateMatchLabel(m.type) }),
             ui.abilityChips(p.abilities, { emptyText: '特殊能力なし' }),
           ]),
           el('span', { class: 'pcard__side' }, [
-            el('span', { class: 'pcard__bonus', text: ui.plusPct(ev.bonus) }),
-            countBadge,
+            el('span', { class: 'pcard__bonus', 'data-nowrap': true, text: Dopa.view.bonusText(m.bonus) }),
+            el('span', { class: 'pcard__base', 'data-nowrap': true, text: '基本' + Dopa.view.bonusText(m.baseBonus) }),
+            el('span', { class: 'pcard__picked', 'data-nowrap': true, text: '選択中' }),
           ]),
         ]);
-        card._count = countBadge;
         return card;
       });
 
@@ -126,19 +141,25 @@
           }
         });
         cards.forEach(function (c) {
-          var n = picked.filter(function (id) { return id === c.getAttribute('data-player'); }).length;
-          c.setAttribute('aria-pressed', String(n > 0));
-          c._count.textContent = n > 0 ? '×' + n : '';
-          c.classList.toggle('pcard--full', picked.length >= max && n === 0);
+          var on = picked.indexOf(c.getAttribute('data-player')) >= 0;
+          c.setAttribute('aria-pressed', String(on));
+          if (on) {
+            c.setAttribute('aria-disabled', 'true');
+            c.setAttribute('data-picked', '');
+          } else {
+            c.removeAttribute('aria-disabled');
+            c.removeAttribute('data-picked');
+          }
+          c.classList.toggle('pcard--full', picked.length >= max && !on);
         });
         var chosen = picked.map(function (id) { return byId[id]; });
-        var total = Dopa.engine.teammateBonusTotal(chosen);
-        totalValue.textContent = ui.plusPct(total);
+        var total = Dopa.engine.teammateBonusTotalFor(me, chosen);
+        totalValue.textContent = Dopa.view.bonusText(total);
         meterFill.style.width = Math.min(100, cap > 0 ? (total / cap) * 100 : 0) + '%';
         bonus.classList.toggle('bonus--cap', cap > 0 && total >= cap);
         totalNote.textContent = cap > 0 && total >= cap ? '上限 ' + ui.pct(cap) + ' に達しています' : '上限 ' + ui.pct(cap);
         hint.classList.remove('tm__hint--warn');
-        hint.textContent = picked.length >= max ? '枠がいっぱいです。押すと外せます' : 'カードを押すと枠に入ります（同じ選手を何人分でも）';
+        hint.textContent = picked.length >= max ? '枠がいっぱいです。押すと外せます' : HINT;
         submit.textContent = picked.length ? picked.length + '人と始める' : 'ひとりで始める';
       }
       update();
@@ -167,9 +188,15 @@
         ]);
       }
 
+      // 「‹」：抽選の結果へ（state は同じ。演出と音はくり返さない）
+      function back() {
+        if (busy) return;
+        ui.show('create', ui.context({ still: true }));
+      }
+
       root.appendChild(
         el('section', { class: 'screen teammates' }, [
-          ui.head('チームメイトを選ぶ', '最大' + max + '人。選ばなくても始められます'),
+          ui.head('チームメイトを選ぶ', '自分は' + ui.positionLabel(me.position) + '。同じポジションほど効く', { back: back }),
           body,
           ui.foot([submit]),
         ]),
@@ -198,8 +225,55 @@
     return out;
   }
 
+  // 守備位置を決めた見本の選手（M8 の相性の見本）。specs の1つずつについて、seed を1つずつずらして
+  // 入団で終わった選手を探す（seed が違うので id も違う）。
+  // spec：{ position, mode, style（投手の型）, minBonus・maxBonus（相性の前の値の下限・上限〔未満〕） }
+  function samplesFor(seed, specs) {
+    var modes = Object.keys(Dopa.config.modes);
+    var cursor = seed >>> 0;
+    var out = [];
+    specs.forEach(function (spec, n) {
+      for (var g = 0; g < SAMPLE_GUARD; g++) {
+        var i = cursor++;
+        var r = Dopa.sim.playOne({ seed: i, now: i + 1, mode: spec.mode || modes[n % modes.length], policy: 'smart', position: spec.position });
+        var s = r.saved;
+        if (!s) continue;
+        if (spec.style && s.pitcherStyle !== spec.style) continue;
+        var base = Dopa.engine.teammateEval(s).bonus;
+        if (spec.minBonus && base < spec.minBonus) continue;
+        if (spec.maxBonus && base >= spec.maxBonus) continue;
+        var p = JSON.parse(JSON.stringify(s));
+        p.name = SAMPLE_NAMES[n % SAMPLE_NAMES.length];
+        out.push(p);
+        return;
+      }
+    });
+    return out;
+  }
+
+  // 自分の守備位置を決めて作り直した、チームメイト選択の局面（選手作成の仮の状態から createPlayer を送る）
+  function meAs(seed, position) {
+    var f = Dopa.fixtures.forScreen('create', seed);
+    var r = Dopa.engine.step(f.state, { type: 'createPlayer', name: 'ドパ太郎', position: position });
+    ui.game = { state: r.state, events: r.events };
+  }
+
+  // 並べたカードの番号（評価順）で選ぶ（ids の選手を枠に入れる）
+  function picksOf(players, ids) {
+    var sorted = Dopa.view.sortPlayers(players, 'eval');
+    return ids.map(function (id) {
+      for (var i = 0; i < sorted.length; i++) if (sorted[i].id === id) return i;
+      return -1;
+    });
+  }
+
   function seedOf(params) {
     return params.seed === null || params.seed === undefined ? 1 : params.seed;
+  }
+
+  function withPlayers(players, picks) {
+    ui.setPlayers(players);
+    return { players: players, initialPicks: picks || [] };
   }
 
   // 保存した選手が0人
@@ -217,18 +291,63 @@
     return { players: [] };
   });
 
-  // 3人を選んだ形（同じ選手を2人分）
+  // 3人を選んだ形（3人とも別の選手。選んだカードはもう選べない形。D-067）
   ui.registerPreset('teammates', 'picked', function (params) {
-    var players = samples(seedOf(params), 5);
-    ui.setPlayers(players);
-    return { players: players, initialPicks: [0, 0, 2] };
+    return withPlayers(samples(seedOf(params), 5), [0, 1, 3]);
+  });
+
+  // 自分が野手（遊撃手）。候補に同じ守備位置・別の守備位置・投手の選手がそろう（相性ごとの倍率とかけたあとのボーナス）
+  var ME_BATTER = 'short';
+  ui.registerPreset('teammates', 'match-batter', function (params) {
+    var seed = seedOf(params);
+    meAs(seed, ME_BATTER);
+    var players = samplesFor(seed, [
+      { position: ME_BATTER },
+      { position: 'outfield' },
+      { position: 'pitcher' },
+      { position: ME_BATTER },
+      { position: 'catcher' },
+      { position: 'pitcher' },
+    ]);
+    return withPlayers(players, [0]);
+  });
+
+  // 自分が投手。候補に速球派と技巧派の投手（どちらも同じポジション）と野手
+  ui.registerPreset('teammates', 'match-pitcher', function (params) {
+    var seed = seedOf(params);
+    meAs(seed, 'pitcher');
+    var players = samplesFor(seed, [
+      { position: 'pitcher', style: 'power' },
+      { position: 'pitcher', style: 'finesse' },
+      { position: 'first' },
+      { position: 'outfield' },
+      { position: 'pitcher' },
+    ]);
+    return withPlayers(players, [0]);
+  });
+
+  // 同じポジションの評価の高い選手を3人選び、合計が上限に達した形（かける前の和は上限の手前でも、かけたあとで上限）
+  var CAP_POSITION = 'outfield';
+  ui.registerPreset('teammates', 'cap', function (params) {
+    var seed = seedOf(params);
+    meAs(seed, CAP_POSITION);
+    // 3人そろうと相性をかけたあとで上限に届き、かける前の和は上限の手前になる1人あたりの値の範囲
+    // （下限 = 上限 ÷ 人数 ÷ 同じポジションの倍率、上限 = 上限 ÷ 人数。見本の選手を探す条件だけに使う）
+    var T = Dopa.config.teammates;
+    var each = { position: CAP_POSITION, mode: 'normal', minBonus: T.bonusCap / T.maxCount / T.positionMatch.same.mult, maxBonus: T.bonusCap / T.maxCount };
+    var players = samplesFor(seed, [
+      each,
+      each,
+      each,
+      { position: 'pitcher' },
+      { position: 'second' },
+    ]);
+    return withPlayers(players, picksOf(players, players.slice(0, 3).map(function (p) { return p.id; })));
   });
 
   // 保存した選手が多い（20人）
   var MANY = 20;
   ui.registerPreset('teammates', 'many', function (params) {
-    var players = samples(seedOf(params), MANY);
-    ui.setPlayers(players);
-    return { players: players, initialPicks: [1] };
+    return withPlayers(samples(seedOf(params), MANY), [1]);
   });
 })();
