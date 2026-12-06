@@ -648,6 +648,7 @@ UI は `?screen=X&seed=N` で開いたら、`Dopa.fixtures.forScreen(X, N)` の�
 | `Dopa.ui.playFx.freezeTime(timeline, name)` | 見本で止める時刻。`name` は `'spin'`（全部回っている）・`'partial'`（左上から半分止まった直後）・`'hold'`（一番上の溜めの途中）・`'landed'`（全部止まった）・`'flash'`（一番上の本塁打以上が止まった直後）・`'zone'`（止まりきった時刻。ゾーンの帯を止めたまま出す）。合わない（溜めるリールがないのに `'hold'` など）なら null |
 | `Dopa.ui.playFx.landingEffect(outcomeId)` | 止まった役の効果 `{ flash, sound }`。役の並び（`config.slot.outcomes`）と `homeRunOrBetterFrom` だけで決め、役の id を直書きしない。本塁打以上の先頭は `flash`・`sound` とも `'homeRun'`、それより上は `'grandSlam'`。それ以外は `flash: null`、溜めのある役（三塁打）は `sound: 'bigStop'`、ほかは `'stop'`。同じフレームで止まったリールのうち一番上の役の効果を出す |
 | `Dopa.ui.playFx.zoneEvent(events)` | events のうち最後の `zone` イベント（なければ null） |
+| `Dopa.ui.playFx.ZONE_BANNER_MS` | ドパゾーンの帯を出す長さ（ミリ秒）。`{ normal, reduce }` のそれぞれ `{ enter, continue, end }`（T-404。動きを減らす設定の自己テストが読む） |
 
 ### DOM の目印
 
@@ -704,7 +705,8 @@ UI は `?screen=X&seed=N` で開いたら、`Dopa.fixtures.forScreen(X, N)` の�
 | `.reel[data-fx]` | `'spin'`（回っている）／`'hold'`（溜めている）／`'land'`（止まった） |
 | `.reel[data-fx-level]` | そのリールの溜めの段階（1以上のときだけ） |
 | `.reel > .reel__roll` | 回る絵柄の帯（`aria-hidden`、`[data-allow-overflow]`）。止まると外す。回っている間は役の絵柄・役名・伸び・印を CSS で隠す |
-| `.pstat[data-fx]` | 画面下の能力の行。`'wait'`（そのリールが止まるまで伸びと UP を見せない）→ `'land'` |
+| `.pstat[data-fx]` | 画面下の能力の行。`'wait'`（そのリールが止まるまで伸びと UP を見せない）→ `'land'`。`'wait'` の間は、数値・km/h・ランクの文字を伸びる前の値（spin イベントの `r.before`）にし、止まったら描いたときの値（伸びたあと）に戻す（D-046、T-404） |
+| `.phud__overall` | 上の帯の総合（ランク `.rank` と数値 `.phud__overall-value`）。回っている（`spin`／`hold` の）リールが1本でもある間は、伸びる前の総合（state の能力のうち、スピンした能力だけ `r.before` にして `Dopa.view.overall` で求める）にし、全リールが止まったら描いたときの総合（伸びたあと）に戻す。早送り・画面を離れたとき・動きを減らす設定でも、終わりは伸びたあと（D-049、T-404） |
 | `.zone-banner[data-zone-banner]` | 止まりきったあと台の上に短く出すドパゾーンの帯（`enter`：突入！／`continue`：継続 N年目／`end`：終了）。`.zone-banner-layer`（台と同じ大きさ、`aria-hidden`、タップを止めない）の中。見本で止めているときは `[data-held]` |
 | `.fx-flash[data-fx-flash]` | 画面全体の光（`homeRun`／`grandSlam`／`champion`）。`position: fixed`・`pointer-events: none`・`aria-hidden`、同時に1枚まで（新しい光で置き換える）。`[data-held]` は見本で止めた光、`[data-soft]` は動きを減らす設定（弱く短く、点滅しない） |
 | `button.sound-toggle[data-action="sound"]` | タイトルの右上の効果音のオン・オフ。`aria-pressed="true"` が音あり |
@@ -727,6 +729,67 @@ UI は `?screen=X&seed=N` で開いたら、`Dopa.fixtures.forScreen(X, N)` の�
 | `Dopa.ui.sound.muted()`／`setMuted(value, storage?)` | 音を消す設定。起動時に `readPref('sound')` が `'off'` なら消す。`setMuted` は `writePref('sound', 'off'／'on', storage)` で書き、書けたら true。音を戻す操作の中では AudioContext を作って `toggle` を鳴らす |
 | `Dopa.ui.sound.toggleButton()` | 上の `button.sound-toggle` を作る |
 | `Dopa.ui.sound.ready()`／`reset()` | AudioContext があるか／手放す（自己テスト用） |
+
+### 画面の演出（M4、T-403・T-404）
+
+天才型・レギュラー発表・貧乏校の当たり年と外れ年・大会の勝ち上がりと全国優勝・ドラフト会議・段階のまとめ（成長型の判明、ひらめき・克服・継承）の演出は `src/ui/beats.js`（`Dopa.ui.beats`、見た目は `src/styles/beats.css`）。プレイ画面のリール（`ui.playFx`）とは別の、拍（beat）を順に進める小さな時計で、規則は持たない。結果はエンジンのイベントで決まっていて、画面は演出なしの見た目を描き終えてから `ui.beats.start` を呼ぶ。描いた要素を拍の時刻に順に見せるので、演出なしで描いた見た目がそのまま終わりの見た目になる。
+
+| 名前 | 中身 |
+| --- | --- |
+| `Dopa.ui.beats.start(section, beats, ctx, settle?)` | 演出を始め、後片付けの関数（`stop`）を返す（画面の `render` の戻り値にする。画面を離れると時計が止まり `ui.screenBusy` も外れる）。`beats` は `[{ name, at, tag, sound, level, fx, flash, vib, reveal, climax, fn }]`：`at` は始まりからのミリ秒、`sound`・`level` は `ui.sound.play`、`fx` は `ui.fx.celebrate` の名前（`fx` があれば `flash`・`vib`・`sound` は使わない）、`reveal` はその拍で `[data-fx-shown]` を付ける、`climax` は山場の拍、`fn` はその拍で呼ぶ見た目の処理。時刻 0 の拍はその場で当てる。最後の拍から `settle`（既定 `SETTLE`）ミリ秒で終わる。動きを減らす設定では時刻を `REDUCE` 倍にする。終わるまで `ui.screenBusy` にその Promise を置く。同時に動くのは1つだけ（新しく始めると前のものを止める）。`section` か `beats` がなければ null |
+| `Dopa.ui.beats.skip()` | 動いている演出を早送りする（残りの拍をすぐ当てて終わりの見た目にする）。光・振動・音は出さない（D-050）。長押しの早送りと自己テストが使う。動いていない・見本で止めているときは false |
+| `Dopa.ui.beats.running()` | 演出が動いているか（見本で止めているときは false） |
+| `Dopa.ui.beats.mark(node, name, cls?)` | 要素に拍の印 `[data-fx-at=name]` を付け、`cls`（`'fx-gone fx-slam'` など）を class に足す。`node` を返す |
+| `Dopa.ui.beats.until(name, cls, children)` | 演出の間だけ、拍 `name` が来るまで出す要素（`[data-fx-until]`、描くときは `hidden`、`aria-hidden`） |
+| `Dopa.ui.beats.reel(labels, final, cls?)` | 大きなリール1本（`.breel`、`[data-allow-overflow]`）。`labels` を縦に並べた帯（`.breel__strip` の `.breel__item`）を窓の中で送る。描いたときは `final` 段目（`[data-final]`） |
+| `Dopa.ui.beats.reelTo(node, k)` | リールを k 段目に送る（CSS 変数 `--k` と `[data-k]`）。拍の `fn` から呼ぶ |
+| `Dopa.ui.beats.fromMarks(section, first, gap)` | `section` の中の `[data-fx-at]` から拍を作る。拍の名前は DOM の順（同じ名前は1つ）、時刻は `first + 番号 × gap`、音は最初の要素の `[data-fx-sound]`、tag は `[data-fx-tag]` |
+| `Dopa.ui.beats.summary(section, ctx)` | 段階のまとめ（進学先選択とドラフト会議の最初の画面）の演出。`fromMarks` で成長型の判明（`ui.stageEndSummary` の `.sum__reveal`、拍 `growth`）と出来事（`.sum__moment`、拍 `m0`, `m1`, …）を1つずつ出す。継承の行はチームメイトの顔と名前（`.sum__who`）を大きく出す |
+| `Dopa.ui.beats.REDUCE`・`SETTLE` | 動きを減らす設定の時刻の倍率（0.15）、最後の拍から終わるまでのミリ秒（600） |
+
+**DOM の目印**（`section` は画面の `.screen`）：
+
+| 目印 | 意味 |
+| --- | --- |
+| `section[data-beats]` | この仕組みの演出がある画面（プレイ画面の `.play[data-fx]` と見分ける） |
+| `section[data-fx]` | `'run'`（演出中）→ `'end'`（終わった・早送りした） |
+| `section[data-fx-beat]` | 最後に来た拍の名前 |
+| `section[data-fx-shown]` | `reveal` の拍が来たあと（と終わったあと）。背景など、結果で変わる見た目はそれまで出さない |
+| `section[data-fx-frozen]` | 見本で止めているとき、止めた拍の名前 |
+| `[data-fx-at="拍"]` | 演出中（`[data-fx="run"]`）は、その拍が来るまで隠す（visibility）。拍が来ると `[data-fx-on]` が付く |
+| `.fx-gone` | `[data-fx-at]` と一緒に付けると、拍が来るまで場所も取らない（display: none） |
+| `.fx-lit` | `[data-fx-at]` と一緒に付けると、隠さず「まだ点いていない」見た目にする（大会の道のり。見た目は各画面の CSS） |
+| `.fx-slam`／`.fx-fade`／`.fx-droop` | 拍が来て出てくるときの動き（ドンと出る／静かに出る／しょんぼり出る） |
+| `[data-fx-until="拍"]` | 演出の間だけ、その拍が来るまで出す（引っ張っている間の表示。終わると `hidden`） |
+| `[data-primary][data-fx-skip]` | 演出中の主ボタン。文字は「早送り」にする（次の画面の名前は結果を明かすため）。終わると元の文字に戻し、印を外す |
+
+**タップ**：演出中に画面（`section` の中）をタップすると、次へ進まず早送りする（その click は止める）。このとき、まだ来ていない `climax` の拍の光・振動・音は出す（D-050）。終わったあとのタップは今までどおり次へ進む。
+
+**見本**（13個。止めた拍は `ctx.fxFreeze` に拍の名前か tag を入れる。音・振動は出さず、その拍の光は止めて出す）：`create:fx-genius-charge`・`fx-genius-burst`（天才型の溜めと光った瞬間）、`regular:fx-drum`・`fx-luck`（レギュラー発表と貧乏校の年の発表の前）、`tournament:fx-climb`・`fx-top`・`fx-champion`・`fx-choke`（全国優勝の場面の勝ち上がり中・最上段に届いた瞬間・光った瞬間、本番に弱いで1段落ちた瞬間）、`draft:fx-wait`・`fx-hold`・`fx-pick`・`fx-miss`（3位以下の指名の場面の順位のリールを送っている最中・溜め・指名が出た瞬間、指名漏れの場面の溜め）、`school:fx-inherit`（段階のまとめの継承）。
+
+**長押しの早送り**（`src/ui/hold.js`、`Dopa.ui.hold`）：画面のどこかを長押しすると、動いている演出（`ui.playFx` と `ui.beats`）を `ui.playFx.skip()` と `ui.beats.skip()` で早送りする。見た目の操作だけで規則は持たない。
+
+| 名前 | 中身 |
+| --- | --- |
+| `Dopa.ui.hold.HOLD` | `{ ms: 350, slop: 10, swallowMs: 400 }`。`ms` 動かさずに押し続けると長押し、`slop` px を超えて動いたら長押しにしない、早送りしたあとに離したときの click を `swallowMs` の間捨てる（自己テストは `ms` を一時的に短くする） |
+| `Dopa.ui.hold.active()` | 長押しで早送りして印を出している間か |
+| `.hold-ff` | 長押しで早送りしている間、離すまで出す印「≫ 早送り」（`body` の直下、`position: fixed`、`aria-hidden`、タップを止めない） |
+
+- `window` に capture で `pointerdown`・`pointermove`・`pointerup`・`pointercancel`・`scroll`・`click`・`contextmenu` を聞く
+- 主ボタン以外（右ボタン・2本目の指、`isPrimary === false`）は見ない。`slop` を超える動き・スクロール・`pointercancel` で取り消す
+- `ms` たったときに演出が動いていなければ何もしない（印を出さず、続く click も捨てない）
+- 早送りしなかった押し方（短押し）は、続く click を捨てない（タップのまま）
+- 長押しで早送りした間と演出中は `contextmenu` を出さない。演出中の画面（`.screen[data-beats][data-fx="run"]`、`.play[data-fx="spin"]`）は文字選択と端末の長押しメニューを止める（CSS）
+
+**動きを減らす設定**（`prefers-reduced-motion: reduce`）：リールは `TIMING.reduce`、光は `softMs`、ドパゾーンの帯は `ZONE_BANNER_MS.reduce`、画面の演出は時刻を `REDUCE` 倍にする。CSS はすべての animation・transition を 1ms にし、遅れ（delay）を 0 にする（`base.css`）。自己テスト用の差し口（`src/ui/selftest-motion.js`）：
+
+| 名前 | 中身 |
+| --- | --- |
+| `Dopa.ui.forceMotion(mode)` | `matchMedia` の動きを減らす設定の問い合わせだけを `mode`（`'normal'`／`'reduce'`）に差し替える。戻す関数を返す |
+| `Dopa.ui.fxKind(root, screen, ctx)` | いまの画面の動く演出の種類。`'beats'`（`.screen[data-beats]` があり見本で止めていない）、`'play'`（プレイ画面で `ctx.fresh`、`fxFreeze` なし、リールがある）、なければ null |
+| `Dopa.ui.fxRestore(root, screen, ctx, kind, before?)` | 本当の設定で描き直して早送りし（`before` があれば描き直した直後に呼ぶ）、止まる動きと早送りで出た光・帯が落ち着いてから消す。Promise を返す（スクリーンショットは自己テストのあと） |
+
+自己テストの項目：「画面の演出（T-403：引っ張り・早送り・後片付け）」（`selftest-beats.js`）、「長押しの早送り（T-404）」（`hold.js`）、「動きを減らす設定で演出が短い（T-404）」（`selftest-motion.js`）。プレイ画面のリールの自己テスト（`play-fx.js`）は、回っている間の結果の隠し方を CSS が当たった見た目（`getComputedStyle`）で確かめ、D-046・D-049 の値も確かめる。
 
 ### 保存（`localStorage`、T-302・T-303）
 
@@ -924,3 +987,4 @@ M1 の各タスクで dev-engine が足す。名前はこのとおりにする�
 | 2026-12-05 | 13節：`Dopa.ui.nextStartSeed`（タイトルの「はじめる」の seed。`?seed=N` なら N, N+1, …、なければ null。D-043）、`selftestPlay` の「はじめる」は `nextStartSeed()` を使う。保存：`backupKeyOf`、`saveEmptyLines`、`saveStatus` の `backup`・`backupFailed`、`saveBackend.backup`、`memoryStorage` の `failSetKey`・`keys()`、`openStore` と `persistStore` の控えの手順（D-039：dropped>0 なら最初の上書きの前に元の文字列を `<key>.bak` に1回だけ書く。すでにあれば書かない。控えに失敗したら本体を上書きしない）、`saveProblems` の文、保存の見本（`roster:dropped-kept`・`roster:backupfail`・`result:over`・`create:badchar`）、自己テストの決まりに控えのキー。D-043 の「`?seed` 付きでは localStorage に保存しない」は T-406 で実装したら `usesBrowserStorage` の条件に追記する（T-309） | PM |
 | 2026-12-05 | 13節：T-406・T-401・T-402。保存：localStorage を使わない条件に `seed`（D-043）、`isSeedOnly`、`closeStore(reason)`、`saveStatus.reason` の `'seed'`、`saveStatus.backupOld` と知らせの文、`isPersisted` は `reason: 'seed'` で false、控えの手順の 2 で `backupOld`、設定 `prefKeyOf`・`prefStorage`・`readPref`・`writePref`（キー `dopadama.v1.sound`）。画面の土台：`playFx.onResult` の info に `signal`・`freeze`、`playFx.skip`・`running`・`TIMING`・`timeline`・`freezeTime`・`landingEffect`・`zoneEvent`、演出中の `ui.screenBusy`。新設「演出（M4）」：目印 `.play[data-fx][data-fx-hold][data-fx-frozen][data-zone-status][data-zone-fx]`、`.reel[data-fx][data-fx-level]`、`.reel__roll`、`.pstat[data-fx]`、`.zone-banner[data-zone-banner]`、`.fx-flash[data-fx-flash][data-held][data-soft]`、`button.sound-toggle`、見本 `play:fx-*` と `ctx.fxFreeze`、`ui.fx`（flash・vibrate・celebrate・clear・reduced・BIG）、`ui.sound`（NAMES・unlock・play・muted・setMuted・toggleButton・ready・reset） | PM |
 | 2026-12-05 | 14節：`stage2Plan` の `opts.nI9`（I9 の行は `max(nBig, nI9)` 人）、`tools/sim.mjs` の `--n-i9`。16節：`sim.cli.stage2.nI9: 500000`、★の決め方の規則と急成長新設の★を 3/2/1/2 から 3/3/2/2 に、`configPatches.reference` に D-045 の戻し（指名ライン 71/68/75/79、接待・超接待の補正 −10/−16、新設の練習1.2倍、新設の大会の確率、外れ年0.6倍）（T-501、D-045、D-047） | PM |
+| 2026-12-06 | 13節：T-403・T-404。画面の土台に `playFx.ZONE_BANNER_MS`。演出（M4）：`.pstat[data-fx="wait"]` の間は伸びる前の値（D-046）、`.phud__overall` は全リールが止まるまで伸びる前の総合（D-049）。新設「画面の演出（M4、T-403・T-404）」：`ui.beats`（start・skip・running・mark・until・reel・reelTo・fromMarks・summary・REDUCE・SETTLE）、目印 `section[data-beats][data-fx][data-fx-beat][data-fx-shown][data-fx-frozen]`・`[data-fx-at]`・`[data-fx-on]`・`.fx-gone`・`.fx-lit`・`.fx-slam`／`.fx-fade`／`.fx-droop`・`[data-fx-until]`・`[data-primary][data-fx-skip]`、演出中の主ボタンは「早送り」でタップは早送り、`climax` の光・振動・音はタップでは出し `skip()` では出さない（D-050）、見本13個、長押しの早送り `ui.hold`（HOLD 350ms・10px・400ms、`.hold-ff`）、動きを減らす設定と `ui.forceMotion`・`ui.fxKind`・`ui.fxRestore`、自己テストの項目 | PM |
