@@ -1,0 +1,152 @@
+// 自己テスト「全画面へ進める」（T-201・T-202 の完了条件）。?screen=title&selftest のときだけ動く。
+// タイトルから「はじめる」を押し、各画面の主ボタン（[data-primary]）を押し続けて結果カードまで進める。
+// そのあと名鑑・遊び方・検証の画面も開く。通った画面ごとに、横スクロールがないこと、
+// data-allow-scroll のない画面は縦に1画面に収まることを確かめる。終わったら元の状態に戻してタイトルを描き直す。
+// 押すのは画面のボタンだけ。行動を作るのは各画面（エンジンの step は画面から呼ばれる）。
+// ドラフトのあとの選択（M6）も主ボタンを押す：指名なら「入団する」、指名漏れなら「〇〇へ進む」（拒否・やめるは押さない）。
+// 社会人で指名漏れなら引退で終わる（保存しない）。opts.join を付けると、入団で終わるまで新しい1プレイで遊び直す
+(function () {
+  'use strict';
+  var Dopa = globalThis.Dopa;
+  var ui = Dopa.ui;
+
+  // 1プレイのうちに押すボタンの数の上限（最長18年に、各画面の「つぎへ」を足しても届かない数）
+  var MAX_CLICKS = 300;
+  // チームメイト選択で使う見本の選手の数
+  var SAMPLE_TEAMMATES = 2;
+  var SIDE_SCREENS = ['roster', 'howto', 'sim'];
+  // opts.join のとき、入団で終わるまで遊び直す回数の上限（通常モードの入団率は約3割。40回続けて引退する見込みは 1e-6 未満）
+  var JOIN_TRIES = 40;
+  // 画面に出してはいけない言葉（D-055：育成はない、D-057：球団名は出さない）
+  var BANNED_WORDS = ['育成', '球団'];
+  ui.selftestBannedWords = function (root) {
+    var text = (root || document.getElementById('app')).textContent;
+    return BANNED_WORDS.filter(function (w) { return text.indexOf(w) >= 0; });
+  };
+
+  function click(sel) {
+    var node = document.getElementById('app').querySelector(sel);
+    if (!node || node.disabled) return false;
+    node.click();
+    return true;
+  }
+  ui.selftestClick = click;
+
+  // タイトルから画面のボタンだけを押して、1プレイを結果カードまで進める（ほかの自己テストでも使う。selftest-save.js）。
+  // opts.name：選手作成で入れる名前。opts.pickTeammates(root)：チームメイト選択で押す（なければ先頭のカードを1枚）。
+  // opts.onStep()：画面が変わるたびに呼ぶ（測るため）。opts.join：入団で終わるまで遊び直す（引退は保存されないため）。
+  // 戻り値 { ok, clicks, error, tries }
+  ui.selftestPlay = function (opts) {
+    opts = opts || {};
+    if (!opts.join) return playOnce(opts);
+    var total = 0;
+    for (var t = 1; t <= JOIN_TRIES; t++) {
+      var r = playOnce(opts);
+      total += r.clicks;
+      if (!r.ok) return { ok: false, clicks: total, error: r.error, tries: t };
+      var st = ui.game.state;
+      if (st.ending && st.ending.type === 'joined') return { ok: true, clicks: total, error: null, tries: t };
+    }
+    return { ok: false, clicks: total, error: JOIN_TRIES + '回遊んでも入団で終わらない', tries: JOIN_TRIES };
+  };
+
+  function playOnce(opts) {
+    var clicks = 0;
+    var onStep = opts.onStep || function () {};
+    ui.show('title');
+    onStep();
+    if (!click('[data-action="start"]')) return { ok: false, clicks: 0, error: 'タイトルの「はじめる」が押せません' };
+    onStep();
+    while (ui.currentScreen() !== 'result' && clicks < MAX_CLICKS) {
+      var screen = ui.currentScreen();
+      var state = ui.game.state;
+      if (screen === 'create' && state.phase === 'create') {
+        var input = document.getElementById('create-name');
+        input.value = opts.name || 'テスト';
+        input.dispatchEvent(new Event('input'));
+        click('[data-position]');
+      } else if (screen === 'teammates') {
+        if (opts.pickTeammates) opts.pickTeammates(document.getElementById('app'));
+        else click('[data-player]');
+      } else if (screen === 'school') {
+        click('[data-offer]');
+      }
+      // プレイ画面の演出（T-401）が動いていれば早送りしてから押す（長押しの早送りと同じ口。演出の間はタップを受け付けない）
+      if (screen === 'play' && ui.playFx && typeof ui.playFx.skip === 'function') ui.playFx.skip();
+      // ほかの画面の演出（T-403、beats.js）も早送りしてから押す（演出中のタップは早送りになり、次へ進まない）。
+      // 押したあとも早送りし、測るのは終わりの見た目
+      ui.beats.skip();
+      // ドラフトのあとの選択は、早送りの直後の押下を受け付けない（D-059）。通しの操作では待たずに解く
+      if (ui.choiceGuard) ui.choiceGuard.release();
+      if (!click('[data-primary]')) return { ok: false, clicks: clicks, error: screen + ' で主ボタンが押せません' };
+      clicks++;
+      ui.beats.skip();
+      onStep();
+      var notice = document.getElementById('app').querySelector('.notice');
+      if (notice) return { ok: false, clicks: clicks, error: ui.currentScreen() + ' でエラー表示: ' + notice.textContent };
+    }
+    if (ui.currentScreen() !== 'result') return { ok: false, clicks: clicks, error: '結果カードまで進めませんでした（' + clicks + '回押した）' };
+    return { ok: true, clicks: clicks, error: null, tries: 1 };
+  }
+
+  ui.registerSelfTest(
+    '全画面へ進める',
+    function (ctx) {
+      var params = ctx.params || {};
+      var seed = params.seed === null || params.seed === undefined ? 1 : params.seed;
+      var html = document.documentElement;
+      var visited = [];
+      var bad = [];
+      var saved = { game: ui.game, store: ui.store, backend: ui.saveBackend, status: ui.saveStatus };
+
+      function measure() {
+        var name = ui.currentScreen();
+        if (visited.indexOf(name) < 0) visited.push(name);
+        var root = document.getElementById('app');
+        if (html.scrollWidth > window.innerWidth) bad.push(name + ' 横スクロール ' + html.scrollWidth);
+        if (!root.querySelector('[data-allow-scroll]')) {
+          var fit = ui.fitProblems(root);
+          if (fit.length) bad.push(name + ' 縦にはみ出し ' + fit[0] + (fit.length > 1 ? ' ほか' + (fit.length - 1) + '件' : ''));
+        }
+        var wrapped = ui.nowrapProblems ? ui.nowrapProblems(root) : [];
+        if (wrapped.length) bad.push(name + ' 1行の文字が折れた ' + wrapped[0]);
+        var notice = root.querySelector('.notice');
+        if (notice) bad.push(name + ' エラー表示: ' + notice.textContent);
+        var banned = ui.selftestBannedWords(root);
+        if (banned.length) bad.push(name + ' に「' + banned.join('・') + '」が出ている');
+      }
+
+      var clicks = 0;
+      var tries = 0;
+      try {
+        ui.setPlayers(Dopa.fixtures.samplePlayers(seed, SAMPLE_TEAMMATES));
+        // 入団で終わるまで遊ぶ（途中で引退したら、その結果カードも測ってから遊び直す）
+        var play = ui.selftestPlay({ onStep: measure, join: true });
+        clicks = play.clicks;
+        tries = play.tries || 0;
+        if (!play.ok) bad.push(play.error);
+        else if (!ui.game.state.result || !ui.hasPlayer(ui.game.state.result.id)) bad.push('結果が名鑑に保存されていません');
+        SIDE_SCREENS.forEach(function (name) {
+          ui.show('title');
+          if (name !== 'sim' && !click('[data-action="' + name + '"]')) bad.push('タイトルから ' + name + ' を開けません');
+          else if (name === 'sim') ui.show('sim');
+          measure();
+        });
+      } finally {
+        ui.game = saved.game;
+        ui.store = saved.store;
+        ui.saveBackend = saved.backend;
+        ui.saveStatus = saved.status;
+        ui.show(ctx.screen || 'title');
+      }
+
+      var missing = ui.listScreens().filter(function (s) { return visited.indexOf(s) < 0; });
+      if (missing.length) bad.push('通らなかった画面: ' + missing.join(', '));
+      return {
+        ok: bad.length === 0,
+        detail: (bad.length ? bad.slice(0, 6).join(' / ') + '。' : '') + clicks + '回押して（' + tries + '回目で入団）' + visited.length + '画面を通過（' + visited.join(', ') + '）',
+      };
+    },
+    { screen: 'title' },
+  );
+})();

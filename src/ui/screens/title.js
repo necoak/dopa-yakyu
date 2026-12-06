@@ -1,0 +1,71 @@
+// タイトル画面。ロゴとメニュー（はじめる、選手名鑑、遊び方）。
+(function () {
+  'use strict';
+  var ui = globalThis.Dopa.ui;
+  var el = ui.el;
+
+  // ロゴの後ろの絵：内野のダイヤモンドと、光の筋（飾り。読み上げない）
+  var FIELD_SVG =
+    '<svg class="title__field" viewBox="0 0 200 200" aria-hidden="true">' +
+    '<g class="title__rays">' +
+    '<path d="M100 100 L92 0 L108 0 Z"/><path d="M100 100 L200 92 L200 108 Z"/>' +
+    '<path d="M100 100 L108 200 L92 200 Z"/><path d="M100 100 L0 108 L0 92 Z"/>' +
+    '<path d="M100 100 L170 18 L182 30 Z"/><path d="M100 100 L182 170 L170 182 Z"/>' +
+    '<path d="M100 100 L30 182 L18 170 Z"/><path d="M100 100 L18 30 L30 18 Z"/>' +
+    '</g>' +
+    '<path d="M100 38 L162 100 L100 162 L38 100 Z" fill="#c98a4b" opacity="0.55"/>' +
+    '<path d="M100 56 L144 100 L100 144 L56 100 Z" fill="#2f9e5a"/>' +
+    '<rect x="94" y="32" width="12" height="12" transform="rotate(45 100 38)" fill="#fbfbf7"/>' +
+    '<rect x="156" y="94" width="12" height="12" transform="rotate(45 162 100)" fill="#fbfbf7"/>' +
+    '<rect x="32" y="94" width="12" height="12" transform="rotate(45 38 100)" fill="#fbfbf7"/>' +
+    '<path d="M93 156 h14 v6 l-7 6 l-7 -6 z" fill="#fbfbf7"/>' +
+    '</svg>';
+
+  function menuButton(text, iconName, onclick, opts) {
+    var b = ui.button('', onclick, opts);
+    b.appendChild(ui.icon(iconName));
+    b.appendChild(el('span', { text: text }));
+    return b;
+  }
+
+  ui.registerScreen('title', {
+    render: function (root) {
+      // 回るボールの絵は、回転の角度によって箱からはみ出して測られるので、はみ出しの検査から外す（飾り）
+      var art = el('div', { class: 'title__art', 'data-allow-overflow': true });
+      art.innerHTML = FIELD_SVG;
+      art.appendChild(ui.ballSvg('title__ball', 'ボール'));
+
+      var hero = el('div', { class: 'title__hero' }, [
+        art,
+        el('h1', { class: 'title__logo' }, [
+          el('span', { class: 'title__logo-main', text: 'ドパ球' }),
+          el('span', { class: 'title__ruby', text: 'ドパだま' }),
+        ]),
+        el('p', { class: 'title__tagline' }, [
+          el('span', { text: '1タップで1年。' }),
+          el('span', { class: 'title__tagline-em', text: 'めざせドラフト指名' }),
+        ]),
+      ]);
+
+      var menu = el('nav', { class: 'title__menu', 'aria-label': 'メニュー' }, [
+        menuButton('はじめる', 'play', function () { ui.startNewGame(ui.nextStartSeed()); }, { primary: true, action: 'start', className: 'btn--big' }),
+        el('div', { class: 'title__sub-menu' }, [
+          menuButton('選手名鑑', 'book', function () { ui.show('roster'); }, { action: 'roster' }),
+          menuButton('遊び方', 'help', function () { ui.show('howto'); }, { action: 'howto' }),
+        ]),
+      ]);
+
+      // 保存できない状態などは、控えめに1行だけ知らせる（詳しくは名鑑。storage.js）
+      // 右上の隅に効果音のオン・オフ（fx.js。T-402）
+      root.appendChild(el('section', { class: 'screen title' }, [ui.sound.toggleButton(), hero, menu, ui.saveNote({ compact: true })]));
+    },
+  });
+
+  // ---- 見本（?screen=title&preset=…） ----
+
+  // この端末で保存できない（読み出しで例外を投げる見本の入れ物。localStorage には触らない）
+  ui.registerPreset('title', 'nosave', function () {
+    ui.openStore(ui.memoryStorage(null, { failGet: true }), globalThis.Dopa.config.save.storageKey);
+    return null;
+  });
+})();

@@ -1,0 +1,235 @@
+// チームメイト（T-107）：評価ランク、成長ボーナス、継承。Dopa.core.teammates
+//
+// 企画書：チームメイト ＞ 成長ボーナス（評価ランクの表）、特殊能力の継承（継承率の表）、接待・超接待で作った選手 /
+//         バランス設計 ＞ 社会人ルートが有利になりすぎない仕掛け（伸びしろ補正）
+// docs/api.md 4節（state.teammates、TeammateEntry、teammateBonus）、5節（chooseTeammates）、
+//   8節（teammatesJoined、abilityGained の source: 'inherit' と from）、9節（teammateEval、teammateBonusTotal）
+// 決定：D-053（チームメイトにできるのは入団した選手だけ。補正 −5 はない）、D-006・D-024（接待・超接待の
+//   選手は伸びしろ補正なし）、D-020（頼れる先輩の +2% も上限15%に含める）、D-022（ランクは切り捨てた値で決める）、
+//   D-026（継承は節目の最後。ドラフトの前）
+//
+// 評価（evalOf）：
+//   score = 総合（保存データの overall）+ 伸びしろ補正（保存データの potentialAdjust）
+//   ただし teammates.potentialAdjustModes にないモード（接待・超接待）で作った選手は、保存データの値によらず補正0。
+//   rank は floor(score) を stats.ranks に当てて決める（0未満は最下位のランク）。
+//   bonus = teammates.bonusByRank[rank] + 頼れる先輩なら abilities.rare.reliableSenior.teammateBonusAdd
+// 合計（bonusTotal）：各人の bonus の和に teammates.bonusCap の上限をかける（頼れる先輩込み。D-020）
+//
+// 継承（rollInherit）：節目ごとに、チームメイトの並び順に1人ずつ
+//   - そのチームメイトから、このプレイでまだ何も受け継いでいない（inherited が null）こと
+//   - 候補 = チームメイトの特殊能力のうち、マイナス以外・知っている識別子・自分がまだ持っていないもの。
+//     「〇〇の才」は自分の区分（野手 / 投手）の能力のものだけ
+//   - 候補がなければ抽選しない（乱数も引かない）
+//   - 継承率 = inherit.baseProb + 同じポジションなら samePositionAdd + 高卒で入団していれば highSchoolDraftedAdd
+//     （高卒で入団＝入団したドラフト〔route〕が高校。高校で指名を拒否してあとで入団した選手は高卒扱いにしない）
+//   - 当たったら、候補から等確率で1つ（チームメイトの特殊能力の並び順の中から pick）
+//   - 自分が5つ持っていたら abilityMissed（reason: 'full'）。その場合は受け継いだことにならない（inherited は null のまま）
+//   乱数を引く順番：チームメイトの並び順に、当たりの判定（float 1つ）→（当たれば）どれか（float 1つ）
+(function (Dopa) {
+  'use strict';
+
+  const core = (Dopa.core = Dopa.core || {});
+
+  function cfg(config) {
+    return config || Dopa.config;
+  }
+
+  function actionError(message) {
+    const err = new Error(message);
+    err.code = 'BAD_ACTION';
+    return err;
+  }
+
+  function isFiniteNumber(v) {
+    return typeof v === 'number' && Number.isFinite(v);
+  }
+
+  // 総合（stats から計算する。保存データに overall がなければこちら）
+  function overallOf(saved) {
+    if (isFiniteNumber(saved.overall)) return saved.overall;
+    return core.draft.overall(saved.stats);
+  }
+
+  // ランク（切り捨てた値で決める。D-022）。どのランクの min にも届かなければ最下位
+  function rankOf(value, config) {
+    const ranks = cfg(config).stats.ranks;
+    const v = Math.floor(value);
+    for (const r of ranks) {
+      if (v >= r.min) return r.rank;
+    }
+    return ranks[ranks.length - 1].rank;
+  }
+
+  // 伸びしろ補正（評価に使う値）。接待・超接待の選手は 0（D-006、D-024）
+  function potentialAdjustOf(saved, config) {
+    const C = cfg(config);
+    if (!C.teammates.potentialAdjustModes.includes(saved.mode)) return 0;
+    return isFiniteNumber(saved.potentialAdjust) ? saved.potentialAdjust : 0;
+  }
+
+  // 1人あたりの成長ボーナス（ランクの値 + 頼れる先輩）
+  function bonusOfRank(rank, abilities, config) {
+    const C = cfg(config);
+    const base = C.teammates.bonusByRank[rank];
+    if (!isFiniteNumber(base)) throw new Error('成長ボーナスのないランクです: ' + rank);
+    return base + core.abilities.teammateBonusAdd(abilities, C);
+  }
+
+  // docs/api.md 9節 teammateEval。saved は SavedPlayer（11節）
+  function evalOf(saved, config) {
+    const C = cfg(config);
+    if (!saved || typeof saved !== 'object') throw new Error('チームメイトの保存データがありません');
+    const overall = overallOf(saved);
+    const potentialAdjust = potentialAdjustOf(saved, C);
+    const score = overall + potentialAdjust;
+    const rank = rankOf(score, C);
+    const bonus = bonusOfRank(rank, saved.abilities, C);
+    return { overall, potentialAdjust, score, rank, bonus };
+  }
+
+  // 上限をかけた合計（D-020）。bonuses は1人あたりのボーナスの配列
+  function capTotal(bonuses, config) {
+    const sum = bonuses.reduce((a, b) => a + b, 0);
+    return Math.min(cfg(config).teammates.bonusCap, Math.max(0, sum));
+  }
+
+  // docs/api.md 9節 teammateBonusTotal。savedPlayers は SavedPlayer の配列（同じ選手が何人分あってもよい）
+  function bonusTotal(savedPlayers, config) {
+    const C = cfg(config);
+    return capTotal((savedPlayers || []).map((s) => evalOf(s, C).bonus), C);
+  }
+
+  // そのチームメイトが高卒で入団したか（継承率の上乗せ）。route は入団したドラフトの種類なので、
+  // 高校で指名を拒否して大学・社会人で入団した選手は当たらない（経歴の高校の draft.drafted は見ない）
+  function isHighSchoolDrafted(saved) {
+    return saved.drafted === true && saved.route === 'high';
+  }
+
+  // SavedPlayer → TeammateEntry（docs/api.md 4節）
+  function toEntry(saved, config) {
+    const C = cfg(config);
+    return {
+      id: saved.id,
+      name: saved.name,
+      kind: saved.kind,
+      position: saved.position,
+      abilities: (saved.abilities || []).slice(),
+      highSchoolDrafted: isHighSchoolDrafted(saved),
+      eval: evalOf(saved, C),
+      inherited: null,
+    };
+  }
+
+  // チームメイトを決める（chooseTeammates の中身）。
+  // 戻り値 { teammates: TeammateEntry[], bonusTotal, event: teammatesJoined }。
+  // 人数が teammates.maxCount を超える、または保存データとして読めない選手がいれば BAD_ACTION
+  function join(savedPlayers, config) {
+    const C = cfg(config);
+    if (!Array.isArray(savedPlayers)) throw actionError('チームメイトは配列で渡してください');
+    if (savedPlayers.length > C.teammates.maxCount) {
+      throw actionError('チームメイトは' + C.teammates.maxCount + '人までです');
+    }
+    // 保存データは normalizePlayer で正規の形にしてから写す（知らない特殊能力の識別子や余計な項目を持ち込まない。T-108）
+    const teammates = savedPlayers.map((s) => {
+      const normalized = core.save.normalizePlayer(s, C);
+      if (!normalized) throw actionError('チームメイトの保存データの形が正しくありません');
+      return toEntry(normalized, C);
+    });
+    const total = capTotal(teammates.map((t) => t.eval.bonus), C);
+    const event = {
+      type: 'teammatesJoined',
+      teammates: teammates.map((t) => ({ id: t.id, name: t.name, evalRank: t.eval.rank, bonus: t.eval.bonus })),
+      bonusTotal: total,
+    };
+    return { teammates, bonusTotal: total, event };
+  }
+
+  // 継承率（player は自分の Player、entry は TeammateEntry）
+  function inheritProb(player, entry, config) {
+    const I = cfg(config).teammates.inherit;
+    let p = I.baseProb;
+    if (player.position === entry.position) p += I.samePositionAdd;
+    if (entry.highSchoolDrafted) p += I.highSchoolDraftedAdd;
+    return Math.min(1, p);
+  }
+
+  // 受け継げる候補（チームメイトの特殊能力の並び順）
+  function inheritCandidates(player, entry, config) {
+    const C = cfg(config);
+    const A = core.abilities;
+    const ownStats = C.player.stats[player.kind] || [];
+    const out = [];
+    for (const id of entry.abilities || []) {
+      const kind = A.kindOf(id, C);
+      if (kind === null || kind === 'minus') continue;
+      if (kind === 'talent' && !ownStats.includes(A.talentStat(id))) continue;
+      if (A.has(player.abilities, id) || out.includes(id)) continue;
+      out.push(id);
+    }
+    return out;
+  }
+
+  // このプレイでまだ受け継げるか（1人から受け継ぐのは inherit.maxPerTeammate つまで）
+  function canStillInherit(entry, config) {
+    const max = cfg(config).teammates.inherit.maxPerTeammate;
+    const count = entry.inherited === null || entry.inherited === undefined ? 0 : 1;
+    return count < max;
+  }
+
+  // 節目の継承。
+  // input：{ player, teammates（TeammateEntry[]）, stage, year }
+  // 戻り値 { player, teammates, events, rng }：events は abilityGained（source: 'inherit'、from 付き）/ abilityMissed。
+  //   受け継いだチームメイトは inherited にその識別子が入る（入力は書き換えない）
+  function rollInherit(input, rng, config) {
+    const C = cfg(config);
+    const A = core.abilities;
+    const r = core.rng.stream(rng);
+    let player = input.player;
+    const teammates = [];
+    const events = [];
+    for (const entry of input.teammates || []) {
+      let next = entry;
+      const candidates = canStillInherit(entry, C) ? inheritCandidates(player, entry, C) : [];
+      if (candidates.length > 0 && r.chance(inheritProb(player, entry, C))) {
+        const id = r.pick(candidates);
+        const from = { id: entry.id, name: entry.name };
+        const ability = A.makeEntry(id, 'inherit', input.stage, input.year, from, C);
+        const added = A.add(player.abilities, ability, C);
+        if (added.result === 'added') {
+          player = Object.assign({}, player, { abilities: added.abilities });
+          next = Object.assign({}, entry, { inherited: id });
+          const copy = Object.assign({}, ability, { from: Object.assign({}, ability.from) });
+          events.push({ type: 'abilityGained', ability: copy, source: 'inherit', from: Object.assign({}, from) });
+        } else {
+          events.push({ type: 'abilityMissed', abilityId: id, source: 'inherit', reason: 'full' });
+        }
+      }
+      teammates.push(next);
+    }
+    return { player, teammates, events, rng: r.state() };
+  }
+
+  // milestone.run の input.inherit に入れる関数を作る（docs/api.md 7節 年の終わり 1-3）。
+  // 戻り値の関数 (player, rng, config) → { player, teammates, events, rng }。
+  // milestone.run は teammates をそのまま戻り値に入れる
+  function inheritHook(teammates, stage, year) {
+    return function (player, rng, config) {
+      return rollInherit({ player, teammates, stage, year }, rng, config);
+    };
+  }
+
+  core.teammates = {
+    rankOf,
+    potentialAdjustOf,
+    evalOf,
+    bonusTotal,
+    capTotal,
+    isHighSchoolDrafted,
+    toEntry,
+    join,
+    inheritProb,
+    inheritCandidates,
+    rollInherit,
+    inheritHook,
+  };
+})(globalThis.Dopa);

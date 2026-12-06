@@ -1,0 +1,325 @@
+// 画面の土台。globalThis.Dopa.ui に登録する普通のスクリプト（モジュールではない）。
+// UI はゲームのルールを持たない。エンジンの状態とイベントを描くだけにする。
+(function () {
+  'use strict';
+  var Dopa = (globalThis.Dopa = globalThis.Dopa || {});
+  var ui = (Dopa.ui = Dopa.ui || {});
+
+  var DEFAULT_SCREEN = 'title';
+  var screens = {};
+
+  // 画面を登録する。def は { render(root, ctx) } を持つ。render は後片付け用の関数を返してよい
+  ui.registerScreen = function (name, def) {
+    if (!name || !def || typeof def.render !== 'function') {
+      throw new Error('registerScreen: 画面の定義が正しくありません: ' + name);
+    }
+    screens[name] = def;
+  };
+
+  ui.listScreens = function () {
+    return Object.keys(screens).sort();
+  };
+
+  // URL の ?screen=画面名&seed=数&selftest&sim=人数 を読む。
+  // ?sim は ?screen=sim と同じ画面を開く（docs/api.md 14節）。sim は人数（整数）、値なしの ?sim は true、なければ null
+  ui.parseParams = function (search) {
+    var params = new URLSearchParams(search || '');
+    var seedText = params.get('seed');
+    var seed = seedText !== null && /^-?\d+$/.test(seedText) ? parseInt(seedText, 10) : null;
+    var sim = null;
+    if (params.has('sim')) {
+      var simText = params.get('sim');
+      sim = /^\d+$/.test(simText || '') && parseInt(simText, 10) > 0 ? parseInt(simText, 10) : true;
+    }
+    return {
+      screen: params.get('screen') || (sim !== null ? 'sim' : DEFAULT_SCREEN),
+      seed: seed,
+      selftest: params.has('selftest'),
+      sim: sim,
+      // ?preset=名前：見た目の確認用に、仮の状態をさらに進めた見本を開く（ui.registerPreset）
+      preset: params.get('preset') || null,
+    };
+  };
+
+  // ---- 遊んでいる1プレイ（エンジンの state と、直前の step の events） ----
+  // UI は state を読むだけで書き換えない。進めるときは必ず Dopa.engine.step を呼ぶ
+  ui.game = { state: null, events: [] };
+  // 保存した選手（Store）。localStorage との読み書きは storage.js（ui.openStore、ui.persistStore）
+  ui.store = null;
+
+  function store() {
+    if (!ui.store) ui.store = globalThis.Dopa.save.emptyStore();
+    return ui.store;
+  }
+
+  ui.players = function () {
+    return store().players;
+  };
+
+  // 見本と自己テストが選手を並べる（書き込みはしない）
+  ui.setPlayers = function (players) {
+    ui.store = { v: 1, players: (players || []).slice() };
+  };
+
+  // 選手を名鑑に足し、保存する（書き込み先がなければメモリの上だけ）。同じ id なら何もしない。
+  // 戻り値は Dopa.save.addPlayer の { overLimit, excess } と、書けたか（persisted）。足さなかったら null
+  ui.addPlayer = function (player) {
+    if (!player || globalThis.Dopa.save.findPlayer(store(), player.id)) return null;
+    var r = globalThis.Dopa.save.addPlayer(store(), player);
+    ui.store = r.store;
+    var persisted = ui.persistStore ? ui.persistStore() : false;
+    return { overLimit: !!r.overLimit, excess: r.excess || 0, persisted: persisted };
+  };
+
+  // 名鑑に入っているか（結果カードの「保存しました」の表示に使う）
+  ui.hasPlayer = function (id) {
+    return !!globalThis.Dopa.save.findPlayer(store(), id);
+  };
+
+  // 名鑑から消し、保存する
+  ui.removePlayer = function (id) {
+    ui.store = globalThis.Dopa.save.removePlayer(store(), id);
+    if (ui.persistStore) ui.persistStore();
+  };
+
+  function findEvent(events, type) {
+    var list = events || [];
+    for (var i = 0; i < list.length; i++) if (list[i] && list[i].type === type) return list[i];
+    return null;
+  }
+
+  // 年の始めの発表（regular の画面）を出すか：regularCheck があるか、貧乏校の大当たり年・外れ年（D-032）。
+  // 貧乏校のその年の id は config.schools.poorLuck の名前を使う（ふつうの年だけなら出さない）
+  var ANNOUNCED_LUCK = ['jackpot', 'bust'];
+  function hasYearAnnouncement(events) {
+    return (events || []).some(function (e) {
+      if (!e) return false;
+      if (e.type === 'regularCheck') return true;
+      return e.type === 'poorLuck' && ANNOUNCED_LUCK.indexOf(e.luck) >= 0;
+    });
+  }
+  ui.hasYearAnnouncement = hasYearAnnouncement;
+
+  // いまの局面に対応する画面（docs/api.md 6節の表）。ドラフトのあとの選択（draftChoice）はドラフト会議の画面の中で選ぶ（M6）
+  var PHASE_SCREENS = { draftChoice: 'draft' };
+  ui.screenFor = function (state, events) {
+    if (!state) return DEFAULT_SCREEN;
+    if (state.phase === 'spin') return hasYearAnnouncement(events) ? 'regular' : 'play';
+    return PHASE_SCREENS[state.phase] || state.phase;
+  };
+
+  // タイトルの「はじめる」で使う seed（T-309）。?seed=N で開いたら、そのページで1回目は N、2回目は N+1、… と1つずつずらす。
+  // 毎回 N を渡すと同じ選手ID（同じ seed なら同じID）になり、2回目の選手が名鑑に入らない（1回目と区別できない）。
+  // ?seed がなければ null（startNewGame がその場で決める。ふつうの利用の振る舞いは変えない）
+  var startCount = 0;
+  ui.nextStartSeed = function () {
+    var base = ui.params ? ui.params.seed : null;
+    if (base === null || base === undefined) return null;
+    return base + startCount++;
+  };
+
+  // 新しい1プレイを始める。seed を渡さなければその場で決める（乱数の種を選ぶだけで、規則ではない）
+  ui.startNewGame = function (seed) {
+    if (seed === null || seed === undefined) seed = Math.floor(Math.random() * 4294967296);
+    var r = globalThis.Dopa.engine.newGame({ seed: seed, now: Date.now() });
+    ui.game = { state: r.state, events: r.events };
+    return ui.proceed();
+  };
+
+  // 行動をエンジンに渡し、結果の局面の画面へ進む。opts.stay を付けると、その画面で結果を見せる
+  // （opts.extra は、そのときの画面に渡す ctx の追加分）
+  ui.act = function (action, opts) {
+    var r;
+    try {
+      r = globalThis.Dopa.engine.step(ui.game.state, action);
+    } catch (e) {
+      ui.notice((e && e.message) || String(e));
+      return null;
+    }
+    ui.game = { state: r.state, events: r.events };
+    // 1プレイが終わったら、結果を名鑑に足して保存する（描画ではなく行動の側で行う）。
+    // 足すのは入団したとき（gameEnded の saved が true）だけ。引退は保存しない（D-053・D-054）
+    var ended = findEvent(r.events, 'gameEnded');
+    if (ended && ended.saved === true && r.state && r.state.result) ui.lastSave = ui.addPlayer(r.state.result);
+    if (opts && opts.stay) ui.show(opts.stay, ui.context(opts.extra));
+    else ui.proceed();
+    return r;
+  };
+
+  // いまの state に合った画面を出す
+  ui.proceed = function () {
+    return ui.show(ui.screenFor(ui.game.state, ui.game.events));
+  };
+
+  // 画面の下に短い知らせを出す（操作の誤りなど）
+  ui.notice = function (text) {
+    var root = document.getElementById('app');
+    if (!root) return;
+    var old = root.querySelector('.notice');
+    if (old) old.remove();
+    root.appendChild(ui.el('p', { class: 'notice', role: 'status', text: text }));
+  };
+
+  // 画面に渡す ctx。state と events は ui.game の写しではなく参照（画面は書き換えない）
+  ui.context = function (extra) {
+    var ctx = {
+      seed: ui.params ? ui.params.seed : null,
+      params: ui.params || {},
+      state: ui.game.state,
+      events: ui.game.events || [],
+      players: ui.players(),
+    };
+    if (extra) Object.keys(extra).forEach(function (k) { ctx[k] = extra[k]; });
+    return ctx;
+  };
+
+  var current = { name: null, cleanup: null };
+
+  ui.currentScreen = function () {
+    return current.name;
+  };
+
+  // いまの画面に渡した ctx（自己テストが描き直すときに使う）
+  ui.currentContext = function () {
+    return current.ctx || null;
+  };
+
+  ui.show = function (name, ctx) {
+    var root = document.getElementById('app');
+    if (!root) throw new Error('#app が見つかりません');
+    var def = screens[name];
+    if (!def) {
+      root.setAttribute('data-screen-unknown', String(name));
+      name = DEFAULT_SCREEN;
+      def = screens[name];
+    } else {
+      root.removeAttribute('data-screen-unknown');
+    }
+    if (typeof current.cleanup === 'function') {
+      try {
+        current.cleanup();
+      } catch (e) {
+        console.error(e);
+      }
+    }
+    root.textContent = '';
+    root.setAttribute('data-screen', name);
+    var st = ui.game.state;
+    if (st && st.career && st.career.zoneYears > 0 && name !== 'title') root.setAttribute('data-zone', '1');
+    else root.removeAttribute('data-zone');
+    ctx = ctx || ui.context();
+    current = { name: name, cleanup: null, ctx: ctx };
+    var cleanup = def.render(root, ctx);
+    if (current.name === name && current.ctx === ctx) current.cleanup = typeof cleanup === 'function' ? cleanup : null;
+    return name;
+  };
+
+  // ---- 見本（?screen=X&preset=名前） ----
+  // 見た目の確認とスクリーンショットのために、仮の状態（Dopa.fixtures）をさらに進めた見本を作る。
+  // fn(params) は ui.game や ui.store を整え、画面に渡す ctx の追加分（なければ null）を返す。
+  // 規則は持たない（エンジンの step と fixtures を呼ぶだけ）。tools/shot.mjs は ui.listPresets() で全部を撮る
+  var presets = {};
+
+  ui.registerPreset = function (screen, name, fn) {
+    if (!screen || !name || typeof fn !== 'function') throw new Error('registerPreset: 画面名・名前・関数が要ります');
+    presets[screen + ':' + name] = { screen: screen, name: name, fn: fn };
+  };
+
+  // [{ screen, preset }]（画面名、見本の名前の順）
+  ui.listPresets = function () {
+    return Object.keys(presets)
+      .sort()
+      .map(function (k) {
+        return { screen: presets[k].screen, preset: presets[k].name };
+      });
+  };
+
+  // ?screen= で直接開いたとき、Dopa.fixtures の仮の状態を読み込む（docs/api.md 12節）
+  ui.loadFixture = function (screen, seed) {
+    var f = globalThis.Dopa.fixtures.forScreen(screen, seed === null || seed === undefined ? 1 : seed);
+    ui.game = { state: f.state, events: f.events || [] };
+    if (f.players && f.players.length) ui.setPlayers(f.players);
+  };
+
+  ui.start = function () {
+    var params = ui.parseParams(location.search);
+    ui.params = params;
+    try {
+      var extra = null;
+      // ふつうに開いたときだけ localStorage を読む。見本・自己テスト・検証・確認用の ?seed では読み書きしない（storage.js、D-043）
+      var persistent = ui.usesBrowserStorage(location.search);
+      if (persistent) ui.openBrowserStore();
+      else ui.closeStore(ui.isSeedOnly(location.search) ? 'seed' : null);
+      if (screens[params.screen] && !persistent) {
+        ui.loadFixture(params.screen, params.seed);
+        var preset = params.preset ? presets[params.screen + ':' + params.preset] : null;
+        if (preset) {
+          extra = preset.fn(params) || null;
+          document.documentElement.setAttribute('data-preset', params.preset);
+        }
+      }
+      ui.show(params.screen, ui.context(extra));
+      if (params.preset && !(screens[params.screen] && presets[params.screen + ':' + params.preset])) {
+        ui.notice('知らない見本です: ' + params.preset);
+      } else if (extra && extra.presetMissing) {
+        ui.notice(extra.presetMissing);
+      }
+      ui.watchKeyboard();
+      document.documentElement.setAttribute('data-ready', '1');
+    } finally {
+      // 画面の描画で例外が出ても自己テストは走らせ、結果を DOM に残す（src/ui/selftest.js）
+      if (params.selftest && typeof ui.runSelfTest === 'function') ui.runSelfTest();
+    }
+  };
+
+  // ---- スマホのキーボード ----
+  // 入力欄にいてキーボードが出ている間（visualViewport が表示領域より大きく縮んだとき）は、
+  // html[data-keyboard] を付け、.app の高さを見えている高さ（--app-h）に合わせる。
+  // 画面下のボタンがキーボードの裏に隠れないようにする。visualViewport がない端末では何もしない
+  var KEYBOARD_MIN_PX = 120; // これより大きく縮んだらキーボードとみなす（アドレスバーの出入りは除く）
+  var keyboardWatched = false;
+
+  ui.watchKeyboard = function () {
+    var vv = globalThis.visualViewport;
+    if (keyboardWatched || !vv) return;
+    keyboardWatched = true;
+    var html = document.documentElement;
+    function update() {
+      var a = document.activeElement;
+      var typing = !!a && (a.tagName === 'INPUT' || a.tagName === 'TEXTAREA');
+      var shrunk = window.innerHeight - vv.height > KEYBOARD_MIN_PX;
+      if (typing && shrunk) {
+        html.setAttribute('data-keyboard', '1');
+        html.style.setProperty('--app-h', Math.round(vv.height) + 'px');
+      } else if (html.hasAttribute('data-keyboard')) {
+        html.removeAttribute('data-keyboard');
+        html.style.removeProperty('--app-h');
+      }
+    }
+    vv.addEventListener('resize', update);
+    document.addEventListener('focusin', update);
+    document.addEventListener('focusout', function () {
+      setTimeout(update, 0);
+    });
+  };
+
+  // 小さな DOM 作成ヘルパー。文字は textContent で入れる
+  ui.el = function (tag, attrs, children) {
+    var node = document.createElement(tag);
+    if (attrs) {
+      Object.keys(attrs).forEach(function (key) {
+        var value = attrs[key];
+        if (value === null || value === undefined || value === false) return;
+        if (key === 'class') node.className = value;
+        else if (key === 'text') node.textContent = value;
+        else if (key.indexOf('on') === 0 && typeof value === 'function') node.addEventListener(key.slice(2), value);
+        else node.setAttribute(key, value === true ? '' : String(value));
+      });
+    }
+    (children || []).forEach(function (child) {
+      if (child === null || child === undefined) return;
+      node.appendChild(typeof child === 'string' ? document.createTextNode(child) : child);
+    });
+    return node;
+  };
+})();

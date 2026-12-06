@@ -1,0 +1,695 @@
+/* プレイ画面（T-204）。上の帯 .phud、リールの台 .play__machine、出来事 .pnews、能力の一覧 .play__lower。
+   帯より下（.play__board）はどこをタップしてもスピン。演出（M4）は .play[data-best] [data-zone-years] [data-luck] と
+   .reel[data-reel] [data-outcome] を足場にする */
+
+.play {
+  gap: 8px;
+}
+
+/* ---- 上の帯：学年・所属・レギュラー・ゾーン・貧乏校のその年・総合 ---- */
+.phud {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  column-gap: 10px;
+  flex: 0 0 auto;
+  padding: 8px 10px 8px 12px;
+  border-radius: var(--radius);
+  border-left: 5px solid var(--school-c, var(--c-surface-2));
+  background: var(--c-surface);
+}
+
+.phud[data-school-type="kids"] { --school-c: #7bd88f; }
+.phud[data-school-type="public"] { --school-c: #63a4ff; }
+.phud[data-school-type="elite"] { --school-c: #ff9f43; }
+.phud[data-school-type="rising"] { --school-c: #4fd1c5; }
+.phud[data-school-type="poor"] { --school-c: #b44dff; }
+
+.phud__grade {
+  font-size: 28px;
+  font-weight: 900;
+  line-height: 1;
+  color: var(--c-accent);
+  white-space: nowrap;
+}
+
+.phud__grade--long {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  font-size: 15px;
+  line-height: 1.15;
+}
+
+.phud__school {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  line-height: 1.25;
+}
+
+.phud__name {
+  font-size: 16px;
+  font-weight: 800;
+  overflow-wrap: anywhere;
+}
+
+.phud__type {
+  font-size: 11px;
+  color: var(--c-text-dim);
+  overflow-wrap: anywhere;
+}
+
+.phud__regular {
+  padding: 3px 8px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.1);
+  color: var(--c-text-dim);
+  font-size: 12px;
+  font-weight: 800;
+  white-space: nowrap;
+}
+
+.phud__regular--on {
+  background: var(--c-field);
+  color: #fff;
+}
+
+.phud__row {
+  grid-column: 1 / -1;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  min-width: 0;
+  margin-top: 6px;
+  padding-top: 6px;
+  border-top: 1px solid var(--c-line);
+}
+
+.phud__flags {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+  flex-wrap: wrap;
+}
+
+.phud__pos {
+  font-size: 12px;
+  color: var(--c-text-dim);
+  white-space: nowrap;
+}
+
+.flag {
+  padding: 1px 7px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 800;
+  white-space: nowrap;
+}
+
+.flag--zone {
+  background: linear-gradient(90deg, #7b2cff, #d04dff);
+  color: #fff;
+  box-shadow: 0 0 10px rgba(196, 77, 255, 0.6);
+}
+
+.flag--jackpot {
+  background: linear-gradient(90deg, #ffe27a, #ffb300);
+  color: #3a2200;
+}
+
+.flag--normal {
+  background: rgba(255, 255, 255, 0.12);
+  color: var(--c-text);
+}
+
+.flag--bust {
+  background: #3a4258;
+  color: #c4ccdd;
+}
+
+.phud__overall {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex: 0 0 auto;
+}
+
+.phud__overall-label {
+  font-size: 12px;
+  color: var(--c-text-dim);
+}
+
+.phud__overall-value {
+  min-width: 2ch;
+  font-size: 16px;
+  font-weight: 800;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+/* ---- 帯より下：どこをタップしてもスピン ---- */
+.play__board {
+  flex: 1 1 auto;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  border-radius: 20px;
+  cursor: pointer;
+  touch-action: manipulation;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.play__board:focus-visible {
+  outline: 3px solid var(--c-accent);
+  outline-offset: 2px;
+}
+
+/* リールの台。余った高さはここが受け取り、リールが縦に伸びる（上限あり） */
+.play__machine {
+  flex: 1 1 0;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  padding: 6px 8px 8px;
+  border-radius: 18px;
+  border: 2px solid rgba(255, 255, 255, 0.08);
+  background: linear-gradient(180deg, #102445, #0c1c38);
+}
+
+.pcap {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 22px;
+  margin-bottom: 6px;
+  font-size: 12px;
+}
+
+.pcap__title {
+  flex: 0 0 auto;
+  font-weight: 800;
+  color: var(--c-text-dim);
+}
+
+.pcap__tags {
+  display: flex;
+  gap: 4px;
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.pcap__tag {
+  padding: 1px 7px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 900;
+  white-space: nowrap;
+}
+
+.pcap__tag--zone { background: #9b3dff; color: #fff; }
+.pcap__tag--injured { background: var(--c-minus); color: #fff; }
+.pcap__tag--homeRun { background: linear-gradient(90deg, #ffe27a, #ffb300); color: #3a2200; }
+.pcap__tag--grandSlam { background: linear-gradient(90deg, #ff4f9a, #9b3dff); color: #fff; box-shadow: 0 0 8px rgba(255, 79, 154, 0.7); }
+
+.pcap__mult {
+  flex: 0 0 auto;
+  color: var(--c-text-dim);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+/* リール：野手 3本×2段、投手 上3本・下2本（真ん中寄せ） */
+.reels {
+  flex: 1 1 0;
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  grid-template-rows: repeat(2, minmax(0, 1fr));
+  min-height: calc(2 * 98px + 6px);
+  max-height: calc(2 * 172px + 6px);
+  gap: 6px;
+}
+
+.reels .reel {
+  grid-column: span 2;
+}
+
+.reels--5 .reel:nth-child(4) {
+  grid-column: 2 / span 2;
+}
+
+.reel {
+  --oc-bg: #f4f1e6;
+  --oc-ink: #1b1f2a;
+  --oc-line: rgba(0, 0, 0, 0.08);
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 1px;
+  min-width: 0;
+  padding: 3px 2px;
+  border-radius: 12px;
+  border: 2px solid var(--oc-line);
+  background: var(--oc-bg);
+  color: var(--oc-ink);
+  box-shadow: inset 0 -4px 0 rgba(0, 0, 0, 0.12);
+  overflow: hidden;
+}
+
+.reel > * {
+  position: relative;
+}
+
+.reel__stat {
+  font-size: 11px;
+  font-weight: 800;
+  line-height: 1.2;
+  opacity: 0.85;
+  white-space: nowrap;
+}
+
+.reel__icon {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.reel__icon svg {
+  width: 38px;
+  height: 38px;
+  overflow: visible;
+}
+
+.reel__face {
+  font-size: 15px;
+  font-weight: 900;
+  line-height: 1.15;
+  white-space: nowrap;
+}
+
+.reel__gain {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  min-height: 17px;
+  font-size: 13px;
+  font-weight: 800;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.reel__gain--zero {
+  opacity: 0.6;
+}
+
+.reel__mark {
+  padding: 2px 3px;
+  border-radius: 4px;
+  background: var(--oc-ink);
+  color: var(--oc-bg);
+  font-size: 10px;
+  font-weight: 800;
+}
+
+.reel__mark--capped {
+  background: #3a4258;
+  color: #fff;
+}
+
+/* 本塁打以上で得た才の印（右上） */
+.reel__talent {
+  position: absolute;
+  top: 4px;
+  right: 4px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  background: #fff;
+  color: #b06a00;
+  border: 2px solid #ffb300;
+  font-size: 11px;
+  font-weight: 900;
+  line-height: 1;
+}
+
+.reel__talent--missed {
+  opacity: 0.5;
+  border-style: dashed;
+}
+
+/* 役ごとの色。空振り（灰）→ ゴロ（土）→ ヒット（緑）→ 二塁打（青）→ 三塁打（赤）→ 本塁打（金）→ 満塁弾（桃紫） */
+.reel--idle {
+  --oc-bg: #1b3160;
+  --oc-ink: #8fa3c8;
+  --oc-line: rgba(255, 255, 255, 0.08);
+  box-shadow: inset 0 -4px 0 rgba(0, 0, 0, 0.2);
+}
+
+.reel--miss { --oc-bg: #cfd3dd; --oc-ink: #596176; --oc-line: #b9bfcc; }
+.reel--grounder { --oc-bg: #f0e0c6; --oc-ink: #8c4f17; --oc-line: #ddc39b; }
+.reel--single { --oc-bg: #def5e3; --oc-ink: #187f40; --oc-line: #a9e0b8; }
+.reel--double { --oc-bg: #d9ecff; --oc-ink: #1763ba; --oc-line: #a6cdf7; }
+.reel--triple { --oc-bg: #ffe0e4; --oc-ink: #c4203d; --oc-line: #ffafbb; }
+
+.reel--homeRun {
+  --oc-bg: #ffd84a;
+  --oc-ink: #6b3500;
+  --oc-line: #fff3b0;
+  background: radial-gradient(120% 90% at 50% 35%, #fff7c8 0%, #ffd84a 55%, #ffad0f 100%);
+  box-shadow: inset 0 -4px 0 rgba(150, 80, 0, 0.25), 0 0 0 2px rgba(255, 207, 63, 0.55), 0 0 16px rgba(255, 190, 40, 0.65);
+}
+
+.reel--grandSlam {
+  --oc-bg: #c43dff;
+  --oc-ink: #fff;
+  --oc-line: #ffd1f0;
+  --oc-fill: #b03dff;
+  background: radial-gradient(120% 90% at 50% 30%, #ff8fc4 0%, #ff4f9a 45%, #9b3dff 100%);
+  box-shadow: inset 0 -4px 0 rgba(60, 0, 90, 0.3), 0 0 0 2px rgba(255, 120, 200, 0.7), 0 0 20px rgba(255, 79, 154, 0.8);
+}
+
+.reel--grandSlam .reel__icon {
+  color: #ffe27a;
+}
+
+.reel--grandSlam .reel__mark {
+  background: #fff;
+  color: #9b3dff;
+}
+
+/* 能力名は小さい白文字なので、桃色の放射線の上でも読めるよう濃い紫の下地に載せる */
+.reel--grandSlam .reel__stat {
+  padding: 0 6px;
+  border-radius: 999px;
+  background: rgba(52, 0, 82, 0.72);
+  opacity: 1;
+}
+
+.reel--grandSlam .reel__face,
+.reel--grandSlam .reel__num {
+  text-shadow: 0 1px 2px rgba(52, 0, 82, 0.75);
+}
+
+/* 本塁打以上の光（止まった形。回る光は M4） */
+.reel--big::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: repeating-conic-gradient(from 0deg at 50% 45%, rgba(255, 255, 255, 0.38) 0deg 10deg, transparent 10deg 30deg);
+  pointer-events: none;
+}
+
+.play[data-big] .play__machine {
+  border-color: rgba(255, 207, 63, 0.55);
+  background:
+    radial-gradient(80% 60% at 50% 55%, rgba(255, 200, 60, 0.28), transparent 75%),
+    linear-gradient(180deg, #102445, #0c1c38);
+}
+
+.play[data-best="grandSlam"] .play__machine {
+  border-color: rgba(255, 120, 200, 0.7);
+  background:
+    radial-gradient(80% 60% at 50% 55%, rgba(255, 79, 154, 0.35), transparent 75%),
+    linear-gradient(180deg, #2a1245, #170c33);
+}
+
+/* ドパゾーン：台の縁と背景（年数が続くほど濃く）。画面全体の背景は .app[data-zone] */
+/* 演出の間は .play[data-zone-fx]（play-fx.js）が、スピンした年のゾーンの見た目に切り替える（on：ゾーン、off：ゾーンでない） */
+.play[data-zone-years]:not([data-zone-fx="off"]) .phud,
+.play[data-zone-fx="on"] .phud {
+  background: linear-gradient(90deg, rgba(155, 61, 255, 0.35), var(--c-surface) 70%);
+}
+
+.play[data-zone-years]:not([data-zone-fx="off"]) .play__machine,
+.play[data-zone-fx="on"] .play__machine {
+  border-color: rgba(196, 77, 255, 0.75);
+  background:
+    repeating-linear-gradient(135deg, rgba(196, 77, 255, 0.1) 0 10px, transparent 10px 20px),
+    linear-gradient(180deg, #2a1452, #170c33);
+  box-shadow: 0 0 18px rgba(180, 77, 255, 0.45);
+}
+
+.play[data-zone-years="2"] .play__machine {
+  box-shadow: 0 0 22px rgba(180, 77, 255, 0.65);
+}
+
+.play[data-zone-years="3"] .play__machine {
+  border-color: #ff7af0;
+  box-shadow: 0 0 26px rgba(255, 90, 240, 0.75);
+}
+
+.app[data-zone="1"] .play:not([data-zone-fx="off"]) .play__lower,
+.play[data-zone-fx="on"] .play__lower {
+  background: linear-gradient(180deg, rgba(180, 77, 255, 0.1), rgba(180, 77, 255, 0.3));
+}
+
+/* 貧乏校の大当たり年は帯を金色に */
+.play[data-luck="jackpot"] .phud {
+  box-shadow: 0 0 0 2px rgba(255, 207, 63, 0.7), 0 0 16px rgba(255, 190, 40, 0.4);
+}
+
+/* ---- 出来事（最大2行） ---- */
+.pnews {
+  flex: 0 0 auto;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.pnews:empty {
+  display: none;
+}
+
+.pnews__item {
+  padding: 3px 10px;
+  border-radius: 8px;
+  background: rgba(255, 255, 255, 0.06);
+  font-size: 13px;
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+}
+
+.pnews__item--hot {
+  background: rgba(255, 207, 63, 0.16);
+  color: #ffe9a0;
+  font-weight: 800;
+}
+
+.pnews__item--zone.pnews__item--hot {
+  background: rgba(196, 77, 255, 0.22);
+  color: #f1d4ff;
+}
+
+/* ---- 画面の下：能力一覧・特殊能力・スピンの案内 ---- */
+.play__lower {
+  flex: 0 0 auto;
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  gap: 8px;
+  padding: 10px;
+  border-radius: 18px;
+  background: linear-gradient(180deg, rgba(47, 158, 90, 0.06), rgba(47, 158, 90, 0.3));
+}
+
+.pstats {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 4px 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.pstat {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  min-width: 0;
+  padding: 3px 6px 3px 8px;
+  border-radius: 8px;
+  background: rgba(0, 0, 0, 0.22);
+  font-size: 14px;
+}
+
+.pstat--wide {
+  grid-column: 1 / -1;
+}
+
+.pstat__label {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.pstat__kmh {
+  font-size: 14px;
+  font-weight: 800;
+  color: #ffe9a0;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.pstat__up {
+  padding: 1px 4px;
+  border-radius: 4px;
+  background: var(--rank-D);
+  color: #0b2a14;
+  font-size: 10px;
+  font-weight: 900;
+  line-height: 1.3;
+}
+
+.pstat__value {
+  min-width: 2ch;
+  text-align: right;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+}
+
+.pabil .chip {
+  background: rgba(0, 0, 0, 0.22);
+}
+
+.pabil .chip--new {
+  background: rgba(255, 207, 63, 0.22);
+  box-shadow: 0 0 8px rgba(255, 207, 63, 0.55);
+  font-weight: 800;
+}
+
+.play__hint {
+  margin: 0;
+  min-height: var(--tap-min);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex: 0 0 auto;
+  border-radius: var(--radius);
+  background: linear-gradient(180deg, #ffd95c, #ffb300);
+  color: #2a1a00;
+  font-size: 18px;
+  font-weight: 900;
+  letter-spacing: 0.1em;
+  box-shadow: 0 4px 0 #b37400;
+}
+
+.play__hint--next {
+  background: linear-gradient(180deg, #ffffff, #d6e2ff);
+  color: #12305e;
+  box-shadow: 0 4px 0 #7f93bd;
+  letter-spacing: 0.04em;
+}
+
+.play__board:active .play__hint {
+  transform: translateY(2px);
+  box-shadow: 0 2px 0 #b37400;
+}
+
+/* 背の高い画面（390×844 など）では、リールと能力一覧を大きくする */
+@media (min-height: 760px) {
+  .phud__grade { font-size: 30px; }
+  .phud__grade--long { font-size: 16px; }
+  .pcap { font-size: 13px; }
+  .reel { gap: 3px; }
+  .reels { gap: 8px; min-height: calc(2 * 132px + 8px); max-height: calc(2 * 172px + 8px); }
+  .reel__stat { font-size: 13px; }
+  .reel__icon svg { width: 58px; height: 58px; }
+  .reel__face { font-size: 18px; }
+  .reel__gain { font-size: 15px; min-height: 19px; }
+  .reel__mark { font-size: 11px; }
+  .reel__talent { width: 24px; height: 24px; font-size: 13px; }
+  .pstats { gap: 6px 8px; }
+  .pstat { padding: 6px 8px 6px 10px; font-size: 16px; }
+  .pstat__kmh { font-size: 16px; }
+  .pnews__item { font-size: 14px; padding: 5px 10px; }
+  .play__hint { min-height: 56px; font-size: 20px; }
+}
+
+/* 背の低い画面（360×640 など）では余白を詰める。特殊能力のチップも小さくして、折り返しても低く収める */
+@media (max-height: 700px) {
+  .play { gap: 6px; }
+  .play__board { gap: 6px; }
+  .phud { padding-top: 6px; padding-bottom: 6px; }
+  .phud__grade { font-size: 24px; }
+  .phud__row { margin-top: 4px; padding-top: 4px; }
+  .pcap { margin-bottom: 4px; min-height: 20px; }
+  .reels { min-height: calc(2 * 86px + 6px); }
+  .pnews { gap: 2px; }
+  .pnews__item { padding: 2px 8px; font-size: 12px; line-height: 1.3; }
+  .play__lower { gap: 6px; padding: 8px; }
+  .pstat { padding-top: 2px; padding-bottom: 2px; }
+  .pabil { gap: 3px; }
+  .pabil .chip { padding: 0 6px; font-size: 11px; line-height: 1.4; }
+}
+
+/* さらに低い画面（360×560 まで）。プレイ画面だけ枠の上下の余白も詰め、リールを低くする。
+   どの局面（学年2行・特殊能力5つ・出来事2行・印が3つ）でも 560 で1画面に収まるようにする */
+@media (max-height: 600px) {
+  #app[data-screen="play"] {
+    padding-top: calc(var(--safe-top) + 8px);
+    padding-bottom: calc(var(--safe-bottom) + 8px);
+  }
+  .play { gap: 5px; }
+  .play__board { gap: 5px; }
+  .phud { padding: 5px 8px 5px 10px; }
+  .phud__grade { font-size: 22px; }
+  .phud__grade--long { font-size: 13px; }
+  .phud__name { font-size: 15px; }
+  .phud__type { font-size: 10px; }
+  .phud__row { margin-top: 3px; padding-top: 3px; }
+  .play__machine { padding: 4px 6px 6px; }
+  .pcap { margin-bottom: 3px; min-height: 18px; font-size: 11px; }
+  .pcap__tag { font-size: 10px; }
+  .reels { gap: 5px; min-height: calc(2 * 74px + 5px); }
+  .reel { padding: 2px; }
+  .reel__stat { font-size: 10px; }
+  .reel__icon svg { width: 28px; height: 28px; }
+  .reel__face { font-size: 14px; }
+  .reel__gain { min-height: 15px; font-size: 12px; }
+  .reel__mark { padding: 1px 3px; font-size: 9px; }
+  .reel__talent { top: 3px; right: 3px; width: 18px; height: 18px; font-size: 10px; }
+  .play__lower { gap: 5px; padding: 6px 8px 8px; }
+  .pstats { gap: 3px 6px; }
+  .pstat { padding: 1px 6px 1px 8px; font-size: 13px; }
+  .pstat__kmh { font-size: 13px; }
+  .play__hint { font-size: 17px; }
+}
+
+/* 幅の狭い画面（320 など）では、能力一覧の横の余白を詰めて、能力名（変化球など）を1行に保つ */
+@media (max-width: 359px) {
+  #app[data-screen="play"] {
+    padding-left: calc(var(--safe-left) + 10px);
+    padding-right: calc(var(--safe-right) + 10px);
+  }
+  .play__lower { padding-left: 6px; padding-right: 6px; }
+  .pstats { column-gap: 5px; }
+  .pstat { gap: 3px; padding-left: 6px; padding-right: 4px; }
+  .pstat__up { padding: 1px 2px; font-size: 9px; }
+  .phud__flags { gap: 3px; }
+  .flag { padding: 1px 5px; }
+}
+
+/* 高さ 560 未満ではプレイ画面に縦スクロールを許す（POの暫定の決定）。枠の中だけが縦に動き、リールは最小の高さを保つ */
+@media (max-height: 559px) {
+  #app[data-screen="play"] {
+    overflow-y: auto;
+    overscroll-behavior: contain;
+  }
+  .play {
+    flex: 1 0 auto;
+  }
+}

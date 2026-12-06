@@ -1,0 +1,31 @@
+<script>
+// fx-effects.eval.js 用の差し込み（ページのスクリプトより前に動かす。dist/index.html の <head> の直後に入れる）。
+// 作りものの AudioContext（作った数 __spy.ac、作った部品 __spy.osc を数える）、navigator.vibrate（呼んだパターンを __spy.vib に積む）、
+// navigator.userActivation（__spy.act で操作の状態を切り替える。既定は一度も操作していない）。
+window.__spy = { ac: 0, osc: 0, resume: 0, vib: [], act: { hasBeenActive: false, isActive: false } };
+(function () {
+  var s = window.__spy;
+  function node(x) { x = x || {}; x.connect = x.start = x.stop = function () {}; return x; }
+  function param() { return { value: 0, setValueAtTime: function () {}, exponentialRampToValueAtTime: function () {} }; }
+  function part(x) { s.osc++; return node(x); }
+  window.AudioContext = function () {
+    s.ac++;
+    this.state = 'suspended';
+    this.currentTime = 0;
+    this.sampleRate = 800;
+    this.destination = node();
+    var self = this;
+    this.resume = function () { s.resume++; self.state = 'running'; return Promise.resolve(); };
+    this.suspend = function () { self.state = 'suspended'; return Promise.resolve(); };
+    this.close = function () { self.state = 'closed'; return Promise.resolve(); };
+    this.createGain = function () { return node({ gain: param() }); };
+    this.createOscillator = function () { return part({ frequency: param() }); };
+    this.createBiquadFilter = function () { return node({ frequency: param(), Q: {} }); };
+    this.createBuffer = function (c, len) { return { getChannelData: function () { return new Float32Array(len); } }; };
+    this.createBufferSource = function () { return part(); };
+  };
+  window.webkitAudioContext = undefined;
+  Object.defineProperty(navigator, 'vibrate', { configurable: true, writable: true, value: function (p) { s.vib.push(p); return true; } });
+  Object.defineProperty(navigator, 'userActivation', { configurable: true, get: function () { return s.act; } });
+})();
+</script>

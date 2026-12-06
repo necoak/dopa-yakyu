@@ -1,0 +1,831 @@
+// 自動プレイとバランス検証の集計（T-108、T-109）。Dopa.core.sim（公開名 Dopa.sim は public.js でつなぐ）
+//
+// docs/api.md 14節（Dopa.sim）、12節（fixtures が smart の autoAction で進める）
+// docs/dev-plan.md 5節「バランス検証の2段階」（段階1の3基準、段階2の不変条件 I1〜I10）
+// 企画書：バランス設計 ＞ 試算の前提（進学先の選び方）、最強の選手が生まれる筋道、進学先の選び分け、
+//         ルートごとの結果 / 難易度モード ＞ 試算の結果
+//
+// autoAction(state, opts, config)：いまの pending に対する行動を返す（state は書き換えない、乱数も進めない）
+//   opts：{ policy: 'smart' | 'random', mode, teammates, forcedSchools, name, position }
+//   - chooseMode：opts.mode（既定 normal）
+//   - createPlayer：名前 opts.name（既定 config.sim.autoPlayerName）、守備位置 opts.position
+//     （既定は config.sim.autoPosition、それも null なら pending.positions の seed % 個数 番目。docs/api.md 12節）
+//   - chooseTeammates：opts.teammates（既定は空）
+//   - chooseSchool：forcedSchools[stage] が候補にあればそれ。なければ
+//     smart：総合 − その段階のレギュラーの基準 で config.sim.schoolChoice のしきい値と好みの順に選ぶ（参照シミュレーションの choose）
+//     random：候補から等確率（乱数は state.seed と state.rng から作った別の乱数。state の乱数は進めない）
+//   - decideDraft（M6、D-054）：smart は指名なら join、指名漏れなら continue（指名率などの不変条件の測り方を
+//     M5 までと同じにする）。random は pending.options から等確率で1つ（乱数の取り方は random の進学先選びと同じ）
+//   - そのほか：{ type: pending.type }
+//
+// playOne(opts, config)：newGame から autoAction で最後まで進める。
+//   opts.forcedSchoolsStrict が true なら、forcedSchools の種類が候補になくても、候補の最後の1枚をその種類に
+//   差し替えてから選ぶ（参照シミュレーションの school 分析と同じく「4種類を固定して選ばせる」ため。sim 専用）
+//
+// 集計（run・overview・schools）：
+//   i 人目は seed + i で1プレイ。1人ごとの記録（下の PlayerRecord）を列ごとの配列（Acc）にためてから、
+//   finish でまとめて集計する。足し算は必ず人の順に行うので、分けて計算しても（ブラウザの job、
+//   tools/sim.mjs の並列）同じ seed なら同じ結果になる
+//
+//   PlayerRecord：route（ROUTE_KEYS の番号。入団したドラフトの種類、引退は undrafted。state.ending から）、
+//     overall（最終総合。入団した人は入団時の伸び〔D-056〕のあと。小数のまま）、
+//     evalScore（補正後の評価 = 最終総合 + 伸びしろ補正。引退は null〔保存しないので評価はない〕）、genius、eliteYear1（高校の強豪で1年からレギュラー）、
+//     hsWins（高校での全国優勝の回数）、hsStreak（高校での全国優勝の最長連続）、
+//     hIn（高校の進学先を選ぶときの総合 = 高校入学時の総合）、h3（高校ドラフトのときの総合）
+(function (Dopa) {
+  'use strict';
+
+  const core = (Dopa.core = Dopa.core || {});
+  // 1プレイの行動の数の上限（無限ループよけ。ゲームの数値ではない。1プレイは多くても40回ほど）
+  const MAX_STEPS = 500;
+  const ROUTE_KEYS = ['high', 'university', 'workHigh', 'workUniv', 'undrafted'];
+  const UNDRAFTED = ROUTE_KEYS.indexOf('undrafted');
+  const COLUMNS = ['route', 'overall', 'evalScore', 'genius', 'eliteYear1', 'hsWins', 'hsStreak', 'hIn', 'h3'];
+  // 高校の段階と、強豪の種類の識別子（config の識別子。docs/api.md 3節）
+  const HIGH = 'high';
+  const ELITE = 'elite';
+  const NATIONAL_WIN = 'nationalWin';
+  // 判定の境目で小数の誤差を吸収する幅（ゲームの数値ではない）。0.29 − 0.30 が −0.0100…01 になる類い
+  const EPS = 1e-9;
+
+  function cfg(config) {
+    return config || Dopa.config;
+  }
+
+  // ---------------------------------------------------------------------------
+  // 自動の行動
+  // ---------------------------------------------------------------------------
+
+  function chooseSmart(state, C) {
+    const pending = state.pending;
+    const types = pending.offers.map((o) => o.school.type);
+    const sc = C.sim.schoolChoice;
+    const diff = core.draft.overall(state.player.stats) - C.schools.regularBase[pending.stage];
+    const t = sc.thresholds;
+    const want = diff >= t.elite ? 'elite' : diff >= t.rising ? 'rising' : diff >= t.public ? 'public' : 'poor';
+    for (const type of sc.preference[want]) {
+      const i = types.indexOf(type);
+      if (i >= 0) return i;
+    }
+    return 0;
+  }
+
+  // 0〜count−1 の番号を1つ。state の乱数とは別の流れ（seed と今の乱数の状態から作る）。state.rng は進めない
+  function randomIndex(state, count) {
+    const r = core.rng.stream(core.rng.create((state.seed ^ state.rng.b) >>> 0));
+    return r.int(0, count - 1);
+  }
+
+  function chooseRandom(state) {
+    return randomIndex(state, state.pending.offers.length);
+  }
+
+  // decideDraft の自動の選択。smart：指名なら入団（choices.drafted の1つ目）、指名漏れなら進む（choices.undrafted の2つ目）
+  function decideDraftChoice(state, policy, C) {
+    const p = state.pending;
+    if (policy === 'random') return p.options[randomIndex(state, p.options.length)];
+    const ch = C.draft.choices;
+    return p.drafted ? ch.drafted[0] : ch.undrafted[1];
+  }
+
+  function autoAction(state, opts, config) {
+    const C = cfg(config);
+    const o = opts || {};
+    const pending = state && state.pending;
+    if (!pending) return null;
+    switch (pending.type) {
+      case 'chooseMode':
+        return { type: 'chooseMode', mode: o.mode || pending.modes[0] };
+      case 'createPlayer':
+        return {
+          type: 'createPlayer',
+          name: o.name || C.sim.autoPlayerName,
+          position: o.position || C.sim.autoPosition || pending.positions[state.seed % pending.positions.length],
+        };
+      case 'chooseTeammates':
+        return { type: 'chooseTeammates', teammates: (o.teammates || []).slice() };
+      case 'chooseSchool': {
+        const forced = o.forcedSchools && o.forcedSchools[pending.stage];
+        const types = pending.offers.map((x) => x.school.type);
+        if (forced && types.includes(forced)) return { type: 'chooseSchool', index: types.indexOf(forced) };
+        const index = o.policy === 'random' ? chooseRandom(state) : chooseSmart(state, C);
+        return { type: 'chooseSchool', index };
+      }
+      case 'decideDraft':
+        return { type: 'decideDraft', choice: decideDraftChoice(state, o.policy, C) };
+      default:
+        return { type: pending.type };
+    }
+  }
+
+  // 候補に type がなければ、最後の候補をその種類に差し替える（s をその場で書き換える。sim 専用）
+  function forceOffer(s, type, C) {
+    const offers = s.pending.offers;
+    if (offers.some((x) => x.school.type === type)) return;
+    const i = offers.length - 1;
+    const old = offers[i].school;
+    const school = core.school.makeSchool(type, old.stage, old.name, C);
+    offers[i] = core.school.makeOffer(i, school, core.draft.overall(s.player.stats), C);
+  }
+
+  // newGame から最後まで進めた state と、高校入学時の総合（hIn）
+  function playTracked(o, C) {
+    const g = core.game;
+    // newGame の state は新しく作ったものなので、写さずにその場で進めてよい
+    const s = g.newGame({ seed: o.seed, now: o.now || 0, id: o.id, teammateBonus: o.teammateBonus }, C).state;
+    let hIn = null;
+    for (let i = 0; s.phase !== 'result'; i++) {
+      if (i >= MAX_STEPS) throw new Error('自動プレイが終わりません（seed ' + o.seed + '）');
+      if (s.pending.type === 'chooseSchool') {
+        if (s.pending.stage === HIGH) hIn = core.draft.overall(s.player.stats);
+        const forced = o.forcedSchools && o.forcedSchools[s.pending.stage];
+        if (forced && o.forcedSchoolsStrict) forceOffer(s, forced, C);
+      }
+      g.apply(s, autoAction(s, o, C), C);
+    }
+    return { state: s, hIn };
+  }
+
+  // newGame から autoAction で最後まで進める。戻り値 { state, saved }（saved は SavedPlayer、引退なら null）
+  // opts：{ seed, now, id, teammateBonus, forcedSchoolsStrict } と autoAction の opts
+  function playOne(opts, config) {
+    const s = playTracked(opts || {}, cfg(config)).state;
+    return { state: s, saved: s.result };
+  }
+
+  // ---------------------------------------------------------------------------
+  // 1人の記録と、列ごとの配列（Acc）
+  // ---------------------------------------------------------------------------
+
+  function tierIndex(id, C) {
+    const i = C.tournament.tiers.findIndex((t) => t.id === id);
+    if (i < 0) throw new Error('config.tournament.tiers にない段です: ' + id);
+    return i;
+  }
+
+  // 最後まで進めた state から PlayerRecord を作る
+  function recordOf(s, hIn, C) {
+    const ending = s.ending;
+    const joined = ending.type === 'joined';
+    const route = joined ? ROUTE_KEYS.indexOf(ending.route) : UNDRAFTED;
+    const overall = core.draft.overall(s.player.stats);
+    const evalScore = joined ? overall + core.teammates.potentialAdjustOf(s.result, C) : null;
+    const high = s.career.stages.find((r) => r.stage === HIGH);
+    const win = tierIndex(NATIONAL_WIN, C);
+    let hsWins = 0;
+    let hsStreak = 0;
+    let run = 0;
+    for (const y of high.years) {
+      if (y.tier === win) {
+        hsWins++;
+        run++;
+        if (run > hsStreak) hsStreak = run;
+      } else {
+        run = 0;
+      }
+    }
+    return {
+      route,
+      overall,
+      evalScore,
+      genius: s.player.genius ? 1 : 0,
+      eliteYear1: high.school.type === ELITE && high.regularYear === 1 ? 1 : 0,
+      hsWins,
+      hsStreak,
+      hIn,
+      h3: high.draft.scout.average,
+    };
+  }
+
+  function emptyAcc() {
+    const acc = {};
+    for (const k of COLUMNS) acc[k] = [];
+    return acc;
+  }
+
+  function pushRecord(acc, rec) {
+    for (const k of COLUMNS) acc[k].push(rec[k]);
+  }
+
+  // b を a の後ろにつなぐ（a をその場で書き換えて返す）。人の順を保つ
+  function mergeAcc(a, b) {
+    for (const k of COLUMNS) {
+      const dst = a[k];
+      const src = b[k];
+      for (let i = 0; i < src.length; i++) dst.push(src[i]);
+    }
+    return a;
+  }
+
+  // 集計の条件（RunSpec）。opts：{ n, seed, mode, teammateBonus, policy, forcedSchools, forcedSchoolsStrict }
+  function specOf(opts, C) {
+    const o = opts || {};
+    return {
+      n: o.n || C.sim.browser.defaultN,
+      seed: o.seed === undefined || o.seed === null ? 1 : o.seed,
+      mode: o.mode || Object.keys(C.modes)[0],
+      teammateBonus: o.teammateBonus || 0,
+      policy: o.policy || 'smart',
+      forcedSchools: o.forcedSchools || null,
+      forcedSchoolsStrict: !!o.forcedSchoolsStrict,
+    };
+  }
+
+  // spec の from 人目から to 人目の手前までを回して Acc に足す（acc を省くと新しく作る）。戻り値 acc
+  function simulate(spec, from, to, config, acc) {
+    const C = cfg(config);
+    const out = acc || emptyAcc();
+    for (let i = from; i < to; i++) {
+      const o = {
+        seed: spec.seed + i,
+        mode: spec.mode,
+        teammateBonus: spec.teammateBonus,
+        policy: spec.policy,
+        forcedSchools: spec.forcedSchools || undefined,
+        forcedSchoolsStrict: spec.forcedSchoolsStrict,
+      };
+      const t = playTracked(o, C);
+      pushRecord(out, recordOf(t.state, t.hIn, C));
+    }
+    return out;
+  }
+
+  // ---------------------------------------------------------------------------
+  // 集計（finish）
+  // ---------------------------------------------------------------------------
+
+  // 分位点（参照シミュレーションの pct と同じ：並べた配列の min(n−1, floor(q × n)) 番目）
+  function quantile(sorted, q) {
+    if (sorted.length === 0) return 0;
+    return sorted[Math.min(sorted.length - 1, Math.floor(q * sorted.length))];
+  }
+
+  function ascending(list) {
+    return list.slice().sort((a, b) => a - b);
+  }
+
+  function rateOf(count, n) {
+    return n > 0 ? count / n : null;
+  }
+
+  // 上位 share の内訳（最終総合の高い順。同じ値は先の人が上）
+  function topBreakdown(acc, order, share) {
+    const n = order.length;
+    const count = Math.floor(n * share);
+    const out = { share, count, threshold: null, genius: null, eliteYear1: null, both: null, hsNationalWin: null, routes: {} };
+    for (const k of ROUTE_KEYS) out.routes[k] = 0;
+    if (count === 0) return out;
+    let g = 0;
+    let e = 0;
+    let b = 0;
+    let w = 0;
+    for (let j = 0; j < count; j++) {
+      const i = order[j];
+      g += acc.genius[i];
+      e += acc.eliteYear1[i];
+      b += acc.genius[i] && acc.eliteYear1[i] ? 1 : 0;
+      w += acc.hsWins[i] > 0 ? 1 : 0;
+      out.routes[ROUTE_KEYS[acc.route[i]]]++;
+    }
+    out.threshold = acc.overall[order[count - 1]];
+    out.genius = g / count;
+    out.eliteYear1 = e / count;
+    out.both = b / count;
+    out.hsNationalWin = w / count;
+    return out;
+  }
+
+  // Acc を SimReport（docs/api.md 14節）にまとめる
+  function finish(spec, acc, config) {
+    const C = cfg(config);
+    const n = acc.route.length;
+    const routes = {};
+    for (const k of ROUTE_KEYS) routes[k] = { count: 0, rate: 0, meanOverall: 0, meanEval: 0 };
+    let drafted = 0;
+    let sumOverall = 0;
+    let genius = 0;
+    let eliteYear1 = 0;
+    let both = 0;
+    let hsWin = 0;
+    const maxSpins = C.timeline.stages[HIGH].spins;
+    const byWins = new Array(maxSpins + 1).fill(0);
+    const byStreak = new Array(maxSpins + 1).fill(0);
+    for (let i = 0; i < n; i++) {
+      const r = routes[ROUTE_KEYS[acc.route[i]]];
+      r.count++;
+      r.meanOverall += acc.overall[i];
+      if (acc.evalScore[i] !== null) r.meanEval += acc.evalScore[i];
+      if (acc.route[i] !== UNDRAFTED) drafted++;
+      sumOverall += acc.overall[i];
+      genius += acc.genius[i];
+      eliteYear1 += acc.eliteYear1[i];
+      both += acc.genius[i] && acc.eliteYear1[i] ? 1 : 0;
+      hsWin += acc.hsWins[i] > 0 ? 1 : 0;
+      byWins[acc.hsWins[i]]++;
+      byStreak[acc.hsStreak[i]]++;
+    }
+    for (const k of ROUTE_KEYS) {
+      const r = routes[k];
+      if (r.count > 0) {
+        r.meanOverall /= r.count;
+        r.meanEval /= r.count;
+      }
+      r.rate = n > 0 ? r.count / n : 0;
+    }
+    // 引退した人は保存しないので評価はない（docs/api.md 14節：undrafted.meanEval は null。M6）
+    routes.undrafted.meanEval = null;
+    const finals = ascending(acc.overall);
+    const Q = C.sim.quantiles;
+    const quantiles = {};
+    for (const k of Object.keys(Q)) quantiles[k] = quantile(finals, Q[k]);
+
+    // 上位の内訳（最終総合の高い順、同じ値は番号の小さい人が上）
+    const order = acc.overall.map((_, i) => i).sort((a, b) => acc.overall[b] - acc.overall[a] || a - b);
+    const top = C.sim.topShares.map((share) => topBreakdown(acc, order, share));
+
+    // 大学に進む境目の前後（高校ドラフトで指名されなかった人の、高校ドラフトのときの総合）
+    const threshold = C.draft.universityThreshold;
+    const w = C.sim.boundaryWidth;
+    const below = { lo: threshold - w, hi: threshold, n: 0, drafted: 0, rate: null };
+    const above = { lo: threshold, hi: threshold + w, n: 0, drafted: 0, rate: null };
+    const highIndex = ROUTE_KEYS.indexOf(HIGH);
+    for (let i = 0; i < n; i++) {
+      if (acc.route[i] === highIndex) continue;
+      const h3 = acc.h3[i];
+      const band = h3 >= below.lo && h3 < below.hi ? below : h3 >= above.lo && h3 < above.hi ? above : null;
+      if (!band) continue;
+      band.n++;
+      if (acc.route[i] !== UNDRAFTED) band.drafted++;
+    }
+    below.rate = rateOf(below.drafted, below.n);
+    above.rate = rateOf(above.drafted, above.n);
+
+    // 高校入学時の総合（− 高校のレギュラーの基準）の帯ごと
+    const base = C.schools.regularBase[HIGH];
+    const edges = C.sim.entryBandEdges;
+    const bandFinals = [];
+    const entryBands = [];
+    for (let b = 0; b + 1 < edges.length; b++) {
+      entryBands.push({ lo: edges[b], hi: edges[b + 1], n: 0, drafted: 0, rate: null, p50: null, p95: null });
+      bandFinals.push([]);
+    }
+    for (let i = 0; i < n; i++) {
+      if (acc.hIn[i] === null || acc.hIn[i] === undefined) continue;
+      const d = acc.hIn[i] - base;
+      for (let b = 0; b < entryBands.length; b++) {
+        if (d >= entryBands[b].lo && d < entryBands[b].hi) {
+          entryBands[b].n++;
+          if (acc.route[i] !== UNDRAFTED) entryBands[b].drafted++;
+          bandFinals[b].push(acc.overall[i]);
+          break;
+        }
+      }
+    }
+    entryBands.forEach((band, b) => {
+      band.rate = rateOf(band.drafted, band.n);
+      if (band.n > 0) {
+        const f = ascending(bandFinals[b]);
+        band.p50 = quantile(f, Q.p50);
+        band.p95 = quantile(f, Q.p95);
+      }
+    });
+
+    return {
+      n,
+      mode: spec.mode,
+      teammateBonus: spec.teammateBonus,
+      seed: spec.seed,
+      draftRate: n > 0 ? drafted / n : 0,
+      routes,
+      finalOverall: {
+        mean: n > 0 ? sumOverall / n : 0,
+        p50: quantiles.p50,
+        p99: quantiles.p99,
+        max: n > 0 ? finals[finals.length - 1] : 0,
+      },
+      extra: {
+        policy: spec.policy,
+        forcedSchools: spec.forcedSchools,
+        forcedSchoolsStrict: spec.forcedSchoolsStrict,
+        quantiles,
+        population: {
+          genius: rateOf(genius, n),
+          eliteYear1: rateOf(eliteYear1, n),
+          both: rateOf(both, n),
+          hsNationalWin: rateOf(hsWin, n),
+        },
+        top,
+        hsNationalWins: { byWins, byStreak },
+        boundary: { threshold, below, above },
+        entryBase: base,
+        entryBands,
+      },
+    };
+  }
+
+  // ---------------------------------------------------------------------------
+  // 分けて進める集計（ブラウザの ?sim が固まらないように。docs/api.md 14節）
+  // ---------------------------------------------------------------------------
+
+  // specs（RunSpec の配列）を順に回す job。job.step(count) で最大 count 人進め、終わったら true。
+  // job.done / job.total で進み具合、job.reports() で SimReport の配列（終わってから）
+  function makeJob(specs, C) {
+    const accs = specs.map(() => emptyAcc());
+    let k = 0;
+    let i = 0;
+    const job = {
+      total: specs.reduce((a, s) => a + s.n, 0),
+      done: 0,
+      finished: specs.length === 0,
+      step(count) {
+        let left = count === undefined || count === null ? Infinity : count;
+        while (left > 0 && k < specs.length) {
+          const spec = specs[k];
+          const to = Math.min(spec.n, i + left);
+          simulate(spec, i, to, C, accs[k]);
+          left -= to - i;
+          job.done += to - i;
+          i = to;
+          if (i >= spec.n) {
+            k++;
+            i = 0;
+          }
+        }
+        job.finished = k >= specs.length;
+        return job.finished;
+      },
+      reports() {
+        if (!job.finished) throw new Error('集計がまだ終わっていません');
+        return specs.map((spec, j) => finish(spec, accs[j], C));
+      },
+    };
+    return job;
+  }
+
+  // 1つの条件の job。result() は SimReport
+  function runJob(opts, config) {
+    const C = cfg(config);
+    const job = makeJob([specOf(opts, C)], C);
+    job.result = () => job.reports()[0];
+    return job;
+  }
+
+  // 概要の行の条件。opts：{ n, seed, policy, modes, bonuses }（modes・bonuses を省くと全モード × overviewTeammateBonuses）
+  function overviewSpecs(opts, C) {
+    const o = opts || {};
+    const modes = o.modes || Object.keys(C.modes);
+    const bonuses = o.bonuses || C.sim.overviewTeammateBonuses;
+    const specs = [];
+    for (const mode of modes) {
+      for (const teammateBonus of bonuses) {
+        specs.push(specOf({ n: o.n, seed: o.seed, mode, teammateBonus, policy: o.policy, forcedSchools: o.forcedSchools, forcedSchoolsStrict: o.forcedSchoolsStrict }, C));
+      }
+    }
+    return specs;
+  }
+
+  // 概要の job。result() は { rows: SimReport[] }
+  function overviewJob(opts, config) {
+    const C = cfg(config);
+    const job = makeJob(overviewSpecs(opts, C), C);
+    job.result = () => ({ rows: job.reports() });
+    return job;
+  }
+
+  // docs/api.md 14節 SimReport
+  function run(opts, config) {
+    const job = runJob(opts, config);
+    job.step(Infinity);
+    return job.result();
+  }
+
+  // 3モード × チームメイトボーナス（config.sim.overviewTeammateBonuses）の行
+  function overview(opts, config) {
+    const job = overviewJob(opts, config);
+    job.step(Infinity);
+    return job.result();
+  }
+
+  // 高校の進学先の種類（普通・強豪・急成長新設・貧乏）
+  function schoolTypes(C) {
+    return [C.schools.alwaysOffered].concat(C.schools.randomOfferTypes);
+  }
+
+  // 高校の進学先を4種類それぞれに固定した条件（企画書：バランス設計 ＞ 進学先の選び分け）
+  function schoolSpecs(opts, C) {
+    const o = opts || {};
+    return schoolTypes(C).map((type) =>
+      specOf({ n: o.n, seed: o.seed, mode: o.mode, teammateBonus: o.teammateBonus, policy: o.policy, forcedSchools: { [HIGH]: type }, forcedSchoolsStrict: true }, C)
+    );
+  }
+
+  // 戻り値 { stage: 'high', rows: { public: SimReport, elite, rising, poor } }
+  function schools(opts, config) {
+    const C = cfg(config);
+    const specs = schoolSpecs(opts, C);
+    const job = makeJob(specs, C);
+    job.step(Infinity);
+    const reports = job.reports();
+    const rows = {};
+    specs.forEach((s, j) => {
+      rows[s.forcedSchools[HIGH]] = reports[j];
+    });
+    return { stage: HIGH, rows };
+  }
+
+  // ---------------------------------------------------------------------------
+  // 段階2：不変条件 I1〜I10 の判定（docs/dev-plan.md 5節）。judge.* は数を受け取って { value, pass } を返す
+  // ---------------------------------------------------------------------------
+
+  function inv(C) {
+    return C.sim.invariants;
+  }
+
+  const judge = {
+    // I1：通常モード・チームメイトなしの指名率が 30〜42%
+    I1(rate, config) {
+      const t = inv(cfg(config)).I1;
+      return { value: rate, pass: rate >= t.min - EPS && rate <= t.max + EPS };
+    },
+    // I2：接待・チームメイトなしが 60〜80%、超接待が 80% 以上
+    I2(easyRate, veryEasyRate, config) {
+      const t = inv(cfg(config)).I2;
+      const easy = easyRate >= t.easy.min - EPS && easyRate <= t.easy.max + EPS;
+      const veryEasy = veryEasyRate >= t.veryEasy.min - EPS;
+      return { value: { easy: easyRate, veryEasy: veryEasyRate }, pass: easy && veryEasy };
+    },
+    // I3：最終総合の上位1%（チームメイト+9%）が 通常 > 接待 > 超接待 で、それぞれ minGap 以上の差。p99ByMode：{ normal, easy, veryEasy }
+    I3(p99ByMode, config) {
+      const t = inv(cfg(config)).I3;
+      const gaps = [];
+      for (let i = 0; i + 1 < t.order.length; i++) gaps.push(p99ByMode[t.order[i]] - p99ByMode[t.order[i + 1]]);
+      return { value: { p99: p99ByMode, gaps }, pass: gaps.every((g) => g >= t.minGap - EPS) };
+    },
+    // I4：大学に進む境目のすぐ上の指名率が、すぐ下より maxDrop 以上低くない。byMode：{ normal: { below, above }, easy: ... }（rate）
+    I4(byMode, config) {
+      const t = inv(cfg(config)).I4;
+      const diffs = {};
+      let pass = true;
+      for (const m of t.modes) {
+        const b = byMode[m];
+        if (!b || b.below === null || b.above === null) {
+          diffs[m] = null;
+          pass = false;
+          continue;
+        }
+        diffs[m] = b.above - b.below;
+        if (diffs[m] < -t.maxDrop - EPS) pass = false;
+      }
+      return { value: { byMode, diffs }, pass };
+    },
+    // I5：強豪は、高い帯（highFrom 以上）で指名率が4種類中最高、低い帯（lowUpTo 以下）で最低。high・low：{ 種類: rate }
+    I5(high, low, config) {
+      const others = (m) => Object.keys(m).filter((k) => k !== ELITE).map((k) => m[k]);
+      const okHigh = others(high).every((r) => high[ELITE] >= r - EPS);
+      const okLow = others(low).every((r) => low[ELITE] <= r + EPS);
+      return { value: { high, low }, pass: okHigh && okLow };
+    },
+    // I6：貧乏は、最終総合の中央値が普通以下、上位5%が普通以上。fromBand 以上の各帯で指名率が単独の最高にならない。
+    // poor・pub：{ p50, p95 }、bands：[{ lo, rates: { 種類: rate } }]
+    I6(poor, pub, bands, config) {
+      const POOR = 'poor';
+      const medianOk = poor.p50 <= pub.p50 + EPS;
+      const topOk = poor.p95 >= pub.p95 - EPS;
+      const bandOk = bands.map((b) => {
+        const others = Object.keys(b.rates).filter((k) => k !== POOR).map((k) => b.rates[k]);
+        return { lo: b.lo, hi: b.hi, ok: !(b.rates[POOR] > Math.max.apply(null, others) + EPS) };
+      });
+      return { value: { poor, public: pub, bands: bandOk }, pass: medianOk && topOk && bandOk.every((b) => b.ok) };
+    },
+    // I7：普通と急成長新設は、どこかの帯で指名率に minDiff 以上の差。bands：[{ lo, hi, public, rising }]
+    I7(bands, config) {
+      const t = inv(cfg(config)).I7;
+      let best = null;
+      for (const b of bands) {
+        const d = Math.abs(b.public - b.rising);
+        if (best === null || d > best.diff) best = { lo: b.lo, hi: b.hi, diff: d };
+      }
+      return { value: best, pass: best !== null && best.diff >= t.minDiff - EPS };
+    },
+    // I8：上位0.1% で「天才型 × 高校の強豪で1年からレギュラー」の割合が、全体での割合の minRatio 倍以上
+    I8(topShare, population, config) {
+      const t = inv(cfg(config)).I8;
+      const ratio = population > 0 && topShare !== null ? topShare / population : null;
+      return { value: { top: topShare, population, ratio }, pass: ratio !== null && ratio >= t.minRatio - EPS };
+    },
+    // I9：高校での全国大会3連覇は、10万人で0〜5人（count 人 / n 人を per 人あたりに直す）
+    I9(count, n, config) {
+      const t = inv(cfg(config)).I9;
+      const perUnit = n > 0 ? (count / n) * t.per : null;
+      return { value: { count, n, perUnit }, pass: perUnit !== null && perUnit >= 0 && perUnit <= t.max + EPS };
+    },
+    // I10：補正後の評価の平均が、高卒・大卒・大卒社会人で maxSpread 以内。means：{ ルート: 平均 }
+    I10(means, config) {
+      const t = inv(cfg(config)).I10;
+      const v = t.routes.map((k) => means[k]);
+      if (v.some((x) => x === null || x === undefined || !Number.isFinite(x))) return { value: { means, spread: null }, pass: false };
+      const spread = Math.max.apply(null, v) - Math.min.apply(null, v);
+      return { value: { means, spread }, pass: spread <= t.maxSpread + EPS };
+    },
+  };
+
+  function sameBonus(a, b) {
+    return Math.abs(a - b) < 1e-9;
+  }
+
+  function findRow(rows, mode, bonus) {
+    return rows.find((r) => r.mode === mode && sameBonus(r.teammateBonus, bonus)) || null;
+  }
+
+  // 段階2で回す条件。opts：{ seed, n, nBig, nSchool, nI9, scale }（省くと config.sim.cli.stage2）。
+  // 戻り値 { overview: RunSpec[]（9行。I4・I8 に使う行は nBig 人、I9 に使う行は nI9 人〔nBig 未満なら nBig〕）,
+  //          schools: RunSpec[]（4種類、nSchool 人） }
+  // I9 の行は I8 と同じ条件（通常 +9%）なので、別に回さず1行を大きくする（同じ seed の先頭 nBig 人は共通）
+  function stage2Plan(opts, config) {
+    const C = cfg(config);
+    const o = opts || {};
+    const d = C.sim.cli.stage2;
+    const scale = o.scale || 1;
+    const size = (v, def) => Math.max(1, Math.round((v || def) * scale));
+    const n = size(o.n, d.n);
+    const nBig = size(o.nBig, d.nBig);
+    const nSchool = size(o.nSchool, d.nSchool);
+    const nI9 = size(o.nI9, d.nI9);
+    const I = inv(C);
+    const big = I.I4.modes.map((m) => [m, I.I4.bonus]).concat([[I.I8.mode, I.I8.bonus], [I.I9.mode, I.I9.bonus]]);
+    const isBig = (s) => big.some(([m, b]) => s.mode === m && sameBonus(s.teammateBonus, b));
+    const isI9 = (s) => s.mode === I.I9.mode && sameBonus(s.teammateBonus, I.I9.bonus);
+    const sizeOf = (s) => (isI9(s) ? Math.max(nBig, nI9) : isBig(s) ? nBig : n);
+    const overviewList = overviewSpecs({ n, seed: o.seed }, C).map((s) => Object.assign(s, { n: sizeOf(s) }));
+    const schoolList = schoolSpecs({ n: nSchool, seed: o.seed, mode: I.I1.mode, teammateBonus: 0 }, C);
+    return { overview: overviewList, schools: schoolList };
+  }
+
+  // 帯をまとめた指名率（種類ごと）。select(band) が true の帯だけ
+  function pooledRates(rows, types, select) {
+    const out = {};
+    for (const t of types) {
+      let n = 0;
+      let d = 0;
+      for (const b of rows[t].extra.entryBands) {
+        if (!select(b)) continue;
+        n += b.n;
+        d += b.drafted;
+      }
+      out[t] = n > 0 ? d / n : null;
+    }
+    return out;
+  }
+
+  // 段階2の判定。results：{ overview: SimReport[], schools: { 種類: SimReport } }
+  // 戻り値 { items: [{ id, label, value, pass, detail }], pass }（pass は全部合格か）
+  function stage2(results, config) {
+    const C = cfg(config);
+    const I = inv(C);
+    const rows = results.overview;
+    const sch = results.schools;
+    const items = [];
+    const need = (mode, bonus) => {
+      const r = findRow(rows, mode, bonus);
+      if (!r) throw new Error('段階2の判定に要る行がありません: ' + mode + ' +' + bonus);
+      return r;
+    };
+
+    const r1 = need(I.I1.mode, I.I1.bonus);
+    items.push({ id: 'I1', label: '通常・チームメイトなしの指名率が30〜42%', n: r1.n, result: judge.I1(r1.draftRate, C) });
+
+    const e2 = need('easy', I.I2.bonus);
+    const v2 = need('veryEasy', I.I2.bonus);
+    items.push({ id: 'I2', label: '接待・なしが60〜80%、超接待が80%以上', n: Math.min(e2.n, v2.n), result: judge.I2(e2.draftRate, v2.draftRate, C) });
+
+    const p99 = {};
+    for (const m of I.I3.order) p99[m] = need(m, I.I3.bonus).finalOverall.p99;
+    items.push({ id: 'I3', label: '上位1%（+9%）が通常＞接待＞超接待で各3以上の差', n: need(I.I3.order[0], I.I3.bonus).n, result: judge.I3(p99, C) });
+
+    const b4 = {};
+    let n4 = Infinity;
+    for (const m of I.I4.modes) {
+      const r = need(m, I.I4.bonus);
+      n4 = Math.min(n4, r.n);
+      b4[m] = { below: r.extra.boundary.below.rate, above: r.extra.boundary.above.rate, nBelow: r.extra.boundary.below.n, nAbove: r.extra.boundary.above.n };
+    }
+    items.push({ id: 'I4', label: '大学の境目のすぐ上がすぐ下より1pt以上低くない', n: n4, result: judge.I4(b4, C) });
+
+    const types = schoolTypes(C);
+    const nSchool = Math.min.apply(null, types.map((t) => sch[t].n));
+    // 帯ごとの比較（I6 の帯、I7）は、4種類とも minBandCount 人以上の帯だけ
+    const bandOf = (i) => sch[types[0]].extra.entryBands[i];
+    const bandIdx = sch[types[0]].extra.entryBands
+      .map((b, i) => i)
+      .filter((i) => types.every((t) => sch[t].extra.entryBands[i].n >= I.minBandCount));
+
+    // I5 は該当する帯をまとめた指名率で比べる
+    const high5 = pooledRates(sch, types, (b) => b.lo >= I.I5.highFrom);
+    const low5 = pooledRates(sch, types, (b) => b.hi <= I.I5.lowUpTo);
+    items.push({ id: 'I5', label: '強豪は+13以上の帯で最高、−3以下の帯で最低', n: nSchool, result: judge.I5(high5, low5, C) });
+
+    const bands6 = bandIdx
+      .filter((i) => bandOf(i).lo >= I.I6.fromBand)
+      .map((i) => {
+        const rates = {};
+        for (const t of types) rates[t] = sch[t].extra.entryBands[i].rate;
+        return { lo: bandOf(i).lo, hi: bandOf(i).hi, rates };
+      });
+    const poorQ = { p50: sch.poor.extra.quantiles.p50, p95: sch.poor.extra.quantiles.p95 };
+    const pubQ = { p50: sch.public.extra.quantiles.p50, p95: sch.public.extra.quantiles.p95 };
+    items.push({ id: 'I6', label: '貧乏は中央値≦普通・上位5%≧普通、+3以上の帯で最高にならない', n: nSchool, result: judge.I6(poorQ, pubQ, bands6, C) });
+
+    const bands7 = bandIdx.map((i) => ({ lo: bandOf(i).lo, hi: bandOf(i).hi, public: sch.public.extra.entryBands[i].rate, rising: sch.rising.extra.entryBands[i].rate }));
+    items.push({ id: 'I7', label: '普通と新設に、どこかの帯で3pt以上の差', n: nSchool, result: judge.I7(bands7, C) });
+
+    const r8 = need(I.I8.mode, I.I8.bonus);
+    const top8 = r8.extra.top.find((t) => sameBonus(t.share, I.I8.topShare));
+    if (!top8) throw new Error('config.sim.topShares に I8 の割合がありません: ' + I.I8.topShare);
+    items.push({ id: 'I8', label: '上位0.1%（通常+9%）の「天才×強豪1年レギュラー」が全体の10倍以上', n: r8.n, result: judge.I8(top8.both, r8.extra.population.both, C) });
+
+    const r9 = need(I.I9.mode, I.I9.bonus);
+    const streak = r9.extra.hsNationalWins.byStreak;
+    const count9 = streak.slice(I.I9.wins).reduce((a, b) => a + b, 0);
+    items.push({ id: 'I9', label: '高校の全国3連覇が10万人で0〜5人', n: r9.n, result: judge.I9(count9, r9.n, C) });
+
+    const r10 = need(I.I10.mode, I.I10.bonus);
+    const means = {};
+    for (const k of I.I10.routes) means[k] = r10.routes[k].count > 0 ? r10.routes[k].meanEval : null;
+    items.push({ id: 'I10', label: '補正後の評価の平均が高卒・大卒・大卒社会人で3以内', n: r10.n, result: judge.I10(means, C) });
+
+    return { items, pass: items.every((x) => x.result.pass) };
+  }
+
+  // ---------------------------------------------------------------------------
+  // 段階1：参照シミュレーションとの比較（docs/dev-plan.md 5節）
+  // engineRows・refRows：{ mode, teammateBonus, draftRate, routes: { ルート: { count, meanOverall } }, finalOverall: { p99 } } の配列
+  // 戻り値 { draftRate: [...], routeOverall: [...], p99: [...], pass: { draftRate, routeOverall, p99, all } }
+  // ---------------------------------------------------------------------------
+
+  function stage1(engineRows, refRows, config) {
+    const C = cfg(config);
+    const T = C.sim.stage1;
+    const out = { draftRate: [], routeOverall: [], p99: [] };
+    for (const e of engineRows) {
+      const r = findRow(refRows, e.mode, e.teammateBonus);
+      if (!r) throw new Error('参照シミュレーションの行がありません: ' + e.mode + ' +' + e.teammateBonus);
+      const key = { mode: e.mode, teammateBonus: e.teammateBonus };
+      const dr = e.draftRate - r.draftRate;
+      out.draftRate.push(Object.assign({}, key, { engine: e.draftRate, ref: r.draftRate, diff: dr, pass: Math.abs(dr) <= T.draftRateDiff + EPS }));
+      for (const k of ROUTE_KEYS) {
+        if (k === 'undrafted') continue;
+        const ec = e.routes[k].count;
+        const rc = r.routes[k] ? r.routes[k].count : 0;
+        // 両方が minRouteCount 以上なら平均を比べる。両方とも少なければ対象外（pass: null）。
+        // 片方だけ少ないときは、ルートの人数が大きくずれている（片方でルートがほとんど消えた）ので不合格（T-308）
+        const counted = ec >= T.minRouteCount && rc >= T.minRouteCount;
+        const oneSided = !counted && (ec >= T.minRouteCount || rc >= T.minRouteCount);
+        const diff = counted ? e.routes[k].meanOverall - r.routes[k].meanOverall : null;
+        out.routeOverall.push(
+          Object.assign({}, key, {
+            route: k,
+            engineCount: ec,
+            refCount: rc,
+            engine: ec > 0 ? e.routes[k].meanOverall : null,
+            ref: rc > 0 ? r.routes[k].meanOverall : null,
+            diff,
+            pass: counted ? Math.abs(diff) <= T.routeOverallDiff + EPS : oneSided ? false : null,
+          })
+        );
+      }
+      const dp = e.finalOverall.p99 - r.finalOverall.p99;
+      out.p99.push(Object.assign({}, key, { engine: e.finalOverall.p99, ref: r.finalOverall.p99, diff: dp, pass: Math.abs(dp) <= T.p99Diff + EPS }));
+    }
+    const ok = (list) => list.every((x) => x.pass !== false);
+    out.pass = { draftRate: ok(out.draftRate), routeOverall: ok(out.routeOverall), p99: ok(out.p99) };
+    out.pass.all = out.pass.draftRate && out.pass.routeOverall && out.pass.p99;
+    return out;
+  }
+
+  core.sim = {
+    ROUTE_KEYS,
+    COLUMNS,
+    autoAction,
+    playOne,
+    playTracked,
+    recordOf,
+    emptyAcc,
+    mergeAcc,
+    specOf,
+    simulate,
+    finish,
+    quantile,
+    runJob,
+    overviewJob,
+    overviewSpecs,
+    run,
+    overview,
+    schoolTypes,
+    schoolSpecs,
+    schools,
+    judge,
+    stage2Plan,
+    stage2,
+    stage1,
+  };
+})(globalThis.Dopa);

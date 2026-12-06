@@ -1,0 +1,518 @@
+// ドラフト会議（T-205。指名を引っ張る動きは T-403。ドラフトのあとの選択は T-602）。
+// 1) 段階が終わった直後は「〇〇を終えて」のまとめ（進学先選択と同じ部品。ひらめき・克服・継承もここで見せる）
+// 2) 指名の前：スカウト評価の内訳（Dopa.engine.scoutBreakdown）と、指名される確率の目安（Dopa.engine.draftChance）
+// 3) 指名のあと（draft イベント）：指名なら「〇位指名」（球団名は出さない。D-057）、指名漏れなら「指名漏れ」
+// 4) 高校・大学（phase: 'draftChoice'、pending.type 'decideDraft'。D-054）：演出のあとに pending.options の選択のボタンを出す。
+//    指名：「入団する」（主ボタン）と「指名を拒否して〇〇へ進む」、指名漏れ：「〇〇へ進む」（主ボタン）と「やめる（引退）」。
+//    〇〇は pending.nextRoute の段階名。入団したときの伸びの目安（pending.joinGrowth：モード補正後。なければ joinBonus）を小さく添える。
+//    押し間違いを防ぐため、拒否とやめるは2回押し（1回目でボタンが赤くなり「もう一度押すと…」に変わる。2回目で送る）。
+//    押し間違い対策（D-059。時間は GUARD）：選択のボタンが押せるようになってから（演出が終わったとき・早送りしたとき・
+//    早送りの長押しを離したとき）しばらくは押下を受け付けず、ボタンを薄くする（早送りの連打が選択にならない）。
+//    2回押しは、1回目から間を置かない2回目を受け付けず、1回目から時間がたつと元の形に戻る
+// 5) 社会人（選択なし）：指名なら入団、指名漏れなら引退が決まった形で見せ、「結果カードへ」
+// 規則は持たない。数値はイベントと pending と補助関数の値を見せるだけ。
+// 演出（T-403、beats.js）：指名の前に、順位のリール（1位指名〜6位指名）を1段ずつ送って引っ張り、止まった段で溜める。
+// 指名なら順位がドンと出て光る（1位は強く）。指名漏れは最後の段まで送ったあと、静かに出す。選択のボタンは最後の拍で出す。
+(function () {
+  'use strict';
+  var Dopa = globalThis.Dopa;
+  var ui = Dopa.ui;
+  var el = ui.el;
+
+  function num(v) {
+    return (Math.round(v * 10) / 10).toFixed(1);
+  }
+
+  function signed(v) {
+    return (v >= 0 ? '+' : '') + num(v);
+  }
+
+  function breakdown(scout) {
+    var rows = [
+      ['能力', '平均 ' + num(scout.average) + '・上位2つ ' + num(scout.top2), num(scout.base)],
+      ['大会の実績', null, signed(scout.tournament)],
+      ['学校', null, signed(scout.school)],
+      ['特殊能力', null, signed(scout.abilities)],
+    ];
+    var items = rows.map(function (r) {
+      return el('div', { class: 'kv' }, [
+        el('dt', null, [el('span', { 'data-nowrap': true, text: r[0] }), r[1] ? el('small', { class: 'kv__note', text: r[1] }) : null]),
+        el('dd', { text: r[2] }),
+      ]);
+    });
+    items.push(el('div', { class: 'kv kv--total' }, [el('dt', { text: 'スカウト評価' }), el('dd', { text: num(scout.total) })]));
+    return el('dl', { class: 'card kvs dr__kvs' }, items);
+  }
+
+  // 演出の拍（ミリ秒。見た目の値）
+  var STEP_FROM = 600; // 1段目を送る時刻
+  var STEP_GAP = 380; // 段を送る間隔
+  var HOLD_GAP = 380; // 止まった段で溜め始めるまで
+  var PICK_GAP = 950; // 溜めてから指名が出るまで
+  var MISS_GAP = 1100; // 溜めてから指名漏れが出るまで（静かに）
+  var NEXT_GAP = 700; // 指名漏れから次の進路まで
+  var CHOICE_GAP = 600; // 結果が出てから選択のボタンが出るまで
+
+  // 選択の押し間違い対策（D-059。見た目の値。ミリ秒）。自己テストは一時的に変えて試す（ui.choiceGuard.GUARD）
+  //   lockMs：選択のボタンが押せるようになってから（演出の終わり・早送りの長押しを離したときの遅い方）、押下を受け付けない間
+  //   gapMs ：2回押し（拒否・やめる）の1回目から、2回目を受け付けるまでの最低の間
+  //   armMs ：2回押しの1回目から、元の形（赤くない）に戻すまで
+  //   pollMs：早送りの長押しを押したままの間、離したかを見直す間隔
+  var GUARD = { lockMs: 400, gapMs: 300, armMs: 4000, pollMs: 100 };
+
+  // 順位のリールのラベル（指名順位の数の並び。表示だけ。D-055：育成はない）
+  function rankLabels() {
+    var ranks = [];
+    Dopa.config.draft.rankTiers.forEach(function (t) { if (ranks.indexOf(t.rank) < 0) ranks.push(t.rank); });
+    ranks.sort(function (a, b) { return a - b; });
+    return ranks.map(function (r) { return Dopa.view.draftRankLabel(r) + '指名'; });
+  }
+
+  // リールが止まる段（指名の順位。指名漏れは最後の段まで送る）
+  function stopIndex(ev, labels) {
+    if (ev.drafted) {
+      var i = labels.indexOf(Dopa.view.draftRankLabel(ev.rank) + '指名');
+      if (i >= 0) return i;
+    }
+    return labels.length - 1;
+  }
+
+  function draftBeats(ev, reel, wait, stop, choice) {
+    // choice：選択のボタンを出す拍で呼ぶ関数（選択のない社会人は null）
+    var beats = [{ name: 'open', at: 0, sound: 'start', fn: function () { ui.beats.reelTo(reel, 0); } }];
+    var t = 0;
+    for (var i = 1; i <= stop; i++) {
+      t = STEP_FROM + (i - 1) * STEP_GAP;
+      beats.push({ name: 's' + i, at: t, sound: 'tick', fn: ui.beats.reelTo.bind(null, reel, i) });
+    }
+    t = (stop ? t : STEP_FROM) + HOLD_GAP;
+    beats.push({ name: 'hold', at: t, sound: 'holdTick', level: 3, fn: function () { wait.classList.add('fx-hold'); } });
+    if (ev.drafted) {
+      t += PICK_GAP;
+      beats.push({ name: 'pick', at: t, reveal: true, fx: stop === 0 ? 'grandSlam' : 'homeRun', climax: true });
+    } else {
+      t += MISS_GAP;
+      beats.push({ name: 'miss', at: t, reveal: true });
+      t += NEXT_GAP;
+      beats.push({ name: 'next', at: t });
+    }
+    if (choice) beats.push({ name: 'choice', at: t + CHOICE_GAP, fn: choice });
+    return beats;
+  }
+
+  function renderSummary(root, ctx, title) {
+    var state = ctx.state;
+    var ended = ui.findEvent(ctx.events, 'stageEnded');
+    var section = root.appendChild(
+      el('section', { class: 'screen dr', 'data-step': 'summary' }, [
+        ui.head(ui.stageLabel(ended.stage) + 'を終えて', state.player.name + '　総合 ' + Dopa.view.statValue(Dopa.view.overall(state.player.stats))),
+        el('div', { class: 'body body--center' }, [ui.stageEndSummary(ctx.events), ui.stageEndStats(state.player)]),
+        ui.foot([
+          ui.button(title + 'へ', function () {
+            ui.show('draft', ui.context({ summarySeen: true }));
+          }, { primary: true, action: 'next' }),
+        ]),
+      ]),
+    );
+    // 演出（T-403）：成長型の判明と、ひらめき・克服・継承を1つずつ出す
+    return ui.beats.summary(section, ctx);
+  }
+
+  function renderBefore(root, ctx, title) {
+    var state = ctx.state;
+    var pending = state.pending;
+    var scout = Dopa.engine.scoutBreakdown(state);
+    var chance = Dopa.engine.draftChance(scout.total, pending.kind, state.mode);
+    root.appendChild(
+      el('section', { class: 'screen dr', 'data-step': 'before' }, [
+        ui.head(title, state.player.name + '（' + pending.age + '歳）'),
+        el('div', { class: 'body body--center dr__body' }, [
+          el('p', { class: 'dr__lead', text: 'スカウトの評価' }),
+          breakdown(scout),
+          el('div', { class: 'dr__chance' }, [
+            el('span', { class: 'dr__chance-label', text: '指名される確率の目安' }),
+            el('span', { class: 'dr__chance-value', 'data-nowrap': true, text: ui.pct(chance) }),
+            ui.meter(chance, 'meter--gold'),
+          ]),
+        ]),
+        ui.foot([
+          ui.button('運命の指名を待つ', function () {
+            ui.act({ type: 'draft' }, { stay: 'draft' });
+          }, { primary: true, action: 'draft' }),
+        ]),
+      ]),
+    );
+  }
+
+  // 進む先の説明（routeDecided・draftChoice の pending の overall と threshold）
+  function routeWhy(overall, threshold) {
+    return 'ドラフト時の総合 ' + Dopa.view.statValue(overall) + (threshold !== null && threshold !== undefined ? '（大学へ進む目安 ' + threshold + '）' : '');
+  }
+
+  function infoRow(label, value, note, cls) {
+    return el('div', { class: 'dr__opt' + (cls ? ' ' + cls : '') }, [
+      el('span', { class: 'dr__opt-label', 'data-nowrap': true, text: label }),
+      el('span', { class: 'dr__opt-value' }, [el('span', { 'data-nowrap': true, text: value }), note ? el('small', { class: 'dr__opt-note', text: note }) : null]),
+    ]);
+  }
+
+  // 入団したときの伸びの目安（D-059）：モード補正後の pending.joinGrowth（丸めは結果カードの伸びの帯と同じ）。なければ joinBonus
+  function joinEstimate(pending) {
+    if (typeof pending.joinGrowth === 'number') return ui.gainText(pending.joinGrowth);
+    return String(pending.joinBonus);
+  }
+
+  // 選択の文言（pending.options の識別子ごと。ボタン、説明の行、2回押しの確かめ）
+  function choiceTexts(pending) {
+    var next = ui.stageLabel(pending.nextRoute);
+    return {
+      join: { button: '入団する', label: '入団する', value: '全能力 +' + joinEstimate(pending) + '（目安）', note: '入団で伸びて、名鑑に残る' },
+      refuse: { button: '指名を拒否して' + next + 'へ進む', label: '拒否する', value: next + 'へ', note: '伸びはなし。' + routeWhy(pending.overall, pending.threshold), confirm: 'もう一度押すと指名を拒否します' },
+      continue: { button: next + 'へ進む', label: '進む', value: next + 'へ', note: routeWhy(pending.overall, pending.threshold) },
+      retire: { button: 'やめる（引退）', label: 'やめる', value: '引退', note: 'ここで終わり。名鑑には残らない', confirm: 'もう一度押すと引退します' },
+    };
+  }
+
+  function now() {
+    return Date.now();
+  }
+
+  // いまの画面の選択のボタンの見張り（ui.choiceGuard から使う）
+  var activeGuard = null;
+
+  // 選択のボタン。並びは pending.options のとおり（api.md 6節）。確かめの要るもの（拒否・やめる。choiceTexts の confirm）は
+  // 2回押しで、主ボタンにはしない（主ボタンは確かめの要らない方：入団する・進む）。
+  // ctx.armChoice（見本）を渡すと、その選択を1回押した形で描く（撮る絵が変わらないよう、見本は時間切れにしない）。
+  // 押し間違い対策（D-059、GUARD）：
+  //   - 受け付け待ち：演出が終わると（'fxend'。時間・タップ・長押しの早送りのどれでも）GUARD.lockMs の間は押下を受け付けない。
+  //     早送りの長押しを押している間と、離してから GUARD.lockMs の間も同じ（hold.js の、離したあとの1回の click を捨てる仕組みの上に重ねる）。
+  //     その間はボタンに [data-locked] と aria-disabled を付けて薄くする。演出の途中のタップは beats.js が早送りに変える（ここまで届かない）
+  //   - 2回押し：1回目から GUARD.gapMs 未満の2回目は受け付けない（押した形のまま）。GUARD.armMs たつと元の形に戻る
+  // 戻り値 { buttons, onChoiceBeat（選択のボタンが出る拍で呼ぶ）, onEnd（演出の終わりで呼ぶ）, dispose（画面を離れるとき） }
+  function choiceButtons(pending, ctx) {
+    var texts = choiceTexts(pending);
+    var buttons = [];
+    var g = { readyAt: null, released: false, armedAt: 0, armTimer: null, lockTimer: null, settle: null, done: null };
+
+    function lockUntil() {
+      var from = g.readyAt;
+      var rel = ui.hold && ui.hold.releasedAt ? ui.hold.releasedAt() : 0;
+      if (rel > from) from = rel;
+      return from + GUARD.lockMs;
+    }
+    // いま押下を受け付けないか（演出が終わる前は beats.js がタップを早送りに変えるので、ここでは見ない）
+    function locked() {
+      if (g.readyAt === null || g.released) return false;
+      if (ui.hold && ui.hold.active()) return true;
+      return now() < lockUntil();
+    }
+    function look(b, on) {
+      if (on) {
+        b.setAttribute('data-locked', '');
+        b.setAttribute('aria-disabled', 'true');
+      } else {
+        b.removeAttribute('data-locked');
+        b.removeAttribute('aria-disabled');
+      }
+    }
+    function settled() {
+      if (g.done) g.done();
+      g.done = null;
+      if (ui.screenSettle === g.settle) ui.screenSettle = null;
+      g.settle = null;
+    }
+    // 見た目を受け付け待ちに合わせ、解けるころにもう一度見る（長押しを押したままなら離すまで見張る）
+    function refresh() {
+      if (g.lockTimer) clearTimeout(g.lockTimer);
+      g.lockTimer = null;
+      var on = locked();
+      buttons.forEach(function (b) { look(b, on); });
+      if (!on) return settled();
+      if (!g.settle) {
+        // 自己テストとスクリーンショットは解けてから測る（selftest.js の ui.screenSettle）
+        g.settle = new Promise(function (r) { g.done = r; });
+        ui.screenSettle = g.settle;
+      }
+      var wait = ui.hold && ui.hold.active() ? GUARD.pollMs : Math.max(0, lockUntil() - now()) + 1;
+      g.lockTimer = setTimeout(refresh, wait);
+    }
+
+    function disarm() {
+      if (g.armTimer) clearTimeout(g.armTimer);
+      g.armTimer = null;
+      buttons.forEach(function (b) {
+        if (!b.hasAttribute('data-armed')) return;
+        b.removeAttribute('data-armed');
+        b.classList.remove('btn--danger');
+        b.textContent = texts[b.getAttribute('data-choice')].button;
+      });
+    }
+    function arm(b, forever) {
+      disarm();
+      b.setAttribute('data-armed', '');
+      b.classList.add('btn--danger');
+      b.textContent = texts[b.getAttribute('data-choice')].confirm;
+      g.armedAt = now();
+      if (!forever) g.armTimer = setTimeout(disarm, GUARD.armMs);
+    }
+    var primary = null;
+    pending.options.forEach(function (choice) {
+      if (primary === null && texts[choice] && !texts[choice].confirm) primary = choice;
+    });
+    pending.options.forEach(function (choice) {
+      var t = texts[choice] || { button: choice };
+      var main = choice === primary;
+      var b = ui.button(t.button, function () {
+        if (locked()) return; // 押せるようになった直後（早送りの連打など）
+        if (t.confirm) {
+          var armed = b.hasAttribute('data-armed');
+          if (armed && g.armTimer && now() - g.armedAt >= GUARD.armMs) {
+            disarm(); // 時間切れ（時計が遅れても、押した時刻で決める）
+            armed = false;
+          }
+          if (!armed) return arm(b);
+          if (now() - g.armedAt < GUARD.gapMs) return; // 速すぎる2回目
+        }
+        disarm();
+        ui.act({ type: 'decideDraft', choice: choice });
+      }, { primary: main, action: 'choice', className: main ? null : 'dr__choice-sub' });
+      b.setAttribute('data-choice', choice);
+      if (t.confirm) b.setAttribute('data-confirm', '');
+      buttons.push(b);
+    });
+    buttons.forEach(function (b) {
+      if (ctx.armChoice && b.getAttribute('data-choice') === ctx.armChoice && b.hasAttribute('data-confirm')) arm(b, true);
+    });
+
+    var guard = {
+      buttons: buttons,
+      // 選択のボタンが出る拍：主ボタン以外は薄い形で出す（主ボタンはまだ「早送り」）
+      onChoiceBeat: function () {
+        buttons.forEach(function (b) { if (!b.hasAttribute('data-primary')) look(b, true); });
+      },
+      onEnd: function () {
+        g.readyAt = now();
+        refresh();
+      },
+      // 受け付け待ちをすぐ解く（自己テストと画面の通しの操作が使う。本物の操作では呼ばない）
+      release: function () {
+        g.released = true;
+        refresh();
+      },
+      locked: locked,
+      dispose: function () {
+        if (g.lockTimer) clearTimeout(g.lockTimer);
+        if (g.armTimer) clearTimeout(g.armTimer);
+        g.lockTimer = g.armTimer = null;
+        settled();
+        if (activeGuard === guard) activeGuard = null;
+      },
+    };
+    activeGuard = guard;
+    return guard;
+  }
+
+  // 選択の押し間違い対策の口（自己テスト・画面の通しの操作用）
+  ui.choiceGuard = {
+    GUARD: GUARD,
+    // いまの画面の受け付け待ちを解く。選択の画面でなければ false
+    release: function () {
+      if (!activeGuard) return false;
+      activeGuard.release();
+      return true;
+    },
+    // いまの画面の選択のボタンが押下を受け付けない状態か
+    locked: function () {
+      return !!activeGuard && activeGuard.locked();
+    },
+  };
+
+  function renderAfter(root, ctx, title, ev) {
+    var state = ctx.state;
+    var pending = state.phase === 'draftChoice' && state.pending && state.pending.type === 'decideDraft' ? state.pending : null;
+    var ended = ui.findEvent(ctx.events, 'gameEnded');
+    var scoutLine = 'スカウト評価 ' + num(ev.scout.total) + '（指名ライン ' + ev.line + '）';
+    var labels = rankLabels();
+    var stop = stopIndex(ev, labels);
+    var reel = ui.beats.reel(labels, stop, 'dr__reel');
+    var wait = ui.beats.until(ev.drafted ? 'pick' : 'miss', 'fx-box dr__wait', [el('p', { class: 'fx-box__label', text: '指名の行方は…' }), reel]);
+    var body = [wait];
+    var info = null;
+    if (ev.drafted) {
+      body.push(ui.beats.mark(el('div', { class: 'dr__pick', 'data-rank': String(ev.rank) }, [
+        el('p', { class: 'dr__rank', 'data-nowrap': true, text: Dopa.view.draftRankLabel(ev.rank) + '指名！' }),
+        el('p', { class: 'announce__sub', text: scoutLine }),
+      ]), 'pick', 'fx-gone fx-slam'));
+      if (pending) {
+        var tp = choiceTexts(pending);
+        info = el('div', { class: 'card dr__opts' }, pending.options.map(function (c) {
+          return infoRow(tp[c].label, tp[c].value, tp[c].note, 'dr__opt--' + c);
+        }));
+      } else if (ended) {
+        // 社会人のドラフト（最後）：選択なしで入団（D-054）
+        info = el('div', { class: 'card dr__next dr__next--join' }, [
+          el('p', { class: 'dr__next-label', text: '最後のドラフト' }),
+          el('p', { class: 'dr__next-value', 'data-nowrap': true, text: '入団決定' }),
+          el('p', { class: 'dr__next-why', text: '入団で全能力が伸びる。結果カードで確かめよう' }),
+        ]);
+      }
+      if (info) body.push(ui.beats.mark(info, pending ? 'choice' : 'pick', 'fx-gone fx-fade'));
+    } else {
+      body.push(ui.beats.mark(el('div', { class: 'announce announce--lose dr__miss' }, [
+        el('p', { class: 'announce__big', 'data-nowrap': true, text: '指名漏れ' }),
+        el('p', { class: 'announce__sub', text: scoutLine }),
+      ]), 'miss', 'fx-gone fx-fade'));
+      if (pending) {
+        var tm = choiceTexts(pending);
+        info = el('div', { class: 'card dr__opts' }, pending.options.map(function (c) {
+          return infoRow(tm[c].label, tm[c].value, tm[c].note, 'dr__opt--' + c);
+        }));
+      } else if (ended) {
+        // 社会人のドラフト（最後）で指名漏れ：引退（D-053）
+        info = el('div', { class: 'card dr__next dr__next--end' }, [
+          el('p', { class: 'dr__next-label', text: '最後のドラフト' }),
+          el('p', { class: 'dr__next-value', 'data-nowrap': true, text: '現役引退' }),
+          el('p', { class: 'dr__next-why', text: 'ここで夢はついえた。この選手は名鑑に残らない' }),
+        ]);
+      }
+      if (info) body.push(ui.beats.mark(info, 'next', 'fx-gone fx-fade'));
+    }
+    var foot;
+    var guard = null;
+    if (pending) {
+      guard = choiceButtons(pending, ctx);
+      // 主ボタンは演出の間「早送り」として見せ、ほかの選択は最後の拍で出す（結果を先に見せない）
+      foot = ui.foot(guard.buttons.map(function (b) { return b.hasAttribute('data-primary') ? b : ui.beats.mark(b, 'choice', 'fx-gone fx-fade'); }));
+    } else {
+      var to = ui.screenFor(state, ctx.events);
+      var label = to === 'result' ? '結果カードへ' : to === 'school' ? '進学先選びへ' : 'つぎへ';
+      foot = ui.foot([ui.button(label, function () { ui.proceed(); }, { primary: true, action: 'next' })]);
+    }
+    var section = root.appendChild(
+      el('section', {
+        class: 'screen dr',
+        'data-step': pending ? 'choice' : 'after',
+        'data-drafted': ev.drafted ? '1' : '0',
+        'data-kind': ev.kind,
+      }, [
+        ui.head(title, state.player.name + '（' + ev.age + '歳）'),
+        el('div', { class: 'body body--center dr__body' }, body),
+        foot,
+      ]),
+    );
+    if (!guard) return ui.beats.start(section, draftBeats(ev, reel, wait, stop, null), ctx);
+    section.addEventListener('fxend', guard.onEnd);
+    var stopBeats = ui.beats.start(section, draftBeats(ev, reel, wait, stop, guard.onChoiceBeat), ctx);
+    return function () {
+      if (stopBeats) stopBeats();
+      guard.dispose();
+    };
+  }
+
+  // 最後に受けたドラフトの結果（DraftResult。draft イベントと同じ形）。選択を待つ局面を events なしで描くとき
+  function lastDraft(state) {
+    var stages = (state.career && state.career.stages) || [];
+    for (var i = stages.length - 1; i >= 0; i--) if (stages[i].draft) return stages[i].draft;
+    return null;
+  }
+
+  ui.registerScreen('draft', {
+    render: function (root, ctx) {
+      var state = ctx.state;
+      if (!state || !state.player) return ui.show('title');
+      var ev = ui.findEvent(ctx.events, 'draft');
+      // 選択を待つ局面（draftChoice）を draft イベントなしで描くとき（描き直し・見本）は、経歴の最後のドラフトの結果を使う
+      if (!ev && state.phase === 'draftChoice') ev = lastDraft(state);
+      var kind = ev ? ev.kind : state.pending && state.pending.type === 'draft' ? state.pending.kind : null;
+      if (!kind) return ui.show('title');
+      var title = Dopa.view.routeLabel(kind, true) + 'ドラフト会議';
+      if (ev) return renderAfter(root, ctx, title, ev);
+      if (!ctx.summarySeen && ui.findEvent(ctx.events, 'stageEnded')) return renderSummary(root, ctx, title);
+      renderBefore(root, ctx, title);
+    },
+  });
+
+  // ---- 見本（?screen=draft&preset=…） ----
+
+  function draftScene(params, label, test, play) {
+    var scene = ui.findScene(params, {
+      play: play,
+      match: function (prev, r, action) {
+        if (action.type !== 'draft') return false;
+        var ev = ui.findEvent(r.events, 'draft');
+        return !!ev && test(ev, r);
+      },
+    });
+    return ui.useScene(scene) ? null : ui.sceneMissing(label);
+  }
+
+  // 指名の前（まとめを見たあと）
+  ui.registerPreset('draft', 'before', function () {
+    return { summarySeen: true };
+  });
+
+  // 上位指名
+  ui.registerPreset('draft', 'drafted', function (params) {
+    return draftScene(params, '上位指名', function (ev) {
+      return ev.drafted && ev.rank === 1;
+    }, { policy: 'smart', mode: 'normal', forcedSchools: { high: 'elite' } });
+  });
+
+  // 高校のドラフトのあとの選択（D-054）。指名された（入団する／指名を拒否して進む）
+  function choiceScene(params, label, kind, drafted) {
+    return draftScene(params, label, function (ev, r) {
+      return ev.kind === kind && ev.drafted === drafted && r.state.phase === 'draftChoice';
+    });
+  }
+  ui.registerPreset('draft', 'choice-pick', function (params) {
+    return choiceScene(params, '高校で指名されて選ぶ', 'high', true);
+  });
+
+  // 高校で指名漏れ（やめる／次の進路へ進む）
+  ui.registerPreset('draft', 'choice-miss', function (params) {
+    return choiceScene(params, '高校で指名漏れして選ぶ', 'high', false);
+  });
+
+  // 大学のドラフトのあとの選択（指名・指名漏れのどちらでも）
+  ui.registerPreset('draft', 'choice-univ', function (params) {
+    return draftScene(params, '大学のドラフトのあとの選択', function (ev, r) {
+      return ev.kind === 'university' && r.state.phase === 'draftChoice';
+    });
+  });
+
+  // 押し間違いの確かめ：高校で指名漏れして「やめる（引退）」を1回押した形（もう一度押すと引退する）
+  ui.registerPreset('draft', 'choice-confirm', function (params) {
+    return choiceScene(params, '高校で指名漏れして選ぶ', 'high', false) || { armChoice: 'retire' };
+  });
+
+  // 社会人のドラフト（最後。選択なし）で指名漏れ → 引退（D-053）
+  ui.registerPreset('draft', 'work-retire', function (params) {
+    return draftScene(params, '社会人での指名漏れ', function (ev, r) {
+      return !ev.drafted && r.state.phase === 'result';
+    });
+  });
+
+  // 社会人のドラフトで指名 → 選択なしで入団
+  ui.registerPreset('draft', 'work-join', function (params) {
+    return draftScene(params, '社会人での指名', function (ev, r) {
+      return ev.drafted && r.state.phase === 'result';
+    });
+  });
+
+  // 演出（T-403）の途中。3位以下の指名の場面で、順位のリールを送っている最中（fx-wait）、止まった段で溜めている最中
+  // （fx-hold）、指名がドンと出て光った瞬間（fx-pick）。指名漏れの場面で、最後の段まで送って溜めている最中（fx-miss）
+  var FX_WAIT_RANK = 3;
+  function laterPick(params) {
+    return draftScene(params, FX_WAIT_RANK + '位以下の指名', function (ev) {
+      return ev.drafted && ev.rank >= FX_WAIT_RANK;
+    });
+  }
+  [['fx-wait', 's2'], ['fx-hold', 'hold'], ['fx-pick', 'pick']].forEach(function (p) {
+    ui.registerPreset('draft', p[0], function (params) {
+      return laterPick(params) || { fxFreeze: p[1] };
+    });
+  });
+  ui.registerPreset('draft', 'fx-miss', function (params) {
+    return choiceScene(params, '高校で指名漏れして選ぶ', 'high', false) || { fxFreeze: 'hold' };
+  });
+})();

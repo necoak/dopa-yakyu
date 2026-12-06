@@ -1,0 +1,340 @@
+// 進路とドラフト（T-105、M6 の T-601）。Dopa.core.draft
+//
+// 企画書：能力値システム ＞ 総合とスカウト評価 / 進路とドラフト（フローチャート、ドラフトのあとの選択、
+//         指名ラインと指名順位の表、指名されたときの伸び）/ 難易度モード（指名ライン）/
+//         バランス設計 ＞ 社会人ルートが有利になりすぎない仕掛け（伸びしろ補正）
+// docs/api.md 4節（StageRecord.draft、DraftResult、Ending）、6節（draftChoice の pending）、7節（ドラフト、
+//   ドラフトのあとの選択）、8節（draft、draftDecision、draftBonus、routeDecided、gameEnded）、
+//   9節（scoutBreakdown、draftChance、ScoutBreakdown）、11節（potentialAdjust）、16節（draft.*）
+// 決定：D-002・D-055（指名順位。育成はなく、−3 未満でも6位）、D-016（出なかった段階）、D-024（接待・超接待は
+//   伸びしろ補正なし）、D-026（節目の抽選はドラフトの前。その特殊能力も評価に入る）、D-030（進む先は総合で決まる）、
+//   D-053（社会人で指名漏れなら引退。−5 の補正はない）、D-054（高校・大学のドラフトのあとの選択）、
+//   D-056（入団時の伸び）、D-057（球団はない）
+//
+// スカウト評価（scoutBreakdown）：
+//   average（全能力の平均）× scout.averageWeight + top2（上位 scout.topCount 能力の平均）× scout.topWeight
+//   + tournament（大会の実績）+ school（学校のスカウト補正）+ abilities（特殊能力の補正）
+//   大会の実績と学校の補正は「ドラフトのある段階そのもの」（state.career.stages の最後の記録）の値を使う。
+//   高校ドラフトなら高校、大学ドラフトなら大学、社会人ドラフトならその社会人の段階。前の段階の実績は持ち越さない
+//   （参照シミュレーションの stage() が返す tb をその直後のドラフトに使うのと同じ）。
+//   大会の実績は core.tournament.stageScout、学校の補正は core.tournament.schoolScout（D-016 の扱いもそちら）
+//
+// 指名（decide）：
+//   ライン = draft.lines[種類] + modes[モード].draftLineShift
+//   確率 = 1 / (1 + exp(−(スカウト評価 − ライン) / draft.logisticScale))
+//   乱数1つ（float）が確率より小さければ指名。指名なら順位を「スカウト評価 − ライン」で決める（D-002・D-055）
+//   乱数を引く順番：指名の判定（必ず1つ）だけ（M6：球団の抽選はない。D-057）
+//
+// ドラフトのあとの選択（D-054。流れは game.js）：
+//   次の段階があるドラフト（高校・大学。hasChoice）は選択の局面（draftChoice）で止まる。選択肢は draft.choices
+//   （指名なら join・refuse、指名漏れなら retire・continue）。次の段階がないドラフト（社会人）は選択なしで、
+//   指名なら join、指名漏れなら retire
+//
+// 進む先（nextRoute。refuse・continue のとき）：
+//   draft.routeByOverall にある種類（高校）は、総合が draft.universityThreshold 以上なら atOrAbove、未満なら below。
+//   それ以外は draft.nextStageIfUndrafted（大学 → 社会人（大卒）、社会人 → null＝次はない）
+//
+// 入団時の伸び（joinBonus。D-056）：
+//   amount = draft.joinBonusByRank[rank − 1]、growth = amount × modes[モード].growthMult（PO の決定：大会の伸びと
+//   同じくモードの補正をかける）。全能力に core.slot.applyGain で足す（80以上は半分。伸ばす前の値で判定し、
+//   伸びしろ無限は半分にしない。モードの上限で切る）。チームメイト・成長型の倍率はかけない。乱数は使わない
+//   draftChoice の pending と ending には amount（joinBonus）と、モードの補正後の growth（joinGrowth。半減・上限の
+//   前。D-059：画面の「目安」）を入れる。growth は draftBonus と同じ joinGrowth 関数で出す
+(function (Dopa) {
+  'use strict';
+
+  const core = (Dopa.core = Dopa.core || {});
+
+  function cfg(config) {
+    return config || Dopa.config;
+  }
+
+  function kindOf(kind, C) {
+    if (!Object.prototype.hasOwnProperty.call(C.draft.lines, kind)) throw new Error('知らないドラフトの種類です: ' + kind);
+    return kind;
+  }
+
+  function modeOf(mode, C) {
+    const m = C.modes[mode];
+    if (!m) throw new Error('知らないモードです: ' + mode);
+    return m;
+  }
+
+  function statValues(stats) {
+    const values = Object.keys(stats || {}).map((k) => stats[k]);
+    if (values.length === 0) throw new Error('能力がありません');
+    return values;
+  }
+
+  // 総合 = 全能力の平均（小数のまま。D-022）
+  function overall(stats) {
+    const values = statValues(stats);
+    return values.reduce((a, b) => a + b, 0) / values.length;
+  }
+
+  // 上位 count 能力の平均
+  function topAverage(stats, count) {
+    const values = statValues(stats).slice().sort((a, b) => b - a);
+    const n = Math.min(count, values.length);
+    if (!(n > 0)) throw new Error('上位の数は1以上にしてください: ' + count);
+    let sum = 0;
+    for (let i = 0; i < n; i++) sum += values[i];
+    return sum / n;
+  }
+
+  // スカウト評価の内訳（docs/api.md 9節 ScoutBreakdown）。
+  // input：{ stats, abilities, bestTier, schoolType }
+  //   stats・abilities は選手のいまの能力と特殊能力、bestTier と schoolType はドラフトのある段階（いまの段階）の
+  //   最高成績（-1〜4。-1 は一度も出ていない）と学校の種類
+  function scoutBreakdown(input, config) {
+    const C = cfg(config);
+    const S = C.scout;
+    const average = overall(input.stats);
+    const top2 = topAverage(input.stats, S.topCount);
+    const base = average * S.averageWeight + top2 * S.topWeight;
+    const place = { bestTier: input.bestTier, schoolType: input.schoolType };
+    const tournament = core.tournament.stageScout(place, C);
+    const school = core.tournament.schoolScout(place, C);
+    const abilities = core.abilities.scoutBonus(input.abilities, C);
+    return { average, top2, base, tournament, school, abilities, total: base + tournament + school + abilities };
+  }
+
+  // state からスカウト評価の内訳を出す（docs/api.md 9節 scoutBreakdown(state)）。
+  // いまの段階（state.career.stages の最後の記録）の最高成績と学校を使う。段階の途中なら、その時点で
+  // 一度も出ていなければ −3 として計算する
+  function scoutBreakdownOfState(state, config) {
+    if (!state || !state.player) throw new Error('選手がまだいません');
+    const career = state.career;
+    if (!career || !career.stages || career.stages.length === 0) throw new Error('段階の記録がまだありません');
+    const record = career.stages[career.stages.length - 1];
+    return scoutBreakdown(
+      { stats: state.player.stats, abilities: state.player.abilities, bestTier: record.bestTier, schoolType: record.school.type },
+      config
+    );
+  }
+
+  // 指名ライン（モードの補正を足したあと）
+  function line(kind, mode, config) {
+    const C = cfg(config);
+    return C.draft.lines[kindOf(kind, C)] + modeOf(mode, C).draftLineShift;
+  }
+
+  // 「スカウト評価 − ライン」から指名される確率
+  function chanceOfMargin(margin, config) {
+    return 1 / (1 + Math.exp(-margin / cfg(config).draft.logisticScale));
+  }
+
+  // 指名される確率（docs/api.md 9節 draftChance）
+  function chance(scoutTotal, kind, mode, config) {
+    const C = cfg(config);
+    return chanceOfMargin(scoutTotal - line(kind, mode, C), C);
+  }
+
+  // 指名順位（D-002・D-055）。margin = スカウト評価 − ライン。戻り値 1〜6（minMargin が null の行は「それ未満すべて」）
+  function rankFor(margin, config) {
+    const tiers = cfg(config).draft.rankTiers;
+    for (const t of tiers) {
+      if (t.minMargin === null || margin >= t.minMargin) return t.rank;
+    }
+    return tiers[tiers.length - 1].rank;
+  }
+
+  // 指名順位の一覧（1〜6。draft.rankTiers の順位を小さい順に）
+  function ranks(config) {
+    const out = [];
+    for (const t of cfg(config).draft.rankTiers) if (!out.includes(t.rank)) out.push(t.rank);
+    return out.sort((a, b) => a - b);
+  }
+
+  // ドラフトのあとに進む段階（指名漏れで進む・指名を拒否して進む）。null なら次はない（社会人）。
+  // overall は判定に使う総合（ドラフトのときの総合）。戻り値 { next, threshold }：threshold は総合で分かれたときの境目（それ以外は null）
+  function nextRoute(kind, overallValue, config) {
+    const C = cfg(config);
+    const D = C.draft;
+    kindOf(kind, C);
+    const split = D.routeByOverall[kind];
+    if (split) {
+      return { next: overallValue >= D.universityThreshold ? split.atOrAbove : split.below, threshold: D.universityThreshold };
+    }
+    const next = D.nextStageIfUndrafted[kind];
+    return { next: next === undefined ? null : next, threshold: null };
+  }
+
+  // 伸びしろ補正（docs/api.md 11節 potentialAdjust）。route は入団したドラフトの種類
+  // teammates.potentialAdjustModes にないモード（接待・超接待）は 0（D-024）。D-053：指名されなかった選手は
+  // 保存しないので、指名漏れの補正はない
+  function potentialAdjust(route, mode, config) {
+    const C = cfg(config);
+    const T = C.teammates;
+    modeOf(mode, C);
+    const v = T.potentialAdjust[kindOf(route, C)];
+    if (typeof v !== 'number') throw new Error('伸びしろ補正がないルートです: ' + route);
+    if (!T.potentialAdjustModes.includes(mode)) return 0;
+    return v;
+  }
+
+  // ルートの表示名（docs/api.md 10節 routeLabel）。drafted が false なら引退
+  function routeLabel(route, drafted, config) {
+    const L = cfg(config).draft.routeLabels;
+    if (drafted === false) return L.undrafted;
+    const label = L[route];
+    if (typeof label !== 'string') throw new Error('知らないルートです: ' + route);
+    return label;
+  }
+
+  // ドラフト会議（docs/api.md 7節 ドラフト）。指名の判定だけを行う（そのあとの選択と流れは game.js）。
+  // input：{
+  //   kind,        // ドラフトの種類（high / university / workHigh / workUniv）
+  //   mode,
+  //   player,      // Player（stats、abilities を使う。節目の抽選のあとの状態。D-026）
+  //   record,      // ドラフトのある段階の StageRecord（bestTier、school.type を使う）
+  // }
+  // 戻り値 {
+  //   result,      // DraftResult（4節。decision は null）
+  //   record,      // draft を入れた新しい StageRecord（入力は変えない）
+  //   events,      // [draft]
+  //   rng,
+  // }
+  function decide(input, rng, config) {
+    const C = cfg(config);
+    const kind = kindOf(input.kind, C);
+    const mode = input.mode;
+    const scout = scoutBreakdown(
+      {
+        stats: input.player.stats,
+        abilities: input.player.abilities,
+        bestTier: input.record.bestTier,
+        schoolType: input.record.school.type,
+      },
+      C
+    );
+    const l = line(kind, mode, C);
+    const margin = scout.total - l;
+    const p = chanceOfMargin(margin, C);
+
+    const r = core.rng.stream(rng);
+    const drafted = r.float() < p;
+    const rank = drafted ? rankFor(margin, C) : null;
+
+    const result = { kind, age: C.draft.ages[kind], scout, line: l, chance: p, drafted, rank, decision: null };
+    const events = [Object.assign({ type: 'draft' }, cloneResult(result))];
+    const record = Object.assign({}, input.record, { draft: cloneResult(result) });
+    return { result, record, events, rng: r.state() };
+  }
+
+  function cloneResult(result) {
+    return Object.assign({}, result, { scout: Object.assign({}, result.scout) });
+  }
+
+  // そのドラフトのあとに選択があるか（次の段階がある＝高校・大学。D-054）
+  function hasChoice(kind, config) {
+    const D = cfg(config).draft;
+    kindOf(kind, cfg(config));
+    if (D.routeByOverall[kind]) return true;
+    const next = D.nextStageIfUndrafted[kind];
+    return next !== undefined && next !== null;
+  }
+
+  // 選択肢（docs/api.md 6節 pending.options）。指名なら ['join', 'refuse']、指名漏れなら ['retire', 'continue']
+  function choiceOptions(drafted, config) {
+    const ch = cfg(config).draft.choices;
+    return (drafted ? ch.drafted : ch.undrafted).slice();
+  }
+
+  // 社会人のドラフト（選択なし）の自動の選択：指名なら join、指名漏れなら retire（D-053・D-054）。
+  // draft.choices の並び（1つ目が入団・やめる）から取る
+  function autoChoice(drafted, config) {
+    return choiceOptions(drafted, config)[0];
+  }
+
+  // 入団時の伸びの量（D-056。半減・上限・モードの補正の前）。rank は 1〜6
+  function joinBonusAmount(rank, config) {
+    const v = cfg(config).draft.joinBonusByRank[rank - 1];
+    if (typeof v !== 'number') throw new Error('入団時の伸びがない順位です: ' + rank);
+    return v;
+  }
+
+  // 入団時の伸びのモード補正後の値（D-056・D-059。半減・上限の前）＝ joinBonusAmount × modes[mode].growthMult。
+  // draftBonus の growth、draftChoice の pending と ending の joinGrowth はこれで出す
+  function joinGrowth(rank, mode, config) {
+    const C = cfg(config);
+    return joinBonusAmount(rank, C) * modeOf(mode, C).growthMult;
+  }
+
+  // draftChoice の pending（docs/api.md 6節）。result は DraftResult、overallValue はドラフトのときの総合、
+  // mode はモード（joinGrowth のため）
+  function choicePending(result, overallValue, mode, config) {
+    const C = cfg(config);
+    const route = nextRoute(result.kind, overallValue, C);
+    return {
+      type: 'decideDraft',
+      kind: result.kind,
+      drafted: result.drafted,
+      rank: result.drafted ? result.rank : null,
+      options: choiceOptions(result.drafted, C),
+      nextRoute: route.next,
+      overall: overallValue,
+      threshold: route.threshold,
+      joinBonus: result.drafted ? joinBonusAmount(result.rank, C) : null,
+      joinGrowth: result.drafted ? joinGrowth(result.rank, mode, C) : null,
+    };
+  }
+
+  // 入団時の伸びを当てる（D-056）。input：{ player, rank, mode }。
+  // 戻り値 { player（能力を更新した新しいオブジェクト。入力は変えない）, event（draftBonus） }
+  function applyJoinBonus(input, config) {
+    const C = cfg(config);
+    const player = input.player;
+    const amount = joinBonusAmount(input.rank, C);
+    const mult = modeOf(input.mode, C).growthMult;
+    const growth = joinGrowth(input.rank, input.mode, C);
+    const limitless = core.abilities.idsOf(player.abilities).includes('limitless');
+    const stats = Object.assign({}, player.stats);
+    const gains = {};
+    const halved = [];
+    const capped = [];
+    for (const stat of C.player.stats[player.kind]) {
+      const applied = core.slot.applyGain(stats[stat], growth, { mode: input.mode, limitless }, C);
+      stats[stat] = applied.after;
+      gains[stat] = applied.gain;
+      if (applied.halved) halved.push(stat);
+      if (applied.capped) capped.push(stat);
+    }
+    const event = {
+      type: 'draftBonus',
+      rank: input.rank,
+      amount,
+      mult,
+      growth,
+      gains,
+      halved,
+      capped,
+      overallBefore: overall(player.stats),
+      overallAfter: overall(stats),
+    };
+    return { player: Object.assign({}, player, { stats }), event };
+  }
+
+  core.draft = {
+    overall,
+    topAverage,
+    scoutBreakdown,
+    scoutBreakdownOfState,
+    line,
+    chanceOfMargin,
+    chance,
+    rankFor,
+    ranks,
+    nextRoute,
+    potentialAdjust,
+    routeLabel,
+    decide,
+    hasChoice,
+    choiceOptions,
+    autoChoice,
+    joinBonusAmount,
+    joinGrowth,
+    choicePending,
+    applyJoinBonus,
+  };
+})(globalThis.Dopa);
