@@ -183,8 +183,9 @@
 
 .pcap {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 6px;
+  gap: 2px 6px;
   min-height: 22px;
   margin-bottom: 6px;
   font-size: 12px;
@@ -196,11 +197,12 @@
   color: var(--c-text-dim);
 }
 
+/* 目立つ当たりのタグ（「肩力 バックホーム刺殺20回！！」など）が長くて入らないときは、タグの塊ごと次の行へ送る（M7） */
 .pcap__tags {
   display: flex;
+  flex-wrap: wrap;
   gap: 4px;
   flex: 1 1 auto;
-  min-width: 0;
 }
 
 .pcap__tag {
@@ -218,6 +220,7 @@
 
 .pcap__mult {
   flex: 0 0 auto;
+  margin-left: auto;
   color: var(--c-text-dim);
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
@@ -286,11 +289,52 @@
   overflow: visible;
 }
 
+/* 今年の成績（M7）：指標の名前を小さく、成績を大きく。止まる前は「—」だけ */
 .reel__face {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  max-width: 100%;
   font-size: 15px;
   font-weight: 900;
   line-height: 1.15;
   white-space: nowrap;
+}
+
+.reel__metric {
+  font-size: min(11px, 2.9vw);
+  font-weight: 800;
+  line-height: 1.2;
+  opacity: 0.85;
+}
+
+/* バックホーム刺殺など長い指標は字詰めを詰める */
+.reel__metric--long {
+  letter-spacing: -0.04em;
+}
+
+.reel__value {
+  font-size: min(17px, 4.5vw);
+  font-weight: 900;
+  line-height: 1.1;
+  letter-spacing: -0.01em;
+  font-variant-numeric: tabular-nums;
+}
+
+.reel__unit {
+  font-size: 0.72em;
+  letter-spacing: 0;
+}
+
+.reel__bang {
+  font-size: 0.86em;
+  letter-spacing: -0.3em;
+  margin-right: 0.3em;
+}
+
+.reel[data-grade="3"] .reel__bang,
+.reel[data-grade="4"] .reel__bang {
+  color: #e0464b;
 }
 
 .reel__gain {
@@ -324,7 +368,7 @@
   color: #fff;
 }
 
-/* 本塁打以上で得た才の印（右上） */
+/* 超特大以上で得た才の印（右上） */
 .reel__talent {
   position: absolute;
   top: 4px;
@@ -348,7 +392,7 @@
   border-style: dashed;
 }
 
-/* 役ごとの色。空振り（灰）→ ゴロ（土）→ ヒット（緑）→ 二塁打（青）→ 三塁打（赤）→ 本塁打（金）→ 満塁弾（桃紫） */
+/* 役の格ごとの色。伸びなし（灰）→ 小（土）→ 中（緑）→ 大（青）→ 特大（赤）→ 超特大（金）→ ドパ級（桃紫） */
 .reel--idle {
   --oc-bg: #1b3160;
   --oc-ink: #8fa3c8;
@@ -396,12 +440,13 @@
   opacity: 1;
 }
 
-.reel--grandSlam .reel__face,
+.reel--grandSlam .reel__value,
+.reel--grandSlam .reel__metric,
 .reel--grandSlam .reel__num {
   text-shadow: 0 1px 2px rgba(52, 0, 82, 0.75);
 }
 
-/* 本塁打以上の光（止まった形。回る光は M4） */
+/* 超特大以上の光（止まった形。回る光は M4） */
 .reel--big::before {
   content: "";
   position: absolute;
@@ -609,6 +654,8 @@
   .reel__stat { font-size: 13px; }
   .reel__icon svg { width: 58px; height: 58px; }
   .reel__face { font-size: 18px; }
+  .reel__metric { font-size: min(12px, 2.9vw); }
+  .reel__value { font-size: min(21px, 4.8vw); }
   .reel__gain { font-size: 15px; min-height: 19px; }
   .reel__mark { font-size: 11px; }
   .reel__talent { width: 24px; height: 24px; font-size: 13px; }
@@ -659,6 +706,8 @@
   .reel__stat { font-size: 10px; }
   .reel__icon svg { width: 28px; height: 28px; }
   .reel__face { font-size: 14px; }
+  .reel__metric { font-size: min(10px, 2.8vw); }
+  .reel__value { font-size: min(15px, 4.2vw); }
   .reel__gain { min-height: 15px; font-size: 12px; }
   .reel__mark { padding: 1px 3px; font-size: 9px; }
   .reel__talent { top: 3px; right: 3px; width: 18px; height: 18px; font-size: 10px; }

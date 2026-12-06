@@ -142,7 +142,7 @@
 }
 
 /* ---- 演出中の台と、結果を先に明かす部分 ---- */
-/* 役の色の台（本塁打以上）は止まるまで出さない（ドパゾーンの台は、スピンした年がゾーンならそのまま） */
+/* 役の色の台（超特大以上）は止まるまで出さない（ドパゾーンの台は、スピンした年がゾーンならそのまま） */
 .play[data-fx="spin"]:not([data-zone-years]):not([data-zone-fx="on"]) .play__machine,
 .play[data-fx="spin"][data-zone-fx="off"] .play__machine {
   border-color: rgba(255, 255, 255, 0.08);
@@ -362,7 +362,7 @@
   100% { opacity: 0; transform: translate(-50%, -50%) scale(1.1) rotate(-3deg); }
 }
 
-/* ---- 画面全体の光（本塁打・満塁弾・全国優勝）。表示領域いっぱいに重ね、タップは通す ---- */
+/* ---- 画面全体の光（超特大・ドパ級・全国優勝）。表示領域いっぱいに重ね、タップは通す ---- */
 .fx-flash {
   position: fixed;
   inset: 0;
@@ -387,7 +387,7 @@
   background: radial-gradient(circle at 50% 42%, rgba(255, 255, 255, 1), rgba(255, 220, 90, 0.8) 40%, rgba(255, 150, 0, 0.35) 80%);
 }
 
-/* 満塁弾・優勝は光の筋が回る */
+/* ドパ級・優勝は光の筋が回る */
 .fx-flash--grandSlam::before,
 .fx-flash--champion::before {
   content: "";

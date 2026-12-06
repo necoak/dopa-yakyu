@@ -1,4 +1,4 @@
-// タイトル画面。ロゴとメニュー（はじめる、選手名鑑、遊び方）。
+// タイトル画面。ロゴとメニュー（はじめる、選手名鑑、遊び方）と、画面の下に小さくバージョン（M7）。
 (function () {
   'use strict';
   var ui = globalThis.Dopa.ui;
@@ -57,7 +57,9 @@
 
       // 保存できない状態などは、控えめに1行だけ知らせる（詳しくは名鑑。storage.js）
       // 右上の隅に効果音のオン・オフ（fx.js。T-402）
-      root.appendChild(el('section', { class: 'screen title' }, [ui.sound.toggleButton(), hero, menu, ui.saveNote({ compact: true })]));
+      // 画面の下に小さくバージョン（D-061、Dopa.view.versionLabel）
+      var version = el('p', { class: 'title__version', 'data-version': true, text: globalThis.Dopa.view.versionLabel() });
+      root.appendChild(el('section', { class: 'screen title' }, [ui.sound.toggleButton(), hero, menu, ui.saveNote({ compact: true }), version]));
     },
   });
 

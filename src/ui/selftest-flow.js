@@ -17,8 +17,22 @@
   var SIDE_SCREENS = ['roster', 'howto', 'sim'];
   // opts.join のとき、入団で終わるまで遊び直す回数の上限（通常モードの入団率は約3割。40回続けて引退する見込みは 1e-6 未満）
   var JOIN_TRIES = 40;
-  // 画面に出してはいけない言葉（D-055：育成はない、D-057：球団名は出さない）
-  var BANNED_WORDS = ['育成', '球団'];
+  // 画面に出してはいけない言葉（D-055：育成はない、D-057：球団名は出さない）。
+  // M7（D-062・D-065）：打球の名前7つ（空振り・ゴロ・ヒット・二塁打・三塁打・本塁打・満塁弾）も足す。
+  // 成果物（dist/index.html）の文字にも打球の名前を出さない約束なので、ここでは文字コード（\u）の書き方で持つ
+  var BANNED_WORDS = ['育成', '球団'].concat(HIT_WORDS());
+  function HIT_WORDS() {
+    return [
+      '\u7a7a\u632f\u308a',
+      '\u30b4\u30ed',
+      '\u30d2\u30c3\u30c8',
+      '\u4e8c\u5841\u6253',
+      '\u4e09\u5841\u6253',
+      '\u672c\u5841\u6253',
+      '\u6e80\u5841\u5f3e',
+    ];
+  }
+  ui.selftestHitWords = HIT_WORDS;
   ui.selftestBannedWords = function (root) {
     var text = (root || document.getElementById('app')).textContent;
     return BANNED_WORDS.filter(function (w) { return text.indexOf(w) >= 0; });

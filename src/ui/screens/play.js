@@ -36,12 +36,12 @@
     return -1;
   }
 
+  // 役の格の名前（伸びなし〜ドパ級。M7、D-062）
   function outcomeLabel(id) {
-    var i = outcomeIndex(id);
-    return i >= 0 ? outcomeList()[i].label : String(id);
+    return Dopa.view.outcomeLabel(id);
   }
 
-  // 本塁打以上か（config の「本塁打以上」の先頭の役と、役の並び順で決める。見せ方の区別だけ）
+  // 超特大以上か（config の「超特大以上」の先頭の役と、役の並び順で決める。見せ方の区別だけ）
   function isBig(id) {
     var from = outcomeIndex(cfg().slot.homeRunOrBetterFrom);
     return from >= 0 && outcomeIndex(id) >= from;
@@ -66,63 +66,35 @@
     return '×' + (Math.round(v * 100) / 100).toFixed(2);
   }
 
-  // ---- 役の絵柄（SVG。色は currentColor、塗りの明るい部分は --oc-fill） ----
-  // 空振り：振ったバットの跡と、その先を抜けるボール / ゴロ：地面を跳ねるボール /
-  // ヒット・二塁打・三塁打：ダイヤモンドの塁が1・2・3つ埋まる / 本塁打：柵を越える放物線 / 満塁弾：王冠と4つの塁
+  // ---- 役の格の絵柄（SVG。M7、D-062：打球の絵をやめ、格がひと目でわかる絵にする） ----
+  // 色は currentColor（リールの文字の色）。格が上がるほどボールの数が増え（伸びなし 0 → 小 1 → 中 2 → 大 3）、
+  // その上は炎（特大）、炎と光（超特大）、王冠と炎と光（ドパ級）。役の並び（config.slot.outcomes）の id で引く
   var BALL = function (cx, cy, r) {
     return (
       '<circle cx="' + cx + '" cy="' + cy + '" r="' + r + '" fill="#fff" stroke="currentColor" stroke-width="2"/>' +
       '<path d="M' + (cx - r * 0.55) + ' ' + (cy - r * 0.8) + 'q' + r * 0.45 + ' ' + r * 0.8 + ' 0 ' + r * 1.6 + 'M' + (cx + r * 0.55) + ' ' + (cy - r * 0.8) + 'q' + -r * 0.45 + ' ' + r * 0.8 + ' 0 ' + r * 1.6 + '" fill="none" stroke="#e0464b" stroke-width="1.4"/>'
     );
   };
-
-  function diamond(lit) {
-    // 本塁（下）、一塁（右）、二塁（上）、三塁（左）
-    var bases = [
-      [24, 41],
-      [41, 24],
-      [24, 7],
-      [7, 24],
-    ];
-    var s = '<path d="M24 41L41 24L24 7L7 24Z" fill="none" stroke="currentColor" stroke-width="3" stroke-linejoin="round" opacity=".5"/>';
-    for (var i = 1; i < bases.length; i++) {
-      var b = bases[i];
-      var on = i <= lit;
-      s +=
-        '<rect x="' + (b[0] - 6.5) + '" y="' + (b[1] - 6.5) + '" width="13" height="13" rx="2" transform="rotate(45 ' + b[0] + ' ' + b[1] + ')" ' +
-        (on ? 'fill="currentColor" stroke="currentColor"' : 'fill="#fff" stroke="currentColor" opacity=".6"') + ' stroke-width="2.4"/>';
-    }
-    s += '<path d="M18.5 37.5h11v4l-5.5 4.5-5.5-4.5z" fill="currentColor"/>';
-    return s;
-  }
+  // 炎（ボールの後ろ。外は橙、内は黄）
+  var FLAME =
+    '<path d="M24 1c3 7 15 12 15 27a15 15 0 0 1-30 0c0-8 5-12 6-18 3 3 4 6 4 9 1-7 4-12 5-18z" fill="#ff6a1a" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/>' +
+    '<path d="M24 12c2 5 9 9 9 17a9 9 0 0 1-18 0c0-5 3-7 4-11 2 2 3 4 3 6 0-4 1-8 2-12z" fill="#ffd23f"/>';
+  // 光の筋
+  var RAYS = '<path d="M3 9l5 4M45 9l-5 4M1 26h6M41 26h6M5 43l5-3M43 43l-5-3" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"/>';
 
   var OUTCOME_SVG = {
     miss:
-      '<path d="M7 28C11 11 28 4 43 10" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-dasharray="1 6" opacity=".6"/>' +
-      '<path d="M11 40L34 13" stroke="currentColor" stroke-width="7" stroke-linecap="round"/>' +
-      '<circle cx="9" cy="42" r="3.4" fill="currentColor"/>' +
-      '<path d="M29 41h-6M29 35h-4" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" opacity=".6"/>' +
-      BALL(38, 38, 7.5),
-    grounder:
-      '<rect x="2" y="40" width="44" height="7" rx="2" fill="currentColor" opacity=".28"/>' +
-      '<path d="M2 40h44" stroke="currentColor" stroke-width="3" stroke-linecap="round"/>' +
-      '<path d="M3 37q5-16 10 0q4-11 8 0q3-7 6 0" fill="none" stroke="currentColor" stroke-width="2.8" stroke-dasharray="3 3" stroke-linecap="round"/>' +
-      '<circle cx="13" cy="37" r="1.8" fill="currentColor"/><circle cx="21" cy="37" r="1.8" fill="currentColor"/>' +
-      BALL(36, 31, 8.5),
-    single: diamond(1),
-    double: diamond(2),
-    triple: diamond(3),
-    homeRun:
-      '<path d="M4 47V31M11 47V31M18 47V31M25 47V31M1 34h27M1 41h27" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" opacity=".6"/>' +
-      '<path d="M5 28C9 6 29 1 35 9" fill="none" stroke="currentColor" stroke-width="3" stroke-dasharray="3 3.5" stroke-linecap="round"/>' +
-      BALL(38, 14, 8.5) +
-      '<path d="M40 27l2.2 4.6 5 .6-3.7 3.4 1 5-4.5-2.6-4.5 2.6 1-5-3.7-3.4 5-.6z" fill="currentColor"/>',
+      '<circle cx="24" cy="24" r="14" fill="none" stroke="currentColor" stroke-width="3" stroke-dasharray="3 4.4" opacity=".55"/>' +
+      '<path d="M17 24h14" stroke="currentColor" stroke-width="3.6" stroke-linecap="round"/>',
+    grounder: BALL(24, 25, 11),
+    single: BALL(15, 30, 9.5) + BALL(33, 19, 9.5),
+    double: BALL(12, 34, 8.5) + BALL(36, 34, 8.5) + BALL(24, 14, 8.5),
+    triple: FLAME + BALL(24, 32, 10),
+    homeRun: RAYS + FLAME + BALL(24, 32, 10.5),
     grandSlam:
-      '<path d="M5 18l9 8 10-15 10 15 9-8-4 19H9z" fill="currentColor" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/>' +
-      '<circle cx="5" cy="16" r="3.2" fill="currentColor"/><circle cx="24" cy="8" r="3.2" fill="currentColor"/><circle cx="43" cy="16" r="3.2" fill="currentColor"/>' +
-      '<rect x="8" y="39" width="32" height="8" rx="2" fill="currentColor"/>' +
-      '<path d="M14 40.5l2.5 2.5-2.5 2.5-2.5-2.5zM21 40.5l2.5 2.5-2.5 2.5-2.5-2.5zM28 40.5l2.5 2.5-2.5 2.5-2.5-2.5zM35 40.5l2.5 2.5-2.5 2.5-2.5-2.5z" fill="var(--oc-fill, #fff)"/>' +
-      '<circle cx="24" cy="27" r="4" fill="var(--oc-fill, #fff)"/>',
+      RAYS + '<g transform="translate(5.5 11.5) scale(.77)">' + FLAME + BALL(24, 32, 10.5) + '</g>' +
+      '<path d="M11 4l6.5 4.5L24-1l6.5 9.5L37 4l-2.5 10h-21z" fill="#ffd23f" stroke="#8a4b00" stroke-width="1.8" stroke-linejoin="round"/>' +
+      '<circle cx="24" cy="9" r="2" fill="#fff"/>',
     idle:
       '<circle cx="24" cy="24" r="17" fill="none" stroke="currentColor" stroke-width="2.5" stroke-dasharray="4 4" opacity=".55"/>' +
       '<text x="24" y="31" text-anchor="middle" font-size="21" font-weight="900" fill="currentColor" font-family="system-ui,sans-serif">?</text>',
@@ -175,7 +147,7 @@
 
   // ---- リール ----
 
-  // 本塁打以上で得た才（abilityGained / abilityMissed の source: 'homeRun'）を、能力ごとに拾う。
+  // 超特大以上で得た才（abilityGained / abilityMissed の source: 'homeRun'）を、能力ごとに拾う。
   // 才の識別子は 'talent:<能力>'（docs/api.md 3節）
   function homeRunTalents(events) {
     var out = {};
@@ -188,7 +160,25 @@
     return out;
   }
 
-  function reel(key, r, index, talent) {
+  // リールの「今年の成績」（M7、D-062）。指標（小さく）と成績（大きく、！・！！）。止まる前（r なし）は「—」だけ。
+  // 成績の単位（km/h・%）と印（！）は少し小さくして、狭い幅（360px）でも1行に収める（見せ方だけ）
+  var UNIT_RE = /^([0-9.]+)([a-z/%]+)$/i;
+  function reelFace(r, position) {
+    if (!r) return el('span', { class: 'reel__face', text: '—' });
+    var line = Dopa.view.reelLine(r, position);
+    var m = UNIT_RE.exec(line.value);
+    var value = el('span', { class: 'reel__value', 'data-nowrap': true }, [
+      el('span', { text: m ? m[1] : line.value }),
+      m ? el('span', { class: 'reel__unit', text: m[2] }) : null,
+      line.mark ? el('span', { class: 'reel__bang', text: line.mark }) : null,
+    ]);
+    var metric = el('span', { class: 'reel__metric' + (Array.from(line.metric).length > LONG_METRIC ? ' reel__metric--long' : ''), 'data-nowrap': true, text: line.metric });
+    return el('span', { class: 'reel__face', title: line.grade }, [metric, value]);
+  }
+  // 指標の名前がこの文字数を超えたら（バックホーム刺殺など）字詰めを少し詰める
+  var LONG_METRIC = 5;
+
+  function reel(key, r, index, talent, position) {
     var outcome = r ? r.outcome : 'idle';
     var marks = [];
     if (r && r.halved) marks.push(el('span', { class: 'reel__mark reel__mark--halved', title: '能力が高いので伸びが半分', text: '半減' }));
@@ -200,16 +190,20 @@
         'data-reel': String(index),
         'data-stat': key,
         'data-outcome': r ? outcome : null,
+        'data-grade': r ? String(outcomeIndex(outcome)) : null,
       },
       [
         el('span', { class: 'reel__stat', text: ui.statLabel(key) }),
         ui.outcomeSvg(outcome, 'reel__icon'),
-        el('span', { class: 'reel__face', text: r ? outcomeLabel(outcome) : '—' }),
+        reelFace(r, position),
         el('span', { class: 'reel__gain' + (r && gainShown(r.gain) === 0 ? ' reel__gain--zero' : '') }, [r ? el('span', { class: 'reel__num', text: fmtGain(r.gain) }) : null].concat(marks)),
         talent ? el('span', { class: 'reel__talent' + (talent.got ? '' : ' reel__talent--missed'), title: Dopa.view.abilityLabel(talent.id), text: '才' }) : null,
       ],
     );
   }
+
+  // 自己テスト（selftest-m7.js）が、全能力×全役の成績を同じ形のリールで描いて幅を測るために使う
+  ui.playReel = reel;
 
   function reels(state, spinEvent, talents) {
     var keys = cfg().player.stats[state.player.kind];
@@ -219,7 +213,7 @@
       'div',
       { class: 'reels reels--' + keys.length },
       keys.map(function (key, i) {
-        return reel(key, byStat[key] || null, i, talents[key] || null);
+        return reel(key, byStat[key] || null, i, talents[key] || null, state.player.position);
       }),
     );
   }
@@ -246,15 +240,31 @@
     return Dopa.view.gradeLabel(career.stage, career.year) + 'の結果';
   }
 
+  // 上の帯の目立つ当たりのタグ（M7、D-062）。いちばん上の役のリール（同じ役なら左上）の能力名と成績。
+  // 形は「パワー ホームラン40本！！」（能力名のあとに空白1つ、指標と成績は続けて、印を付ける。PO の決定）
+  ui.reelTagText = function (spinEvent, position, kind) {
+    var keys = cfg().player.stats[kind];
+    var top = null;
+    keys.forEach(function (key) {
+      spinEvent.reels.forEach(function (r) {
+        if (r.stat === key && (!top || outcomeIndex(r.outcome) > outcomeIndex(top.outcome))) top = r;
+      });
+    });
+    if (!top) return null;
+    var line = Dopa.view.reelLine(top, position);
+    return ui.statLabel(top.stat) + ' ' + line.metric + line.value + line.mark;
+  };
+
   function caption(ctx, spinEvent, best) {
     if (!spinEvent) {
       return el('div', { class: 'pcap' }, [el('span', { class: 'pcap__title', text: '1タップで1年。能力1つにリール1本' })]);
     }
+    var player = ctx.state.player;
     var tags = [];
-    if (spinEvent.injured) tags.push(el('span', { class: 'pcap__tag pcap__tag--injured', text: 'ケガで全部空振り' }));
+    if (spinEvent.injured) tags.push(el('span', { class: 'pcap__tag pcap__tag--injured', text: 'ケガで今年は伸びなし' }));
     if (spinEvent.zone) tags.push(el('span', { class: 'pcap__tag pcap__tag--zone', text: 'ゾーン' }));
-    if (best && isBig(best)) tags.push(el('span', { class: 'pcap__tag pcap__tag--' + best, text: outcomeLabel(best) + '！' }));
-    return el('div', { class: 'pcap' }, [
+    if (best && isBig(best)) tags.push(el('span', { class: 'pcap__tag pcap__tag--big pcap__tag--' + best, 'data-grade': String(outcomeIndex(best)), text: ui.reelTagText(spinEvent, player.position, player.kind) }));
+    return el('div', { class: 'pcap' + (best && isBig(best) ? ' pcap--big' : '') }, [
       el('span', { class: 'pcap__title', text: resultTitle(ctx, spinEvent) }),
       el('span', { class: 'pcap__tags' }, tags),
       el('span', { class: 'pcap__mult', title: '伸びにかかった倍率', text: '伸び' + fmtMult(spinEvent.mult) }),
@@ -274,7 +284,7 @@
       var hot = (ev.type === 'abilityGained' && ev.source === 'homeRun') || (ev.type === 'zone' && ev.status === 'enter') || (ev.type === 'poorLuck' && ev.luck === 'jackpot');
       items.push({ text: text, type: ev.type, hot: hot });
     });
-    // 本塁打の才・ゾーン突入・大当たりを先に
+    // 超特大以上の才・ゾーン突入・大当たりを先に
     var ordered = items.filter(function (x) { return x.hot; }).concat(items.filter(function (x) { return !x.hot; }));
     var shown = ordered.slice(0, NEWS_MAX);
     var rest = ordered.length - shown.length;
@@ -596,6 +606,36 @@
     });
   });
 
+  // 捕手のスピンの直後（肩力のリールが「盗塁阻止率」。M7）
+  ui.registerPreset('play', 'catcher', function (params) {
+    return findScene(params, {
+      position: 'catcher',
+      match: function (prev, r, a) {
+        return a.type === 'spin' && r.state.phase === 'spin' && r.state.career.spin >= 4 && ui.screenFor(r.state, r.events) === 'play';
+      },
+    });
+  });
+
+  // 投手のスピンで、球速のリールが伸びなし（指標が「最速」）。ほかのリールに大以上（「！」）があるものを選ぶ（M7）
+  ui.registerPreset('play', 'velocity-miss', function (params) {
+    var key = cfg().stats.velocityDisplay.stat;
+    var bang = outcomeIndex(cfg().slot.doubleOrBetterFrom);
+    return findScene(params, {
+      position: 'pitcher',
+      match: function (prev, r, a) {
+        var sp = spinOf(r);
+        if (a.type !== 'spin' || !sp || ui.screenFor(r.state, r.events) !== 'play') return false;
+        var v = null;
+        var big = false;
+        sp.reels.forEach(function (x) {
+          if (x.stat === key) v = x;
+          else if (outcomeIndex(x.outcome) >= bang) big = true;
+        });
+        return !!v && outcomeIndex(v.outcome) === 0 && big;
+      },
+    });
+  });
+
   // ドパゾーンの中で回した年（2年目以上が続いている）
   ui.registerPreset('play', 'zone', function (params) {
     return findScene(params, {
@@ -607,7 +647,7 @@
     });
   });
 
-  // 本塁打（以上）が出て「〇〇の才」を得た
+  // 超特大（以上）が出て「〇〇の才」を得た
   ui.registerPreset('play', 'homerun', function (params) {
     return findScene(params, {
       position: 'first',
@@ -617,7 +657,7 @@
     });
   });
 
-  // 満塁弾
+  // ドパ級
   ui.registerPreset('play', 'grandslam', function (params) {
     return findScene(params, {
       position: 'third',
@@ -627,8 +667,8 @@
     });
   });
 
-  // 演出（T-401、play-fx.js）の途中の見た目：本塁打以上が3本目以降のリールに出た野手のスピンで、演出の時計を止めて撮る。
-  // fx-spin（全部回っている）、fx-partial（左上から半分止まった）、fx-hold（本塁打以上のリールを溜めている）、fx-landed（全部止まった）
+  // 演出（T-401、play-fx.js）の途中の見た目：超特大以上が3本目以降のリールに出た野手のスピンで、演出の時計を止めて撮る。
+  // fx-spin（全部回っている）、fx-partial（左上から半分止まった）、fx-hold（超特大以上のリールを溜めている）、fx-landed（全部止まった）
   var FX_FREEZES = ['spin', 'partial', 'hold', 'landed'];
   var FX_BIG_FROM_REEL = 2;
   FX_FREEZES.forEach(function (name) {
@@ -642,14 +682,14 @@
           return sp.reels.some(function (x) { return isBig(x.outcome) && keys.indexOf(x.stat) >= FX_BIG_FROM_REEL; });
         },
       });
-      if (!extra) return { presetMissing: '本塁打の場面が見つかりませんでした（ふつうの状態を表示）' };
+      if (!extra) return { presetMissing: outcomeLabel(cfg().slot.homeRunOrBetterFrom) + '以上の場面が見つかりませんでした（ふつうの状態を表示）' };
       extra.fxFreeze = name;
       return extra;
     });
   });
 
   // 光とドパゾーンの演出（T-402、play-fx.js と fx.js）の見本。演出の時計を止めて撮る。
-  // fx-flash-homerun / fx-flash-grandslam：いちばん上の役が本塁打・満塁弾のリールが3本目以降で止まった直後（画面全体の光）
+  // fx-flash-homerun / fx-flash-grandslam：いちばん上の役が超特大・ドパ級のリールが3本目以降で止まった直後（画面全体の光）
   // fx-zone-enter / fx-zone-end：スピンのあと次の年にドパゾーンへ入る・ゾーンが終わる場面で、止まりきったあとの帯
   function bigFreeze(params, outcome) {
     var extra = findScene(params, {
@@ -846,7 +886,7 @@
     return '+' + Math.round(v * 10) / 10;
   }
 
-  // 本塁打以上で得た（逃した）才を能力ごとに。{ stat: true(得た) / false(逃した) }
+  // 超特大以上で得た（逃した）才を能力ごとに。{ stat: true(得た) / false(逃した) }
   function talentByStat(events) {
     var out = {};
     (events || []).forEach(function (ev) {
@@ -925,7 +965,7 @@
           // 見せた伸びが 0（0.05 未満を含む）ならゼロの色
           var zero = Math.round(r.gain * 10) / 10 === 0;
           if (!!node.querySelector('.reel__gain--zero') !== zero) bad.push(r.stat + ' のゼロの色（伸び ' + r.gain + '）');
-          // 才の印：本塁打以上でその能力の才を得た（逃した）ときだけ
+          // 才の印：超特大以上でその能力の才を得た（逃した）ときだけ
           var t = node.querySelector('.reel__talent');
           if (!!t !== (r.stat in talents)) bad.push(r.stat + ' の才の印');
           else if (t && t.classList.contains('reel__talent--missed') === talents[r.stat]) bad.push(r.stat + ' の才の印（得た／逃した）');

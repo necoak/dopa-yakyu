@@ -871,6 +871,21 @@
   font-weight: 800;
 }
 
+/* いちばん上の段の名前が長い（前後期完全優勝！）ときは少し小さくして1行に収める */
+.tres--champ.tres--long .announce__big {
+  font-size: clamp(26px, 8.4vw, 38px);
+  white-space: nowrap;
+}
+
+/* リーグ戦（M7）：順位の段は角の丸い四角の点、見出しは青緑 */
+.path--league .path__dot {
+  border-radius: 5px;
+}
+
+.path--league .path__group {
+  color: #7de8dd;
+}
+
 .tres__name {
   margin: 0;
   font-size: 13px;
@@ -1567,6 +1582,49 @@
 .howto__role-label {
   color: var(--c-text);
   font-weight: 700;
+}
+
+.howto__role-gain {
+  font-size: 11px;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+}
+
+/* 大会の段の名前（段階ごと。トーナメントとリーグ戦。M7） */
+.howto__tiers {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.howto__tier {
+  display: flex;
+  flex-direction: column;
+  padding: 6px 10px;
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.06);
+  font-size: 13px;
+  line-height: 1.45;
+}
+
+.howto__tier-head {
+  font-size: 11px;
+  font-weight: 800;
+  color: var(--c-text-dim);
+}
+
+.howto__tier--league .howto__tier-head {
+  color: #7de8dd;
+}
+
+.howto__version {
+  margin: 12px 0 4px;
+  text-align: center;
+  font-size: 12px;
+  color: var(--c-text-dim);
 }
 
 .howto__schools {

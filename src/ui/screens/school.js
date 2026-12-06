@@ -198,12 +198,12 @@
     return inheritScene(params) || { fxFreeze: 'inherit' };
   });
 
-  // 小学を終えたまとめ：最高成績が長い名前（地方大会優勝（全国出場））。狭い幅での折れ方を見る
+  // 小学を終えたまとめ：最高成績が長い名前（地区大会優勝（全国出場））。狭い幅での折れ方を見る
   ui.registerPreset('school', 'kids-win', function (params) {
     var tiers = Dopa.config.tournament.tiers;
     var longest = 0;
     tiers.forEach(function (t, i) {
-      if (t.label.length > tiers[longest].label.length) longest = i;
+      if (ui.tierLabel(i, 'elementary').length > ui.tierLabel(longest, 'elementary').length) longest = i;
     });
     return schoolScene(params, {
       match: function (prev, r) {

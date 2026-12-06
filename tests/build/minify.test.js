@@ -114,3 +114,16 @@ test('CSS: 閉じていない文字列とコメントは MinifyError', () => {
   assert.throws(() => m.minifyCss('.a { content: "x; }\n', 'bad.css'), (e) => e instanceof m.MinifyError);
   assert.throws(() => m.minifyCss('.a { /* x }\n', 'bad.css'), (e) => e instanceof m.MinifyError);
 });
+
+// ---- M7（T-702）：文字列の \u の書き方は縮小で文字に戻さない ----
+// 自己テストの禁止語（打球の名前。D-062・D-065）は src/ui/selftest-flow.js に \u の書き方で持ち、
+// 成果物（dist/index.html）の文字には出さない。縮小がこの書き方を変えないことを確かめる
+
+test('JS: 文字列の \\u の書き方はそのまま残る（成果物に元の文字が出ない）', () => {
+  const code = "var w = ['\\u672c\\u5841\\u6253', '\\u30b4\\u30ed'];\nw.join(',')\n";
+  const out = m.minifyJs(code, 'escape.js');
+  m.checkJs(code, out, 'escape.js');
+  assert.ok(out.includes('\\u672c\\u5841\\u6253') && out.includes('\\u30b4\\u30ed'), `\\u の書き方が消えた\n${out}`);
+  assert.ok(!out.includes(String.fromCharCode(0x672c, 0x5841, 0x6253)), '元の文字に戻った');
+  assert.equal(run(out).v, run(code).v);
+});
