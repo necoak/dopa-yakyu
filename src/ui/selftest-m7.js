@@ -157,7 +157,8 @@
           outcomes.forEach(function (o, i) {
             var gains = key === V.stat ? [0, o.max || 1] : [o.min];
             gains.forEach(function (g) {
-              cases.push({ position: pl.position, r: { stat: key, outcome: o.id, gain: g, after: key === V.stat ? maxAfter : 50, before: 50 }, grade: i });
+              // 球速の伸びなしは前後の値を同じにする（M9 の追加、U10：km/h の表示が上がったときだけ「最速更新」）
+              cases.push({ position: pl.position, r: { stat: key, outcome: o.id, gain: g, after: key === V.stat && g > 0 ? maxAfter : 50, before: 50 }, grade: i });
             });
           });
         });

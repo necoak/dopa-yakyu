@@ -591,11 +591,17 @@ html[data-keyboard] .create .head__sub {
   color: #0f5a2e;
 }
 
+/* 幅 320px（T-901）：相性の札「守備位置が違う ×0.75」がカードの中に収まる大きさにする */
+@media (max-width: 359px) {
+  .pcard { gap: 8px; }
+  .pcard__match { padding: 1px 6px; font-size: 11px; }
+}
+
 button.pcard--same {
   box-shadow: inset 5px 0 0 var(--c-field), var(--c-shadow);
 }
 
-/* 選んだカード（D-067）：もう押しても枠に入らない。「選択中」の札 */
+/* 選んだカード（D-067・D-077）：「選択中」の札。もう一度押すと外れる */
 .pcard__picked {
   display: none;
   padding: 1px 8px;
@@ -607,7 +613,11 @@ button.pcard--same {
 }
 
 .pcard[data-picked] {
-  cursor: default;
+  box-shadow: inset 0 0 0 2px var(--c-accent), var(--c-shadow);
+}
+
+button.pcard--same[data-picked] {
+  box-shadow: inset 5px 0 0 var(--c-field), inset 0 0 0 2px var(--c-accent), var(--c-shadow);
 }
 
 .pcard[data-picked] .pcard__picked {

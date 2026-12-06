@@ -10,6 +10,8 @@
 //    早送りの長押しを離したとき）しばらくは押下を受け付けず、ボタンを薄くする（早送りの連打が選択にならない）。
 //    2回押しは、1回目から間を置かない2回目を受け付けず、1回目から時間がたつと元の形に戻る
 // 5) 社会人（選択なし）：指名なら入団、指名漏れなら引退が決まった形で見せ、「結果カードへ」
+// M9（D-075・D-076）：高卒社会人は3・4・5年目に毎年ドラフト（pending.year・age・final）。確率の目安は年齢ごとのライン（pending.age）。
+//    3・4年目の指名漏れで戦力外でなければ draftChoice（やめる〔2回押し〕／続ける〔社会人N年目へ〕）。戦力外なら引退の知らせ
 // 規則は持たない。数値はイベントと pending と補助関数の値を見せるだけ。
 // 演出（T-403、beats.js）：指名の前に、順位のリール（1位指名〜6位指名）を1段ずつ送って引っ張り、止まった段で溜める。
 // 指名なら順位がドンと出て光る（1位は強く）。指名漏れは最後の段まで送ったあと、静かに出す。選択のボタンは最後の拍で出す。
@@ -118,14 +120,30 @@
     return ui.beats.summary(section, ctx);
   }
 
+  // 見出しの副題：名前と、そのドラフトの学年・年齢（M9：高卒社会人は3・4・5年目に毎年ある。year がない古い形は年齢だけ）
+  function headSub(state, kind, year, age) {
+    var grade = typeof year === 'number' ? Dopa.view.gradeLabel(kind, year) + '・' : '';
+    return state.player.name + '（' + grade + age + '歳）';
+  }
+
+  // 社会人のドラフトの一言（M9、D-075）：最後のドラフトか、まだ次の年があるか（pending.final を見せるだけ）
+  function workNote(pending) {
+    if (pending.kind !== 'workHigh' && pending.kind !== 'workUniv') return null;
+    var text = pending.final === false
+      ? '指名されなくても、戦力外でなければ来年もドラフトがある'
+      : '最後のドラフト。指名されなければ引退';
+    return el('p', { class: 'dr__work-note', 'data-final': pending.final === false ? '0' : '1', text: text });
+  }
+
   function renderBefore(root, ctx, title) {
     var state = ctx.state;
     var pending = state.pending;
     var scout = Dopa.engine.scoutBreakdown(state);
-    var chance = Dopa.engine.draftChance(scout.total, pending.kind, state.mode);
+    // M9：年齢ごとのライン（pending.age）で確率の目安を出す。指名ラインの数は出さない
+    var chance = Dopa.engine.draftChance(scout.total, pending.kind, state.mode, pending.age);
     root.appendChild(
-      el('section', { class: 'screen dr', 'data-step': 'before' }, [
-        ui.head(title, state.player.name + '（' + pending.age + '歳）'),
+      el('section', { class: 'screen dr', 'data-step': 'before', 'data-kind': pending.kind, 'data-year': typeof pending.year === 'number' ? String(pending.year) : null }, [
+        ui.head(title, headSub(state, pending.kind, pending.year, pending.age)),
         el('div', { class: 'body body--center dr__body' }, [
           el('p', { class: 'dr__lead', text: 'スカウトの評価' }),
           breakdown(scout),
@@ -134,6 +152,7 @@
             el('span', { class: 'dr__chance-value', 'data-nowrap': true, text: ui.pct(chance) }),
             ui.meter(chance, 'meter--gold'),
           ]),
+          workNote(pending),
         ]),
         ui.foot([
           ui.button('運命の指名を待つ', function () {
@@ -163,12 +182,22 @@
   }
 
   // 選択の文言（pending.options の識別子ごと。ボタン、説明の行、2回押しの確かめ）
+  // 戦力外の判定の短い文（M9、D-076。ReleaseCheck の値を見せるだけ）
+  function releaseText(rc) {
+    return '総合 ' + Dopa.view.statValue(rc.overall) + '・基準 ' + rc.threshold;
+  }
+
   function choiceTexts(pending) {
-    var next = ui.stageLabel(pending.nextRoute);
+    // M9（D-075）：高卒社会人の3・4年目の指名漏れは、同じ段階の次の年へ「続ける」（nextRoute は null、nextYear に学年）
+    var stay = pending.nextRoute === null && typeof pending.nextYear === 'number';
+    var next = stay ? Dopa.view.gradeLabel(pending.kind, pending.nextYear) : ui.stageLabel(pending.nextRoute);
+    var kept = stay && pending.release ? '戦力外の判定は残留（' + releaseText(pending.release) + '）' : null;
     return {
       join: { button: '入団する', label: '入団する', value: '全能力 +' + joinEstimate(pending) + '（目安）', note: '入団で伸びて、名鑑に残る' },
       refuse: { button: '指名を拒否して' + next + 'へ進む', label: '拒否する', value: next + 'へ', note: '伸びはなし。' + routeWhy(pending.overall, pending.threshold), confirm: 'もう一度押すと指名を拒否します' },
-      continue: { button: next + 'へ進む', label: '進む', value: next + 'へ', note: routeWhy(pending.overall, pending.threshold) },
+      continue: stay
+        ? { button: '続ける（' + next + 'へ）', label: '続ける', value: next + 'へ', note: kept || '来年もドラフトがある' }
+        : { button: next + 'へ進む', label: '進む', value: next + 'へ', note: routeWhy(pending.overall, pending.threshold) },
       retire: { button: 'やめる（引退）', label: 'やめる', value: '引退', note: 'ここで終わり。名鑑には残らない', confirm: 'もう一度押すと引退します' },
     };
   }
@@ -331,6 +360,9 @@
     var state = ctx.state;
     var pending = state.phase === 'draftChoice' && state.pending && state.pending.type === 'decideDraft' ? state.pending : null;
     var ended = ui.findEvent(ctx.events, 'gameEnded');
+    // M9（D-076）：ドラフトのあとの戦力外の判定（高卒社会人の3・4年目の指名漏れ）。戦力外なら引退の知らせに使う
+    var check = ui.findEvent(ctx.events, 'releaseCheck');
+    var released = check && check.released ? check : null;
     var scoutLine = 'スカウト評価 ' + num(ev.scout.total) + '（指名ライン ' + ev.line + '）';
     var labels = rankLabels();
     var stop = stopIndex(ev, labels);
@@ -349,9 +381,9 @@
           return infoRow(tp[c].label, tp[c].value, tp[c].note, 'dr__opt--' + c);
         }));
       } else if (ended) {
-        // 社会人のドラフト（最後）：選択なしで入団（D-054）
+        // 社会人のドラフト：選択なしで入団（D-054。M9：高卒社会人は3・4・5年目のどのドラフトでも）
         info = el('div', { class: 'card dr__next dr__next--join' }, [
-          el('p', { class: 'dr__next-label', text: '最後のドラフト' }),
+          el('p', { class: 'dr__next-label', text: workDraftLabel(ev) }),
           el('p', { class: 'dr__next-value', 'data-nowrap': true, text: '入団決定' }),
           el('p', { class: 'dr__next-why', text: '入団で全能力が伸びる。結果カードで確かめよう' }),
         ]);
@@ -367,9 +399,16 @@
         info = el('div', { class: 'card dr__opts' }, pending.options.map(function (c) {
           return infoRow(tm[c].label, tm[c].value, tm[c].note, 'dr__opt--' + c);
         }));
+      } else if (ended && ended.reason === 'released' && released) {
+        // M9（D-076）：高卒社会人の3・4年目の指名漏れのあと、戦力外の判定に届かず引退
+        info = el('div', { class: 'card dr__next dr__next--end dr__next--released', 'data-reason': 'released' }, [
+          el('p', { class: 'dr__next-label', text: '戦力外通告' }),
+          el('p', { class: 'dr__next-value', 'data-nowrap': true, text: Dopa.view.endingLabel({ reason: 'released' }) }),
+          el('p', { class: 'dr__next-why', text: releaseText(released) + 'に届かず。この選手は名鑑に残らない' }),
+        ]);
       } else if (ended) {
         // 社会人のドラフト（最後）で指名漏れ：引退（D-053）
-        info = el('div', { class: 'card dr__next dr__next--end' }, [
+        info = el('div', { class: 'card dr__next dr__next--end', 'data-reason': ended.reason || null }, [
           el('p', { class: 'dr__next-label', text: '最後のドラフト' }),
           el('p', { class: 'dr__next-value', 'data-nowrap': true, text: '現役引退' }),
           el('p', { class: 'dr__next-why', text: 'ここで夢はついえた。この選手は名鑑に残らない' }),
@@ -394,8 +433,10 @@
         'data-step': pending ? 'choice' : 'after',
         'data-drafted': ev.drafted ? '1' : '0',
         'data-kind': ev.kind,
+        'data-year': typeof ev.year === 'number' ? String(ev.year) : null,
+        'data-reason': ended && ended.reason ? ended.reason : null,
       }, [
-        ui.head(title, state.player.name + '（' + ev.age + '歳）'),
+        ui.head(title, headSub(state, ev.kind, ev.year, ev.age)),
         el('div', { class: 'body body--center dr__body' }, body),
         foot,
       ]),
@@ -407,6 +448,11 @@
       if (stopBeats) stopBeats();
       guard.dispose();
     };
+  }
+
+  // 社会人のドラフトで入団したときの札（M9：高卒社会人は「社会人3年目のドラフト」の形。year がなければ「社会人のドラフト」）
+  function workDraftLabel(ev) {
+    return typeof ev.year === 'number' ? Dopa.view.gradeLabel(ev.kind, ev.year) + 'のドラフト' : '社会人のドラフト';
   }
 
   // 最後に受けたドラフトの結果（DraftResult。draft イベントと同じ形）。選択を待つ局面を events なしで描くとき
@@ -485,10 +531,10 @@
     return choiceScene(params, '高校で指名漏れして選ぶ', 'high', false) || { armChoice: 'retire' };
   });
 
-  // 社会人のドラフト（最後。選択なし）で指名漏れ → 引退（D-053）
+  // 社会人のドラフト（最後。選択なし）で指名漏れ → 引退（D-053。M9：最後のドラフトの指名漏れ、reason 'lastDraft'）
   ui.registerPreset('draft', 'work-retire', function (params) {
     return draftScene(params, '社会人での指名漏れ', function (ev, r) {
-      return !ev.drafted && r.state.phase === 'result';
+      return !ev.drafted && r.state.phase === 'result' && !!r.state.ending && r.state.ending.reason === 'lastDraft';
     });
   });
 
@@ -496,6 +542,28 @@
   ui.registerPreset('draft', 'work-join', function (params) {
     return draftScene(params, '社会人での指名', function (ev, r) {
       return ev.drafted && r.state.phase === 'result';
+    });
+  });
+
+  // M9（D-075）：高卒社会人3・4年目の指名漏れで、戦力外の判定に残り「やめる（引退）／続ける」で止まった形
+  ui.registerPreset('draft', 'work-continue', function (params) {
+    return draftScene(params, '高卒社会人の続ける・やめる', function (ev, r) {
+      return ev.kind === 'workHigh' && !ev.drafted && r.state.phase === 'draftChoice';
+    });
+  });
+
+  // M9：高卒社会人の4・5年目のドラフト会議（22歳・23歳）。指名・指名漏れのどちらでも
+  ui.registerPreset('draft', 'work-late', function (params) {
+    return draftScene(params, '高卒社会人の4・5年目のドラフト', function (ev) {
+      return ev.kind === 'workHigh' && ev.year >= 4;
+    });
+  });
+
+  // M9（D-076）：高卒社会人3・4年目の指名漏れのあと、続けて戦力外になった場面
+  ui.registerPreset('draft', 'work-released', function (params) {
+    return draftScene(params, '指名漏れのあとの戦力外', function (ev, r) {
+      var rc = ui.findEvent(r.events, 'releaseCheck');
+      return ev.kind === 'workHigh' && !ev.drafted && !!rc && rc.released;
     });
   });
 

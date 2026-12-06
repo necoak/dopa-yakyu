@@ -2,7 +2,8 @@
 // 1) 段階が終わった直後（events に stageEnded があるとき）は、まず「〇〇を終えて」のまとめを見せる
 //    （大会の最高成績、成長型の判明、ひらめき・克服・継承。継承はチームメイトの名前と顔を出す）。
 // 2) 学校カード3枚（pending.offers）。種類の絵、★（offer.stars。0 は毎年抽選）、
-//    「いまの能力ならレギュラー確率◯%」（offer.regularChance）、公式戦の始まる学年、毎年の抽選の有無。
+//    「いまの能力ならレギュラー◯%・ベンチ入り以上◯%」（offer.roleChances。M9）、練習の伸び（レギュラー・ベンチ入り・ベンチ外の倍率。M9）、
+//    公式戦の始まる学年、毎年の抽選の有無。
 // 規則は持たない。数値はすべて offer とイベントの値を見せるだけ。
 (function () {
   'use strict';
@@ -31,13 +32,51 @@
     return notes;
   }
 
+  // 倍率の見せ方（×1.4。整数は ×1.0）
+  function fmtMult(v) {
+    var t = String(Math.round(v * 100) / 100);
+    return '×' + (t.indexOf('.') < 0 ? t + '.0' : t);
+  }
+
+  // 立場の確率の目安（M9、D-074）：offer.roleChances をそのまま見せる。「ベンチ入り以上」は regular + bench の足し算だけ
+  function roleOdds(offer) {
+    var rc = offer.roleChances || { regular: offer.regularChance, bench: 0, out: 1 - offer.regularChance };
+    return { regular: rc.regular, benchUp: rc.regular + rc.bench };
+  }
+
+  // 練習の伸び（M9）：レギュラー・ベンチ入り・ベンチ外の3つ。確定の学校はレギュラーだけ、貧乏校（null）は出さない
+  function growthRow(offer, sure) {
+    if (typeof offer.growthRegular !== 'number') return null;
+    var items = [['レギュラー', offer.growthRegular, 'regular']];
+    if (!sure) {
+      if (typeof offer.growthBench === 'number') items.push(['ベンチ入り', offer.growthBench, 'bench']);
+      if (typeof offer.growthOut === 'number') items.push(['ベンチ外', offer.growthOut, 'out']);
+    }
+    return el('span', { class: 'scard__growth' }, [
+      el('span', { class: 'scard__growth-key', 'data-nowrap': true, text: '立場ごとの伸び' }),
+      el('span', { class: 'scard__growth-list' }, items.map(function (x) {
+        return el('span', { class: 'scard__growth-item', 'data-role': x[2], 'data-nowrap': true }, [
+          el('span', { class: 'scard__growth-label', text: x[0] }),
+          el('b', { class: 'scard__growth-value', text: fmtMult(x[1]) }),
+        ]);
+      })),
+    ]);
+  }
+
   function offerCard(offer, onPick) {
     var s = offer.school;
     var sure = offer.regularBase === null;
+    var odds = roleOdds(offer);
     var chance = el('span', { class: 'scard__chance' + (sure ? ' scard__chance--sure' : '') }, [
-      el('span', { class: 'scard__chance-label', 'data-nowrap': true, text: sure ? 'レギュラー' : 'レギュラー確率' }),
-      el('span', { class: 'scard__chance-value', 'data-nowrap': true, text: sure ? '確定' : ui.pct(offer.regularChance) }),
-      sure ? null : ui.meter(offer.regularChance, 'scard__meter'),
+      el('span', { class: 'scard__chance-label', 'data-nowrap': true, text: 'レギュラー' }),
+      el('span', { class: 'scard__chance-value', 'data-nowrap': true, 'data-chance': sure ? null : 'regular', text: sure ? '確定' : ui.pct(odds.regular) }),
+      sure ? null : ui.meter(odds.regular, 'scard__meter'),
+      sure
+        ? null
+        : el('span', { class: 'scard__chance-sub', 'data-nowrap': true }, [
+            el('span', { text: 'ベンチ入り以上 ' }),
+            el('b', { 'data-chance': 'benchUp', text: ui.pct(odds.benchUp) }),
+          ]),
     ]);
     var notes = offerNotes(offer).map(function (n) {
       return el('span', { class: 'scard__note scard__note--' + n.cls, text: n.text });
@@ -71,6 +110,7 @@
             ]);
           }),
         ),
+        growthRow(offer, sure),
         notes.length ? el('span', { class: 'scard__notes' }, notes) : null,
       ],
     );

@@ -1,7 +1,8 @@
 // チームメイト選択。保存した選手のカード（評価ランク、特殊能力、自分とのポジションの相性と相性をかけた成長ボーナス、
-// 作成モードの印）から最大 pending.max 人。同じ選手は1つの枠にだけ入る（D-067。選んだカードはもう選べない）。選ばずに始めてもよい。
+// 作成モードの印）から最大 pending.max 人。同じ選手は1つの枠にだけ入る（D-067）。選ばずに始めてもよい。
 // 評価・相性・ボーナスの合計はエンジンの補助関数（teammateEval、teammateMatch、teammateBonusTotalFor）で求め、UI は倍率を計算しない。
-// 操作：カードを押すと空いている枠に入る。上の枠を押すとその枠から外れ、そのカードをまた選べる。
+// 操作：カードを押すと空いている枠に入る。選んだカード（[data-picked]、aria-pressed）をもう一度押すか、上の枠を押すと
+// その選手が枠から外れ、そのカードをまた選べる（D-077）。
 // 左上の「‹」は抽選の結果へ戻る（エンジンは動かさない。create 画面を演出なしの止まった形で出す。D-070・D-071）。
 (function () {
   'use strict';
@@ -9,7 +10,7 @@
   var ui = Dopa.ui;
   var el = ui.el;
 
-  var HINT = 'カードを押すと枠に入ります（同じ選手は1枠だけ）';
+  var HINT = 'カードを押すと枠に入り、もう一度押すと外れます';
 
   // 名鑑に残るのは入団した選手だけ（D-053）。順位は「〇位」だけ（D-055・D-057）
   // 投手は型（速球派・技巧派）も添える（どちらも同じポジション。D-068）
@@ -89,8 +90,13 @@
           'data-match': m.type,
           'aria-pressed': 'false',
           onclick: function () {
-            if (picked.indexOf(p.id) >= 0) return warn('選んだ選手です。外すときは上の枠を押してください');
-            if (picked.length >= max) return warn(max + '人までです。外すときは上の枠を押してください');
+            // D-077：選んだカードをもう一度押すと、その選手を枠から外す（同じ選手が2つの枠に入ることはない）
+            var at = picked.indexOf(p.id);
+            if (at >= 0) {
+              picked.splice(at, 1);
+              return update();
+            }
+            if (picked.length >= max) return warn(max + '人までです。選んだカードか上の枠を押すと外せます');
             picked.push(p.id);
             update();
           },
@@ -142,14 +148,10 @@
         });
         cards.forEach(function (c) {
           var on = picked.indexOf(c.getAttribute('data-player')) >= 0;
+          // 選んだカードも押せるボタンのまま（押すと外す。D-077）。aria-pressed と [data-picked] で選んだことを示す
           c.setAttribute('aria-pressed', String(on));
-          if (on) {
-            c.setAttribute('aria-disabled', 'true');
-            c.setAttribute('data-picked', '');
-          } else {
-            c.removeAttribute('aria-disabled');
-            c.removeAttribute('data-picked');
-          }
+          if (on) c.setAttribute('data-picked', '');
+          else c.removeAttribute('data-picked');
           c.classList.toggle('pcard--full', picked.length >= max && !on);
         });
         var chosen = picked.map(function (id) { return byId[id]; });
@@ -159,10 +161,15 @@
         bonus.classList.toggle('bonus--cap', cap > 0 && total >= cap);
         totalNote.textContent = cap > 0 && total >= cap ? '上限 ' + ui.pct(cap) + ' に達しています' : '上限 ' + ui.pct(cap);
         hint.classList.remove('tm__hint--warn');
-        hint.textContent = picked.length >= max ? '枠がいっぱいです。押すと外せます' : HINT;
+        hint.textContent = picked.length >= max ? '枠がいっぱいです。選んだカードを押すと外せます' : HINT;
         submit.textContent = picked.length ? picked.length + '人と始める' : 'ひとりで始める';
       }
       update();
+      // 見本（teammates:unpick）：選んだカードのうち ctx.unpickIndex 番目を、もう一度押して外した形にする（押す処理は本物と同じ）
+      if (typeof ctx.unpickIndex === 'number' && picked[ctx.unpickIndex]) {
+        var target = picked[ctx.unpickIndex];
+        cards.forEach(function (c) { if (c.getAttribute('data-player') === target) c.click(); });
+      }
 
       var body;
       if (cards.length) {
@@ -291,9 +298,17 @@
     return { players: [] };
   });
 
-  // 3人を選んだ形（3人とも別の選手。選んだカードはもう選べない形。D-067）
+  // 3人を選んだ形（3人とも別の選手。D-067）。選んだカードは「選択中」の札と aria-pressed
   ui.registerPreset('teammates', 'picked', function (params) {
     return withPlayers(samples(seedOf(params), 5), [0, 1, 3]);
+  });
+
+  // M9（D-077）：3人を選んだあと、選んだカードの1枚（2人目）をもう一度押して外した直後（枠が1つ空き、そのカードがまた選べる）。
+  // 画面を描いたあとに本物のカードを押す（ctx.afterRender）
+  ui.registerPreset('teammates', 'unpick', function (params) {
+    var extra = withPlayers(samples(seedOf(params), 5), [0, 1, 3]);
+    extra.unpickIndex = 1;
+    return extra;
   });
 
   // 自分が野手（遊撃手）。候補に同じ守備位置・別の守備位置・投手の選手がそろう（相性ごとの倍率とかけたあとのボーナス）

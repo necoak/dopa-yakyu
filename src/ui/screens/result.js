@@ -5,6 +5,8 @@
 //   あれば、入団したときの伸び（D-056）を小さく見せる（帯と、能力の一覧の +値。光は控えめ）
 // - 引退（'retired'。D-053・D-054）：state.result は null。state.player・state.career・state.ending から同じ形の
 //   カードを描き、「この選手は名鑑に残りません」と出す（保存しない）
+// - M9（D-075・D-076・D-078）：終わり方は Dopa.view.endingLabel、section.result[data-reason]。戦力外は始めに短い演出で
+//   「戦力外通告」を出す。経歴は段階ごとのドラフトの全部（Dopa.save.careerDrafts。高卒社会人は最大3回）を並べる
 // 球団名・育成は出さない（D-055・D-057）。
 // 名鑑への追加は、描画ではなく行動の側（app.js の ui.act が gameEnded の saved を受けたとき）で行う。この画面は保存の有無を見せるだけ。
 (function () {
@@ -22,29 +24,38 @@
     return t ? t.label : String(type);
   }
 
-  // 毎年の大会成績の小さな印（段ごとに色。出ていない年は空の印）
-  function tierPips(tiers, stage) {
+  // 毎年の大会成績の小さな印（段ごとに色。出ていない年は空の印）。
+  // M9：年ごとの立場（roles。Dopa.save.careerRoles）があれば印の [data-role] と説明に入れる（null の古い選手は出さない）
+  function tierPips(tiers, stage, roles) {
     return el(
       'span',
       { class: 'pips' },
       (tiers || []).map(function (t, i) {
         var has = t !== null && t !== undefined;
+        var role = roles && typeof roles[i] === 'string' ? roles[i] : null;
         return el('span', {
           class: 'pip' + (has ? ' pip--t' + t : ' pip--none'),
-          title: i + 1 + '年目：' + ui.tierLabel(has ? t : null, stage),
+          title: i + 1 + '年目：' + ui.tierLabel(has ? t : null, stage) + (role ? '（' + Dopa.view.roleLabel(role) + '）' : ''),
           'data-tier': has ? String(t) : null,
+          'data-role': role,
         });
       }),
     );
   }
 
-  // 経歴の各ドラフト（decision は M6。'refuse' なら拒否、'join' なら入団。古いデータは parse が読み替える）
+  // 経歴の各ドラフト（decision は M6。'refuse' なら拒否、'join' なら入団。古いデータは parse が読み替える）。
+  // M9（D-075）：高卒社会人は1段階に最大3回。年齢（age）があれば添える（古いデータにはない）
   var DECISION_TEXT = { join: '・入団', refuse: '・拒否' };
   function draftText(d) {
     if (!d) return null;
-    var head = Dopa.view.routeLabel(d.kind, true) + 'ドラフト：';
+    var head = Dopa.view.routeLabel(d.kind, true) + 'ドラフト' + (typeof d.age === 'number' ? '（' + d.age + '歳）' : '') + '：';
     if (!d.drafted) return head + '指名漏れ';
     return head + Dopa.view.draftRankLabel(d.rank) + '指名' + (DECISION_TEXT[d.decision] || '');
+  }
+
+  // 経歴の1段階のドラフトの全部（古い順）。Dopa.save.careerDrafts が古いデータ（drafts なし）を [draft] か [] と読む
+  function stageDrafts(c) {
+    return Dopa.save.careerDrafts(c).filter(Boolean);
   }
 
   // 経歴の左の段。「社会人（高卒）」のように括弧の付く名前は、括弧の中を下の行に小さく出す
@@ -63,26 +74,28 @@
       'ol',
       { class: 'career' },
       r.career.map(function (c) {
-        var draft = draftText(c.draft);
-        return el('li', { class: 'career__row', 'data-stage': c.stage }, [
+        var roles = Dopa.save.careerRoles(c);
+        var drafts = stageDrafts(c);
+        return el('li', { class: 'career__row', 'data-stage': c.stage, 'data-drafts': drafts.length ? String(drafts.length) : null }, [
           stageCell(c.stage),
           el('span', { class: 'career__school', text: c.school.name }),
           el('span', { class: 'career__type career__type--' + c.school.type, 'data-nowrap': true, text: schoolTypeLabel(c.school.type) }),
           el('span', { class: 'career__res' }, [
-            tierPips(c.tiers, c.stage),
+            tierPips(c.tiers, c.stage, roles),
             ui.tierText(c.bestTier, 'career__tier' + (c.bestTier > 0 ? ' career__tier--good' : ''), c.stage),
           ]),
-          // 小学（地元チーム）は全員が出るのでレギュラーの表示を出さない（D-033）
-          c.stage === 'elementary'
+          // 小学：M8 までは全員が出たのでレギュラーの表示を出さなかった（D-033）。M9（D-074）から小学も立場の判定があるので、
+          // 立場の記録（roles）がある選手だけ出す（古い選手は出さない）
+          c.stage === 'elementary' && !roles
             ? null
             : el('span', { class: 'career__reg', 'data-nowrap': true, text: c.regularYear ? 'レギュラー' + c.regularYear + '年〜' : 'レギュラーなし' }),
-          draft
-            ? el('span', {
-                class: 'career__draft' + (c.draft.drafted ? ' career__draft--yes' : '') + (c.draft.decision === 'refuse' ? ' career__draft--refused' : ''),
-                text: draft,
-              })
-            : null,
-        ]);
+        ].concat(drafts.map(function (d) {
+          return el('span', {
+            class: 'career__draft' + (d.drafted ? ' career__draft--yes' : '') + (d.decision === 'refuse' ? ' career__draft--refused' : ''),
+            'data-year': typeof d.year === 'number' ? String(d.year) : null,
+            text: draftText(d),
+          });
+        })));
       }),
     );
   }
@@ -109,14 +122,23 @@
   }
 
   // カードの「結果」の段。入団した選手は「〇位指名・入団」、引退（r.ending）は「現役引退」
+  // 戦力外の判定の一文（M9、D-076）：「高卒社会人2年目の終わり・総合 47（基準 48）」
+  function releaseLine(rc) {
+    return Dopa.view.gradeLabel(rc.stage, rc.year) + 'の終わり・総合 ' + Dopa.view.statValue(rc.overall) + '（基準 ' + rc.threshold + '）';
+  }
+
   function outcomeBox(r) {
     var ending = r.ending || null;
     if (ending && ending.type === 'retired') {
-      return el('div', { class: 'rcard__outcome rcard__outcome--retired' }, [
-        el('p', { class: 'rcard__outcome-main' }, [el('span', { class: 'rcard__rank', 'data-nowrap': true, text: '現役引退' })]),
+      // M9（D-078）：終わり方の文は endingLabel（戦力外で引退・引退を選んだ・指名されず引退）
+      var released = ending.reason === 'released' && ending.release;
+      return el('div', { class: 'rcard__outcome rcard__outcome--retired', 'data-reason': ending.reason || null }, [
+        el('p', { class: 'rcard__outcome-main' }, [el('span', { class: 'rcard__rank', 'data-nowrap': true, text: Dopa.view.endingLabel(ending) })]),
         el('p', {
           class: 'rcard__route',
-          text: Dopa.view.routeLabel(ending.route, true) + 'ドラフトで指名漏れ・' + ending.draftAge + '歳',
+          text: released
+            ? releaseLine(ending.release)
+            : Dopa.view.routeLabel(ending.route, true) + 'ドラフトで指名漏れ・' + ending.draftAge + '歳',
         }),
       ]);
     }
@@ -180,8 +202,11 @@
           school: rec.school,
           regularYear: rec.regularYear === undefined ? null : rec.regularYear,
           tiers: (rec.years || []).map(function (y) { return y.tier === undefined ? null : y.tier; }),
+          // M9：年ごとの立場（YearRecord.role）と、その段階のドラフトの全部（StageRecord.drafts）
+          roles: (rec.years || []).map(function (y) { return typeof y.role === 'string' ? y.role : null; }),
           bestTier: rec.bestTier,
           draft: rec.draft || null,
+          drafts: Array.isArray(rec.drafts) ? rec.drafts : rec.draft ? [rec.draft] : [],
         };
       }),
       teammates: (state.teammates || []).map(function (t) {
@@ -235,7 +260,7 @@
           ? '選手名鑑に保存しました（' + count + '人目）'
           : '名鑑に入れました（保存はできていません）';
     root.appendChild(
-      el('section', { class: 'screen result', 'data-ending': 'joined', 'data-drafted': '1', 'data-saved': saved && ui.isPersisted() ? '1' : '0' }, [
+      el('section', { class: 'screen result', 'data-ending': 'joined', 'data-reason': 'joined', 'data-drafted': '1', 'data-saved': saved && ui.isPersisted() ? '1' : '0' }, [
         ui.head(Dopa.view.draftRankLabel(r.draftRank) + '指名で入団！', sub),
         el('div', { class: 'body' }, [
           ui.saveNote(),
@@ -250,12 +275,34 @@
     );
   }
 
+  // 戦力外の発表（M9、D-076）：結果カードの始めに短い演出で出す（ui.beats。タップ・長押しで早送りできる）。
+  // どの画面で戦力外になっても（年の終わりのプレイ・大会・ドラフトのあと）ここで知らせる
+  var RELEASE_AT = 900;
+  var RELEASE_DRUM = [0, 400];
+
+  function releaseBanner(rc) {
+    return el('div', { class: 'rrelease', role: 'status', 'data-reason': 'released' }, [
+      ui.beats.until('release', 'rrelease__drum', [el('span', { 'data-nowrap': true, text: 'チームからの知らせ…' })]),
+      ui.beats.mark(el('p', { class: 'rrelease__big', 'data-nowrap': true, text: '戦力外通告' }), 'release', 'fx-gone fx-droop'),
+      ui.beats.mark(el('p', { class: 'rrelease__sub', text: releaseLine(rc) + 'に届かず' }), 'release', 'fx-gone fx-fade'),
+    ]);
+  }
+
+  function releaseBeats() {
+    var beats = RELEASE_DRUM.map(function (at, i) { return { name: 'r' + i, at: at, sound: i ? 'tick' : 'start' }; });
+    beats.push({ name: 'release', at: RELEASE_AT, sound: 'zoneEnd', reveal: true });
+    return beats;
+  }
+
   function renderRetired(root, ctx) {
     var state = ctx.state;
-    root.appendChild(
-      el('section', { class: 'screen result', 'data-ending': 'retired', 'data-drafted': '0', 'data-saved': '0' }, [
-        ui.head('現役引退', 'この選手は名鑑に残りません'),
+    var ending = state.ending;
+    var released = ending.reason === 'released' && ending.release ? ending.release : null;
+    var section = root.appendChild(
+      el('section', { class: 'screen result', 'data-ending': 'retired', 'data-reason': ending.reason || null, 'data-drafted': '0', 'data-saved': '0' }, [
+        ui.head(released ? Dopa.view.endingLabel(ending) : '現役引退', 'この選手は名鑑に残りません'),
         el('div', { class: 'body' }, [
+          released ? releaseBanner(released) : null,
           el('p', { class: 'result__note', role: 'status' }, [
             ui.icon('info'),
             el('span', { text: '名鑑に残り、チームメイトにできるのは入団した選手だけです' }),
@@ -265,6 +312,7 @@
         footButtons(),
       ]),
     );
+    return released ? ui.beats.start(section, releaseBeats(), ctx) : null;
   }
 
   ui.registerScreen('result', {
@@ -343,6 +391,23 @@
     var seed = params.seed === null || params.seed === undefined ? 1 : params.seed;
     ui.setPlayers(Dopa.fixtures.samplePlayers(seed + 1000, cfg().save.maxPlayers));
     return resultScene(params, '入団', joined);
+  });
+
+  // M9（D-076）：戦力外で引退した結果カード（「戦力外で引退」、保存しない旨）。ドラフトのない年の戦力外を先に探す
+  ui.registerPreset('result', 'released', function (params) {
+    var r = resultScene(params, 'ドラフトのない年の戦力外', function (st, step) {
+      return st.ending.reason === 'released' && !ui.findEvent(step.events, 'draft');
+    });
+    return r ? resultScene(params, '戦力外', function (st) { return st.ending.reason === 'released'; }) : null;
+  });
+
+  // M9（D-075）：高卒社会人の4・5年目に入団した結果カード（経歴の社会人の段階にドラフトが2回以上並ぶ）
+  ui.registerPreset('result', 'work-late', function (params) {
+    return resultScene(params, '高卒社会人の4・5年目の入団', function (st) {
+      if (!joined(st) || st.result.route !== 'workHigh') return false;
+      var last = st.result.career[st.result.career.length - 1];
+      return Dopa.save.careerDrafts(last).length >= 2;
+    });
   });
 
   // 超接待の天才型（モードの印と天才型の印）

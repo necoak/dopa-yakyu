@@ -312,6 +312,17 @@ button.card[aria-pressed="true"] {
   color: #fff;
 }
 
+/* M9：ベンチ入り（淡い芝の緑に濃い緑の文字）とベンチ外（いまの地の色） */
+.badge--bench {
+  background: #d9f0df;
+  color: #0f5a2e;
+}
+
+.badge--out {
+  background: var(--c-tint-2);
+  color: var(--c-text-dim);
+}
+
 .badge--zone {
   background: var(--c-zone);
   color: #fff;

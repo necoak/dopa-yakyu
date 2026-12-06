@@ -192,6 +192,9 @@
     return { value: value, rank: rank, before: Dopa.view.overall(before), saved: null };
   }
 
+  // 見本で止めた光（画面全体で1つだけ。前の描画の光が後片付けされずに残っても、新しい光を出すときに消す）
+  var heldFlash = null;
+
   // 描いたプレイ画面に演出を重ねる。終わったら（中断されたら）解決する Promise を返す
   function run(root, info) {
     var section = root.querySelector('.play');
@@ -243,8 +246,12 @@
       if (!live && !(eff.flash && info.freeze === 'flash')) return;
       later(function () {
         if (!live) {
+          // 中断（画面を離れる・描き直す・早送り）のあとに止まったリールの光は出さない（止めた光が残って2つにならないように）
+          if (signal && signal.aborted) return;
           if (held) held.remove();
+          if (heldFlash) heldFlash.remove();
           held = ui.fx.flash(eff.flash, { hold: true });
+          heldFlash = held;
         } else if (eff.flash) {
           ui.fx.celebrate(eff.flash, { zone: spinZone });
         } else {
@@ -279,6 +286,7 @@
 
     function dropHeld() {
       if (held) held.remove();
+      if (heldFlash === held) heldFlash = null;
       held = null;
     }
 

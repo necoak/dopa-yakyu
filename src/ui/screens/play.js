@@ -115,6 +115,19 @@
     return el('div', { class: 'phud__grade phud__grade--long', 'aria-label': grade }, [el('span', { text: m[1] }), el('span', { text: m[2] })]);
   }
 
+  // 立場の札（M9、D-074）。[data-regular] は role === 'regular' のとき '1'（M8 までの目印を残す）、[data-role] に立場、文字は roleLabel。
+  // T-912 では state.career.role を出す（スピンの結果を見せている間の値は T-919 の U10 で改める）
+  function roleTag(career) {
+    var role = ui.roleOf(career);
+    var mod = role === 'regular' ? ' phud__regular--on' : role === 'bench' ? ' phud__regular--bench' : ' phud__regular--out';
+    return el('span', {
+      class: 'phud__regular' + mod,
+      'data-regular': role === 'regular' ? '1' : '0',
+      'data-role': role,
+      text: Dopa.view.roleLabel(role),
+    });
+  }
+
   function hud(state) {
     var career = state.career;
     var grade = Dopa.view.gradeLabel(career.stage, career.year);
@@ -133,7 +146,7 @@
         el('span', { class: 'phud__name', text: career.school.name }),
         el('span', { class: 'phud__type', text: career.school.label }),
       ]),
-      el('span', { class: 'phud__regular' + (career.regular ? ' phud__regular--on' : ''), 'data-regular': career.regular ? '1' : '0', text: career.regular ? 'レギュラー' : '控え' }),
+      roleTag(career),
       el('div', { class: 'phud__row' }, [
         el('div', { class: 'phud__flags' }, flags),
         el('div', { class: 'phud__overall' }, [
@@ -271,8 +284,8 @@
     ]);
   }
 
-  // 出来事の文（最大 NEWS_MAX 行。残りは「ほか N件」）
-  var NEWS_TYPES = ['abilityGained', 'abilityMissed', 'abilityLost', 'zone', 'poorLuck', 'tournamentSkipped', 'growthTypeRevealed', 'stageEnded', 'routeDecided'];
+  // 出来事の文（最大 NEWS_MAX 行。残りは「ほか N件」）。M9：社会人の年の終わりの戦力外の判定（releaseCheck。残ったら「契約更新」）も出す
+  var NEWS_TYPES = ['abilityGained', 'abilityMissed', 'abilityLost', 'zone', 'poorLuck', 'tournamentSkipped', 'growthTypeRevealed', 'stageEnded', 'routeDecided', 'releaseCheck'];
   var NEWS_MAX = 2;
 
   function news(events) {
@@ -784,18 +797,31 @@
     });
   });
 
-  // 控え（レギュラーになれなかった年）で、能力のランクが上がった（UP）スピンの直後。
-  // 控えになるのは年の始めのレギュラー判定なので、次のタップは年の始めの画面へ（「年の始めへ」の文言も見る）
+  // ベンチ入りの年（M9、D-074）のスピンの直後。上の帯に「ベンチ入り」。大会のある年を選ぶ（局面は tournament のまま、
+  // state はまだその年なので、帯の立場とスピンした年が合う）。能力のランクが上がった（UP）リールのある場面を優先する
+  var ELITE_ALL = { policy: 'smart', mode: 'normal', forcedSchools: { junior: 'elite', high: 'elite', university: 'elite', workHigh: 'elite', workUniv: 'elite' } };
   ui.registerPreset('play', 'bench', function (params) {
     return findScene(params, {
       position: 'catcher',
-      play: { policy: 'smart', mode: 'normal', forcedSchools: { junior: 'elite', high: 'elite', university: 'elite', workHigh: 'elite', workUniv: 'elite' } },
-      match: function (prev, r, a) {
+      seeds: 60,
+      play: ELITE_ALL,
+      score: function (prev, r, a) {
         var sp = spinOf(r);
-        return (
-          a.type === 'spin' && sp && r.state.phase === 'spin' && !r.state.career.regular &&
-          sp.reels.some(function (x) { return Dopa.view.rank(x.before) !== Dopa.view.rank(x.after); })
-        );
+        if (a.type !== 'spin' || !sp || prev.career.role !== 'bench' || r.state.phase !== 'tournament') return null;
+        var up = sp.reels.some(function (x) { return Dopa.view.rank(x.before) !== Dopa.view.rank(x.after); });
+        return (up ? 10 : 0) + (r.state.career.stage === 'high' ? 1 : 0);
+      },
+    });
+  });
+
+  // ベンチ外の年（M9）のスピンの直後。次の年もベンチ外のまま（同じ段階）で、上の帯に「ベンチ外」
+  ui.registerPreset('play', 'out', function (params) {
+    return findScene(params, {
+      position: 'second',
+      play: ELITE_ALL,
+      match: function (prev, r, a) {
+        var c = r.state.career;
+        return a.type === 'spin' && !!spinOf(r) && r.state.phase === 'spin' && prev.career.role === 'out' && c.role === 'out' && c.stage === prev.career.stage && c.stage !== 'elementary';
       },
     });
   });
@@ -827,7 +853,7 @@
   // 出来事が2行以上、ドパゾーン3年目と大当たり年の印。実際の1プレイから社会人のスピンの直後を探し、
   // 見本のために、写しの state の特殊能力・ゾーンの年数・その年の運だけを、見た目のいちばん長いものに置き換える
   // （描くだけの見本。エンジンには戻さない）
-  var NEWS_COUNT_TYPES = ['abilityGained', 'abilityMissed', 'abilityLost', 'zone', 'poorLuck', 'tournamentSkipped', 'growthTypeRevealed', 'stageEnded', 'routeDecided'];
+  var NEWS_COUNT_TYPES = ['abilityGained', 'abilityMissed', 'abilityLost', 'zone', 'poorLuck', 'tournamentSkipped', 'growthTypeRevealed', 'stageEnded', 'routeDecided', 'releaseCheck'];
 
   function longestAbilityIds(owned, count) {
     var A = cfg().abilities;
@@ -848,7 +874,7 @@
         var st = r.state;
         if (a.type !== 'spin' || st.phase !== 'spin' || (st.career.stage !== 'workHigh' && st.career.stage !== 'workUniv')) return null;
         var news = r.events.filter(function (e) { return e && NEWS_COUNT_TYPES.indexOf(e.type) >= 0; }).length;
-        return Math.min(news, 3) * 100 + st.player.abilities.length * 10 + (st.career.regular ? 0 : 1);
+        return Math.min(news, 3) * 100 + st.player.abilities.length * 10 + (st.career.role === 'regular' ? 0 : 1);
       },
     });
     if (!found || !ui.game) return found;
@@ -863,7 +889,7 @@
     return found;
   });
 
-  // 社会人（学年の表示が長い）で控え
+  // 社会人（学年の表示が長い）。2年目以降
   ui.registerPreset('play', 'works', function (params) {
     return findScene(params, {
       position: 'pitcher',
@@ -931,8 +957,12 @@
       var grade = Dopa.view.gradeLabel(state.career.stage, state.career.year);
       var g = root.querySelector('.phud__grade');
       if (!g || g.textContent !== grade) bad.push('学年 ' + (g && g.textContent) + '（' + grade + ' のはず）');
-      var reg = root.querySelector('[data-regular]');
-      if (!reg || reg.getAttribute('data-regular') !== (state.career.regular ? '1' : '0')) bad.push('レギュラーの表示が state と違う');
+      // 立場（M9、D-074）：[data-role] は state.career.role、文字は roleLabel、[data-regular] は role === 'regular' のとき '1'
+      var reg = root.querySelector('.phud__regular');
+      var role = state.career.role;
+      if (!reg || reg.getAttribute('data-role') !== role || reg.textContent !== Dopa.view.roleLabel(role) || reg.getAttribute('data-regular') !== (role === 'regular' ? '1' : '0')) {
+        bad.push('立場の表示 ' + (reg ? reg.getAttribute('data-role') + '「' + reg.textContent + '」' : 'なし') + '（state は ' + role + '）');
+      }
       if ((state.career.zoneYears > 0) !== !!root.querySelector('[data-flag="zone"]')) bad.push('ドパゾーンの表示が state と違う');
       if (!!state.career.luck !== !!root.querySelector('[data-flag="luck"]')) bad.push('貧乏校のその年の表示が state と違う');
       // 答えは画面の関数（shownEvents）を使わず、events から直接決める。
@@ -1014,7 +1044,7 @@
             (spin
               ? '（役・伸び・半減・上限・ゼロ・才・UP が spin と一致。UP ' + marks.up + '・才 ' + marks.talent + '・上限 ' + marks.capped + '・半減 ' + marks.halved + '・ゼロ ' + marks.zero + '）'
               : staleSpin ? '（前の年のスピンは出さず、まだ回していない）' : '（まだ回していない）') +
-            '、能力' + keys.length + '行、帯は state と一致（総合 ' + ovWant + (spinningNow ? '、回っている間は伸びる前' : '') + '）',
+            '、能力' + keys.length + '行、帯は state と一致（立場 ' + state.career.role + '、総合 ' + ovWant + (spinningNow ? '、回っている間は伸びる前' : '') + '）',
       };
     },
     { screen: 'play' },

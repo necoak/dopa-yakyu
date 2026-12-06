@@ -102,7 +102,8 @@
         ui.closeStore(null);
         var pick = draftScene(seed, function (ev, r) { return ev.kind === 'high' && ev.drafted && r.state.phase === 'draftChoice'; });
         var miss = draftScene(seed, function (ev, r) { return ev.kind === 'high' && !ev.drafted && r.state.phase === 'draftChoice'; });
-        var work = draftScene(seed, function (ev) { return ev.kind === 'workHigh' || ev.kind === 'workUniv'; });
+        // 社会人の最後のドラフト（M9、D-078：高卒社会人の3・4年目の指名漏れは選択になるので、結果カードへ進む場面だけ）
+        var work = draftScene(seed, function (ev, r) { return (ev.kind === 'workHigh' || ev.kind === 'workUniv') && r.state.phase === 'result'; });
         if (!pick || !miss || !work) return '場面が見つからない（指名 ' + !!pick + '・指名漏れ ' + !!miss + '・社会人 ' + !!work + '）';
 
         // 指名された：ボタンは options の並び、主ボタンは「入団する」（確かめの要らない方）、拒否のボタンに進む先
@@ -174,7 +175,7 @@
           }
         }
 
-        // 社会人のドラフト（最後）：選択のボタンはなく「結果カードへ」
+        // 社会人のドラフト（最後。指名か、最後の年の指名漏れ）：選択のボタンはなく「結果カードへ」
         open(work);
         if (app().querySelector('[data-choice]')) bad.push('社会人：選択のボタンが出た');
         var next = q('[data-primary]');

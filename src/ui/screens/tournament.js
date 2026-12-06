@@ -1,5 +1,6 @@
 // 大会（T-205。勝ち上がりの動きと全国優勝の演出は T-403。リーグ戦と段階ごとの段の名前は M7、T-702）。
 // 行動の前：pending の大会名と、いちばん下からいちばん上までの段の道のり、「大会に挑む」。
+// M9（D-074）：ベンチ入りで出る大会（pending・イベントの role が 'bench'）は、その旨と、伸びと評価が半分であることを出す。
 // 行動のあと：tournament イベントの結果の段まで道のりを点け、結果を大きく見せる。いちばん上の段は最大の扱い（金色の帯とトロフィー）。
 // 下剋上（upset）、本番に弱いで下がったこと（choked、naturalTier）、伸びた能力（gains）も見せる。
 // 形式（pending・イベントの format）：'cup' トーナメント（小学・中学・高校）は地方（地区）大会から全国大会へ勝ち上がる道のり、
@@ -120,12 +121,15 @@
       champion ? el('p', { class: 'tres__name', text: t.league ? t.title : ev.nationalName }) : null,
       el('p', { class: 'announce__big', text: big }),
       el('div', { class: 'tres__tags' }, [
+        ev.role === 'bench' ? el('span', { class: 'tag tag--bench', 'data-role': 'bench', 'data-nowrap': true, text: 'ベンチ入りで出場' }) : null,
         ev.upset ? el('span', { class: 'tag tag--gold', 'data-nowrap': true, text: '下剋上！' }) : null,
         ev.choked
           ? el('span', { class: 'tag tag--minus tag--wrap', text: '本番に弱い…本来は' + ui.tierLabel(ev.naturalTier, ev.stage) })
           : null,
       ]),
       el('p', { class: 'announce__sub', text: growth > 0 ? '全能力 +' + growth : '能力の伸びなし' }),
+      // M9（D-074）：ベンチ入りで出た大会は、伸びとスカウトの評価が半分（伸びの数は ev.growth をそのまま出す）
+      ev.role === 'bench' ? el('p', { class: 'tres__bench', 'data-role': 'bench', text: 'ベンチ入りの大会は、伸びとスカウトの評価が半分' }) : null,
     ]), 'result', anim);
   }
 
@@ -216,13 +220,15 @@
         body = [
           path(t, null),
           el('p', { class: 'tour__goal' }, [ui.icon('trophy'), el('span', { text: 'めざせ ' + goal })]),
+          // M9：ベンチ入りで出る大会（pending.role）
+          pending.role === 'bench' ? el('p', { class: 'tour__bench', 'data-role': 'bench', text: 'ベンチ入りで出場（伸びとスカウトの評価は半分）' }) : null,
         ];
         button = ui.button('大会に挑む', function () {
           ui.act({ type: 'playTournament' }, { stay: 'tournament' });
         }, { primary: true, action: 'play' });
       }
       var section = root.appendChild(
-        el('section', { class: 'screen tour', 'data-format': t.format, 'data-done': ev ? '1' : null, 'data-champion': champion ? '1' : null }, [
+        el('section', { class: 'screen tour', 'data-format': t.format, 'data-role': ev ? ev.role || null : state.pending.role || null, 'data-done': ev ? '1' : null, 'data-champion': champion ? '1' : null }, [
           ui.head(title, sub),
           el('div', { class: 'body tour__body' }, body),
           ui.foot([button]),
@@ -312,6 +318,13 @@
     return tournamentScene(params, 'リーグ戦のいちばん上の段', function (ev) {
       return isLeague(ev) && ev.tier === tiers().length - 1;
     });
+  });
+
+  // M9（D-074）：ベンチ入りで出た大会の結果（伸び・評価が半分であることがわかる形）。伸びのあった大会を選ぶ
+  ui.registerPreset('tournament', 'bench', function (params) {
+    return tournamentScene(params, 'ベンチ入りの大会', function (ev) {
+      return ev.role === 'bench' && ev.growth > 0 && ev.format !== 'league';
+    }, ELITE);
   });
 
   // 大学のリーグ戦の行動の前（リーグの名前と順位の道のり）

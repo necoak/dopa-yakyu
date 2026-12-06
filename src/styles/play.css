@@ -76,6 +76,13 @@
   color: #fff;
 }
 
+/* M9：ベンチ入りは淡い芝の緑と緑の縁、ベンチ外はいまの地の色（D-074） */
+.phud__regular--bench {
+  background: #d9f0df;
+  color: #0f5a2e;
+  box-shadow: inset 0 0 0 1px rgba(29, 122, 70, 0.45);
+}
+
 .phud__row {
   grid-column: 1 / -1;
   display: flex;
@@ -710,7 +717,8 @@
   .phud { padding: 5px 8px 5px 10px; }
   .phud__grade { font-size: 22px; }
   .phud__grade--long { font-size: 13px; }
-  .phud__name { font-size: 15px; }
+  /* 小学の長いチーム名（こぐまベースボールクラブなど）でも、立場の札と並んで1行に収まる大きさ */
+  .phud__name { font-size: 14px; letter-spacing: -0.01em; }
   .phud__type { font-size: 10px; }
   .phud__row { margin-top: 3px; padding-top: 3px; }
   .play__machine { padding: 4px 6px 6px; }

@@ -62,10 +62,11 @@
     { screen: 'create' },
   );
 
-  // チームメイト選択（M8、D-067）：選んだ選手はもう選べない（押しても枠が増えない）、最大 max 人、枠を押すと外れてまた選べる、
-  // 合計はエンジンの値（teammateBonusTotalFor）、送る chooseTeammates に同じ id が入らない（ui.act を差し替えて送る中身だけ見る）
+  // チームメイト選択（M8、D-067。M9、D-077）：選んだカードをもう一度押すと枠から外れ、また選べる（同じ選手が2つの枠に入らない）、
+  // 最大 max 人、枠を押しても外れてまた選べる、合計はエンジンの値（teammateBonusTotalFor）、
+  // 送る chooseTeammates に同じ id が入らない（ui.act を差し替えて送る中身だけ見る）
   ui.registerSelfTest(
-    'チームメイトの選び方（選んだ選手はもう選べない）',
+    'チームメイトの選び方（選んだカードをもう一度押すと外す）',
     function (ctx) {
       var root = ctx.root;
       var state = ui.game.state;
@@ -90,10 +91,19 @@
         var guard = 0;
         while (q(root, '.slot--filled') && guard++ < 10) q(root, '.slot--filled').click();
         var card = cards[0];
+        // 押すと入り、もう一度押すと外れる（D-077）。何回押しても枠は0か1（同じ選手が2つの枠に入らない）
+        card.click();
+        if (filled() !== 1) bad.push('1回押して枠が ' + filled() + '（1のはず）');
+        if (card.getAttribute('aria-pressed') !== 'true' || !card.hasAttribute('data-picked')) bad.push('選んだカードに aria-pressed="true"・data-picked がない');
+        if (card.hasAttribute('aria-disabled')) bad.push('選んだカードに aria-disabled がある（押せるボタンのはず）');
+        card.click();
+        if (filled() !== 0) bad.push('選んだカードをもう一度押しても外れない（枠 ' + filled() + '）');
+        if (card.hasAttribute('data-picked') || card.getAttribute('aria-pressed') !== 'false') bad.push('外したカードに選んだ印が残る');
         for (var i = 0; i < max + 1; i++) card.click();
-        if (filled() !== 1) bad.push('同じ選手を' + (max + 1) + '回押して枠が ' + filled() + '（1のはず）');
-        if (card.getAttribute('aria-disabled') !== 'true' || !card.hasAttribute('data-picked')) bad.push('選んだカードに aria-disabled・data-picked がない');
-        if (!q(root, '.tm__hint--warn')) bad.push('選んだカードをもう一度押しても知らせがない');
+        if (filled() !== (max + 1) % 2) bad.push('同じ選手を' + (max + 1) + '回押して枠が ' + filled() + '（' + ((max + 1) % 2) + 'のはず）');
+        if (root.textContent.indexOf('外すときは上の枠を押してください') >= 0) bad.push('M8 の知らせが出ている');
+        while (q(root, '.slot--filled') && guard++ < 20) q(root, '.slot--filled').click();
+        card.click();
         // ほかのカードで枠を埋める（1枚に1回ずつ。最後にもう1枚押しても増えない）
         for (var j = 1; j < cards.length && filled() < max; j++) cards[j].click();
         var want = Math.min(max, cards.length);
@@ -118,12 +128,27 @@
           if (uniq.length !== ids.length) bad.push('送る選手に同じ id がある（' + ids.join(',') + '）');
           if (ids.length !== want) bad.push('送る人数 ' + ids.length);
         }
-        // 枠を押すと外れて、そのカードをまた選べる
+        // 上の枠を押しても外れて（M8 の操作も残す）、そのカードをまた選べる
         q(root, '[data-slot="0"]').click();
         if (filled() !== want - 1) bad.push('枠を押しても外れない（' + filled() + '）');
-        if (card.hasAttribute('data-picked') || card.getAttribute('aria-disabled') === 'true') bad.push('外したカードが選べないまま');
+        if (card.hasAttribute('data-picked') || card.getAttribute('aria-pressed') === 'true') bad.push('外したカードが選んだ形のまま');
         card.click();
         if (filled() !== want) bad.push('外したカードをまた選べない');
+        // 選んだカードを押して外し、別のカードで選び直して始めても、同じ id を送らない
+        if (cards.length > want) {
+          card.click();
+          if (filled() !== want - 1) bad.push('選んだカードを押して外せない（' + filled() + '）');
+          var spare = null;
+          Array.prototype.forEach.call(cards, function (c) { if (!spare && !c.hasAttribute('data-picked') && c !== card) spare = c; });
+          if (spare) spare.click();
+          card.click();
+          if (filled() !== want) bad.push('選び直したあとの枠 ' + filled());
+          ui.act = function (action) { sent = action; return null; };
+          q(root, '[data-action="start"]').click();
+          ui.act = act;
+          var ids2 = sent && sent.teammates ? sent.teammates.map(function (t) { return t.id; }) : [];
+          if (ids2.filter(function (id, k) { return ids2.indexOf(id) === k; }).length !== ids2.length) bad.push('選び直して送る選手に同じ id（' + ids2.join(',') + '）');
+        }
         var label = q(root, '[data-action="start"]').textContent;
         if (label.indexOf(String(want)) < 0) bad.push('始めるボタンの文言: ' + label);
       } finally {
@@ -132,7 +157,7 @@
       }
       return {
         ok: bad.length === 0,
-        detail: bad.length ? bad.join(' / ') : '同じ選手を' + (max + 1) + '回押しても1枠、別々の選手で' + Math.min(max, cards.length) + '枠、送る id に重複なし、外すとまた選べ、合計はエンジンと一致',
+        detail: bad.length ? bad.join(' / ') : '押すと入り、もう一度押すと外れ（aria-pressed、aria-disabled なし）、別々の選手で' + Math.min(max, cards.length) + '枠、送る id に重複なし、枠を押しても外れてまた選べ、選び直しても重複なし、合計はエンジンと一致',
       };
     },
     { screen: 'teammates' },
@@ -216,31 +241,59 @@
     { screen: 'school' },
   );
 
-  // 結果カードの経歴：小学（地元チーム）の行にはレギュラーの表示を出さない（D-033）。ほかの段階の行には出す
+  // 結果カードの経歴のレギュラーの表示：M8 までは小学（地元チーム）の行に出さなかった（D-033）。M9（D-074）から小学も立場の判定が
+  // あるので、立場の記録（Dopa.save.careerRoles）がある選手は小学の行にも出し、ない古い選手（M8 まで）は小学の行に出さない。
+  // ほかの段階の行には出す。経歴の印（.pip）の [data-role] は立場の記録と同じ（null の古い選手は付けない）
   ['result', 'roster'].forEach(function (screen) {
     ui.registerSelfTest(
-      '小学の経歴行にレギュラーの表示がない',
+      '経歴の行のレギュラーの表示（小学は立場の記録があるときだけ）',
       function (ctx) {
         var rows = ctx.root.querySelectorAll('.career__row');
         if (rows.length === 0) return { ok: true, detail: '経歴の表示なし' };
+        var career = resultCareer();
         var bad = [];
         var kids = 0;
         for (var i = 0; i < rows.length; i++) {
           var stage = rows[i].getAttribute('data-stage');
           var reg = q(rows[i], '.career__reg');
+          var entry = career ? career[i] : null;
+          var roles = entry ? Dopa.save.careerRoles(entry) : null;
           if (stage === 'elementary') {
             kids++;
-            if (reg || /レギュラー/.test(rows[i].textContent)) bad.push('小学の行に「' + (reg ? reg.textContent : 'レギュラー') + '」がある');
+            if (!roles && (reg || /レギュラー/.test(rows[i].textContent))) bad.push('立場の記録のない小学の行に「' + (reg ? reg.textContent : 'レギュラー') + '」がある');
+            if (roles && !reg) bad.push('立場の記録のある小学の行にレギュラーの表示がない');
           } else if (!reg) {
             bad.push(stage + 'の行にレギュラーの表示がない');
           }
+          var pips = rows[i].querySelectorAll('.pip');
+          Array.prototype.forEach.call(pips, function (pip, k) {
+            var want = roles && typeof roles[k] === 'string' ? roles[k] : null;
+            if (pip.getAttribute('data-role') !== want) bad.push(stage + 'の' + (k + 1) + '年目の印の立場 ' + pip.getAttribute('data-role') + '（' + want + ' のはず）');
+          });
         }
         if (kids === 0) bad.push('小学の行がない');
-        return { ok: bad.length === 0, detail: bad.length ? bad.join(' / ') : rows.length + '行（小学' + kids + '行）' };
+        return { ok: bad.length === 0, detail: bad.length ? bad.slice(0, 5).join(' / ') : rows.length + '行（小学' + kids + '行。' + (career ? '経歴と照合' : '経歴なし') + '）' };
       },
       { screen: screen },
     );
   });
+
+  // 結果カードに描いた経歴（入団は SavedPlayer の career、引退は StageRecord から作った行。名鑑の詳しい表示はその選手）
+  function resultCareer() {
+    var c = ui.currentContext();
+    var st = ui.game.state;
+    var card = document.querySelector('.rcard[data-player]');
+    var id = card ? card.getAttribute('data-player') : null;
+    var p = id ? Dopa.save.findPlayer({ v: 1, players: ui.players() }, id) : null;
+    if (p) return p.career;
+    if (st && st.result && st.result.id === id) return st.result.career;
+    if (st && st.player && st.player.id === id && st.career) {
+      return st.career.stages.map(function (rec) {
+        return { roles: (rec.years || []).map(function (y) { return typeof y.role === 'string' ? y.role : null; }) };
+      });
+    }
+    return c && c.player ? c.player.career : null;
+  }
 
   // 選手名鑑：削除は2回押して確かめる。1回目では消えない
   ui.registerSelfTest(

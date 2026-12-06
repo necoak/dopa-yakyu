@@ -155,13 +155,28 @@
     return el('span', { class: 'stars', 'aria-label': '星' + n + 'つ', text: s });
   };
 
-  // 上の帯：学年・所属・レギュラーかどうか
+  // 立場（M9、D-074）：'regular' | 'bench' | 'out'。古い state で role がなければ regular から決める（見せ方だけ）
+  ui.roleOf = function (career) {
+    if (!career) return null;
+    if (typeof career.role === 'string') return career.role;
+    return career.regular ? 'regular' : 'out';
+  };
+
+  // 立場の札（上の帯・年の初めの発表など）。文字は Dopa.view.roleLabel、[data-role] に識別子。
+  // cls は札の class の頭（'badge' など）。レギュラーは cls--on、ベンチ入りは cls--bench
+  ui.roleBadge = function (role, cls) {
+    cls = cls || 'badge';
+    var mod = role === 'regular' ? ' ' + cls + '--on' : role === 'bench' ? ' ' + cls + '--bench' : ' ' + cls + '--out';
+    return el('span', { class: cls + mod, 'data-role': role, 'data-nowrap': true, text: Dopa.view.roleLabel(role) });
+  };
+
+  // 上の帯：学年・所属・立場（M9：レギュラー・ベンチ入り・ベンチ外）
   ui.statusBar = function (state) {
     var career = state.career;
     if (!career) return el('div', { class: 'status' });
     var grade = Dopa.view.gradeLabel(career.stage, career.year);
     var badges = [];
-    badges.push(el('span', { class: 'badge' + (career.regular ? ' badge--on' : ''), text: career.regular ? 'レギュラー' : '控え' }));
+    badges.push(ui.roleBadge(ui.roleOf(career), 'badge'));
     if (career.zoneYears > 0) badges.push(el('span', { class: 'badge badge--zone', text: 'ドパゾーン' }));
     return el('div', { class: 'status' }, [
       el('div', { class: 'status__grade', text: grade }),
@@ -202,9 +217,16 @@
         return '今年は' + poorLuckLabel(ev.luck);
       case 'regularCheck':
         if (ev.guaranteed) return 'レギュラー確定';
-        return ev.success ? 'レギュラー獲得！' : 'レギュラーならず';
+        if (ev.success || ev.role === 'regular') return 'レギュラー獲得！';
+        return ev.role === 'bench' ? 'ベンチ入り' : 'ベンチ外';
       case 'tournamentSkipped':
-        return ev.reason === 'notYet' ? '新設のため、公式戦にはまだ出られない' : 'レギュラーではないので大会には出られない';
+        // M9：notRegular は「ベンチ外で出られない」の意味（id は変えない。D-078）
+        return ev.reason === 'notYet' ? '新設のため、公式戦にはまだ出られない' : 'ベンチ外なので大会には出られない';
+      case 'releaseCheck':
+        // M9（D-076）：社会人の年の終わりの戦力外の判定。残ったら「契約更新」
+        return ev.released
+          ? '戦力外通告（総合 ' + Dopa.view.statValue(ev.overall) + '・基準 ' + ev.threshold + '）'
+          : '契約更新（総合 ' + Dopa.view.statValue(ev.overall) + '・基準 ' + ev.threshold + '）';
       case 'growthTypeRevealed':
         return '成長型が判明：' + (cfg().growthTypes[ev.growthType] || {}).label;
       case 'stageEnded':

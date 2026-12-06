@@ -225,7 +225,7 @@
   background: var(--c-tint-2);
 }
 
-.sum__moment--inspiration .sum__badge { background: var(--c-rare); color: #2a1a00; }
+.sum__moment--inspiration .sum__badge { background: var(--c-rare); color: #fff; }
 .sum__moment--overcome .sum__badge { background: var(--rank-D); color: #10231a; }
 .sum__moment--missed .sum__badge { background: var(--rank-G); color: #10131c; }
 
@@ -363,7 +363,7 @@
   align-items: flex-end;
   gap: 2px;
   flex: 0 0 auto;
-  width: 84px;
+  width: 96px;
 }
 
 .scard__chance-label {
@@ -382,6 +382,59 @@
 
 .scard__chance--sure .scard__chance-value {
   color: var(--c-gain);
+}
+
+/* M9：「ベンチ入り以上 ◯%」（レギュラーの確率の下に小さく） */
+.scard__chance-sub {
+  font-size: 10px;
+  white-space: nowrap;
+  font-weight: 700;
+  color: var(--c-text-dim);
+}
+
+.scard__chance-sub b {
+  color: var(--c-field);
+  font-variant-numeric: tabular-nums;
+}
+
+/* M9：練習の伸び（レギュラー・ベンチ入り・ベンチ外の倍率） */
+.scard__growth {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 2px 8px;
+  padding-top: 4px;
+  border-top: 1px dashed var(--c-line);
+  font-size: 12px;
+  color: var(--c-text-dim);
+}
+
+.scard__growth-key {
+  font-weight: 700;
+}
+
+.scard__growth-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 8px;
+  min-width: 0;
+}
+
+.scard__growth-item {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 2px;
+}
+
+.scard__growth-value {
+  font-size: 13px;
+  font-weight: 800;
+  color: var(--c-text);
+  font-variant-numeric: tabular-nums;
+}
+
+.scard__growth-item[data-role="out"] .scard__growth-value {
+  color: var(--c-minus);
 }
 
 .scard__stars {
@@ -523,8 +576,54 @@
   color: var(--c-gain);
 }
 
-.yr__regular--lose .yr__big {
+.yr__regular--lose .yr__big,
+.yr__regular--out .yr__big {
   color: var(--c-text-dim);
+}
+
+/* M9（D-074）：ベンチ入りは芝の緑（外れの演出にしない）、ベンチ外は沈んだ色 */
+.yr__regular--bench {
+  background: radial-gradient(120% 120% at 50% 0%, #d9f0df, var(--c-surface) 70%);
+  box-shadow: 0 0 0 2px rgba(29, 122, 70, 0.45);
+}
+
+.yr__regular--bench .yr__regular-icon,
+.yr__regular--bench .yr__big {
+  color: var(--c-field);
+}
+
+/* 立場の確率の目安（レギュラーとベンチ入りの2行） */
+.yr__odds {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 4px 8px;
+  width: 100%;
+  max-width: 260px;
+}
+
+.yr__odds-row {
+  display: contents;
+}
+
+.yr__odds-label,
+.yr__odds-value {
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--c-text-dim);
+}
+
+.yr__odds-label {
+  text-align: left;
+}
+
+.yr__odds-value {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+.yr__odds .yr__meter {
+  max-width: none;
 }
 
 /* 貧乏校のその年 */
@@ -850,6 +949,26 @@
   margin: 6px 0 0;
 }
 
+/* M9（D-074）：ベンチ入りで出た大会の札と、伸び・評価が半分の一言 */
+.tag--bench {
+  background: #d9f0df;
+  color: #0f5a2e;
+  box-shadow: inset 0 0 0 1px rgba(29, 122, 70, 0.45);
+}
+
+.tres__bench,
+.tour__bench {
+  margin: 4px 0 0;
+  font-size: 12px;
+  font-weight: 700;
+  text-align: center;
+  color: #0f5a2e;
+}
+
+.tres--champ .tres__bench {
+  color: #3a2200;
+}
+
 /* 全国優勝：金色の帯とトロフィー（最大の扱い） */
 .tres--champ {
   display: flex;
@@ -1028,6 +1147,28 @@
 
 .dr__next--join .dr__next-value {
   color: var(--c-accent);
+}
+
+/* M9（D-076）：戦力外の知らせは赤い縁 */
+.dr__next--released {
+  box-shadow: inset 0 0 0 2px rgba(184, 31, 42, 0.45), var(--c-shadow);
+}
+
+.dr__next--released .dr__next-value {
+  color: var(--c-minus);
+}
+
+/* M9（D-075）：社会人のドラフトの一言（最後か、来年もあるか） */
+.dr__work-note {
+  margin: 0;
+  font-size: 13px;
+  font-weight: 700;
+  text-align: center;
+  color: var(--c-text-dim);
+}
+
+.dr__work-note[data-final="1"] {
+  color: var(--c-minus);
 }
 
 /* ドラフトのあとの選択（M6、D-054）：選んだときにどうなるかの説明と、ボタン */
@@ -1265,7 +1406,7 @@
 }
 
 .career__type--elite { background: rgba(255, 147, 48, 0.14); color: #9a3f00; }
-.career__type--rising { background: rgba(46, 196, 182, 0.14); color: #0b7a70; }
+.career__type--rising { background: rgba(46, 196, 182, 0.14); color: #086158; }
 .career__type--poor { background: rgba(160, 70, 224, 0.12); color: #7d2fc4; }
 .career__type--kids { background: var(--c-tint-2); color: var(--c-text-dim); }
 
@@ -1351,6 +1492,44 @@
 
 @keyframes rbonus-glow {
   50% { box-shadow: 0 0 14px rgba(255, 180, 20, 0.5); }
+}
+
+/* 結果カード：戦力外の発表（M9、D-076）。赤い縁の短い帯 */
+.rrelease {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  margin: 0 0 8px;
+  padding: 8px 12px;
+  border-radius: 12px;
+  background: #fff;
+  box-shadow: inset 0 0 0 2px rgba(184, 31, 42, 0.5), var(--c-shadow);
+  text-align: center;
+}
+
+.rrelease p {
+  margin: 0;
+}
+
+.rrelease__big {
+  font-size: 24px;
+  font-weight: 900;
+  line-height: 1.2;
+  color: var(--c-minus);
+}
+
+.rrelease__sub {
+  font-size: 12px;
+  color: var(--c-text-dim);
+  overflow-wrap: anywhere;
+}
+
+.rrelease__drum {
+  font-size: 18px;
+  font-weight: 800;
+  color: var(--c-text-dim);
+  animation: fx-fade 0.5s ease-in-out infinite alternate;
 }
 
 /* 結果カード：引退（保存しない旨） */
