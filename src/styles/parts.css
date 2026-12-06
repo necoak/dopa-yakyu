@@ -30,6 +30,25 @@
 .head__text {
   flex: 1 1 auto;
   min-width: 0;
+  container-type: inline-size;
+}
+
+/* 選手の名前（M10、T-1002）：1行で出す。小さな枠（clip）は入らない分を「…」で省く。
+   大きな見出し（fit）は入れ物の幅 ÷ 文字数（--name-len）まで字を小さくして全部を見せる（--name-size より大きくしない） */
+[data-name] {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  min-width: 0;
+}
+
+[data-name="inline"] {
+  overflow: visible;
+}
+
+[data-name][data-name="fit"] {
+  display: block;
+  font-size: max(12px, min(var(--name-size, 1em), calc(100cqi / (var(--name-len, 8) + 0.4))));
 }
 
 .head__title {

@@ -201,7 +201,7 @@
         t = info(ev);
         champion = ev.tier === tiers().length - 1;
         title = t.league ? t.title : ev.localName;
-        sub = Dopa.view.gradeLabel(ev.stage, ev.year) + '　' + state.player.name;
+        sub = [Dopa.view.gradeLabel(ev.stage, ev.year) + '　', ui.nameEl('span', null, state.player.name, 'inline')];
         var gains = ev.growth > 0 ? ui.beats.mark(ui.statList(state.player.stats, state.player.kind, { compact: true, gains: ev.gains }), 'result', 'fx-gone') : null;
         var reel = ui.beats.reel(reelLabels(t), reelStop(ev), 'tour__reel');
         body = [
@@ -220,7 +220,7 @@
         // 送れなかった（ui.act が知らせを出した）：もう一度送るボタンだけ置く
         t = info(pending);
         title = t.league ? t.title : pending.localName;
-        sub = Dopa.view.gradeLabel(pending.stage, pending.year) + '　' + state.player.name;
+        sub = [Dopa.view.gradeLabel(pending.stage, pending.year) + '　', ui.nameEl('span', null, state.player.name, 'inline')];
         body = [path(t, null)];
         button = ui.button('大会へ', function () {
           ui.act({ type: 'playTournament' }, { stay: 'tournament' });

@@ -68,7 +68,27 @@
     return m ? m.label : String(mode);
   };
 
-  // 見出し。back を渡すと左に戻るボタンを置く
+  // 選手の名前の要素（M10、T-1002。docs/api.md 13節「名前の折れ」）。[data-name] を付けて1行で出す（折り返さない）。
+  // mode：'clip'（既定。小さな枠。入らない分は「…」で省き、全文は title と読み上げで分かる）、
+  // 'fit'（大きな見出し。入れ物の幅に合わせて字を小さくし、全部を見せる。--name-len は文字数で、半角は半分に数える）、
+  // 'inline'（文の中の名前。名前の途中で折れない）
+  ui.nameEl = function (tag, cls, name, mode) {
+    mode = mode || 'clip';
+    var node = el(tag, { class: cls, 'data-name': mode, title: mode === 'clip' ? name : null, text: name });
+    if (mode === 'fit') {
+      var n = 0;
+      Array.from(name).forEach(function (ch) { n += ch.charCodeAt(0) < 0x2000 || (ch >= '\uff61' && ch <= '\uff9f') ? 0.5 : 1; });
+      node.style.setProperty('--name-len', String(Math.max(n, 1)));
+    }
+    return node;
+  };
+
+  // 段階を終えたときの見出しの副題：名前と総合
+  ui.nameSub = function (player) {
+    return [ui.nameEl('span', null, player.name, 'inline'), '　総合 ' + Dopa.view.statValue(Dopa.view.overall(player.stats))];
+  };
+
+  // 見出し。back を渡すと左に戻るボタンを置く。title・sub は文字列か、要素と文字列の配列（名前の要素を入れるとき）
   ui.head = function (title, sub, opts) {
     var children = [];
     if (opts && opts.back) {
@@ -76,8 +96,8 @@
     }
     children.push(
       el('div', { class: 'head__text' }, [
-        el('h2', { class: 'head__title', text: title }),
-        sub ? el('p', { class: 'head__sub', text: sub }) : null,
+        el('h2', { class: 'head__title' }, [].concat(title)),
+        sub ? el('p', { class: 'head__sub' }, [].concat(sub)) : null,
       ]),
     );
     return el('header', { class: 'head' }, children);
@@ -377,7 +397,7 @@
       }, [
         m.who ? ui.face(m.who) : el('span', { class: 'sum__badge', 'data-nowrap': true, text: m.tag }),
         m.who
-          ? el('span', { class: 'sum__text' }, [el('b', { class: 'sum__who', text: m.who }), m.text])
+          ? el('span', { class: 'sum__text' }, [ui.nameEl('b', 'sum__who', m.who, 'inline'), m.text])
           : el('span', { class: 'sum__text', text: m.text }),
       ]);
     });

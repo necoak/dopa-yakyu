@@ -18,6 +18,10 @@
   var KIND_ICON = { pitcher: 'glove', batter: 'bat' };
   // 見本（?preset=filled）で入れる名前
   var SAMPLE_NAME = 'ドパ球のエース君';
+  // ?name=long なら見本の名前を8文字の見本にする（M10、T-1002）
+  function longOr(name) {
+    return ui.longNames() ? ui.autoName() : name;
+  }
 
   function kindOf(pos) {
     var p = Dopa.config.player.positions[pos];
@@ -142,7 +146,11 @@
       posGroups.forEach(function (g) { g.classList.toggle('pos-group--dim', kind !== null && g.getAttribute('data-group') !== kind); });
       if (!chosen) pick.textContent = kind ? '守備位置を選んでください' : '投手か野手かを選んでください';
       else if (!v.ok) pick.textContent = ui.positionLabel(chosen) + '。' + (wrong ? '名前を直してください' : '名前を入れてください');
-      else pick.textContent = v.name + '（' + ui.positionLabel(chosen) + '）';
+      else {
+        pick.textContent = '';
+        pick.appendChild(ui.nameEl('span', null, v.name, 'inline'));
+        pick.appendChild(document.createTextNode('（' + ui.positionLabel(chosen) + '）'));
+      }
       pick.classList.toggle('create__pick--ready', !!(v.ok && chosen));
       submit.disabled = !(v.ok && chosen);
     }
@@ -214,7 +222,7 @@
       genius ? ui.beats.until('burst', 'gorb', [el('span', { class: 'gorb__ball', text: '？' })]) : null,
       banner,
       el('div', { class: 'reveal__id' }, [
-        el('p', { class: 'reveal__name', text: p.name }),
+        ui.nameEl('p', 'reveal__name', p.name, 'fit'),
         el('p', { class: 'reveal__meta' }, [
           el('span', { class: 'tag tag--pos', text: ui.positionLabel(p.position) }),
           style ? el('span', { class: 'tag', text: style }) : null,
@@ -279,7 +287,7 @@
   ui.registerPreset('create', 'filled', function () {
     var state = ui.game.state;
     var batter = state.pending.positions.filter(function (pos) { return kindOf(pos) === 'batter'; });
-    return { formName: SAMPLE_NAME, formPosition: batter[batter.length - 1] || state.pending.positions[0] };
+    return { formName: longOr(SAMPLE_NAME), formPosition: batter[batter.length - 1] || state.pending.positions[0] };
   });
 
   // 名前に使えない文字（タブ）が入った形。誤りの文言と、決定ボタンが押せないことを見る（T-308 の badChar）
@@ -292,13 +300,13 @@
   // 決定したあとの抽選結果
   ui.registerPreset('create', 'reveal', function (params) {
     var state = ui.game.state;
-    createWith(state, 'ドパ太郎', positionFor(state, params.seed));
+    createWith(state, ui.autoName(), positionFor(state, params.seed));
   });
 
   // 抽選の結果から「‹」で戻った入力（名前と守備位置が残っている。M8）
   ui.registerPreset('create', 'back-input', function (params) {
     var state = ui.game.state;
-    var r = createWith(state, SAMPLE_NAME, positionFor(state, params.seed));
+    var r = createWith(state, longOr(SAMPLE_NAME), positionFor(state, params.seed));
     var p = r.state.player;
     var b = Dopa.engine.step(r.state, { type: 'back' });
     ui.game = { state: b.state, events: b.events };
@@ -308,7 +316,7 @@
   // チームメイト選択から「‹」で戻った抽選の結果（同じ選手、演出なしの止まった形。M8）
   ui.registerPreset('create', 'back-result', function (params) {
     var state = ui.game.state;
-    createWith(state, 'ドパ太郎', positionFor(state, params.seed));
+    createWith(state, ui.autoName(), positionFor(state, params.seed));
     return { still: true };
   });
 
@@ -316,7 +324,7 @@
   ui.registerPreset('create', 'reveal-pitcher', function () {
     var state = ui.game.state;
     var pitcher = state.pending.positions.filter(function (pos) { return kindOf(pos) === 'pitcher'; })[0];
-    createWith(state, '速水ハヤテ', pitcher || state.pending.positions[0]);
+    createWith(state, longOr('速水ハヤテ'), pitcher || state.pending.positions[0]);
   });
 
   // 天才型が出た抽選結果。seed から順に、天才型が出る seed を探す（見本を作るためだけ）
@@ -324,16 +332,16 @@
   function geniusScene(params) {
     var start = params.seed === null || params.seed === undefined ? 1 : params.seed;
     for (var i = 0; i < GENIUS_SEARCH; i++) {
-      var f = Dopa.fixtures.forScreen('create', start + i);
+      var f = ui.fixtures.forScreen('create', start + i);
       if (!f.state || f.state.phase !== 'create') break;
-      var r = createWith(f.state, 'ドパ太郎', positionFor(f.state, start + i));
+      var r = createWith(f.state, ui.autoName(), positionFor(f.state, start + i));
       if (r.state.player.genius) {
         document.documentElement.setAttribute('data-preset-seed', String(start + i));
         return null;
       }
     }
     ui.loadFixture('create', start);
-    createWith(ui.game.state, 'ドパ太郎', positionFor(ui.game.state, start));
+    createWith(ui.game.state, ui.autoName(), positionFor(ui.game.state, start));
     return null;
   }
   ui.registerPreset('create', 'genius', geniusScene);

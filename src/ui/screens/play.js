@@ -870,6 +870,7 @@
       for (var g = 0; g < STEP_GUARD && state.phase !== 'result'; g++) {
         var action = Dopa.sim.autoAction(state, play);
         if (action.type === 'createPlayer' && opts.position) action.position = opts.position;
+        if (action.type === 'createPlayer' && ui.longNames()) action.name = ui.autoName();
         var r = Dopa.engine.step(state, action);
         if (r.state.phase === 'spin' || action.type === 'spin') {
           var scene = { prev: state, r: r, action: action, seed: seed };

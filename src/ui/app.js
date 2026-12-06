@@ -38,7 +38,48 @@
       sim: sim,
       // ?preset=名前：見た目の確認用に、仮の状態をさらに進めた見本を開く（ui.registerPreset）
       preset: params.get('preset') || null,
+      // ?name=long：選手の名前を8文字の見本にする（名前の折れの確認用。M10、T-1002）。ほかの値は null
+      name: params.get('name') === 'long' ? 'long' : null,
     };
+  };
+
+  // ---- 見本の名前（M10、T-1002。docs/api.md 12節「見本の名前」） ----
+  // ?name=long のとき、自分の選手は LONG_NAME、見本の選手は LONG_SAMPLES をくり返す（どれも8文字）。
+  // 仮の状態は config の sim.autoPlayerName・sim.sampleNames だけを差し替えて作る（エンジンは変えない）
+  var LONG_NAME = '剛速球ドパ之介丸';
+  var LONG_SAMPLES = [LONG_NAME, '快足ドパ走之助丸', 'ゾーン突入彦太郎', 'リール大回転之介'];
+  var longConfig = null;
+  ui.longNames = function () {
+    return !!(ui.params && ui.params.name === 'long');
+  };
+  // 仮の状態に渡す config（?name=long でなければ既定の config）
+  ui.fixtureConfig = function () {
+    if (!ui.longNames()) return Dopa.config;
+    if (!longConfig) longConfig = Dopa.createConfig({ sim: { autoPlayerName: LONG_NAME, sampleNames: LONG_SAMPLES } });
+    return longConfig;
+  };
+  // 自分の選手の見本の名前
+  ui.autoName = function () {
+    return ui.longNames() ? LONG_NAME : Dopa.config.sim.autoPlayerName;
+  };
+  // 画面の見本の名前の一覧（list）の i 番目。?name=long なら長い名前に差し替える
+  ui.sampleNameOf = function (list, i) {
+    var names = ui.longNames() ? LONG_SAMPLES : list;
+    return names[Math.abs(i) % names.length];
+  };
+  // 見本 *:long-name：?name=long と同じ長い名前に切り替えて、仮の状態を作り直す
+  ui.useLongNames = function (screen, params) {
+    ui.params.name = 'long';
+    ui.loadFixture(screen, params.seed);
+  };
+  // Dopa.fixtures を、見本の名前の config で呼ぶ
+  ui.fixtures = {
+    forScreen: function (screen, seed) {
+      return Dopa.fixtures.forScreen(screen, seed, ui.fixtureConfig());
+    },
+    samplePlayers: function (seed, count) {
+      return Dopa.fixtures.samplePlayers(seed, count, ui.fixtureConfig());
+    },
   };
 
   // ---- 遊んでいる1プレイ（エンジンの state と、直前の step の events） ----
@@ -246,7 +287,7 @@
 
   // ?screen= で直接開いたとき、Dopa.fixtures の仮の状態を読み込む（docs/api.md 12節）
   ui.loadFixture = function (screen, seed) {
-    var f = globalThis.Dopa.fixtures.forScreen(screen, seed === null || seed === undefined ? 1 : seed);
+    var f = ui.fixtures.forScreen(screen, seed === null || seed === undefined ? 1 : seed);
     ui.game = { state: f.state, events: f.events || [] };
     if (f.players && f.players.length) ui.setPlayers(f.players);
   };

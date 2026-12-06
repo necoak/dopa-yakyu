@@ -150,18 +150,62 @@
         bad.push(describe(node) + ' 横位置 ' + Math.round(r.left) + '〜' + Math.round(r.right));
         continue;
       }
-      // 中身（文字など）が要素の幅に収まっていない
-      if (node instanceof HTMLElement && node.clientWidth > 0 && node.scrollWidth > node.clientWidth + EPSILON_PX) {
+      // 中身（文字など）が要素の幅に収まっていない（名前を「…」で省いたものは除く。M10、T-1002）
+      if (node instanceof HTMLElement && node.clientWidth > 0 && node.scrollWidth > node.clientWidth + EPSILON_PX && !nameClipped(node)) {
         bad.push(describe(node) + ' 中身の幅 ' + node.scrollWidth + ' > ' + node.clientWidth);
       }
     }
     return listResult(bad, '枠 ' + Math.round(box.left) + '〜' + Math.round(box.right));
   });
 
+  // 小さな枠の選手の名前（[data-name="clip"]）を末尾の「…」で省いている（入れ物の中に収めている）か。
+  // 大きな見出し（fit）は全部を見せる約束なので、省いていたら問題として数える
+  function nameClipped(node) {
+    if (node.getAttribute('data-name') !== 'clip') return false;
+    var cs = getComputedStyle(node);
+    return cs.textOverflow === 'ellipsis' && cs.overflowX !== 'visible';
+  }
+
+  // 折れているか：行の箱が2つ以上ある（インライン）か、中身の高さ（枠と余白を除く）が1行分（line-height。normal は字の大きさの
+  // 1.25倍とみなす）の LINE_SLACK 倍を超える。折れていれば「高さ Npx（1行 Mpx）」、折れていなければ ''
+  function broken(node, cs) {
+    var line = parseFloat(cs.lineHeight);
+    if (!isFinite(line)) line = (parseFloat(cs.fontSize) || 16) * 1.25;
+    var inner = node.getBoundingClientRect().height;
+    ['paddingTop', 'paddingBottom', 'borderTopWidth', 'borderBottomWidth'].forEach(function (k) { inner -= parseFloat(cs[k]) || 0; });
+    var boxes = cs.display === 'inline' ? node.getClientRects().length : 1;
+    return boxes > 1 || inner > line * LINE_SLACK + EPSILON_PX ? ' 高さ ' + Math.round(inner) + 'px（1行 ' + Math.round(line) + 'px）' : '';
+  }
+
+  // 名前の折れ（M10、T-1002。docs/api.md 13節）：[data-name] の要素のうち、2行以上になっているもの・
+  // 枠（親の要素）からはみ出しているもの・中身が要素の幅に収まっていないもの（「…」で省いたものは除く）の一覧
+  ui.nameFitProblems = function (root) {
+    var bad = [];
+    var nodes = root ? root.querySelectorAll('[data-name]') : [];
+    for (var i = 0; i < nodes.length; i++) {
+      var node = nodes[i];
+      if (!isVisible(node)) continue;
+      var cs = getComputedStyle(node);
+      var b = broken(node, cs);
+      if (b) bad.push(describe(node) + ' 2行' + b);
+      var r = node.getBoundingClientRect();
+      var box = node.parentElement.getBoundingClientRect();
+      if (r.left < box.left - EPSILON_PX || r.right > box.right + EPSILON_PX) bad.push(describe(node) + ' 枠の外');
+      else if (cs.display !== 'inline' && node.scrollWidth > node.clientWidth + EPSILON_PX && !nameClipped(node)) {
+        bad.push(describe(node) + ' 中身の幅 ' + node.scrollWidth + ' > ' + node.clientWidth);
+      }
+    }
+    return bad;
+  };
+
+  ui.registerSelfTest('名前が1行で枠に収まる（M10）', function (ctx) {
+    var n = ctx.root ? ctx.root.querySelectorAll('[data-name]').length : 0;
+    return listResult(ui.nameFitProblems(ctx.root), n + '個');
+  });
+
   // 1行で見せるべき文字（能力名など。目印は data-nowrap）が折り返していないかを調べ、問題の一覧を返す。
   // 「はみ出しなし」は枠の外に出たものしか見つけられず、狭い枠で1文字ずつ折れた崩れを見逃すので、別に調べる。
-  // プレイ画面の能力名（.pstat__label）も同じ考えで調べる。
-  // 折れたかどうか：行の箱が2つ以上ある（インライン）か、中身の高さが1行分（line-height）の LINE_SLACK 倍を超える
+  // プレイ画面の能力名（.pstat__label）も同じ考えで調べる。折れたかどうかは broken（上）
   var NOWRAP_SELECTOR = '[data-nowrap], .pstat__label';
   var LINE_SLACK = 1.5;
   ui.nowrapProblems = function (root) {
@@ -171,21 +215,8 @@
     for (var i = 0; i < nodes.length; i++) {
       var node = nodes[i];
       if (!isVisible(node)) continue;
-      var cs = getComputedStyle(node);
-      var fontSize = parseFloat(cs.fontSize) || 16;
-      var line = parseFloat(cs.lineHeight);
-      if (!isFinite(line)) line = fontSize * 1.25; // line-height: normal
-      var r = node.getBoundingClientRect();
-      var inner =
-        r.height -
-        (parseFloat(cs.paddingTop) || 0) -
-        (parseFloat(cs.paddingBottom) || 0) -
-        (parseFloat(cs.borderTopWidth) || 0) -
-        (parseFloat(cs.borderBottomWidth) || 0);
-      var boxes = cs.display === 'inline' ? node.getClientRects().length : 1;
-      if (boxes > 1 || inner > line * LINE_SLACK + EPSILON_PX) {
-        bad.push(describe(node) + ' 高さ ' + Math.round(inner) + 'px（1行 ' + Math.round(line) + 'px）');
-      }
+      var b = broken(node, getComputedStyle(node));
+      if (b) bad.push(describe(node) + b);
     }
     return bad;
   };

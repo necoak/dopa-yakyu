@@ -131,7 +131,7 @@
     var ended = ui.findEvent(ctx.events, 'stageEnded');
     var section = root.appendChild(
       el('section', { class: 'screen school', 'data-step': 'summary' }, [
-        ui.head(ui.stageLabel(ended.stage) + 'を終えて', state.player.name + '　総合 ' + Dopa.view.statValue(Dopa.view.overall(state.player.stats))),
+        ui.head(ui.stageLabel(ended.stage) + 'を終えて', ui.nameSub(state.player)),
         el('div', { class: 'body body--center' }, [ui.stageEndSummary(ctx.events), ui.stageEndStats(state.player)]),
         ui.foot([
           ui.button(chooseTitle(state.pending.stage), function () {
@@ -251,7 +251,7 @@
 
     root.appendChild(
       el('section', { class: 'screen school', 'data-step': 'offers' }, [
-        ui.head(chooseTitle(pending.stage), p.name),
+        ui.head(chooseTitle(pending.stage), ui.nameEl('span', null, p.name, 'inline')),
         el('div', { class: 'body school__body' }, [lead, ui.scrollBox([el('div', { class: 'card-list school__list' }, cards)])]),
         ui.foot([warnBox, submit]),
       ]),
@@ -316,7 +316,7 @@
   // 中学を終えたまとめ：成長型の判明と、チームメイトからの継承
   function inheritScene(params) {
     return schoolScene(params, {
-      teammatesFor: function (seed) { return Dopa.fixtures.samplePlayers(seed, 3); },
+      teammatesFor: function (seed) { return ui.fixtures.samplePlayers(seed, 3); },
       match: function (prev, r) {
         if (r.state.phase !== 'school' || r.state.pending.stage !== 'high') return false;
         return r.events.some(function (e) { return e.type === 'abilityGained' && e.source === 'inherit'; });

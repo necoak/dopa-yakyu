@@ -121,7 +121,7 @@
     var ended = ui.findEvent(ctx.events, 'stageEnded');
     var section = root.appendChild(
       el('section', { class: 'screen dr', 'data-step': 'summary' }, [
-        ui.head(ui.stageLabel(ended.stage) + 'を終えて', state.player.name + '　総合 ' + Dopa.view.statValue(Dopa.view.overall(state.player.stats))),
+        ui.head(ui.stageLabel(ended.stage) + 'を終えて', ui.nameSub(state.player)),
         el('div', { class: 'body body--center' }, [ui.stageEndSummary(ctx.events), ui.stageEndStats(state.player)]),
         ui.foot([
           ui.button(title + 'へ', function () {
@@ -137,7 +137,7 @@
   // 見出しの副題：名前と、そのドラフトの学年・年齢（M9：高卒社会人は3・4・5年目に毎年ある。year がない古い形は年齢だけ）
   function headSub(state, kind, year, age) {
     var grade = typeof year === 'number' ? Dopa.view.gradeLabel(kind, year) + '・' : '';
-    return state.player.name + '（' + grade + age + '歳）';
+    return [ui.nameEl('span', null, state.player.name, 'inline'), '（' + grade + age + '歳）'];
   }
 
   // 社会人のドラフトの一言（M9、D-075）：最後のドラフトか、まだ次の年があるか（pending.final を見せるだけ）

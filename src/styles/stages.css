@@ -1299,6 +1299,7 @@
 }
 
 .rcard__id {
+  container-type: inline-size;
   display: flex;
   flex-direction: column;
   gap: 2px;
@@ -1307,11 +1308,10 @@
 }
 
 .rcard__name {
+  --name-size: 22px;
   margin: 0;
-  font-size: 22px;
   font-weight: 900;
   line-height: 1.25;
-  overflow-wrap: anywhere;
 }
 
 .rcard__meta {
@@ -1625,7 +1625,6 @@
 
 .mate__name {
   font-weight: 700;
-  overflow-wrap: anywhere;
 }
 
 .mate .rank {

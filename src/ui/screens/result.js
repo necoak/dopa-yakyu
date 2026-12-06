@@ -110,7 +110,7 @@
         r.teammates.map(function (t) {
           return el('li', { class: 'mate' }, [
             ui.face(t.name),
-            el('span', { class: 'mate__name', text: t.name }),
+            ui.nameEl('span', 'mate__name', t.name),
             ui.rankBadge(t.evalRank),
             t.inherited
               ? el('span', { class: 'chip chip--' + (Dopa.view.abilityKind(t.inherited) || 'talent') + ' mate__inh', text: '継承：' + Dopa.view.abilityLabel(t.inherited) })
@@ -163,7 +163,7 @@
           el('span', { class: 'rcard__overall-value', text: String(Dopa.view.statValue(r.overall)) }),
         ]),
         el('div', { class: 'rcard__id' }, [
-          el('p', { class: 'rcard__name', text: r.name }),
+          ui.nameEl('p', 'rcard__name', r.name, 'fit'),
           el('p', { class: 'rcard__meta', text: ui.positionLabel(r.position) + (style ? '（' + style + '）' : '') }),
           el('div', { class: 'rcard__tags' }, [
             ui.modeMark(r.mode, { always: true }),
@@ -333,7 +333,7 @@
     var scene = ui.findScene(params, {
       play: play,
       override: override || null,
-      teammatesFor: play && play.withTeammates ? function (seed) { return Dopa.fixtures.samplePlayers(seed + 1000, 3); } : null,
+      teammatesFor: play && play.withTeammates ? function (seed) { return ui.fixtures.samplePlayers(seed + 1000, 3); } : null,
       match: function (prev, r) {
         return r.state.phase === 'result' && test(r.state, r);
       },
@@ -374,11 +374,12 @@
   });
 
   // 大卒で入団（経歴が長い）、チームメイトあり
-  ui.registerPreset('result', 'university', function (params) {
+  function university(params) {
     return resultScene(params, '大卒で入団', function (st) {
       return joined(st) && st.result.route === 'university';
     }, { policy: 'smart', mode: 'normal', withTeammates: true });
-  });
+  }
+  ui.registerPreset('result', 'university', university);
 
   // 保存に失敗した（容量がいっぱいなど）。書き込みで例外を投げる見本の入れ物を使い、localStorage には触らない
   ui.registerPreset('result', 'unsaved', function (params) {
@@ -389,7 +390,7 @@
   // 名鑑が上限を超えた（D-058）：上限ちょうどの名鑑に、この回の選手を足した形。帯「名鑑が○人を超えました」を見る
   ui.registerPreset('result', 'over', function (params) {
     var seed = params.seed === null || params.seed === undefined ? 1 : params.seed;
-    ui.setPlayers(Dopa.fixtures.samplePlayers(seed + 1000, cfg().save.maxPlayers));
+    ui.setPlayers(ui.fixtures.samplePlayers(seed + 1000, cfg().save.maxPlayers));
     return resultScene(params, '入団', joined);
   });
 
@@ -408,6 +409,12 @@
       var last = st.result.career[st.result.career.length - 1];
       return Dopa.save.careerDrafts(last).length >= 2;
     });
+  });
+
+  // M10（T-1002）：自分とチームメイトの名前が8文字の結果カード（大卒で入団、チームメイトあり）
+  ui.registerPreset('result', 'long-name', function (params) {
+    ui.useLongNames('result', params);
+    return university(params);
   });
 
   // 超接待の天才型（モードの印と天才型の印）

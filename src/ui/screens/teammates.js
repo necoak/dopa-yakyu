@@ -107,7 +107,7 @@
           ]),
           el('span', { class: 'pcard__main' }, [
             el('span', { class: 'pcard__top' }, [
-              el('span', { class: 'pcard__name', text: p.name }),
+              ui.nameEl('span', 'pcard__name', p.name),
               ui.modeMark(p.mode),
               p.genius ? el('span', { class: 'mini-tag mini-tag--gold', text: '天才型' }) : null,
             ]),
@@ -139,7 +139,7 @@
           if (p) {
             slot.setAttribute('aria-label', (i + 1) + '人目 ' + p.name + '（押すと外す）');
             slot.appendChild(ui.rankBadge(evals[p.id].rank));
-            slot.appendChild(el('span', { class: 'slot__name', text: p.name }));
+            slot.appendChild(ui.nameEl('span', 'slot__name', p.name));
             slot.appendChild(ui.icon('close', 'slot__x'));
           } else {
             slot.setAttribute('aria-label', (i + 1) + '人目 空き');
@@ -231,7 +231,7 @@
       var r = Dopa.sim.playOne({ seed: (seed >>> 0) + i, now: i + 1, mode: modes[n % modes.length], policy: 'smart' });
       if (!r.saved) continue;
       var p = JSON.parse(JSON.stringify(r.saved));
-      p.name = SAMPLE_NAMES[n % SAMPLE_NAMES.length];
+      p.name = ui.sampleNameOf(SAMPLE_NAMES, n);
       out.push(p);
     }
     return out;
@@ -255,7 +255,7 @@
         if (spec.minBonus && base < spec.minBonus) continue;
         if (spec.maxBonus && base >= spec.maxBonus) continue;
         var p = JSON.parse(JSON.stringify(s));
-        p.name = SAMPLE_NAMES[n % SAMPLE_NAMES.length];
+        p.name = ui.sampleNameOf(SAMPLE_NAMES, n);
         out.push(p);
         return;
       }
@@ -265,8 +265,8 @@
 
   // 自分の守備位置を決めて作り直した、チームメイト選択の局面（選手作成の仮の状態から createPlayer を送る）
   function meAs(seed, position) {
-    var f = Dopa.fixtures.forScreen('create', seed);
-    var r = Dopa.engine.step(f.state, { type: 'createPlayer', name: 'ドパ太郎', position: position });
+    var f = ui.fixtures.forScreen('create', seed);
+    var r = Dopa.engine.step(f.state, { type: 'createPlayer', name: ui.autoName(), position: position });
     ui.game = { state: r.state, events: r.events };
   }
 
@@ -305,6 +305,12 @@
 
   // 3人を選んだ形（3人とも別の選手。D-067）。選んだカードは「選択中」の札と aria-pressed
   ui.registerPreset('teammates', 'picked', function (params) {
+    return withPlayers(samples(seedOf(params), 5), [0, 1, 3]);
+  });
+
+  // M10（T-1002）：3人を選んだ形で、名前がどれも8文字（幅 320px でも上の枠の名前が1行。入らない分は「…」）
+  ui.registerPreset('teammates', 'long-name', function (params) {
+    ui.useLongNames('teammates', params);
     return withPlayers(samples(seedOf(params), 5), [0, 1, 3]);
   });
 
