@@ -173,8 +173,10 @@
   }
 
   // 年の始め（docs/api.md 7節）：yearStarted → regularCheck → zone → poorLuck（→ zone）。phase: 'spin' で止まる
+  // M9 の追加（T-918、D-081）：regularCheck に prevRole（同じ段階の前の年の立場。段階の最初の年は null）を足す
   function startYear(s, events, C) {
     const c = s.career;
+    const prevRole = c.year >= 1 ? c.role : null;
     c.year += 1;
     c.spin += 1;
     events.push({ type: 'yearStarted', stage: c.stage, year: c.year, spin: c.spin, grade: core.view.gradeLabel(c.stage, c.year, C) });
@@ -210,7 +212,7 @@
       tier: null,
       release: null,
     });
-    for (const e of res.events) events.push(e);
+    for (const e of res.events) events.push(e.type === 'regularCheck' ? Object.assign({}, e, { prevRole }) : e);
     setPhase(s, 'spin', { type: 'spin', reels: C.slot.reels[s.player.kind] });
   }
 
@@ -369,6 +371,10 @@
         zone: c.zoneYears > 0,
         schoolMult,
         teammateBonus: s.teammateBonus,
+        // M9 の追加（T-918）：spin イベントの role・multInfo に入れる（乱数は引かない）
+        schoolType: c.school.type,
+        role: c.role,
+        luck: c.luck,
       },
       s.rng,
       C

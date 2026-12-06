@@ -153,8 +153,9 @@ test('学校の名前：namePool の部品から作り、同じ候補の3校は�
     const stage = CHOOSE_STAGES[i % CHOOSE_STAGES.length];
     const res = SC.rollOffers({ stage, overall: 40 }, rng);
     rng = res.rng;
-    const suffixes = pool.suffixes[C.timeline.growthPeriodOfStage[stage]];
     const heads = res.offers.map((o) => {
+      // M9 の追加（T-918、U11）：貧乏の社会人は suffixesByType（「〇〇クラブ」）
+      const suffixes = SC.suffixesOf(o.school.type, C.timeline.growthPeriodOfStage[stage], C);
       const head = pool.prefixes.find((p) => o.school.name.startsWith(p) && suffixes.includes(o.school.name.slice(p.length)));
       assert.ok(head, '部品の組み合わせになっている: ' + o.school.name);
       return head;
@@ -169,6 +170,9 @@ test('学校の名前：実在の大会名・球団名などの禁止語を含�
   const pool = C.schools.namePool;
   const names = [];
   for (const p of pool.prefixes) for (const per of Object.keys(pool.suffixes)) for (const s of pool.suffixes[per]) names.push(p + s);
+  for (const t of Object.keys(pool.suffixesByType)) {
+    for (const per of Object.keys(pool.suffixesByType[t])) for (const p of pool.prefixes) for (const s of pool.suffixesByType[t][per]) names.push(p + s);
+  }
   for (const p of pool.kids.prefixes) for (const s of pool.kids.suffixes) names.push(p + s);
   for (const n of names) assert.ok(!banned.test(n), n);
   assert.ok(new Set(pool.prefixes).size === pool.prefixes.length, '頭の部品に重複がない');

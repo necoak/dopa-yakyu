@@ -263,7 +263,8 @@ test('reelLine：通しプレイの spin イベントの全リールで読める
           assert.equal(l.grade, V.outcomeLabel(rl.outcome));
           assert.ok(l.value.length > 0);
           if (rl.stat === 'velocity') {
-            assert.equal(l.metric, rl.gain > 0 ? '最速更新' : '最速');
+            // M9 の追加（T-918、U10）：「最速更新」は km/h の表示が上がったときだけ
+            assert.equal(l.metric, V.velocityKmh(rl.after) > V.velocityKmh(rl.before) ? '最速更新' : '最速');
             assert.equal(l.value, V.velocityKmh(rl.after) + 'km/h');
           }
           if (e.injured) assert.equal(rl.gain, 0);

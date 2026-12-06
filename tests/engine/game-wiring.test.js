@@ -94,7 +94,8 @@ function playLog(seed, mode, steer, teammates) {
 // 操作ごとの期待値（関数を単体で呼ぶ）
 // ---------------------------------------------------------------------------
 
-// 年の始め：events[at] が yearStarted、続きが core.school.yearStart の events と同じ。戻り値はそのあとの乱数
+// 年の始め：events[at] が yearStarted、続きが core.school.yearStart の events と同じ。戻り値はそのあとの乱数。
+// M9 の追加（T-918）：regularCheck には prevRole（y.prevRole。段階の最初の年は null）が足される
 function checkYearStart(ctx, y, label) {
   const ev = ctx.events[y.at];
   assert.equal(ev && ev.type, 'yearStarted', label + '：yearStarted');
@@ -114,7 +115,9 @@ function checkYearStart(ctx, y, label) {
     y.rng,
     C
   );
-  deq(ctx.events.slice(y.at + 1, y.at + 1 + res.events.length), res.events, label + '：年の始めの events（school.yearStart）');
+  const prevRole = y.prevRole === undefined ? null : y.prevRole;
+  const expected = res.events.map((e) => (e.type === 'regularCheck' ? Object.assign({}, e, { prevRole }) : e));
+  deq(ctx.events.slice(y.at + 1, y.at + 1 + res.events.length), expected, label + '：年の始めの events（school.yearStart）');
   return res;
 }
 
@@ -122,7 +125,7 @@ function checkYearStart(ctx, y, label) {
 function checkNextYear(ctx, c, player, rng, at, label) {
   const res = checkYearStart(
     ctx,
-    { at, stage: c.stage, year: c.year + 1, schoolType: c.school.type, regular: c.regular, zoneYears: c.zoneYears, player, rng },
+    { at, stage: c.stage, year: c.year + 1, schoolType: c.school.type, regular: c.regular, zoneYears: c.zoneYears, player, rng, prevRole: c.role },
     label + '：次の年'
   );
   deq(ctx.after.rng, res.rng, label + '：乱数');
@@ -183,7 +186,18 @@ function checkSpin(ctx, label) {
   const schoolMult = core.school.practiceMult({ schoolType: c.school.type, role: c.role, luck: c.luck }, C);
   assert.equal(c.regular, c.role === 'regular', label + '：regular は role と同じ');
   const exp = core.slot.spin(
-    { player: before.player, mode, stage: c.stage, year: c.year, zone: c.zoneYears > 0, schoolMult, teammateBonus: BONUS },
+    {
+      player: before.player,
+      mode,
+      stage: c.stage,
+      year: c.year,
+      zone: c.zoneYears > 0,
+      schoolMult,
+      teammateBonus: BONUS,
+      schoolType: c.school.type,
+      role: c.role,
+      luck: c.luck,
+    },
     before.rng,
     C
   );
@@ -547,7 +561,22 @@ test('配線：チームメイトなし（成長ボーナス0）でも同じよ�
       if (action.type === 'spin') {
         const c = state.career;
         const schoolMult = core.school.practiceMult({ schoolType: c.school.type, role: c.role, luck: c.luck }, C);
-        const exp = core.slot.spin({ player: state.player, mode: 'normal', stage: c.stage, year: c.year, zone: c.zoneYears > 0, schoolMult, teammateBonus: 0 }, state.rng, C);
+        const exp = core.slot.spin(
+          {
+            player: state.player,
+            mode: 'normal',
+            stage: c.stage,
+            year: c.year,
+            zone: c.zoneYears > 0,
+            schoolMult,
+            teammateBonus: 0,
+            schoolType: c.school.type,
+            role: c.role,
+            luck: c.luck,
+          },
+          state.rng,
+          C
+        );
         deq(r.events.slice(0, exp.events.length), exp.events, 'seed ' + seed);
         assert.equal(exp.events[0].multParts.teammates, 1);
       }

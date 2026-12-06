@@ -123,6 +123,64 @@
     );
   }
 
+  // 注目度（docs/api.md 9節 scoutOutlook。M9 の追加、T-918。企画書 テストプレイの反映 U9・U2、D-081・D-082 (2)）。
+  // 次に受けるドラフトについて、いまの scoutBreakdown(state).total でそのドラフトを受けたときの指名の確率の目安と、
+  // config.scout.outlook の段（上から順に、確率が minChance 以上の最初の行）。高校の間は大学進学の目安も出す。
+  // - phase: 'draft' は pending のドラフト（kind・year・age）
+  // - それ以外は、いまの段階（career.stage）の draftYears のうち、いまの学年以上でまだ受けていない（StageRecord.drafts に
+  //   その学年がない）最も近い学年。年齢は ageAt
+  // - null：phase: 'result'、段階がまだない、いまの段階にドラフトがない（小学・中学）、その段階に残りのドラフトがない
+  // 乱数は引かない。state は変えない
+  function scoutOutlook(state, config) {
+    const C = cfg(config);
+    if (!state || state.phase === 'result' || !state.player || !state.career) return null;
+    const career = state.career;
+    const stages = career.stages;
+    if (!stages || stages.length === 0) return null;
+    const stage = career.stage;
+    const st = C.timeline.stages[stage];
+    if (!st || !st.draft) return null;
+    let kind = st.draft;
+    let year;
+    let age;
+    const p = state.pending;
+    if (state.phase === 'draft' && p && p.type === 'draft') {
+      kind = p.kind;
+      year = p.year;
+      age = p.age === undefined ? ageAt(stage, year, C) : p.age;
+    } else {
+      const record = stages[stages.length - 1];
+      const taken = (record.drafts || []).map((d) => d.year);
+      if (record.draft && !taken.includes(record.draft.year)) taken.push(record.draft.year);
+      year = null;
+      for (const y of st.draftYears) {
+        if (y >= career.year && !taken.includes(y)) {
+          year = y;
+          break;
+        }
+      }
+      if (year === null) return null;
+      age = ageAt(stage, year, C);
+    }
+    const total = scoutBreakdownOfState(state, C).total;
+    const p0 = chance(total, kind, state.mode, age, C);
+    const levels = C.scout.outlook;
+    let row = levels[levels.length - 1];
+    for (const l of levels) {
+      if (p0 >= l.minChance) {
+        row = l;
+        break;
+      }
+    }
+    let university = null;
+    if (C.draft.routeByOverall[kind]) {
+      const ov = overall(state.player.stats);
+      const threshold = C.draft.universityThreshold;
+      university = { threshold, overall: ov, reached: ov >= threshold };
+    }
+    return { stage, draftKind: kind, year, age, chance: p0, level: row.id, label: row.label, university };
+  }
+
   // 省ける引数（年齢など）の位置に config が来たら（M8 までの呼び方 f(..., config)）、config として読む
   function splitOpt(v, config) {
     if (v !== null && typeof v === 'object') return { v: null, C: cfg(v) };
@@ -427,6 +485,7 @@
     topAverage,
     scoutBreakdown,
     scoutBreakdownOfState,
+    scoutOutlook,
     ageAt,
     line,
     chanceOfMargin,

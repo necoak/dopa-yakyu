@@ -7,7 +7,8 @@
 //
 // - 候補：config.schools.alwaysOffered（public）が必ず index 0。残り2つは randomOfferTypes から重ならずに
 //   2つを乱数で選び、選んだ順に index 1・2
-// - 学校の名前：schools.namePool（架空の造語）。prefix + 時期の suffix。同じ候補の3校は prefix が重ならない
+// - 学校の名前：schools.namePool（架空の造語）。prefix + 時期の suffix。同じ候補の3校は prefix が重ならない。
+//   M9 の追加（T-918、U11）：namePool.suffixesByType にある種類と時期は末尾をそれに差し替える（貧乏の社会人は「〇〇クラブ」）
 // - 立場（M9、D-074・D-078）：'regular' レギュラー / 'bench' ベンチ入り / 'out' ベンチ外（config.schools.roles）
 //   レギュラー：確率 = 1 / (1 + exp(−(総合 − 基準) / regularLogisticScale))、基準 = 段階の基準 + 学校の加減。
 //   regularOffset が null の学校（rising・poor。参照モードでは kids も）は1年から確定。一度取れば段階の終わりまで外れない。
@@ -165,10 +166,21 @@
     return { type: schoolType, stage, name, label: schoolLabel(schoolType, stage, config) };
   }
 
-  // 名前を1つ作る（stream のカーソル r から読む）。usedPrefixes の prefix は避ける（使い切ったら避けない）
+  // 名前の末尾の材料（時期の suffixes。M9 の追加〔T-918、U11〕：namePool.suffixesByType[種類][時期] があればそれ）
+  function suffixesOf(schoolType, period, C) {
+    const pool = C.schools.namePool;
+    const byType = pool.suffixesByType && Object.prototype.hasOwnProperty.call(pool.suffixesByType, schoolType)
+      ? pool.suffixesByType[schoolType]
+      : null;
+    const own = byType && Object.prototype.hasOwnProperty.call(byType, period) ? byType[period] : null;
+    return Array.isArray(own) && own.length > 0 ? own : pool.suffixes[period];
+  }
+
+  // 名前を1つ作る（stream のカーソル r から読む）。usedPrefixes の prefix は避ける（使い切ったら避けない）。
+  // 乱数は prefix と suffix で1つずつ（suffix の材料を suffixesByType で差し替えても回数は同じ。T-918）
   function rollName(r, schoolType, stage, usedPrefixes, C) {
     const pool = C.schools.namePool;
-    const src = schoolType === 'kids' ? pool.kids : { prefixes: pool.prefixes, suffixes: pool.suffixes[periodOf(stage, C)] };
+    const src = schoolType === 'kids' ? pool.kids : { prefixes: pool.prefixes, suffixes: suffixesOf(schoolType, periodOf(stage, C), C) };
     if (!src.suffixes) throw new Error('学校の名前の材料がない段階です: ' + stage);
     const fresh = src.prefixes.filter((p) => !usedPrefixes.includes(p));
     const prefix = r.pick(fresh.length > 0 ? fresh : src.prefixes);
@@ -332,6 +344,7 @@
     tournamentEntry,
     practiceMult,
     schoolLabel,
+    suffixesOf,
     makeSchool,
     kidsSchool,
     makeOffer,

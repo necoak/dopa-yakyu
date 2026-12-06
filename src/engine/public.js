@@ -21,6 +21,7 @@
     roleChances: core.school.roleChances, // M9（D-074）
     releaseThreshold: core.draft.releaseThreshold, // M9（D-076）。releaseThreshold(stage, year, mode?, config?)
     scoutBreakdown: core.draft.scoutBreakdownOfState,
+    scoutOutlook: core.draft.scoutOutlook, // M9 の追加（T-918、D-081）。scoutOutlook(state, config?)
     draftChance: core.draft.chance,
     toSavedPlayer: core.save.toSavedPlayer,
   });

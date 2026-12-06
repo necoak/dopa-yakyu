@@ -89,15 +89,20 @@
 
   // その年のスロットの伸びにかかる倍率。
   // input：{ growthType, stage, abilities, mode, schoolMult, teammateBonus }
-  // 戻り値 { mult, multParts: { growthType, school, teammates, mode } }（docs/api.md 8節 spin の mult と multParts）
+  // 戻り値 { mult, multParts: { growthType, school, teammates, mode }, info }（docs/api.md 8節 spin の mult と multParts）。
+  // info（M9 の追加、T-918）：{ growthTypeBase（伸び悩みを引く前の成長型の倍率）, plateau（伸び悩みで足した値。−0.1 か 0）,
+  //   teammateBonus（上限のあとの成長ボーナスの合計） }。spin イベントの multInfo に入れる
   function growthMult(input, config) {
     const C = cfg(config);
     const period = C.timeline.growthPeriodOfStage[input.stage];
     if (period === undefined) throw new Error('知らない段階です: ' + input.stage);
-    let typeMult = C.growthTypes[input.growthType].mult[period];
+    const typeBase = C.growthTypes[input.growthType].mult[period];
+    let typeMult = typeBase;
+    let plateauDelta = 0;
     const plateau = C.abilities.minus.plateau;
     if (abilityIdsOf(input.abilities).includes('plateau') && plateau.fromStages.includes(input.stage)) {
       typeMult += plateau.growthMultDelta;
+      plateauDelta = plateau.growthMultDelta;
     }
     const school = input.schoolMult === undefined ? 1 : input.schoolMult;
     const bonus = Math.min(C.teammates.bonusCap, Math.max(0, input.teammateBonus || 0));
@@ -107,7 +112,11 @@
       teammates: 1 + bonus,
       mode: C.modes[input.mode].growthMult,
     };
-    return { mult: multParts.growthType * multParts.school * multParts.teammates * multParts.mode, multParts };
+    return {
+      mult: multParts.growthType * multParts.school * multParts.teammates * multParts.mode,
+      multParts,
+      info: { growthTypeBase: typeBase, plateau: plateauDelta, teammateBonus: bonus },
+    };
   }
 
   // 能力1つに伸びを足す（スロットと大会で共通）。amount は倍率をかけたあとの伸び。
@@ -139,9 +148,12 @@
   //   zone,           // その年がドパゾーン中か（core.zone.yearStart の結果）
   //   schoolMult,     // 練習の倍率（T-103。レギュラー / 控えの伸び、貧乏校は当たり年の倍率）。省略時 1
   //   teammateBonus,  // 成長ボーナスの合計（0〜0.15）。省略時 0
+  //   schoolType, role, luck,  // M9 の追加（T-918）：その年の学校の種類・立場・貧乏校の運（spin イベントの role と multInfo
+  //                            // に入れるだけ。倍率は schoolMult で渡す）。省略時 null
   // }
   // 戻り値 { player, events, rng }：player は能力と特殊能力を更新した新しいオブジェクト（入力は変えない）。
-  //   events は [spin, abilityGained / abilityMissed …]（docs/api.md 8節）
+  //   events は [spin, abilityGained / abilityMissed …]（docs/api.md 8節）。
+  //   M9 の追加（T-918、D-081）：spin に stage・year・grade（スピンした年）・role・multInfo（倍率の内訳の元）。乱数は引かない
   function spin(input, rng, config) {
     const C = cfg(config);
     const A = core.abilities;
@@ -151,7 +163,7 @@
     const statList = C.player.stats[player.kind];
 
     const injured = ids.includes('injuryProne') && r.chance(C.abilities.minus.injuryProne.yearlyProb);
-    const { mult, multParts } = growthMult(
+    const { mult, multParts, info } = growthMult(
       {
         growthType: player.growthType,
         stage: input.stage,
@@ -195,7 +207,21 @@
       if (index >= iHomeRun) homeRunStats.push(stat);
     }
 
-    const events = [{ type: 'spin', reels, injured, zone, mult, multParts }];
+    const role = input.role === undefined ? null : input.role;
+    const year = input.year === undefined ? null : input.year;
+    const multInfo = {
+      schoolType: input.schoolType === undefined ? null : input.schoolType,
+      role,
+      poorLuck: input.luck === undefined ? null : input.luck,
+      growthType: player.growthType,
+      growthTypeBase: info.growthTypeBase,
+      plateau: info.plateau,
+      teammateBonus: info.teammateBonus,
+      mode: input.mode,
+      zone,
+    };
+    const grade = Number.isInteger(year) ? core.view.gradeLabel(input.stage, year, C) : null;
+    const events = [{ type: 'spin', reels, injured, zone, mult, multParts, stage: input.stage, year, grade, role, multInfo }];
 
     let abilities = player.abilities;
     for (const stat of homeRunStats) {
