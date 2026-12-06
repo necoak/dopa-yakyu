@@ -146,7 +146,7 @@
       const luck = ev('poorLuck');
       const zone = ev('zone');
       const leak = [];
-      if (check) ['レギュラー獲得', 'ベンチスタート', 'レギュラー確定', 'をつかんだ', 'にとどかず', '入ってすぐ'].forEach((s) => leak.push(s));
+      if (check) ['レギュラー獲得', '大会にはベンチから出る', '今年は大会に出られない', 'レギュラーにはとどかず', 'レギュラー確定', 'をつかんだ', 'にとどかず', '入ってすぐ'].forEach((s) => leak.push(s));
       if (luck) {
         cfg.schools.poorLuck.forEach((l) => leak.push(l.label));
         ['伝説のOB', 'いつもどおりの練習', '部費が尽きた', '練習の伸び'].forEach((s) => leak.push(s));
@@ -312,11 +312,12 @@
       const luck = ev('poorLuck');
       const zone = ev('zone');
       if (check) {
-        const want = check.guaranteed ? 'レギュラー確定' : check.success ? 'レギュラー獲得！' : 'ベンチスタート';
+        // M9（D-074）：立場は3通り（レギュラー・ベンチ入り・ベンチ外）。外れても role が bench ならベンチ入りの発表
+        const want = check.guaranteed ? 'レギュラー確定' : check.success ? 'レギュラー獲得！' : check.role === 'bench' ? 'ベンチ入り' : 'ベンチ外';
         if (!has(text, want)) err(tag + '（' + how + '）レギュラーの結果「' + want + '」が出ていない');
         const badges = visText($('.status__badges', section));
         if (has(badges, 'レギュラー') !== !!ctx.state.career.regular) err(tag + ' 上の帯のレギュラーの印が state と合わない');
-        count(stat.regularResult, check.guaranteed ? 'sure' : check.success ? 'win' : 'lose');
+        count(stat.regularResult, check.guaranteed ? 'sure' : check.success ? 'win' : check.role === 'bench' ? 'bench' : 'out');
       }
       if (luck) {
         const def = cfg.schools.poorLuck.find((l) => l.id === luck.luck);

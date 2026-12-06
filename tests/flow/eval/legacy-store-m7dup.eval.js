@@ -71,7 +71,10 @@
         const c = r.querySelector('[data-player="' + dups[0].id + '"]');
         if (!c) return err('重複のつながりを持つ選手のカードがない');
         c.click();
-        c.click(); // もう一度押しても枠は増えない
+        // M9（D-077）：選んだカードをもう一度押すと外れる。外したあとに押し直すと、同じ選手が1枠だけ入る（枠は増えない）
+        c.click();
+        if ($$('[data-picked]', r).length !== 0) err('選んだカードをもう一度押しても外れない');
+        c.click();
         const filled = $$('[data-picked]', r).length;
         picked = filled;
         if (filled !== 1) err('選んだ選手の印が ' + filled + '個（期待 1）');

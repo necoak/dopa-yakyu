@@ -122,10 +122,13 @@
     if (!btns.every((b) => b.getClientRects().length && cs(b).visibility !== 'hidden' && cs(b).display !== 'none')) err(tag + ' 演出が終わったのに選択のボタンが見えない');
     const prims = btns.filter((b) => b.hasAttribute('data-primary')).map((b) => b.getAttribute('data-choice'));
     if (prims.length !== 1 || !['join', 'continue'].includes(prims[0])) err(tag + ' 主ボタンが確かめの要らない方でない: ' + prims);
-    const nextName = ui.stageLabel(pend.nextRoute);
+    // M9（D-075）：高卒社会人の3・4年目の指名漏れの「続ける」は同じ段階の次の年へ（nextRoute は null、nextYear に学年）
+    const stay = pend.nextRoute === null && typeof pend.nextYear === 'number';
+    const nextName = stay ? Dopa.view.gradeLabel(pend.kind, pend.nextYear) : ui.stageLabel(pend.nextRoute);
     const label = text(btn);
     if (choice === 'refuse' && !(label.indexOf('指名を拒否') >= 0 && label.indexOf(nextName) >= 0)) err(tag + ' 拒否の文言 ' + label + '（進む先 ' + nextName + '）');
-    if (choice === 'continue' && label.indexOf(nextName + 'へ進む') < 0) err(tag + ' 進むの文言 ' + label + '（進む先 ' + nextName + '）');
+    if (choice === 'continue' && !stay && label.indexOf(nextName + 'へ進む') < 0) err(tag + ' 進むの文言 ' + label + '（進む先 ' + nextName + '）');
+    if (choice === 'continue' && stay && !(label.indexOf('続ける') >= 0 && label.indexOf(nextName) >= 0)) err(tag + ' 続けるの文言 ' + label + '（次の年 ' + nextName + '）');
     if (choice === 'join' && label.indexOf('入団する') < 0) err(tag + ' 入団の文言 ' + label);
     if (choice === 'retire' && label.indexOf('やめる') < 0) err(tag + ' やめるの文言 ' + label);
     // 進む先は pending.nextRoute と、説明の行にも出ている
@@ -203,6 +206,15 @@
       if (ui.players().length !== playersBefore) err(tag + ' 引退で名鑑が変わった ' + playersBefore + '→' + ui.players().length);
       if (ev('gameEnded') && ev('gameEnded').saved === true) err(tag + ' 引退なのに saved=true');
       if (statsOf(s) !== beforeStats) err(tag + ' 引退で能力が変わった');
+    } else if (choice === 'continue' && pend.nextRoute === null && typeof pend.nextYear === 'number') {
+      // M9：同じ段階の次の年へ。進学先の画面も routeDecided もなく、次の年の始め（プレイ画面）になる。能力・名鑑は変わらない
+      if (s.ending || s.phase !== 'spin') err(tag + ' 続けるのに phase=' + s.phase + ' ending=' + JSON.stringify(s.ending));
+      if (!['play', 'regular'].includes(ui.currentScreen())) err(tag + ' 続けるのあとプレイ画面でない: ' + ui.currentScreen());
+      if (ev('routeDecided')) err(tag + ' 続けるのに routeDecided が出た');
+      if (s.career.year !== pend.nextYear) err(tag + ' 続けるのあと学年 ' + s.career.year + '（nextYear ' + pend.nextYear + '）');
+      if (statsOf(s) !== beforeStats) err(tag + ' 続けるのに能力が変わった');
+      if (ev('draftBonus') || ev('gameEnded')) err(tag + ' 続けるのに draftBonus / gameEnded');
+      if (ui.players().length !== playersBefore) err(tag + ' 続けるのに名鑑が変わった');
     } else {
       if (s.ending || s.phase !== 'school') err(tag + ' 進むのに phase=' + s.phase + ' ending=' + JSON.stringify(s.ending));
       if (ui.currentScreen() !== 'school') err(tag + ' 進むのあと進学先の画面でない: ' + ui.currentScreen());

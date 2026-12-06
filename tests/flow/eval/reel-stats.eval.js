@@ -10,6 +10,9 @@
 //   C. 上の帯の目立つ当たりのタグ：超特大以上のリールがあれば「能力名 指標成績印」（いちばん上の格、同じ格なら左上のリール）、なければ出ない。
 //      ケガの年のタグに打球の名前が出ない。
 //   D. 横にはみ出さない（指標と成績が1行に収まる）：.reel__face の幅が .reel の幅以内、指標・成績の文字が折れない
+// M9（U7）：ベンチ外の年は指標を「練習」にする規則の確認は、画面の対応（T-919）ができてから true にする（T-914）。
+// false の間は、ベンチ外の年の行の数だけを出す（試合の成績が出ていても不合格にしない）。
+const CHECK_U7 = false;
 (async () => {
   const ui = Dopa.ui;
   const bad = [];
@@ -73,9 +76,11 @@
       let wantValue;
       if (r.stat === 'velocity') {
         const kmh = V.velocityKmh(r.after);
-        wantMetric = r.gain > 0 ? '最速更新' : '最速';
+        // M9（U10）：「最速更新」は km/h の表示が上がったときだけ（伸びても km/h が同じなら「最速」）
+        const up = V.velocityKmh(r.after) > V.velocityKmh(r.before);
+        wantMetric = up ? '最速更新' : '最速';
         wantValue = kmh + 'km/h' + MARK[i];
-        if (r.gain > 0) stat.veloUp++; else stat.veloSame++;
+        if (up) stat.veloUp++; else stat.veloSame++;
       } else {
         const key = r.stat === 'arm' && position === 'catcher' ? 'armCatcher' : r.stat;
         const row = TABLE[key];
@@ -84,6 +89,9 @@
         wantValue = row[1 + i] + MARK[i];
         if (r.stat === 'arm') { if (position === 'catcher') stat.catcherArm++; else stat.otherArm++; }
       }
+      // M9（U7）：ベンチ外の年は、どの能力も指標は「練習」、成績は格の名前（試合の成績は出さない）
+      if (spin.role === 'out' && !CHECK_U7) stat.practice = (stat.practice || 0) + 1;
+      if (CHECK_U7 && spin.role === 'out') { wantMetric = '練習'; wantValue = GRADES[i] + MARK[i]; stat.practice = (stat.practice || 0) + 1; }
       if (metric !== wantMetric) err(tag + ' ' + r.stat + '（' + GRADES[i] + '）の指標「' + metric + '」（期待「' + wantMetric + '」）');
       if (value !== wantValue) err(tag + ' ' + r.stat + '（' + GRADES[i] + '）の成績「' + value + '」（期待「' + wantValue + '」）');
       // 1行に収まる：指標と成績の文字が折れない、リールの幅からはみ出さない
@@ -106,7 +114,7 @@
       const line = V.reelLine(top, position);
       const key = top.stat === 'arm' && position === 'catcher' ? 'armCatcher' : top.stat;
       const i = IDS.indexOf(top.outcome);
-      const want = norm(LABELS[top.stat] + ' ' + (top.stat === 'velocity' ? (top.gain > 0 ? '最速更新' : '最速') + V.velocityKmh(top.after) + 'km/h' : TABLE[key][0] + TABLE[key][1 + i]) + MARK[i]);
+      const want = norm(LABELS[top.stat] + ' ' + (CHECK_U7 && spin.role === 'out' ? '練習' + GRADES[i] : top.stat === 'velocity' ? (V.velocityKmh(top.after) > V.velocityKmh(top.before) ? '最速更新' : '最速') + V.velocityKmh(top.after) + 'km/h' : TABLE[key][0] + TABLE[key][1 + i]) + MARK[i]);
       if (!big) err(tag + ' 超特大以上があるのにタグがない（' + top.stat + ' ' + top.outcome + '）');
       else if (norm(big.textContent) !== want) err(tag + ' タグ「' + big.textContent + '」（期待「' + want + '」。line.text=' + line.text + '）');
       else stat.tags++;
@@ -175,7 +183,7 @@
       }
     }
     out.push('プレイ ' + stat.games + '回・スピン ' + stat.spins + '回・リール ' + stat.reels + '本（格ごと ' + GRADES.map((g, i) => g + ':' + stat.byGrade[i]).join(' ') + '）');
-    out.push('捕手の肩力 ' + stat.catcherArm + '本・捕手以外の肩力 ' + stat.otherArm + '本、球速 最速更新 ' + stat.veloUp + '本・最速 ' + stat.veloSame + '本、目立つ当たりのタグ ' + stat.tags + '回（なし ' + stat.noTag + '回）、ケガの年 ' + stat.injured + '回、折れ ' + stat.wraps + '・はみ出し ' + stat.overflow);
+    out.push('捕手の肩力 ' + stat.catcherArm + '本・捕手以外の肩力 ' + stat.otherArm + '本、球速 最速更新 ' + stat.veloUp + '本・最速 ' + stat.veloSame + '本、ベンチ外の年の行（U7 の確認は ' + (CHECK_U7 ? 'あり' : 'T-919 のあとから') + '） ' + (stat.practice || 0) + '本、目立つ当たりのタグ ' + stat.tags + '回（なし ' + stat.noTag + '回）、ケガの年 ' + stat.injured + '回、折れ ' + stat.wraps + '・はみ出し ' + stat.overflow);
     if (stat.catcherArm < 3) err('捕手の肩力の確認が少ない（' + stat.catcherArm + '）');
     if (stat.otherArm < 3) err('捕手以外の肩力の確認が少ない（' + stat.otherArm + '）');
     if (stat.veloUp < 3 || stat.veloSame < 1) err('球速の確認が少ない（最速更新 ' + stat.veloUp + '・最速 ' + stat.veloSame + '）');
