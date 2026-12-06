@@ -1,6 +1,6 @@
 # エンジンとUIの約束（API）
 
-更新日：2026-12-05（T-006、初版）
+更新日：2026-12-06（M6：D-053〜D-059 のドラフトのあとの選択、入団時の伸び〔モードの補正あり〕、育成と球団の廃止、保存の上限20、選択の押し間違い対策と画面の口。17節）。初版 2026-12-05（T-006）
 
 この文書は、ゲームエンジン（dev-engine、`src/engine/`）と画面（dev-ui、`src/ui/`）のあいだの約束です。M1（本物のエンジン）と M2（仮のエンジン T-201 で作る画面）は、この文書だけを頼りに並行して進めます。
 
@@ -123,7 +123,8 @@ State = {
   teammates: TeammateEntry[],// 連れていくチームメイト（0〜3人）
   teammateBonus: 0.09,       // 成長ボーナスの合計（上限15%を適用したあと、0〜0.15）
   career: Career | null,     // 小1が始まる前は null
-  result: SavedPlayer | null,// phase が 'result' になったら入る（11節の形）
+  result: SavedPlayer | null,// 入団して終わったら入る（11節の形）。引退（D-053・D-054）は null（M6）
+  ending: Ending | null,     // phase が 'result' になったら入る、1プレイの終わり方の要約（下記。M6）
   setup: { playerId: 'p3k9x0a2', teammateBonus: null },  // エンジンだけが読む（下記）。UI は読まない
 }
 
@@ -202,8 +203,25 @@ DraftResult = {
   line: 71,                  // 指名ライン（モードの補正を足したあと）
   chance: 0.62,              // 指名される確率
   drafted: true,
-  rank: 3,                   // 指名順位 1〜6、育成は 'development'、指名漏れは null（D-002）
-  team: { index: 4, name: '…' } | null,  // 指名した球団（config.draft.teams の番号と名前）。指名漏れは null
+  rank: 3,                   // 指名順位 1〜6、指名漏れは null（D-002、D-055：育成はない。差が −3 未満でも6位）
+  decision: null,            // そのドラフトのあとの選択（M6、D-054）：'join' 入団 / 'refuse' 指名を拒否して進む /
+                             // 'retire' やめる・引退 / 'continue' 次の進路へ進む。選ぶまでは null
+                             // （draft イベントの写しは常に null。社会人のドラフトは自動で 'join' か 'retire'）
+}
+// D-057：球団（team）は廃止。config.draft.teams もない
+
+Ending = {                   // M6。1プレイの終わり方の要約（入団・引退のどちらでも入る）
+  type: 'joined',            // 'joined' 入団（保存する） / 'retired' 引退（保存しない。D-053・D-054）
+  saved: true,               // 保存する選手か（type が 'joined' のときだけ true。state.result があるのと同じ）
+  stage: 'high',             // 終わった段階
+  route: 'high',             // 最後に受けたドラフトの種類（引退でも入る）
+  drafted: true,             // 最後に受けたドラフトで指名されたか（joined なら true、retired なら false）
+  draftRank: 3,              // 1〜6。引退は null
+  draftAge: 18,              // 最後に受けたドラフトの年齢
+  joinBonus: 2 | null,       // 入団時の伸びの量（D-056。モードの補正・半減・上限の前）。引退は null
+  joinGrowth: 1.6 | null,    // 入団時の伸びのモードの補正のあとの値（joinBonus × modes[mode].growthMult。半減・上限の前。D-056・D-059）。引退は null
+  overall: 66.4,             // 終わったときの総合（入団時の伸びのあと。小数のまま）
+  refused: [ { kind: 'high', rank: 5 } ],  // このプレイで拒否した指名（古い順）。なければ空
 }
 ```
 
@@ -213,6 +231,8 @@ DraftResult = {
 
 - `playerId`：選手を作る前の選手ID。`newGame` の `opts.id`、なければ乱数で決めた ID。`createPlayer` でこの ID を使う
 - `teammateBonus`：sim 専用の成長ボーナスの固定値。`opts.teammateBonus` を 0〜0.15 に収めた値、指定がなければ `null`
+
+**`result` と `ending`（M6、D-053・D-054）**：`phase: 'result'` になったら `ending` は必ず入る。`result`（SavedPlayer）は入団したとき（`ending.type === 'joined'`）だけ入り、引退（社会人で指名されなかった、または高校・大学で指名されずに「やめる」を選んだ）は `null`。引退した選手は保存せず、チームメイトにもできない。結果カードは引退でも `state.player`・`state.career`・`state.ending` で描ける。
 
 ## 5. 操作：`newGame` と `step`
 
@@ -240,6 +260,7 @@ DraftResult = {
 | スピンする | `{ type: 'spin' }` | `spin` |
 | 大会を戦う | `{ type: 'playTournament' }` | `tournament` |
 | ドラフト会議 | `{ type: 'draft' }` | `draft` |
+| ドラフトのあとの選択（M6、D-054） | `{ type: 'decideDraft', choice: 'join' }`（`choice` は `pending.options` のどれか：`'join'` 入団する / `'refuse'` 指名を拒否して次の進路へ進む / `'retire'` やめる / `'continue'` 次の進路へ進む。options にない choice は `BAD_ACTION`） | `draftChoice` |
 
 - `createPlayer` の名前は `validateName` で整えたもの（前後の空白を除く）を使う。空、`config.player.nameMaxLength`（8）文字を超える、または制御文字を含むと `BAD_ACTION`。文字数は `Array.from(name).length` で数える
 - `chooseTeammates` の各要素は 11節の SavedPlayer。エンジンは必要な項目を `state.teammates` に写す（元の配列は保持しない）。人数が `config.teammates.maxCount`（3）を超える、配列でない、形の正しくない選手が入っているときは `BAD_ACTION`（11節）
@@ -255,7 +276,8 @@ DraftResult = {
 | `school` | `{ type: 'chooseSchool', stage: 'high', offers: SchoolOffer[] }`（3つ） | `school` | `spin` |
 | `spin` | `{ type: 'spin', reels: 6 }`（野手6、投手5） | `play`（直前の events に `regularCheck`、または `luck` が `jackpot`・`bust` の `poorLuck` があれば先に `regular`。D-032） | `tournament` / `spin` / `school` / `draft` |
 | `tournament` | `{ type: 'playTournament', stage, year, localName, nationalName }` | `tournament` | `spin` / `school` / `draft` |
-| `draft` | `{ type: 'draft', kind: 'high', age: 18 }` | `draft` | `result` / `school` |
+| `draft` | `{ type: 'draft', kind: 'high', age: 18 }` | `draft` | `draftChoice`（高校・大学） / `result`（社会人） |
+| `draftChoice`（M6） | `{ type: 'decideDraft', kind: 'high', drafted: true, rank: 3, options: ['join', 'refuse'], nextRoute: 'university', joinBonus: 2, joinGrowth: 2 }`（下記） | `draft`（同じ画面の中で選択のボタンを出す） | `result`（join・retire） / `school`（refuse・continue） |
 | `result` | `null` | `result` | 終わり（もう一度遊ぶなら `newGame`） |
 
 ```mermaid
@@ -269,9 +291,35 @@ flowchart LR
   spin -->|ドラフトのある段階の終わり| draft
   tournament -->|ドラフトのある段階の終わり| draft
   school --> spin
-  draft -->|指名漏れで次の段階| school
-  draft -->|指名、または引退| result
+  draft -->|高校・大学| draftChoice
+  draft -->|社会人：指名なら入団、指名漏れなら引退| result
+  draftChoice -->|join 入団 / retire やめる| result
+  draftChoice -->|refuse 拒否 / continue 進む| school
 ```
+
+`draftChoice` の pending（M6、D-054）：
+
+```js
+{
+  type: 'decideDraft',
+  kind: 'high',                  // いま受けたドラフトの種類（'high' | 'university'。社会人はこの局面にならない）
+  drafted: true,                 // 指名されたか
+  rank: 3,                       // 指名順位 1〜6。指名漏れは null
+  options: ['join', 'refuse'],   // 指名されたら ['join', 'refuse']、指名漏れなら ['retire', 'continue']（この並びで画面に出す）
+  nextRoute: 'university',       // refuse・continue のときに進む段階（'university' | 'workHigh' | 'workUniv'）。
+                                 // 高校はドラフトのときの総合が draft.universityThreshold 以上なら university、未満なら workHigh（D-030）
+  overall: 51.3,                 // nextRoute を決めた総合（ドラフトのときの総合。小数のまま）
+  threshold: 50,                 // 高校のときだけ draft.universityThreshold。大学は null
+  joinBonus: 2,                  // 入団時の伸びの量（D-056。config.draft.joinBonusByRank の値。モードの補正・半減・上限の前）。指名漏れは null
+  joinGrowth: 2,                 // 入団したときに全能力に足す量のモードの補正のあと（joinBonus × modes[mode].growthMult。
+                                 // 半減・上限の前。draftBonus の growth と同じ値）。指名漏れは null。画面の「目安」はこれを出す（D-059）
+}
+```
+
+- `join`：入団時の伸び（D-056）を当てて `result` へ。`state.result` に SavedPlayer が入る
+- `refuse`・`continue`：`routeDecided` を出して、`nextRoute` の段階の進学先選び（`phase: 'school'`）へ。拒否しても伸びない
+- `retire`：保存せずに `result` へ（`state.result` は null）
+- 社会人のドラフト（`workHigh`・`workUniv`）は最後なので選択はない。`draft` の行動のあと、指名なら `join`、指名漏れなら `retire` と同じ流れで `result` まで進む
 
 ```js
 SchoolOffer = {
@@ -335,14 +383,19 @@ SchoolOffer = {
 4. その段階にドラフトがあれば `phase: 'draft'` で止まる（節目の抽選はドラフトより前に済ませる。高3・大学4年の節目で得た特殊能力はスカウト評価に入る。D-026 で決定）
 5. ドラフトがなければ、次の段階の進学先を選ぶ `phase: 'school'` で止まる（小学の次は中学、中学の次は高校）
 
-### ドラフト（`draft`）
+### ドラフト（`draft`）（M6 で変更。D-053〜D-057）
 
-1. `draft`（指名されたか、順位、球団、スカウト評価の内訳）
-2. 指名されたら `gameEnded`、`phase: 'result'`
-3. 指名漏れなら
-    - 高校：`routeDecided`（総合が `draft.universityThreshold` 以上なら `university`、未満なら `workHigh`）→ `phase: 'school'`
-    - 大学：`routeDecided`（`workUniv`）→ `phase: 'school'`
-    - 社会人（`workHigh`、`workUniv`）：`gameEnded`（`drafted: false`、引退）→ `phase: 'result'`
+1. `draft`（指名されたか、順位、スカウト評価の内訳。球団はない〔D-057〕）
+2. 高校・大学のドラフト：`phase: 'draftChoice'` で止まる（6節の pending）
+3. 社会人（`workHigh`、`workUniv`）のドラフト：選択なしで、指名なら下の「入団」、指名漏れなら下の「引退」へ（`draftDecision` は `auto: true`）
+
+### ドラフトのあとの選択（`decideDraft`）（M6、D-054）
+
+- 入団（`join`）：`draftDecision`（`choice: 'join'`）→ `draftBonus`（入団時の伸び。D-056）→ `gameEnded`（`ending: 'joined'`）→ `phase: 'result'`
+- 拒否して進む（`refuse`）・進む（`continue`）：`draftDecision` → `routeDecided`（`reason: 'refused' | 'undrafted'`。進む先は pending の `nextRoute`。高校は総合が `draft.universityThreshold` 以上なら `university`、未満なら `workHigh`。大学は `workUniv`）→ `phase: 'school'`
+- 引退（`retire`）：`draftDecision` → `gameEnded`（`ending: 'retired'`）→ `phase: 'result'`
+
+入団時の伸び（D-056）：`config.draft.joinBonusByRank[rank − 1]` にモードの成長の補正（`modes[mode].growthMult`）をかけた値を全能力に足す。能力ごとに、伸ばす前の値が80以上なら半分（`slot.applyGain` と同じ。D-018・D-027。伸びしろ無限は半分にしない）、モードの上限で切る。モードの成長の補正はかける（PO の決定）。チームメイトと成長型の倍率はかけない。拒否したときは伸びない。参照モードでは0（`configPatches.reference`）。
 
 ### 乱数を引く順番
 
@@ -358,7 +411,8 @@ SchoolOffer = {
 | `spin` | スロット（大会のない年・出られない年は、続けて年の終わりへ） |
 | `playTournament` | 大会 → 年の終わりへ |
 | 年の終わり（段階の最終年） | 節目（克服 → ひらめき → 継承）→ 次の段階の候補（ドラフトのある段階はドラフトを待つ） |
-| `draft` | 指名の判定 → 球団（指名されたとき）→ 次の段階の候補（指名漏れで次の段階があるとき） |
+| `draft` | 指名の判定だけ（M6：球団の抽選はなくなった。D-057） |
+| `decideDraft` | `refuse`・`continue` のとき次の段階の候補。`join`・`retire` は引かない（入団時の伸びは乱数を使わない） |
 
 ### 各行動の events の例
 
@@ -371,8 +425,12 @@ SchoolOffer = {
 | `spin`（大会なしの年） | `spin`、`abilityGained`…、`yearStarted`、`zone`… |
 | `spin`（大会のある年） | `spin`、`abilityGained`…（ここで止まり、phase は `tournament`） |
 | `playTournament`（段階の最終年） | `tournament`、`milestone`、`abilityLost`…、`abilityGained`…、`growthTypeRevealed`、`stageEnded` |
-| `draft`（指名漏れ） | `draft`、`routeDecided` |
-| `draft`（指名） | `draft`、`gameEnded` |
+| `draft`（高校・大学） | `draft`（ここで止まり、phase は `draftChoice`） |
+| `draft`（社会人で指名） | `draft`、`draftDecision`（`auto: true`、`join`）、`draftBonus`、`gameEnded` |
+| `draft`（社会人で指名漏れ） | `draft`、`draftDecision`（`auto: true`、`retire`）、`gameEnded` |
+| `decideDraft`（`join`） | `draftDecision`、`draftBonus`、`gameEnded` |
+| `decideDraft`（`refuse`・`continue`） | `draftDecision`、`routeDecided` |
+| `decideDraft`（`retire`） | `draftDecision`、`gameEnded` |
 
 ## 8. イベントの一覧
 
@@ -398,9 +456,11 @@ SchoolOffer = {
 | `milestone` | `stage` | 節目の抽選を始める（ひらめき・克服・継承の演出の区切り） |
 | `growthTypeRevealed` | `growthType` | 成長型が分かった（中学の終わり） |
 | `stageEnded` | `stage`、`bestTier`（-1〜4）、`tournamentScout` | 段階が終わった |
-| `draft` | DraftResult の全項目 | ドラフト判定をした |
-| `routeDecided` | `from`（`'high' \| 'university'`）、`next`（`'university' \| 'workHigh' \| 'workUniv'`）、`overall`（判定に使った総合）、`threshold`（高校のときだけ。大学は null） | 指名漏れのあと、次の進路が自動で決まった |
-| `gameEnded` | `route`（最後に受けたドラフトの種類）、`drafted`、`draftRank`（1〜6、`'development'`、null） | 1プレイが終わった。このあと `state.result` が入る |
+| `draft` | DraftResult の全項目（`team` はない〔D-057〕。`decision` は null） | ドラフト判定をした |
+| `draftDecision`（M6） | `kind`（ドラフトの種類）、`choice`（`'join' \| 'refuse' \| 'retire' \| 'continue'`）、`drafted`、`rank`（1〜6、指名漏れは null）、`auto`（社会人のドラフトで自動で決まったら true） | ドラフトのあとの選択が決まった（D-054） |
+| `draftBonus`（M6） | `rank`、`amount`（`joinBonusByRank` の値。モードの補正・半減・上限の前）、`mult`（モードの成長の補正 `modes[mode].growthMult`）、`growth`（`amount × mult`。全能力に足す前の伸び。半減・上限の前。pending と Ending の `joinGrowth` と同じ値）、`gains`（能力ごとに実際に足した量。半減と上限のあと）、`halved`（半減がかかった能力の識別子の配列）、`capped`（上限で切られた能力の識別子の配列）、`overallBefore`、`overallAfter` | 入団時の伸び（D-056）。`join` のときだけ（値が0でも出す） |
+| `routeDecided` | `from`（`'high' \| 'university'`）、`next`（`'university' \| 'workHigh' \| 'workUniv'`）、`overall`（判定に使った総合）、`threshold`（高校のときだけ。大学は null）、`reason`（M6：`'refused'` 指名を拒否した / `'undrafted'` 指名されずに進んだ） | 次の進路が決まった（進む先は自動） |
+| `gameEnded` | `ending`（`'joined' \| 'retired'`）、`saved`（joined なら true）、`route`（最後に受けたドラフトの種類）、`drafted`、`draftRank`（1〜6、null） | 1プレイが終わった。このあと `state.ending` が入り、入団なら `state.result` も入る |
 
 ```js
 // spin イベント
@@ -458,7 +518,7 @@ SchoolOffer = {
 | `regularChance(overall, schoolType, stage, config?)` | 0〜1（確定の学校は 1） | 進学先カードの目安 |
 | `scoutBreakdown(state, config?)` | ScoutBreakdown | ドラフト会議・プレイ画面の内訳表示 |
 | `draftChance(scoutTotal, draftKind, mode, config?)` | 0〜1 | 内訳表示の「指名確率の目安」 |
-| `toSavedPlayer(state, config?)` | SavedPlayer | `phase: 'result'` の state から保存データを作る（`state.result` と同じもの） |
+| `toSavedPlayer(state, config?)` | SavedPlayer または null | `phase: 'result'` の state から保存データを作る（`state.result` と同じもの）。引退（`state.ending.type === 'retired'`）と、まだ終わっていない state では null（M6、D-053） |
 | `kind` | `'real'` | 本物のエンジンの印（15節） |
 
 ```js
@@ -499,8 +559,8 @@ ScoutBreakdown = {
 | `gradeLabel(stage, year, config?)` | `'小1'`〜`'小6'`、`'中1'`〜`'中3'`、`'高1'`〜`'高3'`、`'大1'`〜`'大4'`、`'社会人1年目'`〜 | |
 | `abilityLabel(id, config?)` | 特殊能力の名前（`talent:power` → `'長打の才'`） | |
 | `abilityKind(id, config?)` | `'talent' \| 'rare' \| 'minus'` | |
-| `routeLabel(route, drafted, config?)` | `'高卒'`、`'大卒'`、`'高卒社会人'`、`'大卒社会人'`。`drafted` が false なら `'引退'`（16節の `draft.routeLabels`） | |
-| `draftRankLabel(rank)` | `'1位'`〜`'6位'`、`'育成'`、null なら `'指名なし'` | |
+| `routeLabel(route, drafted, config?)` | `'高卒'`、`'大卒'`、`'高卒社会人'`、`'大卒社会人'`。`drafted` が false なら `'引退'`（16節の `draft.routeLabels`。M6 では引退の結果カード用に残す） | |
+| `draftRankLabel(rank)` | `'1位'`〜`'6位'`、null なら `'指名なし'`（M6：育成はない。D-055） | |
 | `sortPlayers(players, by)` | 並べ替えた新しい配列。`by`：`'new'`（作成の新しい順）/ `'old'` / `'eval'`（評価の高い順）/ `'overall'`（総合の高い順） | 選手名鑑 |
 
 モード・段階・学校の種類・守備位置・成長型・役・大会の段の名前は、`Dopa.config` の各 `label` を UI が直接読む。
@@ -539,16 +599,17 @@ SavedPlayer = {
       regularYear: 1,                // レギュラーを取った学年。取れなければ null
       tiers: [2, 3, 4],              // 毎年の大会成績（段）。出ていない年は null。配列の長さはその段階の年数
       bestTier: 4,                   // -1〜4
-      draft: { kind: 'high', scout: 74.2, line: 71, drafted: true, rank: 2 } | null,  // ドラフトがあった段階だけ
+      draft: { kind: 'high', scout: 74.2, line: 71, drafted: true, rank: 2, decision: 'join' } | null,  // ドラフトがあった段階だけ。
+                                     // decision（M6）は 'join' | 'refuse' | 'continue'（保存されるのは入団した選手だけなので 'retire' はない）
     },
     // elementary から最後の段階まで
   ],
   // 結果
   mode: 'normal',
-  route: 'high',              // 最後に受けたドラフトの種類
-  drafted: true,
-  draftRank: 2,               // 1〜6、'development'、指名漏れは null
-  team: '…',                  // 指名した球団の名前。指名漏れは null
+  route: 'high',              // 最後に受けたドラフトの種類（＝入団したドラフト）
+  drafted: true,              // M6：保存されるのは入団した選手だけなので常に true（D-053）
+  draftRank: 2,               // 1〜6（M6：育成はない。D-055）
+  // team は M6 で廃止（D-057）
   draftAge: 18,               // 最後に受けたドラフトの年齢
   potentialAdjust: 8,         // 伸びしろ補正（下記）
   // つながり
@@ -558,8 +619,9 @@ SavedPlayer = {
 
 伸びしろ補正（`potentialAdjust`）：
 
-- 通常モードで作った選手：指名されたドラフトの種類で `config.teammates.potentialAdjust` の値（high +8、university +3、workHigh +3、workUniv 0）。指名されなかったら −5（D-001）
-- 接待・超接待で作った選手：常に 0（指名漏れの −5 も付けない。D-006、D-024）
+- 通常モードで作った選手：入団したドラフトの種類で `config.teammates.potentialAdjust` の値（high +8、university +3、workHigh +3、workUniv 0）。「指名されなかった −5」は M6 でなくなった（D-053：指名されなかった選手は保存しない）
+- 接待・超接待で作った選手：常に 0（D-006、D-024）
+- 能力・総合は入団時の伸び（D-056）を当てたあとの値。チームメイトの評価にもそのまま効く
 
 関数（すべて純粋。引数を書き換えない）：
 
@@ -568,7 +630,7 @@ SavedPlayer = {
 | `Dopa.save.emptyStore()` | Store | `{ v: 1, players: [] }` |
 | `Dopa.save.parse(text, config?)` | `{ store, ok, error, dropped }` | JSON の文字列を読む。`null`・空・壊れた JSON・`v` が違うときは `store` に空の Store、`ok: false`、`error` に理由（`'empty'`：null・空文字 / `'json'`：壊れた JSON / `'shape'`：Store の形でない / `'version'`：知らない版）。読めたら `ok: true`、`error: null`。形の正しくない選手（下の「選手の形の検査」）と、同じ `id` の2人目以降は捨て、捨てた人数を `dropped` に入れる（読めなかったときは 0） |
 | `Dopa.save.serialize(store)` | 文字列 | JSON にする |
-| `Dopa.save.addPlayer(store, player, config?)` | `{ store, overLimit, excess }` | 末尾に足す。同じ `id` があれば、その場所で置き換える（並びは変えない）。形の正しくない選手なら足さずに例外（`code: 'BAD_PLAYER'`）。`overLimit` は `players.length > config.save.maxPlayers`、`excess` は超えた人数。超えても足す（削除を促すのは UI。D-008） |
+| `Dopa.save.addPlayer(store, player, config?)` | `{ store, overLimit, excess }` | 末尾に足す。同じ `id` があれば、その場所で置き換える（並びは変えない）。形の正しくない選手なら足さずに例外（`code: 'BAD_PLAYER'`）。`overLimit` は `players.length > config.save.maxPlayers`、`excess` は超えた人数。超えても足す（削除を促すのは UI。D-008）。上限は `config.save.maxPlayers`＝20（M6、D-058） |
 | `Dopa.save.removePlayer(store, id)` | Store | その `id` の選手を除く |
 | `Dopa.save.findPlayer(store, id)` | SavedPlayer または null | |
 
@@ -579,6 +641,17 @@ SavedPlayer = {
 - `career`：段階の数（`config.timeline.stages` のキーの数）以内。各段階の `tiers` はその段階のスピン数以内
 - `abilities`：`config.abilities.maxCount`（5）以内（重なりを除く前の配列の長さで数える）
 - `teammates`：`config.teammates.maxCount`（3）以内
+- M6（D-053）：`drafted` が true で、`draftRank` が1〜6の整数（`'development'` は下の読み替えのあと）。`drafted: false` の選手は捨てる（`addPlayer` では `BAD_PLAYER`、`chooseTeammates` では `BAD_ACTION`）
+
+古い保存データの読み替え（M6。`parse` だけが行う。`addPlayer` は読み替えずに検査する）：M5 までに保存した選手は、版（`v: 1`、キー `dopadama.v1`）を変えずに次のように読む。
+
+| 古いデータ | 読み方 |
+| --- | --- |
+| 指名されなかった選手（`drafted: false`。D-001 で保存していた） | 捨てる（`dropped` に数える）。D-039 のとおり、UI は最初に上書きする前に元の文字列を `dopadama.v1.bak` に控えるので、データは失われない |
+| 育成で指名された選手（`draftRank: 'development'`、経歴の `draft.rank: 'development'`） | 6位として読む（`draftRank: 6`、`rank: 6`。D-055）。伸びしろ補正はそのまま |
+| 球団（`team`） | 無視する（読んだ選手からキーを除く。D-057） |
+| 経歴の `draft.decision` がない | 指名された段階は `'join'`、指名されなかった段階は `'continue'` と読む（M5 までは指名＝入団、指名漏れ＝次へ進む、だったため） |
+| 能力・総合 | そのまま（入団時の伸び〔D-056〕は足さない） |
 
 UI の受け持ち（T-302）：起動時に `localStorage.getItem(key)` を try/catch で読み、`parse` に渡す。保存は `serialize` して `setItem`（try/catch）。localStorage が使えないときは、メモリ上の Store で遊べるようにし、保存できないことを画面に出す。
 
@@ -599,9 +672,9 @@ UI の受け持ち（T-302）：起動時に `localStorage.getItem(key)` を try
 | `regular` | レギュラー発表 | 直前の events の `regularCheck`（と `poorLuck`、`zone`） | 高校の `chooseSchool` で `elite`（なければ `public`）を選んだ直後（下記） |
 | `play` | プレイ | 学年・所属・レギュラー、リール、能力一覧。直前の events の `spin` を止まった形で見せる | 2回目の `spin` を待つ状態（events は1回目の `spin` の結果） |
 | `tournament` | 大会 | `pending` の大会名。行動のあとは `tournament` イベント | 最初の `phase: 'tournament'`（小6） |
-| `draft` | ドラフト会議 | `pending.kind`、`scoutBreakdown`。行動のあとは `draft` イベント | 最初の `phase: 'draft'`（高校） |
-| `result` | 結果カード | `state.result`（SavedPlayer） | `phase: 'result'` まで進めた状態 |
-| `roster` | 選手名鑑 | 保存した選手の一覧、並べ替え、削除 | `players` に見本の選手 |
+| `draft` | ドラフト会議 | `pending.kind`、`scoutBreakdown`。行動のあとは `draft` イベント。M6：`phase: 'draftChoice'` のときは同じ画面の中で `pending.options` の選択のボタンを出す（新しい画面IDは作らない）。社会人のドラフトは選択なしで結果へ | 最初の `phase: 'draft'`（高校） |
+| `result` | 結果カード | 入団：`state.result`（SavedPlayer）。引退（M6）：`state.player`・`state.career`・`state.ending` と「保存されません」の旨 | `phase: 'result'` まで進めた、入団で終わった状態（下記） |
+| `roster` | 選手名鑑 | 保存した選手の一覧（20人まで。D-058）、並べ替え、削除 | `players` に見本の選手 |
 | `howto` | 遊び方 | 本文（接待・超接待は小粒になること、データ消去で保存が消えること） | なし |
 | `sim` | バランス検証（`?sim`） | `Dopa.sim.overview` の表 | なし（14節） |
 
@@ -616,10 +689,29 @@ UI の受け持ち（T-302）：起動時に `localStorage.getItem(key)` を try
 - 仮の状態は、`newGame({ seed, now: 0 })` から `Dopa.sim.autoAction`（14節、`policy: 'smart'`）で目的の局面まで進めて作る。選手は名前 `'ドパ太郎'`、守備位置は `config.player.positions` のキーの並びの `seed % 7` 番目、チームメイトなし
 - `regular` は、高校の進学先選びで `elite` を選んで（候補になければ `public`）進めた直後。どちらもレギュラーが確定しない学校なので、`regularCheck` に本当の判定が出る
 - 遊んでいる途中の `regular` の出し方（D-032）：`phase: 'spin'` で止まった `step` の events に、`regularCheck` があるとき、または貧乏校の大当たり年・外れ年（`poorLuck` の `luck` が `jackpot`・`bust`）があるときに、`play` の前に `regular` を出す。普通の年（`luck: 'normal'`）だけなら出さない。見せる順は「前の年のスピンの結果（`spin`、`abilityGained` など） → 年の始めの出来事（`yearStarted` 以降の `regularCheck`・`zone`・`poorLuck`）」
+- `result`（M6）：autoAction（smart は「指名なら入団、指名漏れなら進む」）で最後まで進め、入団で終わった状態を返す。引退で終わったら seed を1つずつずらして探す（最大 `config.sim.fixtureSearchMax` 回。見つからなければ最後の状態）。`players` 以外の見本の選手（`samplePlayers`）も、入団で終わった選手だけを集める（引退した seed は飛ばす）
 - 同じ seed なら毎回同じ状態になる（スクリーンショットが揺れない）
 - 知らない画面IDなら `{ state: null, events: [], players: [] }`
 
 UI は `?screen=X&seed=N` で開いたら、`Dopa.fixtures.forScreen(X, N)` の結果で画面 X を描く。そこから先の操作は、ふつうに `step` で続けてよい。
+
+M6 で dev-ui が足す見本（名前はこのとおり。状態は `step` と `Dopa.fixtures` で作り、規則は持たない）：
+
+| 見本 | 中身 |
+| --- | --- |
+| `draft:choice-pick` | 高校で指名され、`draftChoice`（入団する／指名を拒否して進む）で止まった状態 |
+| `draft:choice-miss` | 高校で指名されず、`draftChoice`（やめる／次の進路へ進む）で止まった状態 |
+| `draft:choice-univ` | 大学のドラフトのあとの `draftChoice`（指名・指名漏れのどちらでもよい） |
+| `draft:work-retire` | 社会人のドラフトで指名されず、選択なしで引退が決まった直後 |
+| `result:retired` | 引退で終わった結果カード（保存しない旨） |
+| `result:bonus` | 入団時の伸び（`draftBonus`）を見せている結果カード（または入団の直後） |
+| `roster:full` | 名鑑が20人を超えて削除を促している状態 |
+| `draft:choice-confirm`（T-602） | `draft:choice-miss` と同じ場面で、「やめる（引退）」を1回押した形（2回押しの確かめ。`ctx.armChoice: 'retire'`、見本は時間切れにしない） |
+| `draft:work-join`（T-602） | 社会人のドラフトで指名され、選択なしで入団が決まった直後 |
+| `result:refused`（T-602） | 高校で指名を拒否して進み、あとで入団した結果カード（経歴に「拒否」） |
+| `school:refused`（T-602） | 高校で指名を拒否したあとの進学先選び（`routeDecided` の `reason: 'refused'` の知らせ） |
+
+M6 で消した見本：`draft:development`（育成。D-055）、`draft:undrafted`・`draft:retired`（`draft:choice-miss`・`draft:work-retire` に置き換え）。消した見本の画像（`docs/qa/shots/`）も消す。`draft:fx-miss` は高校の指名漏れ（`draftChoice` で止まる場面）で撮る。
 
 ## 13. 画面の土台（`Dopa.ui`）と自己テスト（`?selftest`）の DOM の約束
 
@@ -639,7 +731,7 @@ UI は `?screen=X&seed=N` で開いたら、`Dopa.fixtures.forScreen(X, N)` の�
 | `Dopa.ui.fitProblems(root)` | 縦に1画面に収まっているかを調べ、問題の一覧（文字列の配列。空なら問題なし）を返す。検査のしかたは下の「縦の検査」 |
 | `Dopa.ui.nextStartSeed()` | タイトルの「はじめる」が `startNewGame` に渡す seed（T-309、D-043）。`?seed=N` で開いたページでは、呼ぶたびに N, N+1, N+2, … を返す（同じページの2回目以降は1つずつずらす。同じ seed だと同じ選手 id になり、2人目が1人目を置き換えるため）。`?seed` がなければ null（`startNewGame` がその場で乱数の seed を決める） |
 | `Dopa.ui.start()` | 起動。`src/ui/order.json` の最後の `boot.js` から呼ぶ |
-| `Dopa.ui.act(action, { stay, extra })` | 行動をエンジンの `step` に渡し、結果の局面の画面へ進む。`stay` に画面IDを渡すと、局面が変わってもその画面に残って結果を見せる（`extra` はそのときの ctx の追加分）。エンジンが例外を投げたら notice を出して `null` を返す（state は変えない）。`gameEnded` が出たら結果を名鑑に足して保存する（`ui.addPlayer`。下の「保存」） |
+| `Dopa.ui.act(action, { stay, extra })` | 行動をエンジンの `step` に渡し、結果の局面の画面へ進む。`stay` に画面IDを渡すと、局面が変わってもその画面に残って結果を見せる（`extra` はそのときの ctx の追加分）。エンジンが例外を投げたら notice を出して `null` を返す（state は変えない）。`gameEnded` が出たら結果を名鑑に足して保存する（`ui.addPlayer`。下の「保存」）。M6：足すのは `gameEnded` の `saved` が true（`state.result` がある）ときだけ。引退は足さない（D-053・D-054） |
 | `Dopa.ui.playFx.onResult(root, info)` | 演出（M4）の差し込み口。プレイ画面でスピンした直後の描画のあとに呼ぶ。`info` は `{ state, events, spin, best, next, signal, freeze }`。`signal` は AbortSignal の形（`aborted` と `'abort'` の知らせ。AbortController がなければ同じ形の代わり）で、`ui.playFx.skip()`（早送り）と画面を離れるときに中断される。中断されたら演出は残りをすぐに止めて終わりの見た目にし、Promise を解決する。`freeze` は見本が演出を途中の時刻で止めて撮るための名前（`ctx.fxFreeze`。なければ null）。Promise を返すと、終わる（解決・拒否のどちらでも）までタップを受け付けない。その間プレイ画面は `ui.screenBusy` にその Promise を置く（`freeze` があるときは置かない）。例外を投げても次のタップで回せる。T-401 から `src/ui/play-fx.js` がリールの演出を入れる |
 | `Dopa.ui.playFx.skip()` | 動いている演出（同時に1つだけ）を早送りする。残りのリールをすぐ止め、演出の Promise の解決を待たずにその場でタップを受け付ける状態に戻す（`ui.screenBusy` も外す）。止めたら true、演出がなければ false。長押しの早送り（T-404）と自己テストが使う（`play.js`） |
 | `Dopa.ui.playFx.running()` | 演出が動いているか（`play.js`） |
@@ -736,7 +828,7 @@ UI は `?screen=X&seed=N` で開いたら、`Dopa.fixtures.forScreen(X, N)` の�
 
 | 名前 | 中身 |
 | --- | --- |
-| `Dopa.ui.beats.start(section, beats, ctx, settle?)` | 演出を始め、後片付けの関数（`stop`）を返す（画面の `render` の戻り値にする。画面を離れると時計が止まり `ui.screenBusy` も外れる）。`beats` は `[{ name, at, tag, sound, level, fx, flash, vib, reveal, climax, fn }]`：`at` は始まりからのミリ秒、`sound`・`level` は `ui.sound.play`、`fx` は `ui.fx.celebrate` の名前（`fx` があれば `flash`・`vib`・`sound` は使わない）、`reveal` はその拍で `[data-fx-shown]` を付ける、`climax` は山場の拍、`fn` はその拍で呼ぶ見た目の処理。時刻 0 の拍はその場で当てる。最後の拍から `settle`（既定 `SETTLE`）ミリ秒で終わる。動きを減らす設定では時刻を `REDUCE` 倍にする。終わるまで `ui.screenBusy` にその Promise を置く。同時に動くのは1つだけ（新しく始めると前のものを止める）。`section` か `beats` がなければ null |
+| `Dopa.ui.beats.start(section, beats, ctx, settle?)` | 演出を始め、後片付けの関数（`stop`）を返す（画面の `render` の戻り値にする。画面を離れると時計が止まり `ui.screenBusy` も外れる）。`beats` は `[{ name, at, tag, sound, level, fx, flash, vib, reveal, climax, fn }]`：`at` は始まりからのミリ秒、`sound`・`level` は `ui.sound.play`、`fx` は `ui.fx.celebrate` の名前（`fx` があれば `flash`・`vib`・`sound` は使わない）、`reveal` はその拍で `[data-fx-shown]` を付ける、`climax` は山場の拍、`fn` はその拍で呼ぶ見た目の処理。時刻 0 の拍はその場で当てる。最後の拍から `settle`（既定 `SETTLE`）ミリ秒で終わる。動きを減らす設定では時刻を `REDUCE` 倍にする。終わるまで `ui.screenBusy` にその Promise を置く。同時に動くのは1つだけ（新しく始めると前のものを止める）。`section` か `beats` がなければ null。終わると `section` に `'fxend'` イベント（CustomEvent）を送る（時間で終わった・タップや長押しの早送り・`skip()` のどれでも。見本で止めたときと、途中で画面を離れたときは送らない。M6、D-059 の受け付け待ちが使う） |
 | `Dopa.ui.beats.skip()` | 動いている演出を早送りする（残りの拍をすぐ当てて終わりの見た目にする）。光・振動・音は出さない（D-050）。長押しの早送りと自己テストが使う。動いていない・見本で止めているときは false |
 | `Dopa.ui.beats.running()` | 演出が動いているか（見本で止めているときは false） |
 | `Dopa.ui.beats.mark(node, name, cls?)` | 要素に拍の印 `[data-fx-at=name]` を付け、`cls`（`'fx-gone fx-slam'` など）を class に足す。`node` を返す |
@@ -773,6 +865,7 @@ UI は `?screen=X&seed=N` で開いたら、`Dopa.fixtures.forScreen(X, N)` の�
 | --- | --- |
 | `Dopa.ui.hold.HOLD` | `{ ms: 350, slop: 10, swallowMs: 400 }`。`ms` 動かさずに押し続けると長押し、`slop` px を超えて動いたら長押しにしない、早送りしたあとに離したときの click を `swallowMs` の間捨てる（自己テストは `ms` を一時的に短くする） |
 | `Dopa.ui.hold.active()` | 長押しで早送りして印を出している間か |
+| `Dopa.ui.hold.releasedAt()` | 早送りした長押しを最後に離した時刻（`Date.now()`。なければ 0）。ドラフトの選択の受け付け待ち（D-059）は、演出の終わりとこの時刻の遅い方から数える（M6、T-606） |
 | `.hold-ff` | 長押しで早送りしている間、離すまで出す印「≫ 早送り」（`body` の直下、`position: fixed`、`aria-hidden`、タップを止めない） |
 
 - `window` に capture で `pointerdown`・`pointermove`・`pointerup`・`pointercancel`・`scroll`・`click`・`contextmenu` を聞く
@@ -790,6 +883,44 @@ UI は `?screen=X&seed=N` で開いたら、`Dopa.fixtures.forScreen(X, N)` の�
 | `Dopa.ui.fxRestore(root, screen, ctx, kind, before?)` | 本当の設定で描き直して早送りし（`before` があれば描き直した直後に呼ぶ）、止まる動きと早送りで出た光・帯が落ち着いてから消す。Promise を返す（スクリーンショットは自己テストのあと） |
 
 自己テストの項目：「画面の演出（T-403：引っ張り・早送り・後片付け）」（`selftest-beats.js`）、「長押しの早送り（T-404）」（`hold.js`）、「動きを減らす設定で演出が短い（T-404）」（`selftest-motion.js`）。プレイ画面のリールの自己テスト（`play-fx.js`）は、回っている間の結果の隠し方を CSS が当たった見た目（`getComputedStyle`）で確かめ、D-046・D-049 の値も確かめる。
+
+### ドラフトのあとの選択と結果カード（M6、T-602・T-606）
+
+ドラフトのあとの選択（D-054）は `draft` 画面の中に出す（`src/ui/screens/draft.js`）。選択肢は `pending.options`、進む先は `pending.nextRoute`、入団時の伸びは `draftBonus` の値をそのまま見せる。規則は持たない。
+
+**ボタン**：並びは `pending.options` のとおり。主ボタン（`[data-primary]`）は確かめの要らない方（指名なら「入団する」、指名漏れなら「〇〇へ進む」）。拒否（「指名を拒否して〇〇へ進む」）とやめる（「やめる（引退）」）は2回押しで、主ボタンにしない。説明の行（`.dr__opts`）に、入団の伸びの目安「全能力 +N（目安）」（N は `ui.gainText(pending.joinGrowth)`。なければ `joinBonus`。D-059）、進む先、引退は名鑑に残らない旨を出す。社会人のドラフト（選択なし）は「入団決定」か「現役引退」を出し、主ボタンは「結果カードへ」。
+
+| 目印 | 意味 |
+| --- | --- |
+| `section.dr[data-step]` | `'summary'`（段階のまとめ）／`'before'`（指名の前）／`'after'`（指名のあと、選択なし：社会人）／`'choice'`（指名のあと、選択あり：高校・大学） |
+| `section.dr[data-drafted][data-kind]` | 指名されたか（`'1'`／`'0'`）、ドラフトの種類 |
+| `button[data-choice]` | 選択のボタン。値は `pending.options` の識別子（`join`・`refuse`・`retire`・`continue`）。押すと `ui.act({ type: 'decideDraft', choice })` |
+| `[data-confirm]` | 2回押しのボタン（`refuse`・`retire`） |
+| `[data-armed]` | 2回押しの1回目を押した形（`.btn--danger` で赤く、文字は「もう一度押すと指名を拒否します」「もう一度押すと引退します」）。`GUARD.armMs` で元の形に戻る |
+| `[data-locked]` | 受け付け待ちの間（`aria-disabled="true"` も付けて薄くする）。主ボタン以外は、選択の拍で出たときから演出が終わるまでも付く |
+| `section.result[data-ending]` | 結果カードの終わり方 `'joined'`／`'retired'`。`[data-drafted]`（`'1'`／`'0'`）、`[data-saved]`（入団して名鑑に入り、この端末に書けていれば `'1'`。引退は常に `'0'`） |
+| `.rbonus` | 入団の結果カードの、入団時の伸び（`draftBonus`）の帯（`role="status"`、`[data-rank]`）。「N位指名で入団」「全能力 +`ui.gainText(growth)`」「総合 前 → 後」、半減・上限がかかったら注記 |
+
+**演出の拍**：ドラフトの演出（`ui.beats`）は `open` → `s1`…（順位のリールを送る）→ `hold` →（指名）`pick`／（指名漏れ）`miss`・`next` →（選択のある場面だけ）`choice`。選択のボタンのうち主ボタン以外と説明の行は、`choice` の拍まで出さない（`fx-gone`。結果を先に見せない）。主ボタンは演出の間「早送り」。指名漏れのリールは最後の段（6位指名）まで送ってから溜める（D-059 で、そのままにして実機確認 D-30 に回した）。
+
+**押し間違い対策**（D-059、`Dopa.ui.choiceGuard`）：
+
+| 名前 | 中身 |
+| --- | --- |
+| `Dopa.ui.choiceGuard.GUARD` | `{ lockMs: 400, gapMs: 300, armMs: 4000, pollMs: 100 }`。`lockMs` 選択のボタンが押せるようになってから（演出の終わり〔`'fxend'`〕と、早送りの長押しを離した時刻〔`ui.hold.releasedAt()`〕の遅い方から）押下を受け付けない間。早送りの長押しを押している間も受け付けない（`pollMs` ごとに見直す）。`gapMs` 2回押しの1回目から2回目を受け付けるまでの最低の間。`armMs` 2回押しの1回目から元の形に戻すまで。自己テストと eval は一時的に変えて試す |
+| `Dopa.ui.choiceGuard.release()` | いまの画面の受け付け待ちをすぐ解く（自己テストと画面の通しの操作が使う。本物の操作では呼ばない）。選択の画面でなければ false |
+| `Dopa.ui.choiceGuard.locked()` | いまの画面の選択のボタンが押下を受け付けない状態か |
+
+**画面の土台に足したもの**：
+
+| 名前 | 中身 |
+| --- | --- |
+| `Dopa.ui.gainText(v)` | 伸びの量の表示。小数1桁に丸め、末尾の `.0` は付けない（`String(Math.round(v * 10) / 10)`）。選択の画面の目安と結果カードの伸びの帯が同じ丸めを使う |
+| `Dopa.ui.screenSettle` | 短い間だけ見た目が変わっている途中（選択のボタンの受け付け待ちなど）なら、落ち着くと解決する Promise を置く。なければ null。自己テストは全部終わったあと、結果を書く前にこれを最大2秒待つ（スクリーンショットを落ち着いた見た目で撮る） |
+| `Dopa.ui.findScene(params, opts)` | 見本の場面さがし（`src/ui/scene.js`）。seed から順に `Dopa.sim.autoAction` で1プレイを進め、`opts.match(prev, r, action)` が true の step を返す（`{ prev, state, events, action, seed }`、なければ null）。`opts.play`（autoAction の opts）、`opts.position`、`opts.teammatesFor(seed)`、`opts.seeds`（何人分さがすか）、`opts.override(state, action)`（M6：自動の行動を差し替える。返した行動を使い、null ならそのまま。ドラフトのあとに拒否する見本などに使う） |
+| `Dopa.ui.selftestBannedWords(root)` | 画面（`root`、省くと `#app`）の文字に出てはいけない言葉（「育成」「球団」。D-055・D-057）のうち、出ているものの配列。自己テスト「全画面へ進める」とドラフトの選択の自己テストが使う |
+
+**自己テストの項目**（`src/ui/selftest-draft.js`）：「ドラフトのあとの選択（4通り・2回押し・引退は保存しない）」「ドラフトの選択の押し間違い対策（D-059）」「名鑑の上限は20人」（この3つはタイトルで動く。場面は `ui.findScene` で作り、終わったら `ui.game`・名鑑・書き込み先・保存の状態を元に戻す）、「球団・育成の文字がない」（全画面）。
 
 ### 保存（`localStorage`、T-302・T-303）
 
@@ -842,7 +973,7 @@ UI は `?screen=X&seed=N` で開いたら、`Dopa.fixtures.forScreen(X, N)` の�
 
 | 名前 | 中身 |
 | --- | --- |
-| `Dopa.ui.selftestPlay(opts)` | 自己テスト用。タイトルから画面のボタンだけを押して、1プレイを結果カードまで進める。`opts.name`（選手作成で入れる名前）、`opts.pickTeammates(root)`（チームメイト選択で押す。なければ先頭の1枚）、`opts.onStep()`（画面が変わるたびに呼ぶ）。戻り値 `{ ok, clicks, error }`。タイトルの「はじめる」は `ui.nextStartSeed()` を使う（`?seed=N` なら呼ぶたびに N, N+1, …。T-309、D-043） |
+| `Dopa.ui.selftestPlay(opts)` | 自己テスト用。タイトルから画面のボタンだけを押して、1プレイを結果カードまで進める。`opts.name`（選手作成で入れる名前）、`opts.pickTeammates(root)`（チームメイト選択で押す。なければ先頭の1枚）、`opts.onStep()`（画面が変わるたびに呼ぶ）、`opts.join`（M6：入団で終わるまで新しい1プレイで遊び直す。引退は保存されないため。最大40回）。ドラフトのあとの選択も主ボタン（指名なら「入団する」、指名漏れなら「〇〇へ進む」）を押し、押す前に `ui.choiceGuard.release()` で受け付け待ちを解く。戻り値 `{ ok, clicks, error, tries }`（`tries` は遊んだ回数）。タイトルの「はじめる」は `ui.nextStartSeed()` を使う（`?seed=N` なら呼ぶたびに N, N+1, …。T-309、D-043） |
 | `Dopa.ui.selftestClick(selector)` | 自己テスト用。`#app` の中で selector に最初に当たる要素を押す。押せたら true（ない・無効なら false） |
 | `Dopa.ui.screenBusy` | 画面が分けて計算している途中、または演出の途中なら、終わると解決する Promise を置く（`?sim`／`sim` 画面の計算と、プレイ画面の演出〔T-401。見本で演出を止めているときは置かない〕）。自己テストは描いたあと、これが解決するのを最大8秒待ってから測る。画面は終わったとき・早送りしたとき・離れたときに null に戻す |
 
@@ -854,8 +985,8 @@ UI は `?screen=X&seed=N` で開いたら、`Dopa.fixtures.forScreen(X, N)` の�
 
 | 関数 | 戻り値 | 中身 |
 | --- | --- | --- |
-| `Dopa.sim.autoAction(state, opts, config?)` | action | いまの `pending` に対する自動の行動。`opts.policy`：`'smart'`（進学先を `config.sim.schoolChoice` で選ぶ）/ `'random'`。`opts.forcedSchools`（例 `{ high: 'elite' }`、候補になければ smart で選ぶ）。モードは `opts.mode`、チームメイトは `opts.teammates`（SavedPlayer[]、既定は空） |
-| `Dopa.sim.playOne(opts, config?)` | `{ state, saved }` | `newGame({ seed: opts.seed, now: 0, teammateBonus: opts.teammateBonus })` から `autoAction` で最後まで進める。`saved` は SavedPlayer |
+| `Dopa.sim.autoAction(state, opts, config?)` | action | いまの `pending` に対する自動の行動。`opts.policy`：`'smart'`（進学先を `config.sim.schoolChoice` で選ぶ）/ `'random'`。`opts.forcedSchools`（例 `{ high: 'elite' }`、候補になければ smart で選ぶ）。モードは `opts.mode`、チームメイトは `opts.teammates`（SavedPlayer[]、既定は空）。`decideDraft`（M6、D-054）：smart は「指名なら `join`、指名漏れなら `continue`」（指名率などの不変条件の測り方を M5 までと同じにする）。random は `pending.options` から1つを選ぶ（通しプレイで4つの選択をすべて通すため。乱数の取り方は random の進学先選びと同じ） |
+| `Dopa.sim.playOne(opts, config?)` | `{ state, saved }` | `newGame({ seed: opts.seed, now: 0, teammateBonus: opts.teammateBonus })` から `autoAction` で最後まで進める。`saved` は SavedPlayer、引退なら null（M6。集計は `state.ending` と `state.player` から行う） |
 | `Dopa.sim.run(opts, config?)` | SimReport | `opts`：`n`（人数）、`seed`（先頭の seed。i 人目は seed + i）、`mode`、`teammateBonus`、`policy`、`forcedSchools` |
 | `Dopa.sim.overview(opts, config?)` | `{ rows: SimReport[] }` | 3モード × チームメイトボーナス 0・0.09・0.15 の9行。`opts`：`n`、`seed` |
 | `Dopa.sim.runJob(opts, config?)` | Job | `run` を分けて進める形（T-109）。`opts` は `run` と同じ。`job.result()` は SimReport |
@@ -891,9 +1022,9 @@ SimReport = {
     university: { count, rate, meanOverall, meanEval },
     workHigh:   { count, rate, meanOverall, meanEval },
     workUniv:   { count, rate, meanOverall, meanEval },
-    undrafted:  { count, rate, meanOverall, meanEval },
+    undrafted:  { count, rate, meanOverall, meanEval },   // M6：引退した人（保存しないので meanEval は null）
   },
-  finalOverall: { mean, p50, p99, max },   // 最終総合
+  finalOverall: { mean, p50, p99, max },   // 最終総合（M6：入団した人は入団時の伸び〔D-056〕のあと）
   extra: { ... },                          // 不変条件の判定に使う集計（下の表。T-109）
 }
 ```
@@ -936,7 +1067,12 @@ M1 の各タスクで dev-engine が足す。名前はこのとおりにする�
 | `schools.types.<type>.stars` | `{ regular, growth, tournament, scout }`。値は下の表 | T-103 |
 | `schools.namePool` | 学校の架空の名前を作る材料（形は dev-engine が決める）。小学のチームの名前も含む | T-103 |
 | `tournament.names` | 段階ごとの `{ local, national }` の架空の大会名 | T-104 |
-| `draft.teams` | 架空の12球団の名前の配列（D-003） | T-105 |
+| ~~`draft.teams`~~ | M6 で削除（D-057：球団名は出さない）。`draft.developmentLabel` も削除（D-055：育成はない） | T-105、T-601 |
+| `draft.joinBonusByRank` | 入団時の伸び（D-056、暫定）。順位1〜6の順に `[3, 2, 2, 1, 1, 1]`（添字は rank − 1）。参照モードは全部0 | T-601 |
+| `draft.rankTiers` | M6：差が最後の行（−3）未満でも6位（D-055）。形は dev-engine が決める | T-601 |
+| `teammates.potentialAdjust.undrafted` | M6 で削除（D-053） | T-601 |
+| `save.maxPlayers` | 20（D-058。M5 までは200） | T-601 |
+| `sim.fixtureSearchMax` | `Dopa.fixtures` が入団で終わる seed を探す最大の回数（12節。値は dev-engine が決める） | T-601 |
 | `draft.routeLabels` | `{ high: '高卒', university: '大卒', workHigh: '高卒社会人', workUniv: '大卒社会人', undrafted: '引退' }` | T-105 |
 | `sim.browser` | `{ defaultN: 1000, screenN: 200, stepN: 200 }`。`defaultN` は `?sim`、`screenN` は `?screen=sim` の1行あたりの人数、`stepN` は `overviewJob` の `step(n)` に1回で渡す人数の目安（T-108 で先に追加し、T-109 で既定を2000から1000に下げて `stepN` を足した） | T-108、T-109 |
 | `timeline.gradeLabels` | 段階ごとの `{ prefix, suffix }`。10節 `gradeLabel` が `prefix + 学年 + suffix`（'小1'、'社会人1年目'）を作る | T-108 |
@@ -988,3 +1124,5 @@ M1 の各タスクで dev-engine が足す。名前はこのとおりにする�
 | 2026-12-05 | 13節：T-406・T-401・T-402。保存：localStorage を使わない条件に `seed`（D-043）、`isSeedOnly`、`closeStore(reason)`、`saveStatus.reason` の `'seed'`、`saveStatus.backupOld` と知らせの文、`isPersisted` は `reason: 'seed'` で false、控えの手順の 2 で `backupOld`、設定 `prefKeyOf`・`prefStorage`・`readPref`・`writePref`（キー `dopadama.v1.sound`）。画面の土台：`playFx.onResult` の info に `signal`・`freeze`、`playFx.skip`・`running`・`TIMING`・`timeline`・`freezeTime`・`landingEffect`・`zoneEvent`、演出中の `ui.screenBusy`。新設「演出（M4）」：目印 `.play[data-fx][data-fx-hold][data-fx-frozen][data-zone-status][data-zone-fx]`、`.reel[data-fx][data-fx-level]`、`.reel__roll`、`.pstat[data-fx]`、`.zone-banner[data-zone-banner]`、`.fx-flash[data-fx-flash][data-held][data-soft]`、`button.sound-toggle`、見本 `play:fx-*` と `ctx.fxFreeze`、`ui.fx`（flash・vibrate・celebrate・clear・reduced・BIG）、`ui.sound`（NAMES・unlock・play・muted・setMuted・toggleButton・ready・reset） | PM |
 | 2026-12-05 | 14節：`stage2Plan` の `opts.nI9`（I9 の行は `max(nBig, nI9)` 人）、`tools/sim.mjs` の `--n-i9`。16節：`sim.cli.stage2.nI9: 500000`、★の決め方の規則と急成長新設の★を 3/2/1/2 から 3/3/2/2 に、`configPatches.reference` に D-045 の戻し（指名ライン 71/68/75/79、接待・超接待の補正 −10/−16、新設の練習1.2倍、新設の大会の確率、外れ年0.6倍）（T-501、D-045、D-047） | PM |
 | 2026-12-06 | 13節：T-403・T-404。画面の土台に `playFx.ZONE_BANNER_MS`。演出（M4）：`.pstat[data-fx="wait"]` の間は伸びる前の値（D-046）、`.phud__overall` は全リールが止まるまで伸びる前の総合（D-049）。新設「画面の演出（M4、T-403・T-404）」：`ui.beats`（start・skip・running・mark・until・reel・reelTo・fromMarks・summary・REDUCE・SETTLE）、目印 `section[data-beats][data-fx][data-fx-beat][data-fx-shown][data-fx-frozen]`・`[data-fx-at]`・`[data-fx-on]`・`.fx-gone`・`.fx-lit`・`.fx-slam`／`.fx-fade`／`.fx-droop`・`[data-fx-until]`・`[data-primary][data-fx-skip]`、演出中の主ボタンは「早送り」でタップは早送り、`climax` の光・振動・音はタップでは出し `skip()` では出さない（D-050）、見本13個、長押しの早送り `ui.hold`（HOLD 350ms・10px・400ms、`.hold-ff`）、動きを減らす設定と `ui.forceMotion`・`ui.fxKind`・`ui.fxRestore`、自己テストの項目 | PM |
+| 2026-12-06 | M6（D-053〜D-058、ユーザーの返事の反映）。4節：State に `ending`（Ending：`type` 'joined'・'retired'、`saved`、`stage`、`route`、`drafted`、`draftRank`、`draftAge`、`joinBonus`、`overall`、`refused`）。`result` は入団したときだけ SavedPlayer、引退は null。DraftResult から `team` を削除し `decision` を追加、`rank` は1〜6か null（育成なし）。5節：行動 `decideDraft`（`choice`：'join'・'refuse'・'retire'・'continue'）。6節：局面 `draftChoice`（pending `decideDraft`：`kind`・`drafted`・`rank`・`options`・`nextRoute`・`overall`・`threshold`・`joinBonus`）、流れの図。7節：ドラフトのあとの選択の流れ、入団時の伸び、社会人は自動、乱数の順番（球団の抽選をなくし、次の段階の候補は `decideDraft` で引く）、events の例。8節：`draftDecision`・`draftBonus` を追加、`draft` から `team` を削除、`routeDecided` に `reason`、`gameEnded` に `ending`・`saved`（`draftRank` から育成を削除）。9節：`toSavedPlayer` は引退で null。10節：`draftRankLabel` から育成を削除、`routeLabel` の「引退」は結果カード用に残す。11節：SavedPlayer は入団した選手だけ（`drafted` は常に true、`team` 削除、経歴の `draft.decision`）、伸びしろ補正の −5 を削除、形の検査に `drafted`・`draftRank`、古い保存データの読み替え、上限20。12節：`draft` 画面で選択を出す（新しい画面IDは作らない）、`result` の仮の状態は入団で終わったもの、見本の選手は入団した選手だけ、M6 の見本7個。13節：`ui.act` は `saved` のときだけ名鑑に足す。14節：`autoAction` の `decideDraft`（smart は指名なら入団・指名漏れなら進む、random は options から）、`playOne` の `saved` は引退で null、`undrafted.meanEval` は null。16節：`draft.teams`・`developmentLabel`・`potentialAdjust.undrafted` を削除、`draft.joinBonusByRank`・`sim.fixtureSearchMax` を追加、`save.maxPlayers` 20。名前と形は PM が決めた（dev-engine・dev-ui は T-601・T-602 で実装し、合わない点があれば PM に相談） | PM |
+| 2026-12-06 | M6 の仕上げ（T-604。T-605・T-606 と D-056 の訂正・D-059 の反映）。4節：Ending に `joinGrowth`（モードの補正のあと、半減・上限の前。引退は null）、`joinBonus` は「モードの補正・半減・上限の前」。6節：draftChoice の pending に `joinGrowth`（画面の目安はこれ）。7節：入団時の伸びは「モードの成長の補正はかける。チームメイトと成長型はかけない」に直す（PO の決定。D-056 の文も直した）。8節：`draftBonus` に `mult`（モードの成長の補正）・`growth`（`amount × mult`）。12節：見本の追加（`draft:choice-confirm`・`draft:work-join`・`result:refused`・`school:refused`）と削除（`draft:development`・`draft:undrafted`・`draft:retired`）。13節：`ui.beats.start` は終わると `section` に `'fxend'` を送る、`ui.hold.releasedAt()`、`selftestPlay` の `opts.join` と戻り値の `tries`、新設「ドラフトのあとの選択と結果カード（M6、T-602・T-606）」：目印 `section.dr[data-step]`・`button[data-choice]`・`[data-confirm]`・`[data-armed]`・`[data-locked]`・`section.result[data-ending][data-drafted][data-saved]`・`.rbonus`、主ボタンは確かめの要らない方、演出の拍（`choice` など）、`ui.choiceGuard`（`GUARD`・`release`・`locked`。D-059）、`ui.gainText`・`ui.screenSettle`・`ui.findScene`（`opts.override`）・`ui.selftestBannedWords`、自己テストの項目 | PM |
