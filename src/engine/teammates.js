@@ -4,7 +4,7 @@
 //         バランス設計 ＞ 社会人ルートが有利になりすぎない仕掛け（伸びしろ補正）
 // docs/api.md 4節（state.teammates、TeammateEntry、teammateBonus）、5節（chooseTeammates）、
 //   8節（teammatesJoined、abilityGained の source: 'inherit' と from）、9節（teammateEval、teammateBonusTotal）
-// 決定：D-001（社会人でも指名されなかった選手もチームメイトにできる。補正 −5）、D-006・D-024（接待・超接待の
+// 決定：D-053（チームメイトにできるのは入団した選手だけ。補正 −5 はない）、D-006・D-024（接待・超接待の
 //   選手は伸びしろ補正なし）、D-020（頼れる先輩の +2% も上限15%に含める）、D-022（ランクは切り捨てた値で決める）、
 //   D-026（継承は節目の最後。ドラフトの前）
 //
@@ -20,7 +20,8 @@
 //   - 候補 = チームメイトの特殊能力のうち、マイナス以外・知っている識別子・自分がまだ持っていないもの。
 //     「〇〇の才」は自分の区分（野手 / 投手）の能力のものだけ
 //   - 候補がなければ抽選しない（乱数も引かない）
-//   - 継承率 = inherit.baseProb + 同じポジションなら samePositionAdd + 高卒で指名されていれば highSchoolDraftedAdd
+//   - 継承率 = inherit.baseProb + 同じポジションなら samePositionAdd + 高卒で入団していれば highSchoolDraftedAdd
+//     （高卒で入団＝入団したドラフト〔route〕が高校。高校で指名を拒否してあとで入団した選手は高卒扱いにしない）
 //   - 当たったら、候補から等確率で1つ（チームメイトの特殊能力の並び順の中から pick）
 //   - 自分が5つ持っていたら abilityMissed（reason: 'full'）。その場合は受け継いだことにならない（inherited は null のまま）
 //   乱数を引く順番：チームメイトの並び順に、当たりの判定（float 1つ）→（当たれば）どれか（float 1つ）
@@ -98,7 +99,8 @@
     return capTotal((savedPlayers || []).map((s) => evalOf(s, C).bonus), C);
   }
 
-  // そのチームメイトが高卒で指名されたか（継承率の上乗せ）
+  // そのチームメイトが高卒で入団したか（継承率の上乗せ）。route は入団したドラフトの種類なので、
+  // 高校で指名を拒否して大学・社会人で入団した選手は当たらない（経歴の高校の draft.drafted は見ない）
   function isHighSchoolDrafted(saved) {
     return saved.drafted === true && saved.route === 'high';
   }

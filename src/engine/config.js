@@ -329,17 +329,16 @@
       inherit: {
         baseProb: 0.15,
         samePositionAdd: 0.10, // 自分と同じポジション
-        highSchoolDraftedAdd: 0.05, // そのチームメイトが高卒で指名されている
+        highSchoolDraftedAdd: 0.05, // そのチームメイトが高卒で入団している（拒否してあとで入団した選手は高卒扱いにしない）
         maxPerTeammate: 1, // 1人から受け継ぐのは1プレイに1つまで
       },
-      // 伸びしろ補正の表（キーは指名されたドラフト。undrafted は指名されなかった）
-      // 評価ランク = 総合 + 伸びしろ補正
+      // 企画書：バランス設計 ＞ 社会人ルートが有利になりすぎない仕掛け（伸びしろ補正の表）。キーは入団したドラフト。
+      // 評価ランク = 総合 + 伸びしろ補正。D-053：指名されなかった選手は保存しないので「指名されなかった −5」はない
       potentialAdjust: {
         high: 8, // 高卒（18歳）
         university: 3, // 大卒（22歳）
         workHigh: 3, // 高卒社会人（21歳）
         workUniv: 0, // 大卒社会人（24歳）
-        undrafted: -5, // 指名されなかった（D-001）
       },
       // 企画書：チームメイト ＞ 接待・超接待で作った選手（D-006）
       // 伸びしろ補正が付くのはこのモードで作った選手だけ（それ以外は補正0）
@@ -519,7 +518,7 @@
     // 企画書：進路とドラフト ＞ 指名ライン（通常モード、仮の値）の表、フローチャート
     // =====================================================================
     draft: {
-      // 高3の夏に指名漏れ：総合がこれ以上なら大学、未満なら社会人（高卒）
+      // 高校ドラフトのあとに進む（指名漏れ・指名を拒否）：ドラフトのときの総合がこれ以上なら大学、未満なら社会人（高卒）（D-030、D-054）
       universityThreshold: 50,
       // 指名ライン（スカウト評価）。モードの draftLineShift を足す
       // T-501：企画書の仮の値 71・68・75・79 から引き上げた（全機能で通常・チームメイトなしの指名率を
@@ -527,47 +526,40 @@
       lines: { high: 77, workHigh: 73, university: 81, workUniv: 86 },
       // 指名時の年齢
       ages: { high: 18, workHigh: 21, university: 22, workUniv: 24 },
-      // 高校ドラフトで指名漏れ：総合が universityThreshold 以上なら atOrAbove、未満なら below の段階へ（T-105）
+      // 高校ドラフトのあとに進む：総合が universityThreshold 以上なら atOrAbove、未満なら below の段階へ（T-105）
       routeByOverall: { high: { atOrAbove: 'university', below: 'workHigh' } },
-      // 総合で分かれないドラフトの指名漏れの行き先。大学ドラフトで指名漏れなら社会人（大卒）。
-      // 社会人ドラフトで指名漏れなら引退（null）。high は routeByOverall で決まるので null
+      // 総合で分かれないドラフトのあとの行き先（指名漏れで進む・指名を拒否して進む。D-054）。大学ドラフトのあとは社会人（大卒）。
+      // 社会人ドラフトは最後（null：選択なし、指名漏れなら引退。D-053）。high は routeByOverall で決まるので null
       nextStageIfUndrafted: { high: null, university: 'workUniv', workHigh: null, workUniv: null },
       // 指名確率 = 1 / (1 + exp(−(スカウト評価 − ライン) / logisticScale))
       // 企画書：ちょうどで50%、+5で約90%、−5で約10%。
       // 2.5 で +5 → 88.1%、−5 → 11.9%（参照シミュレーションと同じ）
       logisticScale: 2.5,
-      // D-002：指名順位は「スカウト評価 − 指名ライン」で決める。上から順に見て minMargin 以上ならその順位。
-      // どれにも当たらなければ育成（developmentLabel）
+      // 企画書：進路とドラフト ＞ 指名ライン（指名順位の表）。D-002・D-055：指名順位は「スカウト評価 − 指名ライン」で決める。
+      // 上から順に見て minMargin 以上ならその順位。minMargin が null の行は「それ未満すべて」（D-055：育成はなく、
+      // −3 未満でも6位）
       rankTiers: [
         { minMargin: 8, rank: 1 },
         { minMargin: 5, rank: 2 },
         { minMargin: 3, rank: 3 },
         { minMargin: 1, rank: 4 },
         { minMargin: -1, rank: 5 },
-        { minMargin: -3, rank: 6 },
+        { minMargin: null, rank: 6 },
       ],
-      developmentLabel: '育成',
       // 指名順位の表示（docs/api.md 10節 draftRankLabel）：数の順位は rank + rankSuffix、指名漏れは noRankLabel（T-108）
       rankSuffix: '位',
       noRankLabel: '指名なし',
-      // D-003：架空の12球団（docs/api.md 16節）。実在の球団名（現在・過去・独立リーグ・海外）や既存作品の
-      // 球団名と重ならないように、架空の地名と、球団の愛称に使われにくい語を組み合わせた。
-      // 指名されたら等確率で1つ選ぶ（DraftResult.team の index はこの配列の番号）
-      teams: [
-        'ドパ港ジャックポッツ',
-        '潮凪リールズ',
-        '霧ヶ丘ランタンズ',
-        '翠ヶ浜アンカーズ',
-        '風見原ウィンドミルズ',
-        '月影オーロラズ',
-        '銀杏台アコーンズ',
-        '雲井サンダーヘッズ',
-        '鈴鳴チャイムズ',
-        '朱鷺野ルビーズ',
-        '白峰スノーキャップス',
-        '灯台岬ビーコンズ',
-      ],
-      // ルート（指名されたドラフトの種類）の表示名。undrafted は指名されずに引退（docs/api.md 10節 routeLabel、16節）
+      // D-057：球団名は出さない（D-003 の架空の12球団 teams は M6 で削除）
+      // 企画書：進路とドラフト ＞ 指名されたときの伸び（表。D-056、仮の値）。入団したときに全能力に足す量。
+      // 添字は rank − 1（1位 +3、2位・3位 +2、4〜6位 +1）。80以上の半減（伸ばす前の値で判定。伸びしろ無限は半減しない）、
+      // モードの成長の補正（modes.*.growthMult。大会の伸びと同じ扱い。PO の決定）、モードの上限をかける。
+      // チームメイト・成長型の倍率はかけない。拒否したら伸びない。参照モードは全部0
+      joinBonusByRank: [3, 2, 2, 1, 1, 1],
+      // 企画書：進路とドラフト ＞ ドラフトのあとの選択（表。D-054）。高校・大学のドラフトのあとの選択肢（この並びで画面に出す）。
+      // drafted は指名されたとき（入団する / 指名を拒否して進む）、undrafted は指名されなかったとき（やめる / 進む）。
+      // 次の段階がないドラフト（社会人）は選択なしで、指名なら join、指名漏れなら retire と同じ流れ
+      choices: { drafted: ['join', 'refuse'], undrafted: ['retire', 'continue'] },
+      // ルート（入団したドラフトの種類）の表示名。undrafted は引退（結果カード用。docs/api.md 10節 routeLabel、16節）
       routeLabels: { high: '高卒', university: '大卒', workHigh: '高卒社会人', workUniv: '大卒社会人', undrafted: '引退' },
     },
 
@@ -590,7 +582,7 @@
     // =====================================================================
     save: {
       storageKey: 'dopadama.v1',
-      maxPlayers: 200, // D-008：超えたら古い順に削除を促す（超えても保存はする）
+      maxPlayers: 20, // D-058（D-008 の200人から変更）：超えたら古い順に削除を促す（超えても保存はする）
       storeVersion: 1, // Store.v（保存データ全体の形の版）。違う版は読まない
       playerVersion: 1, // SavedPlayer.v（選手1人の形の版）。違う版の選手は捨てる
       statDecimals: 2, // 保存する能力・総合・スカウト評価は小数第2位に丸める
@@ -609,6 +601,9 @@
       autoPosition: null,
       // Dopa.fixtures.forScreen の teammates・roster で返す見本の選手の数（docs/api.md 12節）（T-108）
       fixtureSampleCount: 6,
+      // Dopa.fixtures が「入団で終わる」seed を探す最大の回数（docs/api.md 12節。M6：引退で終わったら seed を1つずつずらす。
+      // 通常モード・チームメイトなしの指名率は約36%なので、50回で見つからない確率は 0.64^50 ≒ 2e-10）
+      fixtureSearchMax: 50,
       // 見本の選手（Dopa.fixtures.samplePlayers）の名前。i 人目は sampleNames[i % 個数]（D-032：架空の名前でばらけさせる。T-109）。
       // 実在の人物や既存作品の登場人物と重ならない、ゲームの言葉からの造語（8文字以内）
       sampleNames: [
@@ -711,7 +706,8 @@
       clampTournamentFromYear: false,
     },
     tournament: { dist: { rising: [0.50, 0.32, 0.14, 0.03, 0.01] } },
-    draft: { lines: { high: 71, workHigh: 68, university: 75, workUniv: 79 } },
+    // D-056：入団時の伸びは参照シミュレーションにないので0（段階1は伸びなしで比べる）
+    draft: { lines: { high: 71, workHigh: 68, university: 75, workUniv: 79 }, joinBonusByRank: [0, 0, 0, 0, 0, 0] },
     modes: { easy: { draftLineShift: -10 }, veryEasy: { draftLineShift: -16 } },
     teammates: {
       tournament: { normalize: 'renormalize' },

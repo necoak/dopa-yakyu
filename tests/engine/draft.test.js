@@ -1,11 +1,13 @@
 'use strict';
-// T-105：進路とドラフト（src/engine/draft.js）
-// 企画書：能力値システム（総合とスカウト評価）、進路とドラフト（フローチャート、指名ライン）、難易度モード（指名ライン）、
-//         バランス設計（社会人ルートが有利になりすぎない仕掛け：伸びしろ補正）
-// 決定：D-001（指名漏れの補正 −5）、D-002（指名順位）、D-003（架空の12球団）、D-016（出なかった段階）、
-//       D-024（接待・超接待は補正なし）、D-026（節目の抽選はドラフトの前）
-// docs/api.md 4節 DraftResult、7節 ドラフト、8節 draft・routeDecided・gameEnded、9節 ScoutBreakdown・draftChance、
-//   11節 potentialAdjust、16節 draft.teams・draft.routeLabels
+// T-105・T-601：進路とドラフト（src/engine/draft.js）
+// 企画書：能力値システム（総合とスカウト評価）、進路とドラフト（フローチャート、ドラフトのあとの選択、指名ライン、
+//         指名されたときの伸び）、難易度モード（指名ライン）、バランス設計（社会人ルートが有利になりすぎない仕掛け：伸びしろ補正）
+// 決定：D-002・D-055（指名順位。育成なし）、D-016（出なかった段階）、D-024（接待・超接待は補正なし）、
+//       D-026（節目の抽選はドラフトの前）、D-053（指名漏れの −5 はない）、D-054（ドラフトのあとの選択）、
+//       D-056（入団時の伸び）、D-057（球団はない）
+// docs/api.md 4節 DraftResult、6節 draftChoice の pending、7節 ドラフト、8節 draft・draftBonus、
+//   9節 ScoutBreakdown・draftChance、11節 potentialAdjust、16節 draft.*
+// ドラフトのあとの流れ（step）は game-draft.test.js
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const { loadEngine } = require('./helpers/load-engine.js');
@@ -248,25 +250,26 @@ test('指名の判定：指名される割合が確率どおり（ちょうど�
 // 指名順位（D-002）
 // ---------------------------------------------------------------------------
 
-test('指名順位：+8以上1位、+5以上2位、+3以上3位、+1以上4位、−1以上5位、−3以上6位、それ未満は育成', () => {
+test('指名順位：+8以上1位、+5以上2位、+3以上3位、+1以上4位、−1以上5位、それ未満（−3未満を含む）は6位（D-055：育成なし）', () => {
   const cases = [
     [20, 1], [8, 1], [7.999, 2], [5, 2], [4.999, 3], [3, 3], [2.999, 4], [1, 4], [0.999, 5],
-    [0, 5], [-1, 5], [-1.001, 6], [-3, 6], [-3.001, 'development'], [-20, 'development'],
+    [0, 5], [-1, 5], [-1.001, 6], [-3, 6], [-3.001, 6], [-20, 6], [-1000, 6],
   ];
   for (const [m, rank] of cases) assert.equal(D.rankFor(m, C), rank, String(m));
-  assert.equal(D.DEVELOPMENT, 'development');
+  assert.equal(D.DEVELOPMENT, undefined);
+  assert.deepEqual(json(D.ranks(C)), [1, 2, 3, 4, 5, 6]);
 });
 
 test('指名順位：decide の順位は「スカウト評価 − ライン（モード補正後）」で決まる', () => {
   for (const mode of MODES) {
-    for (const [offset, rank] of [[8, 1], [5.5, 2], [3, 3], [1.2, 4], [-1, 5], [-3, 6], [-3.5, 'development']]) {
+    for (const [offset, rank] of [[8, 1], [5.5, 2], [3, 3], [1.2, 4], [-1, 5], [-3, 6], [-3.5, 6], [-6, 6]]) {
       const target = D.line('university', mode, C) + offset;
       const p = makePlayer(flatStats('batter', target - 3), []); // 強豪の段1（+1）と学校（+2）
       const rec = makeRecord('university', 'elite', 1);
       // 指名されるシードを探す（確率が低い順位でも、何回か試せば指名される）
       let rng = R.create(100);
       let res;
-      for (let i = 0; i < 500; i++) {
+      for (let i = 0; i < 2000; i++) {
         res = D.decide({ kind: 'university', mode, player: p, record: rec }, rng, C);
         rng = res.rng;
         if (res.result.drafted) break;
@@ -274,7 +277,8 @@ test('指名順位：decide の順位は「スカウト評価 − ライン（�
       assert.ok(res.result.drafted, mode + ' ' + offset);
       assert.ok(Math.abs(res.result.scout.total - res.result.line - offset) < EPS);
       assert.equal(res.result.rank, rank, mode + ' ' + offset);
-      assert.equal(res.events[1].draftRank, rank);
+      assert.equal(res.events[0].rank, rank);
+      assert.equal(res.events.length, 1);
     }
   }
 });
@@ -306,73 +310,215 @@ function decideSharp(kind, statValue, schoolType, bestTier, mode) {
   return D.decide({ kind, mode: mode || 'normal', player, record }, R.create(42), SHARP);
 }
 
-test('ルート：高卒で指名 → draft、gameEnded（route high）', () => {
-  const res = decideSharp('high', 90);
-  assert.equal(res.result.drafted, true);
-  assert.equal(res.ended, true);
-  assert.equal(res.next, null);
-  assert.deepEqual(json(res.events.map((e) => e.type)), ['draft', 'gameEnded']);
-  assert.deepEqual(json(res.events[1]), { type: 'gameEnded', route: 'high', drafted: true, draftRank: 1 });
-});
-
-test('ルート：高校で指名漏れ、総合50ちょうど → routeDecided（大学）', () => {
-  const res = decideSharp('high', 50);
-  assert.equal(res.result.drafted, false);
-  assert.equal(res.result.rank, null);
-  assert.equal(res.result.team, null);
-  assert.equal(res.ended, false);
-  assert.equal(res.next, 'university');
-  assert.deepEqual(json(res.events.map((e) => e.type)), ['draft', 'routeDecided']);
-  assert.deepEqual(json(res.events[1]), { type: 'routeDecided', from: 'high', next: 'university', overall: 50, threshold: 50 });
-});
-
-test('ルート：高校で指名漏れ、総合50未満 → routeDecided（高卒社会人）', () => {
-  const res = decideSharp('high', 49.99);
-  assert.equal(res.next, 'workHigh');
-  assert.deepEqual(json(res.events[1]), { type: 'routeDecided', from: 'high', next: 'workHigh', overall: 49.99, threshold: 50 });
-});
-
-test('ルート：大学で指名 / 指名漏れ（大卒社会人へ、threshold は null）', () => {
-  const ok = decideSharp('university', 90);
-  assert.deepEqual(json(ok.events[1]), { type: 'gameEnded', route: 'university', drafted: true, draftRank: 1 });
-  const ng = decideSharp('university', 55);
-  assert.equal(ng.next, 'workUniv');
-  assert.deepEqual(json(ng.events[1]), { type: 'routeDecided', from: 'university', next: 'workUniv', overall: 55, threshold: null });
-});
-
-test('ルート：社会人で指名漏れなら引退（gameEnded drafted false、draftRank null）', () => {
-  for (const kind of ['workHigh', 'workUniv']) {
-    const ok = decideSharp(kind, 95);
-    assert.deepEqual(json(ok.events[1]), { type: 'gameEnded', route: kind, drafted: true, draftRank: 1 });
-    const ng = decideSharp(kind, 40);
-    assert.equal(ng.ended, true);
-    assert.equal(ng.next, null);
-    assert.deepEqual(json(ng.events.map((e) => e.type)), ['draft', 'gameEnded']);
-    assert.deepEqual(json(ng.events[1]), { type: 'gameEnded', route: kind, drafted: false, draftRank: null });
+test('decide は指名の判定だけ：events は [draft]、decision は null（流れは step。D-054）', () => {
+  for (const kind of KINDS) {
+    for (const v of [95, 40]) {
+      const res = decideSharp(kind, v);
+      assert.equal(res.result.drafted, v === 95);
+      assert.equal(res.result.rank, v === 95 ? 1 : null);
+      assert.equal(res.result.decision, null);
+      assert.deepEqual(json(res.events.map((e) => e.type)), ['draft']);
+      assert.equal(res.events[0].decision, null);
+      assert.equal(res.record.draft.decision, null);
+      assert.deepEqual(json(Object.keys(res)), ['result', 'record', 'events', 'rng']);
+    }
   }
 });
 
+test('選択があるのは高校・大学のドラフトだけ（社会人は最後。D-053・D-054）', () => {
+  assert.equal(D.hasChoice('high', C), true);
+  assert.equal(D.hasChoice('university', C), true);
+  assert.equal(D.hasChoice('workHigh', C), false);
+  assert.equal(D.hasChoice('workUniv', C), false);
+  assert.throws(() => D.hasChoice('pro', C), /ドラフトの種類/);
+  assert.deepEqual(json(D.choiceOptions(true, C)), ['join', 'refuse']);
+  assert.deepEqual(json(D.choiceOptions(false, C)), ['retire', 'continue']);
+  assert.equal(D.autoChoice(true, C), 'join');
+  assert.equal(D.autoChoice(false, C), 'retire');
+});
+
+test('draftChoice の pending：高校で指名 → join・refuse、進む先は総合で決まる（50ちょうど以上で大学）', () => {
+  const res = decideSharp('high', 90);
+  assert.deepEqual(json(D.choicePending(res.result, 90, 'normal', C)), {
+    type: 'decideDraft', kind: 'high', drafted: true, rank: 1, options: ['join', 'refuse'],
+    nextRoute: 'university', overall: 90, threshold: 50, joinBonus: 3, joinGrowth: 3,
+  });
+  // 指名されても総合が50未満なら、拒否して進む先は高卒社会人
+  const r2 = Object.assign({}, res.result, { rank: 4 });
+  const p2 = D.choicePending(r2, 49.99, 'normal', C);
+  assert.equal(p2.nextRoute, 'workHigh');
+  assert.equal(p2.joinBonus, 1);
+});
+
+test('draftChoice の pending：高校で指名漏れ → retire・continue、総合50ちょうどは大学、未満は高卒社会人', () => {
+  const res = decideSharp('high', 50);
+  assert.equal(res.result.drafted, false);
+  assert.deepEqual(json(D.choicePending(res.result, 50, 'normal', C)), {
+    type: 'decideDraft', kind: 'high', drafted: false, rank: null, options: ['retire', 'continue'],
+    nextRoute: 'university', overall: 50, threshold: 50, joinBonus: null, joinGrowth: null,
+  });
+  const low = decideSharp('high', 49.99);
+  assert.equal(D.choicePending(low.result, 49.99, 'normal', C).nextRoute, 'workHigh');
+});
+
+test('draftChoice の pending：大学は指名でも指名漏れでも進む先は大卒社会人、threshold は null', () => {
+  const ok = decideSharp('university', 90);
+  const pOk = D.choicePending(ok.result, 90, 'normal', C);
+  assert.deepEqual(json(pOk.options), ['join', 'refuse']);
+  assert.equal(pOk.nextRoute, 'workUniv');
+  assert.equal(pOk.threshold, null);
+  const ng = decideSharp('university', 55);
+  const pNg = D.choicePending(ng.result, 55, 'normal', C);
+  assert.deepEqual(json(pNg.options), ['retire', 'continue']);
+  assert.equal(pNg.nextRoute, 'workUniv');
+  assert.equal(pNg.joinBonus, null);
+  assert.equal(pNg.joinGrowth, null);
+});
+
+test('入団時の伸びの目安（joinGrowth。D-059）：joinBonus × モードの成長の補正、draftBonus の growth と同じ値。指名漏れは null', () => {
+  const ok = decideSharp('high', 90);
+  for (const mode of MODES) {
+    for (let rank = 1; rank <= C.draft.joinBonusByRank.length; rank++) {
+      const want = C.draft.joinBonusByRank[rank - 1] * C.modes[mode].growthMult;
+      assert.equal(D.joinGrowth(rank, mode, C), want, mode + ' ' + rank + '位');
+      const p = D.choicePending(Object.assign({}, ok.result, { rank }), 90, mode, C);
+      assert.equal(p.joinBonus, C.draft.joinBonusByRank[rank - 1], mode + ' ' + rank + '位：joinBonus は補正の前');
+      assert.equal(p.joinGrowth, want, mode + ' ' + rank + '位');
+      const b = D.applyJoinBonus({ player: joinPlayer(batterStats([50, 50, 50, 50, 50, 50]), []), rank, mode }, C);
+      assert.equal(p.joinGrowth, b.event.growth, mode + ' ' + rank + '位：draftBonus の growth と一致');
+    }
+    const ng = decideSharp('high', 55);
+    assert.equal(ng.result.drafted, false);
+    assert.equal(D.choicePending(ng.result, 55, mode, C).joinGrowth, null, mode + '：指名漏れ');
+  }
+  // 値の確認（通常 3、接待 2.4、超接待 1.95。1位）
+  assert.ok(Math.abs(D.joinGrowth(1, 'easy', C) - 2.4) < EPS);
+  assert.ok(Math.abs(D.joinGrowth(1, 'veryEasy', C) - 1.95) < EPS);
+  // 参照モードは0、知らないモードは投げる
+  assert.equal(D.joinGrowth(1, 'normal', REF), 0);
+  assert.throws(() => D.joinGrowth(1, 'hard', C), /モード/);
+  assert.throws(() => D.choicePending(ok.result, 90, 'hard', C), /モード/);
+});
+
 test('ルート：モードのライン補正が判定に効く（同じ選手が通常は指名漏れ、接待・超接待は指名）', () => {
-  // 高校、普通・段0 → 評価 = 能力の値。66 は通常 71 未満、接待 61・超接待 55 以上
-  assert.equal(decideSharp('high', 66, 'public', 0, 'normal').result.drafted, false);
-  assert.equal(decideSharp('high', 66, 'public', 0, 'easy').result.drafted, true);
-  assert.equal(decideSharp('high', 66, 'public', 0, 'veryEasy').result.drafted, true);
+  // 高校、普通・段0 → 評価 = 能力の値。72 は通常 77 未満、接待 65・超接待 59 以上
+  assert.equal(decideSharp('high', 72, 'public', 0, 'normal').result.drafted, false);
+  assert.equal(decideSharp('high', 72, 'public', 0, 'easy').result.drafted, true);
+  assert.equal(decideSharp('high', 72, 'public', 0, 'veryEasy').result.drafted, true);
+});
+
+// ---------------------------------------------------------------------------
+// 入団時の伸び（D-056）
+// ---------------------------------------------------------------------------
+
+function joinPlayer(statsByValue, abilityIds) {
+  return makePlayer(statsByValue, abilityIds);
+}
+
+test('入団時の伸び：順位ごとの量（1位+3、2・3位+2、4〜6位+1）を全能力に足す。通常モードは倍率1', () => {
+  const expect = [3, 2, 2, 1, 1, 1];
+  for (let rank = 1; rank <= 6; rank++) {
+    assert.equal(D.joinBonusAmount(rank, C), expect[rank - 1]);
+    const p = deepFreeze(joinPlayer(batterStats([50, 60, 40, 30, 70, 20])));
+    const b = D.applyJoinBonus({ player: p, rank, mode: 'normal' }, C);
+    for (const s of C.player.stats.batter) {
+      assert.equal(b.player.stats[s], p.stats[s] + expect[rank - 1], rank + ' ' + s);
+      assert.equal(b.event.gains[s], expect[rank - 1]);
+    }
+    assert.equal(b.event.type, 'draftBonus');
+    assert.equal(b.event.rank, rank);
+    assert.equal(b.event.amount, expect[rank - 1]);
+    assert.equal(b.event.mult, 1);
+    assert.equal(b.event.growth, expect[rank - 1]);
+    assert.deepEqual(json(b.event.halved), []);
+    assert.deepEqual(json(b.event.capped), []);
+    assert.ok(Math.abs(b.event.overallBefore - 45) < EPS);
+    assert.ok(Math.abs(b.event.overallAfter - (45 + expect[rank - 1])) < EPS);
+    // 入力は変えない
+    assert.equal(p.stats.contact, 50);
+  }
+  assert.throws(() => D.joinBonusAmount(7, C), /順位/);
+  assert.throws(() => D.joinBonusAmount(null, C), /順位/);
+});
+
+test('入団時の伸び：80以上（伸ばす前の値で判定）は半分、伸びしろ無限は半分にならない', () => {
+  // 79.5 は 80 未満なので満額（伸びたあとに80を超えても半分にしない）。80 ちょうどは半分
+  const p = joinPlayer(batterStats([79.5, 80, 95, 10, 50, 50]));
+  const b = D.applyJoinBonus({ player: p, rank: 1, mode: 'normal' }, C);
+  assert.equal(b.player.stats.contact, 82.5);
+  assert.equal(b.player.stats.power, 81.5);
+  assert.equal(b.player.stats.speed, 96.5);
+  assert.deepEqual(json(b.event.halved), ['power', 'speed']);
+  assert.equal(b.event.gains.power, 1.5);
+  const lim = D.applyJoinBonus({ player: joinPlayer(batterStats([79.5, 80, 95, 10, 50, 50]), ['limitless']), rank: 1, mode: 'normal' }, C);
+  assert.equal(lim.player.stats.power, 83);
+  assert.equal(lim.player.stats.speed, 98);
+  assert.deepEqual(json(lim.event.halved), []);
+});
+
+test('入団時の伸び：モードの上限で切る（通常100・接待85・超接待75）', () => {
+  const n = D.applyJoinBonus({ player: joinPlayer(batterStats([99, 100, 98.9, 50, 50, 50]), ['limitless']), rank: 1, mode: 'normal' }, C);
+  assert.equal(n.player.stats.contact, 100);
+  assert.equal(n.player.stats.power, 100);
+  assert.equal(n.player.stats.speed, 100);
+  // 上限ちょうどの能力も「上限で切った」（伸びは0）。スロット・大会の applyGain と同じ扱い
+  assert.deepEqual(json(n.event.capped), ['contact', 'power', 'speed']);
+  assert.equal(n.event.gains.power, 0);
+  assert.ok(Math.abs(n.event.gains.contact - 1) < EPS);
+  const e = D.applyJoinBonus({ player: joinPlayer(batterStats([84, 85, 50, 50, 50, 50])), rank: 1, mode: 'easy' }, C);
+  assert.equal(e.player.stats.contact, 85);
+  assert.equal(e.player.stats.power, 85);
+  assert.deepEqual(json(e.event.capped), ['contact', 'power']);
+  const v = D.applyJoinBonus({ player: joinPlayer(batterStats([74, 75, 50, 50, 50, 50])), rank: 1, mode: 'veryEasy' }, C);
+  assert.equal(v.player.stats.contact, 75);
+  assert.equal(v.player.stats.power, 75);
+});
+
+test('入団時の伸び：モードの成長の補正（modes.*.growthMult）をかける（PO の決定。大会の伸びと同じ扱い）', () => {
+  for (const mode of MODES) {
+    const mult = C.modes[mode].growthMult;
+    const b = D.applyJoinBonus({ player: joinPlayer(batterStats([30, 30, 30, 30, 30, 30])), rank: 1, mode }, C);
+    assert.equal(b.event.amount, 3);
+    assert.equal(b.event.mult, mult);
+    assert.ok(Math.abs(b.event.growth - 3 * mult) < EPS);
+    for (const s of C.player.stats.batter) assert.ok(Math.abs(b.player.stats[s] - (30 + 3 * mult)) < EPS, mode + ' ' + s);
+  }
+  // 接待：80以上の半分とモードの補正の両方（3 × 0.8 × 0.5 = 1.2）
+  const both = D.applyJoinBonus({ player: joinPlayer(batterStats([80, 30, 30, 30, 30, 30])), rank: 1, mode: 'easy' }, C);
+  assert.ok(Math.abs(both.event.gains.contact - 1.2) < EPS);
+});
+
+test('入団時の伸び：投手は投手の能力5つ。参照モードは0（イベントは出す）', () => {
+  const p = makePlayer(flatStats('pitcher', 40), []);
+  assert.equal(p.kind, 'pitcher');
+  const b = D.applyJoinBonus({ player: p, rank: 2, mode: 'normal' }, C);
+  assert.deepEqual(json(Object.keys(b.event.gains)), json(C.player.stats.pitcher));
+  for (const s of C.player.stats.pitcher) assert.equal(b.player.stats[s], 42);
+  const ref = D.applyJoinBonus({ player: makePlayer(flatStats('batter', 40), []), rank: 1, mode: 'normal' }, REF);
+  assert.equal(ref.event.amount, 0);
+  for (const s of C.player.stats.batter) {
+    assert.equal(ref.player.stats[s], 40);
+    assert.equal(ref.event.gains[s], 0);
+  }
 });
 
 // ---------------------------------------------------------------------------
 // DraftResult と draft イベントの形
 // ---------------------------------------------------------------------------
 
-test('DraftResult：kind・age・scout・line・chance・drafted・rank・team。draft イベントは全項目を持つ', () => {
+test('DraftResult：kind・age・scout・line・chance・drafted・rank・decision（球団はない。D-057）。draft イベントは全項目を持つ', () => {
   const player = makePlayer(batterStats([70, 85, 60, 55, 65, 50]), ['talent:power']);
   const record = deepFreeze(makeRecord('high', 'elite', 3));
-  for (let seed = 1; seed <= 30; seed++) {
+  let drafted = 0;
+  for (let seed = 1; seed <= 60; seed++) {
     const res = D.decide({ kind: 'high', mode: 'normal', player, record }, R.create(seed), C);
     const r = res.result;
-    assert.deepEqual(json(Object.keys(r)), ['kind', 'age', 'scout', 'line', 'chance', 'drafted', 'rank', 'team']);
+    assert.deepEqual(json(Object.keys(r)), ['kind', 'age', 'scout', 'line', 'chance', 'drafted', 'rank', 'decision']);
     assert.equal(r.kind, 'high');
     assert.equal(r.age, 18);
     assert.equal(r.line, C.draft.lines.high);
+    assert.equal(r.decision, null);
+    assert.ok(!('team' in r));
     assert.ok(Math.abs(r.chance - D.chance(r.scout.total, 'high', 'normal', C)) < EPS);
     assert.deepEqual(json(res.events[0]), json(Object.assign({ type: 'draft' }, r)));
     // 記録に入る（入力の記録は変えない）
@@ -380,69 +526,35 @@ test('DraftResult：kind・age・scout・line・chance・drafted・rank・team�
     assert.equal(record.draft, null);
     assert.equal(res.record.bestTier, 3);
     if (r.drafted) {
-      assert.ok(Number.isInteger(r.team.index) && r.team.index >= 0 && r.team.index < 12);
-      assert.equal(r.team.name, C.draft.teams[r.team.index]);
+      drafted++;
+      assert.ok(Number.isInteger(r.rank) && r.rank >= 1 && r.rank <= 6);
     } else {
-      assert.equal(r.team, null);
       assert.equal(r.rank, null);
     }
     // イベントと記録は結果の写し（同じオブジェクトを共有しない）
     assert.notEqual(res.events[0].scout, res.record.draft.scout);
   }
-});
-
-// ---------------------------------------------------------------------------
-// 球団（D-003）
-// ---------------------------------------------------------------------------
-
-test('球団：架空の12球団で、名前は重ならない', () => {
-  const teams = C.draft.teams;
-  assert.equal(teams.length, 12);
-  assert.equal(new Set(teams).size, 12);
-  for (const t of teams) assert.ok(typeof t === 'string' && t.length > 0 && !/https?:/.test(t));
-});
-
-test('球団：指名されたら12球団のどれか（ほぼ等確率で全球団が出る）', () => {
-  const n = 24000;
-  const counts = new Array(12).fill(0);
-  let rng = R.create(5);
-  for (let i = 0; i < n; i++) {
-    const t = D.rollTeam(rng, C);
-    rng = t.rng;
-    assert.equal(t.team.name, C.draft.teams[t.team.index]);
-    counts[t.team.index]++;
-  }
-  counts.forEach((c, i) => assertRate(c, n, 1 / 12, '球団' + i));
-  // decide でも全球団が出る
-  const seen = new Set();
-  for (let seed = 1; seed <= 400; seed++) {
-    const r2 = D.decide({ kind: 'high', mode: 'normal', player: makePlayer(flatStats('batter', 90), []), record: makeRecord('high', 'public', 0) }, R.create(seed), SHARP);
-    seen.add(r2.result.team.index);
-  }
-  assert.equal(seen.size, 12);
+  assert.ok(drafted > 0);
 });
 
 // ---------------------------------------------------------------------------
 // 伸びしろ補正とルートの表示名
 // ---------------------------------------------------------------------------
 
-test('伸びしろ補正：通常は高卒+8、大卒・高卒社会人+3、大卒社会人0、指名漏れ−5', () => {
-  assert.equal(D.potentialAdjust('high', true, 'normal', C), 8);
-  assert.equal(D.potentialAdjust('university', true, 'normal', C), 3);
-  assert.equal(D.potentialAdjust('workHigh', true, 'normal', C), 3);
-  assert.equal(D.potentialAdjust('workUniv', true, 'normal', C), 0);
-  for (const k of KINDS) assert.equal(D.potentialAdjust(k, false, 'normal', C), -5, k);
+test('伸びしろ補正：通常は高卒+8、大卒・高卒社会人+3、大卒社会人0（D-053：指名漏れの −5 はない）', () => {
+  assert.equal(D.potentialAdjust('high', 'normal', C), 8);
+  assert.equal(D.potentialAdjust('university', 'normal', C), 3);
+  assert.equal(D.potentialAdjust('workHigh', 'normal', C), 3);
+  assert.equal(D.potentialAdjust('workUniv', 'normal', C), 0);
+  assert.ok(!('undrafted' in C.teammates.potentialAdjust));
 });
 
-test('伸びしろ補正：接待・超接待は指名でも指名漏れでも 0（D-024）', () => {
+test('伸びしろ補正：接待・超接待は 0（D-024）', () => {
   for (const m of ['easy', 'veryEasy']) {
-    for (const k of KINDS) {
-      assert.equal(D.potentialAdjust(k, true, m, C), 0, m + ' ' + k);
-      assert.equal(D.potentialAdjust(k, false, m, C), 0, m + ' ' + k);
-    }
+    for (const k of KINDS) assert.equal(D.potentialAdjust(k, m, C), 0, m + ' ' + k);
   }
-  assert.throws(() => D.potentialAdjust('high', true, 'hard', C), /モード/);
-  assert.throws(() => D.potentialAdjust('pro', true, 'normal', C), /ドラフトの種類/);
+  assert.throws(() => D.potentialAdjust('high', 'hard', C), /モード/);
+  assert.throws(() => D.potentialAdjust('pro', 'normal', C), /ドラフトの種類/);
 });
 
 test('ルートの表示名：config の draft.routeLabels（指名漏れは引退）', () => {
@@ -470,8 +582,8 @@ test('再現性：同じシードと同じ入力なら同じ結果。入力と�
   }
 });
 
-test('乱数の引き方：指名の判定に1つ（float）、指名されたら球団に1つ（int）', () => {
-  const player = makePlayer(flatStats('batter', 70), []);
+test('乱数の引き方：指名の判定に1つ（float）だけ（M6：球団の抽選はない。D-057）', () => {
+  const player = makePlayer(flatStats('batter', 76), []);
   const record = makeRecord('high', 'public', 1);
   let drafted = 0;
   let undrafted = 0;
@@ -481,12 +593,8 @@ test('乱数の引き方：指名の判定に1つ（float）、指名された�
     const r = R.stream(rng);
     const x = r.float();
     assert.equal(res.result.drafted, x < res.result.chance);
-    if (res.result.drafted) {
-      drafted++;
-      assert.equal(res.result.team.index, r.int(0, C.draft.teams.length - 1));
-    } else {
-      undrafted++;
-    }
+    if (res.result.drafted) drafted++;
+    else undrafted++;
     assert.deepEqual(json(res.rng), json(r.state()));
   }
   assert.ok(drafted > 0 && undrafted > 0);
@@ -502,15 +610,13 @@ test('進路：スカウト評価は50以上でも総合が50未満なら高卒�
   const player = makePlayer(stats, []);
   const record = makeRecord('high', 'public', 1);
   const res = D.decide({ kind: 'high', mode: 'normal', player, record }, R.create(7), SHARP);
-  assert.equal(res.result.drafted, false, 'ライン71に届かないので指名漏れ');
+  assert.equal(res.result.drafted, false, 'ライン77に届かないので指名漏れ');
   assert.ok(res.result.scout.total >= C.draft.universityThreshold, 'スカウト評価は50以上: ' + res.result.scout.total);
   assert.ok(D.overall(stats) < C.draft.universityThreshold, '総合は50未満');
-  assert.equal(res.next, 'workHigh');
-  const ev = json(res.events[1]);
-  assert.equal(ev.type, 'routeDecided');
-  assert.equal(ev.next, 'workHigh');
-  assert.ok(Math.abs(ev.overall - D.overall(stats)) < EPS, 'routeDecided の overall は総合（スカウト評価ではない）');
-  assert.equal(ev.threshold, C.draft.universityThreshold);
+  const pending = D.choicePending(res.result, D.overall(stats), 'normal', C);
+  assert.equal(pending.nextRoute, 'workHigh');
+  assert.ok(Math.abs(pending.overall - D.overall(stats)) < EPS, 'pending の overall は総合（スカウト評価ではない）');
+  assert.equal(pending.threshold, C.draft.universityThreshold);
 });
 
 test('進路：総合が50以上ならスカウト評価が50未満でも大学（行き先は総合で決まる。D-030）', () => {
@@ -522,6 +628,5 @@ test('進路：総合が50以上ならスカウト評価が50未満でも大学�
   assert.equal(res.result.drafted, false);
   assert.ok(res.result.scout.total < C.draft.universityThreshold, 'スカウト評価は50未満: ' + res.result.scout.total);
   assert.ok(D.overall(stats) >= C.draft.universityThreshold, '総合は50以上');
-  assert.equal(res.next, 'university');
-  assert.deepEqual(json(res.events[1]), { type: 'routeDecided', from: 'high', next: 'university', overall: 51, threshold: 50 });
+  assert.equal(D.choicePending(res.result, D.overall(stats), 'normal', C).nextRoute, 'university');
 });

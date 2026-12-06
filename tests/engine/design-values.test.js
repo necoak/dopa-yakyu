@@ -30,6 +30,17 @@ const FIXED = [
   ['startingAbilities.minusProb', 0.1, '選手作成 ＞ 最初から持つ特殊能力', '10%でマイナス能力を1つ'],
   // T-502 で企画書に値が入った（「どちらになるかは50%ずつの抽選」）
   ['player.pitcherPowerStyleProb', 0.5, '選手作成 ＞ 初期能力（投手は速球派か技巧派）', '50%ずつの抽選'],
+  // M6（T-601）：ユーザーの返事にもとづく決定の値（D-055・D-056・D-058）。入団時の伸びは仮の値（D-056、暫定）で、
+  // 変えるのは PO（docs/dev-plan.md 5節の「調整で動かしてよい」値ではない）
+  ['save.maxPlayers', 20, '実装方針とMVPスコープ ＞ 技術方針（D-058）', '保存できる選手は20人まで'],
+  ['draft.rankTiers.4.minMargin', -1, '進路とドラフト ＞ 指名ライン（指名順位の表。D-055）', '| −1以上 | 5位 |'],
+  ['draft.rankTiers.5.rank', 6, '進路とドラフト ＞ 指名ライン（指名順位の表。D-055）', '| それ未満（−3未満を含む） | 6位 |'],
+  ['draft.joinBonusByRank.0', 3, '進路とドラフト ＞ 指名されたときの伸び（D-056）', '| 1位 | +3 |'],
+  ['draft.joinBonusByRank.1', 2, '進路とドラフト ＞ 指名されたときの伸び（D-056）', '| 2位・3位 | +2 |'],
+  ['draft.joinBonusByRank.2', 2, '進路とドラフト ＞ 指名されたときの伸び（D-056）', '| 2位・3位 | +2 |'],
+  ['draft.joinBonusByRank.3', 1, '進路とドラフト ＞ 指名されたときの伸び（D-056）', '| 4位〜6位 | +1 |'],
+  ['draft.joinBonusByRank.5', 1, '進路とドラフト ＞ 指名されたときの伸び（D-056）', '| 4位〜6位 | +1 |'],
+  ['teammates.potentialAdjust.high', 8, 'バランス設計 ＞ 社会人ルートが有利になりすぎない仕掛け（伸びしろ補正）', '| 高卒（18歳） | +8 |'],
 ];
 
 for (const [key, value, section, phrase] of FIXED) {

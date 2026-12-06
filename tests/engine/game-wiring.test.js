@@ -12,8 +12,15 @@
 // 大会の結果は乱数1つで決まるので、引数の違いが結果に出ない回もある。そこで多くのプレイで確かめる
 // （段階 × モードごとの回数の下限もテストで確かめる）。
 //
-// 高校・大学のドラフトで指名されると、その先の段階に進まない。超接待では大学・大卒社会人までほとんど進まないので、
-// 3回に2回のプレイでは、ドラフトの前の state の乱数だけを差し替えて指名漏れを選ぶ（規則の入力は乱数以外そのまま）
+// 高校・大学のドラフトのあとの選択（M6、D-054）で入団・引退を選ぶと、その先の段階に進まない。そこで3回に2回のプレイでは、
+// 選択で「指名を拒否して進む」「進む」（options の2つ目）を選び、大学・社会人まで進める（3回に1回は高校のドラフトだけ。
+// 大学の4つの選択も通すため）。M5 までは指名漏れになるよう乱数を差し替えていたが、M6 では拒否して進めるので要らない。
+// 残りのプレイは random（options から1つ）。
+// ドラフト（checkDraft）とドラフトのあとの選択（checkDecideDraft）も、関数を単体で呼んだ結果と比べる：
+//   - draft：core.draft.decide → 高校・大学は core.draft.choicePending の局面で止まる（乱数は decide のあと）。
+//     社会人は選択なしで draftDecision（auto）→（指名なら core.draft.applyJoinBonus）→ gameEnded
+//   - decideDraft：join は applyJoinBonus と toSavedPlayer、refuse・continue は routeDecided と次の段階の候補
+//     （core.school.rollOffers。乱数は選択の前の state のもの）、retire は保存しない
 //
 // T-310：段階の終わり（その段階の最後の spin か playTournament）も同じ考え方で確かめる（checkEndStage）。
 // 期待は操作の前の state から組み立てる（docs/api.md 7節「年の終わり」、D-026）：
@@ -64,27 +71,16 @@ function playLog(seed, mode, steer, teammates) {
   const steps = [];
   for (let i = 0; state.phase !== 'result'; i++) {
     if (i > 200) throw new Error('終わらない');
-    const action = SIM.autoAction(state, opts);
-    let before = state;
-    let r = E.step(before, action);
-    const stage = state.career && state.career.stage;
-    if (steer && action.type === 'draft' && hasNextRoute(stage)) {
-      for (let k = 1; k <= STEER_TRIES && !r.events.some((e) => e.type === 'routeDecided'); k++) {
-        before = Object.assign({}, state, { rng: core.rng.create(seed * 100003 + k) });
-        r = E.step(before, action);
-      }
+    let action = SIM.autoAction(state, opts);
+    // 進める：拒否して進む・進む（options の2つ目）。steer が 'high' なら高校のドラフトだけ（大学は random）
+    if (steer && action.type === 'decideDraft' && (steer === 'all' || state.pending.kind === steer)) {
+      action = { type: 'decideDraft', choice: state.pending.options[1] };
     }
-    steps.push({ before, action, events: r.events, after: r.state });
+    const r = E.step(state, action);
+    steps.push({ before: state, action, events: r.events, after: r.state });
     state = r.state;
   }
   return steps;
-}
-
-// 指名漏れで次の段階に進むことがあるドラフト（高校・大学）
-function hasNextRoute(stage) {
-  const kind = stage && C.timeline.stages[stage].draft;
-  if (!kind) return false;
-  return [C.stats.min, C.stats.max].some((ov) => core.draft.nextRoute(kind, ov, C).next !== null);
 }
 
 // ---------------------------------------------------------------------------
@@ -243,22 +239,83 @@ function checkEndStage(ctx, c, player, rng, record, at, label) {
   if (differs({ year: year - 1 })) tally('sensitive:milestoneYear');
 }
 
-function checkDraft(ctx, label) {
+// 入団して終わる：draftBonus（core.draft.applyJoinBonus）→ gameEnded。after.result は toSavedPlayer
+function checkJoined(ctx, d, at, label) {
   const { before, events, after, mode } = ctx;
+  const bonus = core.draft.applyJoinBonus({ player: before.player, rank: d.rank, mode }, C);
+  deq(events[at], bonus.event, label + '：draftBonus（draft.applyJoinBonus）');
+  deq(after.player.stats, bonus.player.stats, label + '：入団時の伸びのあとの能力');
+  deq(events[at + 1], { type: 'gameEnded', ending: 'joined', saved: true, route: d.kind, drafted: true, draftRank: d.rank }, label);
+  assert.equal(events.length, at + 2, label);
+  assert.equal(after.phase, 'result', label);
+  assert.equal(after.ending.type, 'joined', label);
+  assert.equal(after.ending.joinGrowth, bonus.event.growth, label + '：ending.joinGrowth は draftBonus の growth（D-059）');
+  deq(after.result, core.save.toSavedPlayer(after, C), label + '：保存データ');
+  assert.equal(after.result.drafted, true);
+}
+
+// 引退して終わる：gameEnded。保存しない
+function checkRetired(ctx, d, at, label) {
+  const { events, after, before } = ctx;
+  deq(events[at], { type: 'gameEnded', ending: 'retired', saved: false, route: d.kind, drafted: false, draftRank: null }, label);
+  assert.equal(events.length, at + 1, label);
+  assert.equal(after.phase, 'result', label);
+  assert.equal(after.result, null, label + '：引退は保存しない');
+  assert.equal(after.ending.type, 'retired', label);
+  assert.equal(after.ending.joinGrowth, null, label);
+  deq(after.player, before.player, label + '：能力は変わらない');
+}
+
+function checkDraft(ctx, label) {
+  const { before, events, after, mode, tally } = ctx;
   const stage = before.career.stage;
   const kind = C.timeline.stages[stage].draft;
   assert.ok(kind, label + '：ドラフトのある段階');
   deq(before.pending, { type: 'draft', kind, age: C.draft.ages[kind] }, label);
   const exp = core.draft.decide({ kind, mode, player: before.player, record: lastRecord(before) }, before.rng, C);
   deq(events.slice(0, exp.events.length), exp.events, label + '：draft の events（draft.decide）');
-  deq(lastRecord(after).draft, exp.record.draft, label + '：記録');
-  if (exp.next) {
-    const offers = core.school.rollOffers({ stage: exp.next, overall: overallOf(before.player) }, exp.rng, C);
-    deq(after.pending, { type: 'chooseSchool', stage: exp.next, offers: offers.offers }, label + '：次の段階の候補（school.rollOffers）');
-    deq(after.rng, offers.rng, label + '：乱数');
-  } else {
-    assert.equal(after.phase, 'result', label);
+  deq(after.rng, exp.rng, label + '：乱数（ドラフトのあとは引かない）');
+  if (core.draft.hasChoice(kind, C)) {
+    deq(lastRecord(after).draft, exp.record.draft, label + '：記録');
+    assert.equal(events.length, 1, label);
+    assert.equal(after.phase, 'draftChoice', label);
+    deq(after.pending, core.draft.choicePending(exp.result, overallOf(before.player), mode, C), label + '：選択の局面（draft.choicePending）');
+    return;
   }
+  // 社会人：選択なしで、指名なら入団、指名漏れなら引退（D-053・D-054）
+  const d = exp.result;
+  const choice = d.drafted ? 'join' : 'retire';
+  deq(lastRecord(after).draft, Object.assign({}, exp.record.draft, { decision: choice }), label + '：記録');
+  deq(events[1], { type: 'draftDecision', kind, choice, drafted: d.drafted, rank: d.rank, auto: true }, label + '：自動の選択');
+  if (d.drafted) checkJoined(ctx, d, 2, label);
+  else checkRetired(ctx, d, 2, label);
+  tally('auto:' + choice);
+}
+
+function checkDecideDraft(ctx, label) {
+  const { before, action, events, after, tally } = ctx;
+  const p = before.pending;
+  const d = lastRecord(before).draft;
+  assert.equal(p.type, 'decideDraft', label);
+  assert.ok(p.options.includes(action.choice), label);
+  assert.equal(d.decision, null, label + '：選ぶ前は null');
+  deq(events[0], { type: 'draftDecision', kind: d.kind, choice: action.choice, drafted: d.drafted, rank: d.rank, auto: false }, label);
+  deq(lastRecord(after).draft, Object.assign({}, d, { decision: action.choice }), label + '：記録');
+  tally('choice:' + d.kind + ':' + action.choice);
+  if (action.choice === 'join') return checkJoined(ctx, d, 1, label);
+  if (action.choice === 'retire') return checkRetired(ctx, d, 1, label);
+  // 拒否して進む・進む：進む先は総合で決まる。拒否しても伸びない
+  const ov = overallOf(before.player);
+  const route = core.draft.nextRoute(d.kind, ov, C);
+  assert.equal(route.next, p.nextRoute, label);
+  deq(events[1], { type: 'routeDecided', from: d.kind, next: route.next, overall: ov, threshold: route.threshold, reason: action.choice === 'refuse' ? 'refused' : 'undrafted' }, label);
+  assert.equal(events.length, 2, label);
+  const offers = core.school.rollOffers({ stage: route.next, overall: ov }, before.rng, C);
+  deq(after.pending, { type: 'chooseSchool', stage: route.next, offers: offers.offers }, label + '：次の段階の候補（school.rollOffers）');
+  deq(after.rng, offers.rng, label + '：乱数');
+  deq(after.player, before.player, label + '：拒否・進むでは伸びない');
+  assert.equal(after.result, null);
+  assert.equal(after.ending, null);
 }
 
 function checkChooseSchool(ctx, label) {
@@ -289,7 +346,14 @@ function checkChooseTeammates(ctx, label) {
   deq(after.rng, res.rng, label + '：乱数');
 }
 
-const CHECKS = { spin: checkSpin, playTournament: checkTournament, draft: checkDraft, chooseSchool: checkChooseSchool, chooseTeammates: checkChooseTeammates };
+const CHECKS = {
+  spin: checkSpin,
+  playTournament: checkTournament,
+  draft: checkDraft,
+  decideDraft: checkDecideDraft,
+  chooseSchool: checkChooseSchool,
+  chooseTeammates: checkChooseTeammates,
+};
 
 // ---------------------------------------------------------------------------
 // テスト
@@ -304,7 +368,7 @@ test('配線：6段階 × 3モードで、step の結果が規則の関数を単
     for (let i = 0; i < SEEDS_PER_MODE; i++) {
       const seed = 7000 + i;
       const withMates = i % 2 === 1;
-      const steps = playLog(seed, mode, i % 3 !== 0, withMates ? TEAMMATES : []);
+      const steps = playLog(seed, mode, [null, 'all', 'high'][i % 3], withMates ? TEAMMATES : []);
       for (const x of steps) {
         const check = CHECKS[x.action.type];
         if (!check) continue;
@@ -326,6 +390,7 @@ test('配線：6段階 × 3モードで、step の結果が規則の関数を単
     for (const stage of STAGES) {
       const need = { spin: 20, playTournament: 10, endStage: 10 };
       if (C.timeline.stages[stage].draft) need.draft = 5;
+      if (C.timeline.stages[stage].draft && core.draft.hasChoice(C.timeline.stages[stage].draft, C)) need.decideDraft = 5;
       if (C.timeline.stages[stage].chooseSchool) need.chooseSchool = 5;
       for (const type of Object.keys(need)) {
         const got = count[mode + ':' + stage + ':' + type] || 0;
@@ -347,6 +412,10 @@ test('配線：6段階 × 3モードで、step の結果が規則の関数を単
     'sensitive:milestoneYear': 50,
   };
   for (const stage of C.acquisition.milestoneStages) needEnd['inherit:' + stage] = 5;
+  // ドラフトのあとの選択（M6）：高校・大学の4つの選択と、社会人の自動の入団・引退をすべて通った
+  for (const kind of ['high', 'university']) for (const c of ['join', 'refuse', 'retire', 'continue']) needEnd['choice:' + kind + ':' + c] = 3;
+  needEnd['auto:join'] = 5;
+  needEnd['auto:retire'] = 5;
   for (const key of Object.keys(needEnd)) {
     const got = count[key] || 0;
     if (got < needEnd[key]) short.push(key + ' ' + got + '回（' + needEnd[key] + '回以上ほしい）');

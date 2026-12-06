@@ -1,14 +1,15 @@
 'use strict';
-// T-107：保存データ（src/engine/save.js）
-// 企画書：実装方針とMVPスコープ ＞ 保存する選手データ / 未決事項（保存できる選手の上限）
-// 決定：D-001（社会人でも指名されなかった選手も保存し、チームメイトにできる。補正 −5）、D-006・D-024（接待・超接待は補正0）、
-//       D-008（200人まで。超えても足し、削除を促すのは UI）
+// T-107・T-601：保存データ（src/engine/save.js）
+// 企画書：実装方針とMVPスコープ ＞ 保存する選手データ、技術方針（保存できる選手の上限）
+// 決定：D-006・D-024（接待・超接待は補正0）、D-053（保存するのは入団した選手だけ。補正 −5 はない）、
+//       D-055（育成なし）、D-057（球団なし）、D-058（20人まで。超えても足し、削除を促すのは UI）
+//       M6 の古い保存データの読み替え（docs/api.md 11節）
 // docs/api.md 9節 toSavedPlayer、11節 Store・SavedPlayer・Dopa.save の関数
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const { loadEngine } = require('./helpers/load-engine.js');
 const { json } = require('./helpers/stats.js');
-const { makeSaved, makeResultState } = require('./helpers/saved.js');
+const { makeSaved, makeLegacySaved, makeResultState } = require('./helpers/saved.js');
 
 const Dopa = loadEngine();
 const C = Dopa.config;
@@ -21,7 +22,7 @@ const deq = (a, b, msg) => assert.deepEqual(plain(a), plain(b), msg);
 const saved = (over) => makeSaved(C, over);
 const SAVED_KEYS = [
   'v', 'id', 'name', 'kind', 'position', 'pitcherStyle', 'createdAt', 'stats', 'overall', 'abilities', 'growthType', 'genius',
-  'career', 'mode', 'route', 'drafted', 'draftRank', 'team', 'draftAge', 'potentialAdjust', 'teammates',
+  'career', 'mode', 'route', 'drafted', 'draftRank', 'draftAge', 'potentialAdjust', 'teammates',
 ];
 
 function storeOf(n, prefix) {
@@ -45,7 +46,7 @@ test('保存の往復：serialize → parse で同じ Store に戻る', () => {
   let store = S.emptyStore();
   store = S.addPlayer(store, saved({ id: 'p1', abilities: ['talent:power', 'bigStage'] })).store;
   store = S.addPlayer(store, saved({ id: 'p2', kind: 'pitcher', mode: 'easy', potentialAdjust: 0 })).store;
-  store = S.addPlayer(store, S.toSavedPlayer(makeResultState(C, { route: 'workUniv', drafted: false }))).store;
+  store = S.addPlayer(store, S.toSavedPlayer(makeResultState(C, { route: 'workUniv', drafted: true }))).store;
   const text = S.serialize(store);
   assert.equal(typeof text, 'string');
   const back = S.parse(text);
@@ -61,8 +62,8 @@ test('保存の往復：プレイの結果（toSavedPlayer）が形のとおり�
   for (const opts of [
     { route: 'high', drafted: true },
     { route: 'workHigh', drafted: true, kind: 'pitcher' },
-    { route: 'workUniv', drafted: false },
-    { route: 'workHigh', drafted: false, mode: 'veryEasy' },
+    { route: 'workUniv', drafted: true },
+    { route: 'university', drafted: true, mode: 'veryEasy' },
   ]) {
     const p = S.toSavedPlayer(makeResultState(C, opts));
     assert.ok(S.isValidPlayer(p), JSON.stringify(opts));
@@ -99,7 +100,7 @@ test('toSavedPlayer：api.md 11節の形。能力と総合は小数第2位に丸
   assert.equal(p.route, 'high');
   assert.equal(p.drafted, true);
   assert.equal(p.draftRank, 3);
-  assert.equal(p.team, C.draft.teams[5]);
+  assert.ok(!('team' in p), 'D-057：球団はない');
   assert.equal(p.draftAge, C.draft.ages.high);
   assert.equal(p.potentialAdjust, C.teammates.potentialAdjust.high);
   deq(p.teammates, []);
@@ -120,43 +121,40 @@ test('toSavedPlayer：経歴は小学から最後の段階まで。tiers はそ�
   deq(p.career[1].tiers, [null, 0, 2]);
   assert.equal(p.career[1].regularYear, 2);
   // ドラフトがあった段階だけ draft。scout は合計（小数第2位）
-  deq(p.career[2].draft, { kind: 'high', scout: 57.46, line: C.draft.lines.high, drafted: false, rank: null });
-  deq(p.career[4].draft, { kind: 'workUniv', scout: 57.46, line: C.draft.lines.workUniv, drafted: true, rank: 3 });
+  deq(p.career[2].draft, { kind: 'high', scout: 57.46, line: C.draft.lines.high, drafted: false, rank: null, decision: 'continue' });
+  deq(p.career[3].draft, { kind: 'university', scout: 57.46, line: C.draft.lines.university, drafted: false, rank: null, decision: 'continue' });
+  deq(p.career[4].draft, { kind: 'workUniv', scout: 57.46, line: C.draft.lines.workUniv, drafted: true, rank: 3, decision: 'join' });
   assert.equal(p.career[4].bestTier, -1);
   assert.equal(p.route, 'workUniv');
   assert.equal(p.draftAge, C.draft.ages.workUniv);
   assert.equal(p.potentialAdjust, C.teammates.potentialAdjust.workUniv);
 });
 
-test('toSavedPlayer：伸びしろ補正（通常：高卒+8・大卒+3・高卒社会人+3・大卒社会人0・指名漏れ−5、接待・超接待は0）', () => {
+test('toSavedPlayer：伸びしろ補正（通常：入団したドラフトで 高卒+8・大卒+3・高卒社会人+3・大卒社会人0、接待・超接待は0）', () => {
   const adj = (opts) => S.toSavedPlayer(makeResultState(C, opts)).potentialAdjust;
   assert.equal(adj({ route: 'high', drafted: true }), 8);
   assert.equal(adj({ route: 'university', drafted: true }), 3);
   assert.equal(adj({ route: 'workHigh', drafted: true }), 3);
   assert.equal(adj({ route: 'workUniv', drafted: true }), 0);
-  assert.equal(adj({ route: 'workHigh', drafted: false }), -5);
-  assert.equal(adj({ route: 'workUniv', drafted: false }), -5);
   for (const mode of ['easy', 'veryEasy']) {
     assert.equal(adj({ route: 'high', drafted: true, mode }), 0);
-    assert.equal(adj({ route: 'workUniv', drafted: false, mode }), 0);
+    assert.equal(adj({ route: 'workUniv', drafted: true, mode }), 0);
   }
 });
 
-test('D-001：社会人でも指名されなかった選手も保存でき、チームメイトにできる（補正−5）', () => {
-  for (const route of ['workHigh', 'workUniv']) {
-    const p = S.toSavedPlayer(makeResultState(C, { route, drafted: false }));
-    assert.equal(p.drafted, false);
-    assert.equal(p.draftRank, null);
-    assert.equal(p.team, null);
-    assert.equal(p.route, route);
-    assert.equal(p.potentialAdjust, -5);
-    const store = S.addPlayer(S.emptyStore(), p).store;
-    assert.equal(store.players.length, 1);
-    const j = T.join([store.players[0]]);
-    assert.equal(j.teammates[0].eval.potentialAdjust, -5);
-    assert.ok(Math.abs(j.teammates[0].eval.score - (p.overall - 5)) < 1e-9);
-    assert.equal(j.teammates[0].highSchoolDrafted, false);
+test('D-053：引退した選手（社会人で指名漏れ・やめる）は保存しない。toSavedPlayer は null', () => {
+  for (const route of ['high', 'university', 'workHigh', 'workUniv']) {
+    const st = makeResultState(C, { route, drafted: false });
+    assert.equal(st.ending.type, 'retired');
+    assert.equal(S.toSavedPlayer(st), null, route);
   }
+  // まだ終わっていない state（ending がない）も null
+  const unfinished = makeResultState(C);
+  unfinished.ending = null;
+  assert.equal(S.toSavedPlayer(unfinished), null);
+  assert.equal(S.toSavedPlayer(null), null);
+  // 指名されなかった選手（M5 までの D-001 の形）は保存できない
+  assert.throws(() => S.addPlayer(S.emptyStore(), saved({ id: 'pund', drafted: false, draftRank: null })), (e) => e.code === 'BAD_PLAYER');
 });
 
 test('toSavedPlayer：連れていったチームメイトと、受け継いだ特殊能力', () => {
@@ -175,11 +173,11 @@ test('toSavedPlayer：連れていったチームメイトと、受け継いだ�
   deq(p.abilities, ['bigStage', 'zoneBody']);
 });
 
-test('toSavedPlayer：ドラフトを受ける前の state はエラー', () => {
+test('toSavedPlayer：入団で終わったのにドラフトの記録がない・選手がいない state はエラー', () => {
   const state = makeResultState(C);
   state.career.stages = state.career.stages.slice(0, 2);
   assert.throws(() => S.toSavedPlayer(state));
-  assert.throws(() => S.toSavedPlayer({ player: null }));
+  assert.throws(() => S.toSavedPlayer({ player: null, ending: { type: 'joined' } }));
 });
 
 // ---------------------------------------------------------------------------
@@ -234,6 +232,9 @@ test('parse：形の正しくない選手は捨て、読める分だけを返す
     saved({ id: 'pb11', drafted: 'yes' }),
     saved({ id: 'pb12', drafted: false, draftRank: 2 }),
     saved({ id: 'pb13', draftRank: 9 }),
+    saved({ id: 'pb13b', draftRank: null }), // M6：入団した選手は順位が要る
+    saved({ id: 'pb13c', draftRank: 0 }),
+    saved({ id: 'pb13d', draftRank: 2.5 }),
     saved({ id: 'pb14', career: 'none' }),
     saved({ id: 'pb15', career: [{ stage: 'kinder' }] }),
     saved({ id: 'pb16', teammates: [{ id: 'px' }] }),
@@ -313,31 +314,108 @@ test('addPlayer：同じ id があれば、その場所で置き換える', () =
   assert.equal(store.players[1].name, '選手1');
 });
 
-test('addPlayer：200人を超えても足し、overLimit と超えた人数で知らせる（D-008）', () => {
-  assert.equal(C.save.maxPlayers, 200);
-  const at200 = storeOf(199);
-  const r200 = S.addPlayer(at200, saved({ id: 'plast' }));
-  assert.equal(r200.store.players.length, 200);
-  assert.equal(r200.overLimit, false);
-  assert.equal(r200.excess, 0);
-  const r201 = S.addPlayer(r200.store, saved({ id: 'pover1' }));
-  assert.equal(r201.store.players.length, 201);
-  assert.equal(r201.overLimit, true);
-  assert.equal(r201.excess, 1);
-  const r202 = S.addPlayer(r201.store, saved({ id: 'pover2' }));
-  assert.equal(r202.excess, 2);
-  assert.equal(r202.store.players[201].id, 'pover2');
+test('addPlayer：20人を超えても足し、overLimit と超えた人数で知らせる（D-058）', () => {
+  const max = C.save.maxPlayers;
+  assert.equal(max, 20);
+  const atMax = storeOf(max - 1);
+  const rMax = S.addPlayer(atMax, saved({ id: 'plast' }));
+  assert.equal(rMax.store.players.length, max);
+  assert.equal(rMax.overLimit, false);
+  assert.equal(rMax.excess, 0);
+  const r1 = S.addPlayer(rMax.store, saved({ id: 'pover1' }));
+  assert.equal(r1.store.players.length, max + 1);
+  assert.equal(r1.overLimit, true);
+  assert.equal(r1.excess, 1);
+  const r2 = S.addPlayer(r1.store, saved({ id: 'pover2' }));
+  assert.equal(r2.excess, 2);
+  assert.equal(r2.store.players[max + 1].id, 'pover2');
   // 同じ id の置き換えは人数が増えない
-  const same = S.addPlayer(r200.store, saved({ id: 'plast', name: '別名' }));
+  const same = S.addPlayer(rMax.store, saved({ id: 'plast', name: '別名' }));
   assert.equal(same.overLimit, false);
-  // 200人超えでも往復できる
-  const back = S.parse(S.serialize(r202.store));
-  assert.equal(back.store.players.length, 202);
+  // 上限超えでも往復できる（parse は人数で捨てない）
+  const back = S.parse(S.serialize(r2.store));
+  assert.equal(back.store.players.length, max + 2);
+  assert.equal(back.dropped, 0);
 });
 
 test('addPlayer：形の正しくない選手は足さずにエラー（BAD_PLAYER）', () => {
   assert.throws(() => S.addPlayer(S.emptyStore(), { id: 'p1' }), (e) => e.code === 'BAD_PLAYER');
   assert.throws(() => S.addPlayer(S.emptyStore(), null), (e) => e.code === 'BAD_PLAYER');
+});
+
+// ---------------------------------------------------------------------------
+// M6：入団した選手だけの形（D-053・D-055・D-057）と、古い保存データの読み替え（parse だけ）
+// ---------------------------------------------------------------------------
+
+test('M6 の形：drafted は true、draftRank は1〜6、経歴の draft.decision が要る（指名は join・refuse、指名漏れは continue）', () => {
+  const ok = saved({ id: 'pok' });
+  assert.ok(S.isValidPlayer(ok));
+  const withCareer = (draft) => {
+    const p = saved({ id: 'pc' });
+    p.career[1].draft = Object.assign({}, p.career[1].draft, draft);
+    return p;
+  };
+  assert.ok(S.isValidPlayer(withCareer({ decision: 'refuse' })));
+  assert.ok(S.isValidPlayer(withCareer({ drafted: false, rank: null, decision: 'continue' })));
+  const bad = [
+    saved({ id: 'px1', drafted: false, draftRank: null }),
+    saved({ id: 'px2', draftRank: 'development' }),
+    saved({ id: 'px3', draftRank: 7 }),
+    withCareer({ decision: undefined }),
+    withCareer({ decision: 'retire' }), // 保存されるのは入団した選手だけ
+    withCareer({ decision: 'continue' }), // 指名されたのに進む、はない（拒否は refuse）
+    withCareer({ drafted: false, rank: null, decision: 'join' }),
+    withCareer({ drafted: false, rank: null, decision: 'refuse' }),
+    withCareer({ rank: 'development' }),
+    withCareer({ rank: null }), // 指名されたのに順位がない
+    withCareer({ drafted: false, rank: 3, decision: 'continue' }), // 指名漏れなのに順位がある
+  ];
+  for (const p of bad) {
+    assert.equal(S.isValidPlayer(p), false, JSON.stringify(p.career[1].draft) + ' ' + p.draftRank + ' ' + p.drafted);
+    assert.throws(() => S.addPlayer(S.emptyStore(), p), (e) => e.code === 'BAD_PLAYER');
+    assert.throws(() => T.join([p]), (e) => e.code === 'BAD_ACTION', 'チームメイトにできない');
+  }
+  // 球団（team）は読まない（余計な項目として落とす）
+  const t = Object.assign(saved({ id: 'pteam' }), { team: 'どこか' });
+  assert.equal(S.addPlayer(S.emptyStore(), t).store.players[0].team, undefined);
+});
+
+test('古い保存データ（M5 までの形）：parse は読み替える。指名漏れは捨て、育成は6位、team は除き、decision を補う', () => {
+  const old1 = makeLegacySaved(C, { id: 'pold1' }); // 高卒2位、team あり、decision なし
+  const oldDev = makeLegacySaved(C, { id: 'pold2', draftRank: 'development' });
+  oldDev.career[1].draft.rank = 'development';
+  const oldUndrafted = makeLegacySaved(C, { id: 'pold3', drafted: false, draftRank: null, team: null, route: 'workUniv', potentialAdjust: -5 });
+  oldUndrafted.career[1].draft = Object.assign({}, oldUndrafted.career[1].draft, { drafted: false, rank: null });
+  // 指名漏れで進んで大学で指名された選手（経歴の高校は指名漏れ → continue と読む）
+  const oldUniv = makeLegacySaved(C, { id: 'pold4', route: 'university', draftAge: 22, potentialAdjust: 3 });
+  oldUniv.career[1].draft = Object.assign({}, oldUniv.career[1].draft, { drafted: false, rank: null });
+  oldUniv.career.push({ stage: 'university', school: { type: 'public', name: '若葉台大' }, regularYear: 1, tiers: [1, 1, 2, 2], bestTier: 2, draft: { kind: 'university', scout: 80, line: 75, drafted: true, rank: 4 } });
+  const text = JSON.stringify({ v: 1, players: [old1, oldDev, oldUndrafted, oldUniv] });
+  const r = S.parse(text);
+  assert.equal(r.ok, true);
+  assert.equal(r.dropped, 1, '指名漏れの選手だけ捨てる');
+  deq(r.store.players.map((p) => p.id), ['pold1', 'pold2', 'pold4']);
+  const [a, dev, univ] = r.store.players;
+  assert.ok(!('team' in a));
+  deq(a.career[1].draft, { kind: 'high', scout: 74.2, line: 71, drafted: true, rank: 2, decision: 'join' });
+  assert.equal(dev.draftRank, 6, '育成は6位');
+  assert.equal(dev.career[1].draft.rank, 6);
+  assert.equal(dev.potentialAdjust, old1.potentialAdjust, '伸びしろ補正はそのまま');
+  deq(univ.career.filter((c) => c.draft).map((c) => [c.draft.kind, c.draft.decision]), [['high', 'continue'], ['university', 'join']]);
+  // 能力・総合はそのまま（入団時の伸びは足さない）
+  deq(a.stats, old1.stats);
+  assert.equal(a.overall, old1.overall);
+  // 読み替えた選手は M6 の形なので、addPlayer とチームメイトにそのまま使える。往復しても変わらない
+  for (const p of r.store.players) {
+    assert.ok(S.isValidPlayer(p));
+    assert.equal(T.join([p]).teammates.length, 1);
+  }
+  deq(S.parse(S.serialize(r.store)).store, r.store);
+  // addPlayer は読み替えない（古い形は BAD_PLAYER）
+  assert.throws(() => S.addPlayer(S.emptyStore(), old1), (e) => e.code === 'BAD_PLAYER');
+  assert.throws(() => S.addPlayer(S.emptyStore(), oldDev), (e) => e.code === 'BAD_PLAYER');
+  // 元の文字列のオブジェクトは変えない
+  assert.equal(JSON.stringify({ v: 1, players: [old1, oldDev, oldUndrafted, oldUniv] }), text);
 });
 
 test('removePlayer・findPlayer', () => {

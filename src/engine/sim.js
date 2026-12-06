@@ -14,6 +14,8 @@
 //   - chooseSchool：forcedSchools[stage] が候補にあればそれ。なければ
 //     smart：総合 − その段階のレギュラーの基準 で config.sim.schoolChoice のしきい値と好みの順に選ぶ（参照シミュレーションの choose）
 //     random：候補から等確率（乱数は state.seed と state.rng から作った別の乱数。state の乱数は進めない）
+//   - decideDraft（M6、D-054）：smart は指名なら join、指名漏れなら continue（指名率などの不変条件の測り方を
+//     M5 までと同じにする）。random は pending.options から等確率で1つ（乱数の取り方は random の進学先選びと同じ）
 //   - そのほか：{ type: pending.type }
 //
 // playOne(opts, config)：newGame から autoAction で最後まで進める。
@@ -25,8 +27,9 @@
 //   finish でまとめて集計する。足し算は必ず人の順に行うので、分けて計算しても（ブラウザの job、
 //   tools/sim.mjs の並列）同じ seed なら同じ結果になる
 //
-//   PlayerRecord：route（ROUTE_KEYS の番号。指名漏れは undrafted）、overall（最終総合。小数のまま）、
-//     evalScore（補正後の評価 = 最終総合 + 伸びしろ補正）、genius、eliteYear1（高校の強豪で1年からレギュラー）、
+//   PlayerRecord：route（ROUTE_KEYS の番号。入団したドラフトの種類、引退は undrafted。state.ending から）、
+//     overall（最終総合。入団した人は入団時の伸び〔D-056〕のあと。小数のまま）、
+//     evalScore（補正後の評価 = 最終総合 + 伸びしろ補正。引退は null〔保存しないので評価はない〕）、genius、eliteYear1（高校の強豪で1年からレギュラー）、
 //     hsWins（高校での全国優勝の回数）、hsStreak（高校での全国優勝の最長連続）、
 //     hIn（高校の進学先を選ぶときの総合 = 高校入学時の総合）、h3（高校ドラフトのときの総合）
 (function (Dopa) {
@@ -67,10 +70,22 @@
     return 0;
   }
 
-  function chooseRandom(state) {
-    // state の乱数とは別の流れ（seed と今の乱数の状態から作る）。state.rng は進めない
+  // 0〜count−1 の番号を1つ。state の乱数とは別の流れ（seed と今の乱数の状態から作る）。state.rng は進めない
+  function randomIndex(state, count) {
     const r = core.rng.stream(core.rng.create((state.seed ^ state.rng.b) >>> 0));
-    return r.int(0, state.pending.offers.length - 1);
+    return r.int(0, count - 1);
+  }
+
+  function chooseRandom(state) {
+    return randomIndex(state, state.pending.offers.length);
+  }
+
+  // decideDraft の自動の選択。smart：指名なら入団（choices.drafted の1つ目）、指名漏れなら進む（choices.undrafted の2つ目）
+  function decideDraftChoice(state, policy, C) {
+    const p = state.pending;
+    if (policy === 'random') return p.options[randomIndex(state, p.options.length)];
+    const ch = C.draft.choices;
+    return p.drafted ? ch.drafted[0] : ch.undrafted[1];
   }
 
   function autoAction(state, opts, config) {
@@ -96,6 +111,8 @@
         const index = o.policy === 'random' ? chooseRandom(state) : chooseSmart(state, C);
         return { type: 'chooseSchool', index };
       }
+      case 'decideDraft':
+        return { type: 'decideDraft', choice: decideDraftChoice(state, o.policy, C) };
       default:
         return { type: pending.type };
     }
@@ -129,7 +146,7 @@
     return { state: s, hIn };
   }
 
-  // newGame から autoAction で最後まで進める。戻り値 { state, saved }
+  // newGame から autoAction で最後まで進める。戻り値 { state, saved }（saved は SavedPlayer、引退なら null）
   // opts：{ seed, now, id, teammateBonus, forcedSchoolsStrict } と autoAction の opts
   function playOne(opts, config) {
     const s = playTracked(opts || {}, cfg(config)).state;
@@ -148,10 +165,11 @@
 
   // 最後まで進めた state から PlayerRecord を作る
   function recordOf(s, hIn, C) {
-    const saved = s.result;
-    const route = saved.drafted ? ROUTE_KEYS.indexOf(saved.route) : UNDRAFTED;
+    const ending = s.ending;
+    const joined = ending.type === 'joined';
+    const route = joined ? ROUTE_KEYS.indexOf(ending.route) : UNDRAFTED;
     const overall = core.draft.overall(s.player.stats);
-    const evalScore = overall + core.teammates.potentialAdjustOf(saved, C);
+    const evalScore = joined ? overall + core.teammates.potentialAdjustOf(s.result, C) : null;
     const high = s.career.stages.find((r) => r.stage === HIGH);
     const win = tierIndex(NATIONAL_WIN, C);
     let hsWins = 0;
@@ -296,7 +314,7 @@
       const r = routes[ROUTE_KEYS[acc.route[i]]];
       r.count++;
       r.meanOverall += acc.overall[i];
-      r.meanEval += acc.evalScore[i];
+      if (acc.evalScore[i] !== null) r.meanEval += acc.evalScore[i];
       if (acc.route[i] !== UNDRAFTED) drafted++;
       sumOverall += acc.overall[i];
       genius += acc.genius[i];
@@ -314,6 +332,8 @@
       }
       r.rate = n > 0 ? r.count / n : 0;
     }
+    // 引退した人は保存しないので評価はない（docs/api.md 14節：undrafted.meanEval は null。M6）
+    routes.undrafted.meanEval = null;
     const finals = ascending(acc.overall);
     const Q = C.sim.quantiles;
     const quantiles = {};

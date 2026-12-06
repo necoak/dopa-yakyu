@@ -65,11 +65,10 @@
     return core.draft.routeLabel(route, drafted, cfg(config));
   }
 
-  // '1位'〜'6位'、'育成'、null なら '指名なし'
+  // '1位'〜'6位'、null なら '指名なし'（D-055：育成はない）
   function draftRankLabel(rank, config) {
     const D = cfg(config).draft;
     if (rank === null || rank === undefined) return D.noRankLabel;
-    if (rank === core.draft.DEVELOPMENT) return D.developmentLabel;
     return rank + D.rankSuffix;
   }
 

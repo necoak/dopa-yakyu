@@ -188,10 +188,11 @@ test('チームメイト：上限+15%、B評価3人で大会の倍率が約1.4�
   assert.ok(Math.abs(mult(tm.bonusCap) - 1.6) < EPS);
   for (const r of C.stats.ranks) assert.equal(typeof tm.bonusByRank[r.rank], 'number', r.rank);
   assert.deepEqual(json(tm.inherit), { baseProb: 0.15, samePositionAdd: 0.1, highSchoolDraftedAdd: 0.05, maxPerTeammate: 1 });
-  assert.deepEqual(json(tm.potentialAdjust), { high: 8, university: 3, workHigh: 3, workUniv: 0, undrafted: -5 });
+  // D-053：指名されなかった選手は保存しないので、指名漏れの −5 はない
+  assert.deepEqual(json(tm.potentialAdjust), { high: 8, university: 3, workHigh: 3, workUniv: 0 });
 });
 
-test('ドラフト：ラインと年齢が企画書どおり、確率の形と指名順位（D-002）', () => {
+test('ドラフト：ラインと年齢が企画書どおり、確率の形と指名順位（D-002・D-055）', () => {
   const d = C.draft;
   assert.deepEqual(json(d.lines), { high: 77, workHigh: 73, university: 81, workUniv: 86 }); // T-501 で調整（D-045）
   assert.deepEqual(json(d.ages), { high: 18, workHigh: 21, university: 22, workUniv: 24 });
@@ -199,14 +200,29 @@ test('ドラフト：ラインと年齢が企画書どおり、確率の形と�
   assert.ok(Math.abs(logistic(5, d.logisticScale) - 0.9) < 0.03);
   assert.ok(Math.abs(logistic(-5, d.logisticScale) - 0.1) < 0.03);
   const m = d.rankTiers.map((x) => x.minMargin);
-  assert.deepEqual(json(m), [8, 5, 3, 1, -1, -3]);
+  // D-055：育成はなく、−1 未満（−3 未満を含む）はすべて6位（minMargin が null の行）
+  assert.deepEqual(json(m), [8, 5, 3, 1, -1, null]);
   assert.deepEqual(json(d.rankTiers.map((x) => x.rank)), [1, 2, 3, 4, 5, 6]);
+  // D-057：球団はない。D-055：育成の表示名もない
+  assert.equal(d.teams, undefined);
+  assert.equal(d.developmentLabel, undefined);
   for (const k of Object.keys(d.lines)) assert.equal(C.timeline.stages[k].draft, k);
   assert.deepEqual(json([C.modes.normal, C.modes.easy, C.modes.veryEasy].map((x) => x.draftLineShift)), [0, -12, -18]); // T-501 で調整（D-045）
 });
 
-test('保存の上限は200人（D-008）', () => {
-  assert.equal(C.save.maxPlayers, 200);
+test('ドラフトのあとの選択（D-054）と入団時の伸び（D-056、仮の値）。参照モードは伸び0', () => {
+  const d = C.draft;
+  assert.deepEqual(json(d.choices), { drafted: ['join', 'refuse'], undrafted: ['retire', 'continue'] });
+  assert.deepEqual(json(d.joinBonusByRank), [3, 2, 2, 1, 1, 1]);
+  assert.equal(d.joinBonusByRank.length, d.rankTiers.length);
+  const ref = Dopa.createConfig(Dopa.configPatches.reference);
+  assert.deepEqual(json(ref.draft.joinBonusByRank), [0, 0, 0, 0, 0, 0]);
+  // 見本の状態を探す回数（docs/api.md 12節）
+  assert.ok(Number.isInteger(C.sim.fixtureSearchMax) && C.sim.fixtureSearchMax >= 10);
+});
+
+test('保存の上限は20人（D-058。D-008 の200人から変更）', () => {
+  assert.equal(C.save.maxPlayers, 20);
   assert.equal(C.save.storageKey, 'dopadama.v1');
 });
 

@@ -309,7 +309,7 @@ const ROUTES4 = ['high', 'university', 'workHigh', 'workUniv'];
 // 表の見出しに使う短いルート名（表示だけ。参照シミュレーションの出力と同じ呼び方）
 const SHORT = { high: '高卒', university: '大卒', workHigh: '高→社', workUniv: '大→社' };
 
-// 概要の表（2つ）：指名率と最終総合の分位 / ルート別の指名時の平均総合と補正後の評価の平均
+// 概要の表（2つ）：指名率と最終総合の分位 / ルート別の最終総合の平均（入団した人は入団時の伸びのあと）と補正後の評価の平均
 function overviewTable(C, rows) {
   const key = (r) => [modeLabel(C, r.mode), bonusLabel(r.teammateBonus), String(r.n)];
   const a = [['モード', 'TM', '人数', '指名率'].concat(ROUTES4.map((k) => SHORT[k]), ['p50', 'p95', 'p99', 'p99.9', '最高'])].concat(
@@ -320,8 +320,9 @@ function overviewTable(C, rows) {
     )
   );
   const mean = (r, k, f) => (r.routes[k].count ? fx(r.routes[k][f]) : '-');
-  const b = [['モード', 'TM', '人数'].concat(ROUTES4.map((k) => '総合 ' + SHORT[k]), ROUTES4.map((k) => '評価 ' + SHORT[k]), ['評価 指名なし'])].concat(
-    rows.map((r) => key(r).concat(ROUTES4.map((k) => mean(r, k, 'meanOverall')), ROUTES4.map((k) => mean(r, k, 'meanEval')), [mean(r, 'undrafted', 'meanEval')]))
+  // M6（D-053）：引退した人は保存しないので評価はない。最終総合の平均だけを出す
+  const b = [['モード', 'TM', '人数'].concat(ROUTES4.map((k) => '総合 ' + SHORT[k]), ['総合 引退'], ROUTES4.map((k) => '評価 ' + SHORT[k]))].concat(
+    rows.map((r) => key(r).concat(ROUTES4.map((k) => mean(r, k, 'meanOverall')), [mean(r, 'undrafted', 'meanOverall')], ROUTES4.map((k) => mean(r, k, 'meanEval'))))
   );
   const right = (n) => Array.from({ length: n }, (_, i) => i).filter((i) => i >= 2);
   return table(a, right(a[0].length)) + '\n\n' + table(b, right(b[0].length));
@@ -443,7 +444,7 @@ async function stage2(Dopa, args, workers) {
   out.push('ドパ球 バランス検証 段階2：全機能での不変条件（docs/dev-plan.md 5節）');
   out.push('seed ' + seed + '・並列 ' + workers + '・人数：概要の各行 ' + Math.min(...plan.overview.map((x) => x.n)) + '人（I4 に使う行は ' + i4n + '人、I3・I8・I9 に使う行〔' + modeLabel(C, big.mode) + ' ' + bonusLabel(big.teammateBonus) + '〕は ' + big.n + '人）、高校の種類の固定は各 ' + plan.schools[0].n + '人');
   out.push('');
-  out.push('[概要] モード × チームメイトの成長ボーナス（指名率、ルート別の指名率・指名時の平均総合・補正後の評価の平均、最終総合の分位）');
+  out.push('[概要] モード × チームメイトの成長ボーナス（指名率、ルート別の指名率・最終総合の平均〔入団した人は入団時の伸びのあと。引退も〕・補正後の評価の平均、最終総合の分位）');
   out.push(overviewTable(C, overview));
   out.push('');
   out.push('[高校の進学先を固定]（' + modeLabel(C, plan.schools[0].mode) + '、チームメイトなし）高校入学時の総合の帯ごと：指名率 / 最終総合の中央 / 上位5%（人数）');

@@ -62,9 +62,11 @@ test('recordOf：1人の記録は state の中身と合う', () => {
     const s = t.state;
     const rec = core.sim.recordOf(s, t.hIn, C);
     const high = s.career.stages.find((r) => r.stage === 'high');
-    assert.equal(core.sim.ROUTE_KEYS[rec.route], s.result.drafted ? s.result.route : 'undrafted');
+    // M6：ルートは state.ending から。引退は undrafted で、保存しないので評価は null
+    assert.equal(core.sim.ROUTE_KEYS[rec.route], s.ending.type === 'joined' ? s.ending.route : 'undrafted');
     assert.equal(rec.overall, core.draft.overall(s.player.stats));
-    assert.equal(rec.evalScore, rec.overall + core.teammates.potentialAdjustOf(s.result, C));
+    if (s.result) assert.equal(rec.evalScore, rec.overall + core.teammates.potentialAdjustOf(s.result, C));
+    else assert.equal(rec.evalScore, null);
     assert.equal(rec.genius, s.player.genius ? 1 : 0);
     assert.equal(rec.eliteYear1, high.school.type === 'elite' && high.regularYear === 1 ? 1 : 0);
     assert.equal(rec.hsWins, high.years.filter((y) => y.tier === 4).length);
@@ -87,7 +89,7 @@ function accOf(records) {
 }
 
 function rec(over) {
-  return Object.assign({ route: 4, overall: 50, evalScore: 45, genius: 0, eliteYear1: 0, hsWins: 0, hsStreak: 0, hIn: 40, h3: 45 }, over);
+  return Object.assign({ route: 4, overall: 50, evalScore: null, genius: 0, eliteYear1: 0, hsWins: 0, hsStreak: 0, hIn: 40, h3: 45 }, over);
 }
 
 test('finish：ルート別、境目の前後、高校入学時の帯、全国優勝の回数と連覇、上位の内訳', () => {
@@ -97,9 +99,9 @@ test('finish：ルート別、境目の前後、高校入学時の帯、全国�
   const records = [
     rec({ route: 0, overall: 90, evalScore: 98, genius: 1, eliteYear1: 1, hsWins: 3, hsStreak: 3, hIn: base + 20, h3: 70 }),
     rec({ route: 1, overall: 70, evalScore: 73, hIn: base + 13, h3: T }), // 境目のすぐ上、指名
-    rec({ route: 4, overall: 60, evalScore: 55, hIn: base + 12.4, h3: T + w - 0.01 }), // すぐ上、指名なし
+    rec({ route: 4, overall: 60, evalScore: null, hIn: base + 12.4, h3: T + w - 0.01 }), // すぐ上、指名なし（引退。評価なし）
     rec({ route: 2, overall: 58, evalScore: 61, hIn: base - 3, h3: T - 0.01 }), // すぐ下、指名
-    rec({ route: 4, overall: 40, evalScore: 35, hsWins: 2, hsStreak: 1, hIn: base - 12.5, h3: T - w }), // すぐ下の端
+    rec({ route: 4, overall: 40, evalScore: null, hsWins: 2, hsStreak: 1, hIn: base - 12.5, h3: T - w }), // すぐ下の端
     rec({ route: 0, overall: 55, evalScore: 63, hIn: base - 13, h3: T + 0.5 }), // 高卒で指名 → 境目には数えない、帯の外
   ];
   const spec = core.sim.specOf({ n: records.length, seed: 1 }, C);
@@ -109,6 +111,8 @@ test('finish：ルート別、境目の前後、高校入学時の帯、全国�
   assert.equal(r.routes.high.meanOverall, (90 + 55) / 2);
   assert.equal(r.routes.high.meanEval, (98 + 63) / 2);
   assert.equal(r.routes.undrafted.count, 2);
+  assert.equal(r.routes.undrafted.meanOverall, (60 + 40) / 2);
+  assert.equal(r.routes.undrafted.meanEval, null, 'M6：引退した人は保存しないので評価はない');
   assert.ok(Math.abs(r.draftRate - 4 / 6) < 1e-12);
   assert.equal(r.finalOverall.max, 90);
 

@@ -2,8 +2,15 @@
 //
 // 企画書：実装方針とMVPスコープ ＞ 技術方針、保存する選手データ / 未決事項（保存できる選手の上限）
 // docs/api.md 11節（Store、SavedPlayer、Dopa.save の関数、伸びしろ補正）、9節（toSavedPlayer）
-// 決定：D-001（社会人でも指名されなかった選手も保存する。補正 −5）、D-006・D-024（接待・超接待は補正0）、
-//   D-008（200人まで。超えても足し、削除を促すのは UI）
+// 決定：D-006・D-024（接待・超接待は補正0）、D-053（保存するのは入団した選手だけ。補正 −5 はない）、
+//   D-055（育成はない）、D-057（球団はない）、D-058（20人まで。超えても足し、削除を促すのは UI）
+//
+// 古い保存データの読み替え（M6。parse だけが行う。addPlayer と chooseTeammates は読み替えずに検査する）：
+//   M5 までの選手は版（v: 1）を変えずに次のように読む
+//   - 指名されなかった選手（drafted: false）は捨てる（dropped に数える）
+//   - 育成（draftRank・経歴の draft.rank が 'development'）は最も下の順位（6位）として読む
+//   - 球団（team）は読まない（読んだ選手からキーを除く）
+//   - 経歴の draft.decision がなければ、指名された段階は 'join'、指名されなかった段階は 'continue'
 //
 // - localStorage には触らない（読み書きは UI の T-302。ここは文字列と Store の変換と、Store の操作だけ）
 // - すべて純粋な関数。引数の Store・選手を書き換えず、新しいものを返す
@@ -16,6 +23,8 @@
   'use strict';
 
   const core = (Dopa.core = Dopa.core || {});
+  // M5 までの保存データの育成指名の順位（M6 で廃止。D-055）。parse で最も下の順位として読む
+  const LEGACY_DEVELOPMENT = 'development';
 
   function cfg(config) {
     return config || Dopa.config;
@@ -43,23 +52,36 @@
   // 形の確かめ（読めたら正規の形の新しいオブジェクト、読めなければ null）
   // ---------------------------------------------------------------------------
 
-  // 指名順位：1〜6（draft.rankTiers の順位）、'development'、null
-  function normalizeRank(v, C) {
-    if (v === null || v === core.draft.DEVELOPMENT) return v;
-    return C.draft.rankTiers.some((t) => t.rank === v) ? v : undefined;
+  // 指名順位：1〜6（draft.rankTiers の順位）か null。legacy なら 'development' を最も下の順位として読む
+  function normalizeRank(v, C, legacy) {
+    if (v === null) return null;
+    const ranks = core.draft.ranks(C);
+    if (legacy && v === LEGACY_DEVELOPMENT) return ranks[ranks.length - 1];
+    return ranks.includes(v) ? v : undefined;
   }
 
-  function normalizeStageDraft(d, C) {
+  // 経歴の draft.decision（保存されるのは 'join'・'refuse'・'continue'。'retire' の選手は保存しない）。
+  // 指名されたら join・refuse、指名されなかったら continue だけ
+  function normalizeDecision(v, drafted, C, legacy) {
+    const ch = C.draft.choices;
+    if (legacy && v === undefined) return drafted ? ch.drafted[0] : ch.undrafted[1];
+    if (drafted) return ch.drafted.includes(v) ? v : undefined;
+    return v === ch.undrafted[1] ? v : undefined;
+  }
+
+  function normalizeStageDraft(d, C, legacy) {
     if (d === null) return null;
     if (!isObject(d)) return undefined;
     if (!has(C.draft.lines, d.kind)) return undefined;
     if (!isFiniteNumber(d.scout) || !isFiniteNumber(d.line) || typeof d.drafted !== 'boolean') return undefined;
-    const rank = normalizeRank(d.rank, C);
-    if (rank === undefined) return undefined;
-    return { kind: d.kind, scout: d.scout, line: d.line, drafted: d.drafted, rank };
+    const rank = normalizeRank(d.rank, C, legacy);
+    if (rank === undefined || (d.drafted ? rank === null : rank !== null)) return undefined;
+    const decision = normalizeDecision(d.decision, d.drafted, C, legacy);
+    if (decision === undefined) return undefined;
+    return { kind: d.kind, scout: d.scout, line: d.line, drafted: d.drafted, rank, decision };
   }
 
-  function normalizeCareerEntry(e, C) {
+  function normalizeCareerEntry(e, C, legacy) {
     if (!isObject(e) || !has(C.timeline.stages, e.stage)) return null;
     if (!isObject(e.school) || !has(C.schools.types, e.school.type) || typeof e.school.name !== 'string') return null;
     const spins = C.timeline.stages[e.stage].spins;
@@ -67,7 +89,7 @@
     if (!(e.regularYear === null || isIntIn(e.regularYear, 1, spins))) return null;
     if (!Array.isArray(e.tiers) || e.tiers.length > spins || !e.tiers.every((t) => t === null || isIntIn(t, 0, topTier))) return null;
     if (!isIntIn(e.bestTier, -1, topTier)) return null;
-    const draft = normalizeStageDraft(e.draft === undefined ? null : e.draft, C);
+    const draft = normalizeStageDraft(e.draft === undefined ? null : e.draft, C, legacy);
     if (draft === undefined) return null;
     return {
       stage: e.stage,
@@ -116,11 +138,14 @@
   }
 
   // SavedPlayer として読めれば、正規の形の新しいオブジェクト。読めなければ null。
+  // opts.legacy が true なら M5 までの形を読み替える（parse だけ。上の説明）。
+  // M6：入団した選手だけ（drafted: true、draftRank 1〜6）。経歴の draft.decision が要る。team は読まない。
   // 範囲の検査（T-308）：能力と総合は config.stats.min〜max、名前は validateName を通る（空でなく
   // nameMaxLength 文字以内、制御文字なし、前後に空白なし）、配列の長さは 経歴 ≤ 段階の数、
   // 各段階の tiers ≤ その段階のスピン数、特殊能力 ≤ abilities.maxCount、チームメイト ≤ teammates.maxCount
-  function normalizePlayer(p, config) {
+  function normalizePlayer(p, config, opts) {
     const C = cfg(config);
+    const legacy = !!(opts && opts.legacy);
     if (!isObject(p) || p.v !== C.save.playerVersion) return null;
     if (!isNonEmptyString(p.id) || !p.id.startsWith(C.player.id.prefix) || !isValidName(p.name, C)) return null;
     if (!has(C.player.stats, p.kind)) return null;
@@ -135,12 +160,11 @@
     if (!abilities) return null;
     if (!has(C.growthTypes, p.growthType) || typeof p.genius !== 'boolean') return null;
     if (!Array.isArray(p.career) || p.career.length > Object.keys(C.timeline.stages).length) return null;
-    const career = p.career.map((e) => normalizeCareerEntry(e, C));
+    const career = p.career.map((e) => normalizeCareerEntry(e, C, legacy));
     if (career.some((e) => e === null)) return null;
-    if (!has(C.modes, p.mode) || !has(C.draft.lines, p.route) || typeof p.drafted !== 'boolean') return null;
-    const draftRank = normalizeRank(p.draftRank, C);
-    if (draftRank === undefined || (!p.drafted && draftRank !== null) || (p.drafted && draftRank === null)) return null;
-    if (!(p.team === null || typeof p.team === 'string')) return null;
+    if (!has(C.modes, p.mode) || !has(C.draft.lines, p.route) || p.drafted !== true) return null;
+    const draftRank = normalizeRank(p.draftRank, C, legacy);
+    if (draftRank === undefined || draftRank === null) return null;
     if (!isFiniteNumber(p.draftAge) || !isFiniteNumber(p.potentialAdjust)) return null;
     if (!Array.isArray(p.teammates) || p.teammates.length > C.teammates.maxCount) return null;
     const teammates = p.teammates.map(normalizeTeammateLink);
@@ -163,7 +187,6 @@
       route: p.route,
       drafted: p.drafted,
       draftRank,
-      team: p.team,
       draftAge: p.draftAge,
       potentialAdjust: p.potentialAdjust,
       teammates,
@@ -201,7 +224,7 @@
       const seen = new Set();
       let dropped = 0;
       for (const raw of data.players) {
-        const p = normalizePlayer(raw, C);
+        const p = normalizePlayer(raw, C, { legacy: true });
         if (!p || seen.has(p.id)) {
           dropped++;
           continue;
@@ -230,7 +253,7 @@
   }
 
   // docs/api.md 11節 addPlayer。末尾に足す。同じ id があればその場所で置き換える（並びは変えない）。
-  // 戻り値 { store, overLimit, excess }。上限（save.maxPlayers）を超えても足す（D-008）。
+  // 戻り値 { store, overLimit, excess }。上限（save.maxPlayers）を超えても足す（D-008・D-058）。
   // 形の正しくない選手は足さずにエラー（code: 'BAD_PLAYER'）
   function addPlayer(store, player, config) {
     const C = cfg(config);
@@ -264,7 +287,7 @@
 
   function stageDraftOf(d, C) {
     if (!d) return null;
-    return { kind: d.kind, scout: round(d.scout.total, C), line: d.line, drafted: d.drafted, rank: d.rank };
+    return { kind: d.kind, scout: round(d.scout.total, C), line: d.line, drafted: d.drafted, rank: d.rank, decision: d.decision };
   }
 
   function careerEntryOf(record, C) {
@@ -292,18 +315,20 @@
     throw new Error('ドラフトをまだ受けていません');
   }
 
-  // 終わったプレイの state から SavedPlayer を作る。ドラフトを一度も受けていなければエラー
+  // 入団して終わったプレイの state から SavedPlayer を作る（docs/api.md 9節 toSavedPlayer）。
+  // 引退（ending.type が 'retired'）と、まだ終わっていない state（ending がない）では null（D-053）
   function toSavedPlayer(state, config) {
     const C = cfg(config);
-    if (!state || !state.player || !state.career || !Array.isArray(state.career.stages)) {
+    if (!state || !state.ending || state.ending.type !== 'joined') return null;
+    if (!state.player || !state.career || !Array.isArray(state.career.stages)) {
       throw new Error('保存できる状態ではありません');
     }
     const player = state.player;
     const last = lastDraftOf(state.career.stages);
+    if (last.drafted !== true) throw new Error('入団していない選手は保存しません');
     const stats = {};
     for (const k of C.player.stats[player.kind]) stats[k] = round(player.stats[k], C);
     const route = last.kind;
-    const drafted = last.drafted === true;
     return {
       v: C.save.playerVersion,
       id: player.id,
@@ -320,11 +345,10 @@
       career: state.career.stages.map((r) => careerEntryOf(r, C)),
       mode: state.mode,
       route,
-      drafted,
-      draftRank: drafted ? last.rank : null,
-      team: drafted && last.team ? last.team.name : null,
+      drafted: true,
+      draftRank: last.rank,
       draftAge: last.age,
-      potentialAdjust: core.draft.potentialAdjust(route, drafted, state.mode, C),
+      potentialAdjust: core.draft.potentialAdjust(route, state.mode, C),
       teammates: (state.teammates || []).map((t) => ({
         id: t.id,
         name: t.name,

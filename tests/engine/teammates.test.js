@@ -2,7 +2,7 @@
 // T-107：チームメイト（src/engine/teammates.js）と、節目の継承（src/engine/milestone.js の継承の枠）
 // 企画書：チームメイト ＞ 成長ボーナス（評価ランクの表）、特殊能力の継承（継承率の表）、接待・超接待で作った選手 /
 //         バランス設計 ＞ 社会人ルートが有利になりすぎない仕掛け（伸びしろ補正）
-// 決定：D-001（指名漏れも連れていける、補正 −5）、D-006・D-024（接待・超接待は補正なし）、D-020（頼れる先輩込みで上限15%）、
+// 決定：D-053（連れていけるのは入団した選手だけ。補正 −5 はない）、D-006・D-024（接待・超接待は補正なし）、D-020（頼れる先輩込みで上限15%）、
 //       D-022（ランクは切り捨て）、D-026（節目は 克服 → ひらめき → 継承）
 // docs/api.md 4節 TeammateEntry、8節 teammatesJoined・abilityGained（source: 'inherit'、from）、9節 teammateEval・teammateBonusTotal
 const test = require('node:test');
@@ -92,13 +92,13 @@ test('評価ランクの境目：切り捨てた score で決める（80 で S�
   }
 });
 
-test('評価：伸びしろ補正は保存データの値（高卒+8、大卒・高卒社会人+3、大卒社会人0、指名漏れ−5。D-001）', () => {
+test('評価：伸びしろ補正は保存データの値（高卒+8、大卒・高卒社会人+3、大卒社会人0。D-053：指名漏れの −5 はない）', () => {
   // 同じ総合 66 でも補正でランクが変わる
   assert.equal(T.evalOf(scored(66, 8)).rank, 'A');
   assert.equal(T.evalOf(scored(66, 3)).rank, 'B');
   assert.equal(T.evalOf(scored(66, 0)).rank, 'B');
-  const undrafted = saved({ overall: 64, route: 'workUniv', drafted: false, draftRank: null, team: null, potentialAdjust: -5 });
-  const e = T.evalOf(undrafted);
+  // 評価は保存データの値をそのまま使う（負の値が入っていてもそのまま。形の検査は save.js）
+  const e = T.evalOf(scored(64, -5));
   assert.equal(e.potentialAdjust, -5);
   assert.equal(e.rank, 'C');
 });
@@ -161,7 +161,7 @@ test('join：TeammateEntry と teammatesJoined（0人でも出す）', () => {
   deq(json(zero.event), { type: 'teammatesJoined', teammates: [], bonusTotal: 0 });
 
   const a = saved({ id: 'pa', name: 'エース', abilities: ['bigStage', 'talent:arm'], overall: 64, potentialAdjust: 8 });
-  const b = saved({ id: 'pb', name: 'ベンチ', overall: 40, potentialAdjust: -5, drafted: false, draftRank: null, team: null, route: 'workHigh' });
+  const b = saved({ id: 'pb', name: 'ベンチ', overall: 32, potentialAdjust: 3, draftRank: 6, route: 'workHigh' });
   const snapshot = json([a, b]);
   const j = T.join([a, b]);
   deq(json([a, b]), snapshot, '入力を書き換えない');
@@ -175,18 +175,23 @@ test('join：TeammateEntry と teammatesJoined（0人でも出す）', () => {
   assert.equal(j.event.type, 'teammatesJoined');
   deq(json(j.event.teammates), [
     { id: 'pa', name: 'エース', evalRank: 'A', bonus: C.teammates.bonusByRank.A },
-    { id: 'pb', name: 'ベンチ', evalRank: 'E', bonus: C.teammates.bonusByRank.E }, // 40 − 5 = 35
+    { id: 'pb', name: 'ベンチ', evalRank: 'E', bonus: C.teammates.bonusByRank.E }, // 32 + 3 = 35
   ]);
   assert.ok(Math.abs(j.bonusTotal - 0.05) < EPS);
   assert.equal(j.event.bonusTotal, j.bonusTotal);
   assert.equal(T.bonusTotal([a, b]), j.bonusTotal);
 });
 
-test('join：高卒で指名されたかは route が high で drafted のときだけ', () => {
+test('join：高卒で入団したかは route（入団したドラフト）が high のときだけ。高校で拒否して大学で入団した選手は当たらない', () => {
   assert.equal(T.isHighSchoolDrafted(saved({ route: 'high', drafted: true })), true);
   assert.equal(T.isHighSchoolDrafted(saved({ route: 'university', drafted: true, potentialAdjust: 3 })), false);
   assert.equal(T.isHighSchoolDrafted(saved({ route: 'workHigh', drafted: true })), false);
-  assert.equal(T.isHighSchoolDrafted(saved({ route: 'workUniv', drafted: false, draftRank: null })), false);
+  // 高校で指名されて拒否（経歴の高校は drafted: true、decision: 'refuse'）、大学で入団
+  const refused = saved({ route: 'university', potentialAdjust: 3, draftAge: 22 });
+  refused.career[1].draft.decision = 'refuse';
+  refused.career.push({ stage: 'university', school: { type: 'public', name: '若葉台大' }, regularYear: 1, tiers: [1, 1, 2, 2], bestTier: 2, draft: { kind: 'university', scout: 82, line: 81, drafted: true, rank: 5, decision: 'join' } });
+  assert.equal(T.isHighSchoolDrafted(refused), false);
+  assert.equal(T.join([refused]).teammates[0].highSchoolDrafted, false);
 });
 
 test('join：4人以上や、形の正しくない選手は BAD_ACTION', () => {

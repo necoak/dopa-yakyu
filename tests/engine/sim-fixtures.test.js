@@ -182,10 +182,17 @@ test('forScreen：画面ごとの局面。同じ seed なら同じ状態、知�
     const draft = F.forScreen('draft', seed);
     assert.equal(draft.state.phase, 'draft');
     assert.equal(draft.state.pending.kind, 'high');
+    // M6：result は入団で終わった状態（引退した seed は飛ばして探す。docs/api.md 12節）
     const result = F.forScreen('result', seed);
     assert.equal(result.state.phase, 'result');
     assert.ok(result.state.result);
-    assert.equal(result.events[0].type, 'draft');
+    assert.equal(result.state.ending.type, 'joined');
+    assert.ok(result.state.seed >= seed && result.state.seed < seed + C.sim.fixtureSearchMax);
+    const evTypes = result.events.map((e) => e.type);
+    assert.ok(evTypes.includes('draftDecision') && evTypes.includes('draftBonus'), evTypes.join(','));
+    assert.equal(evTypes[evTypes.length - 1], 'gameEnded');
+    // 探した seed より前の seed は引退で終わる
+    for (let k = seed; k < result.state.seed; k++) assert.equal(SIM.playOne({ seed: k, policy: 'smart', mode: 'normal' }).saved, null);
     const roster = F.forScreen('roster', seed);
     assert.equal(roster.state, null);
     assert.equal(roster.players.length, 6);
@@ -196,16 +203,25 @@ test('forScreen：画面ごとの局面。同じ seed なら同じ状態、知�
   deq(F.forScreen('play'), F.forScreen('play', 1));
 });
 
-test('samplePlayers：保存データとして読め、seed をずらした playOne と同じ', () => {
+test('samplePlayers：保存データとして読め、seed をずらした playOne と同じ（M6：入団で終わった seed だけ）', () => {
   const players = F.samplePlayers(5, 4);
   assert.equal(players.length, 4);
   assert.equal(new Set(players.map((p) => p.id)).size, 4);
-  players.forEach((p, i) => {
+  // seed 5, 6, … を順に回し、引退で終わった seed は飛ばす
+  let seed = 5;
+  players.forEach((p, j) => {
     assert.ok(Dopa.core.save.normalizePlayer(p), '形が正しい');
-    const name = C.sim.sampleNames[(5 + i) % C.sim.sampleNames.length];
-    deq(p, SIM.playOne({ seed: 5 + i, now: i + 1, policy: 'smart', mode: 'normal', name }).saved);
-    assert.equal(p.createdAt, i + 1);
+    const name = C.sim.sampleNames[(5 + j) % C.sim.sampleNames.length];
+    let r = SIM.playOne({ seed, now: j + 1, policy: 'smart', mode: 'normal', name });
+    while (!r.saved) {
+      seed++;
+      r = SIM.playOne({ seed, now: j + 1, policy: 'smart', mode: 'normal', name });
+    }
+    deq(p, r.saved);
+    assert.equal(p.drafted, true);
+    assert.equal(p.createdAt, j + 1);
     assert.equal(p.name, name);
+    seed++;
   });
   // D-032：見本の選手の名前はばらける（config.sim.sampleNames、すべて名前として正しい）
   assert.equal(new Set(players.map((p) => p.name)).size, 4);

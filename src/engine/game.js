@@ -1,8 +1,10 @@
 // 状態と操作（T-108）：newGame と step。Dopa.core.game（公開名 Dopa.engine は public.js でつなぐ）
 //
-// 企画書：基本ゲームループ ＞ 1回のプレイの流れ、年表 / 進路とドラフト（フローチャート）
-// docs/api.md 4節（State）、5節（newGame・step）、6節（phase と pending）、7節（1年の流れとイベントの順番）、8節
-// 決定：D-021（新設の公式戦）、D-026（節目の抽選はドラフトの前）、D-030（指名漏れの行き先は総合で決まる）
+// 企画書：基本ゲームループ ＞ 1回のプレイの流れ、年表 / 進路とドラフト（フローチャート、ドラフトのあとの選択、
+//         指名されたときの伸び）
+// docs/api.md 4節（State、Ending）、5節（newGame・step）、6節（phase と pending）、7節（1年の流れとイベントの順番）、8節
+// 決定：D-021（新設の公式戦）、D-026（節目の抽選はドラフトの前）、D-030（進む先は総合で決まる）、
+//   D-053（社会人で指名漏れなら引退。保存しない）、D-054（高校・大学のドラフトのあとの選択）、D-056（入団時の伸び）
 //
 // - newGame と step は純粋な関数。step は受け取った state を JSON で写してから、その写しを進める
 //   （例外が出たときは写しを捨てるので、元の state は変わらない）
@@ -22,7 +24,9 @@
 //   年の終わり     … 最終年でなければ次の年の始め。最終年なら 節目（克服 → ひらめき → 継承）→ 次の段階の候補
 //                    （core.school.rollOffers。ドラフトのある段階はドラフトを待つ）
 //   chooseSchool   … 引かない → 1年目の年の始め
-//   draft          … core.draft.decide →（指名漏れで次の段階があれば）候補
+//   draft          … core.draft.decide（指名の判定だけ）。社会人のドラフトは続けて自動の選択へ（乱数は引かない）
+//   decideDraft    … refuse・continue なら次の段階の候補（core.school.rollOffers）。join・retire は引かない
+//                    （入団時の伸びは乱数を使わない）
 (function (Dopa) {
   'use strict';
 
@@ -105,6 +109,7 @@
       teammateBonus: fixedBonus === null ? 0 : fixedBonus,
       career: null,
       result: null,
+      ending: null,
       setup: { playerId, teammateBonus: fixedBonus },
     };
     return { state, events: [] };
@@ -321,20 +326,87 @@
     endYear(s, events, C);
   }
 
+  // ドラフト会議（docs/api.md 7節）：draft → 高校・大学は draftChoice で止まる。社会人は選択なしで
+  // 指名なら入団、指名漏れなら引退（draftDecision の auto: true）
   function draft(s, action, events, C) {
     const d = core.draft.decide({ kind: s.pending.kind, mode: s.mode, player: s.player, record: lastRecord(s) }, s.rng, C);
     s.rng = d.rng;
     s.career.stages[s.career.stages.length - 1] = d.record;
     for (const e of d.events) events.push(e);
-    if (d.next) {
-      offerSchools(s, d.next, C);
+    if (core.draft.hasChoice(d.result.kind, C)) {
+      setPhase(s, 'draftChoice', core.draft.choicePending(d.result, overallOf(s), s.mode, C));
       return;
     }
-    setPhase(s, 'result', null);
-    s.result = core.save.toSavedPlayer(s, C);
+    settleDraft(s, core.draft.autoChoice(d.result.drafted, C), true, events, C);
   }
 
-  const HANDLERS = { chooseMode, createPlayer, chooseTeammates, chooseSchool, spin, playTournament, draft };
+  // ドラフトのあとの選択（docs/api.md 5節・7節。D-054）。choice は pending.options のどれか
+  function decideDraft(s, action, events, C) {
+    const options = s.pending.options;
+    if (typeof action.choice !== 'string' || !options.includes(action.choice)) {
+      throw badAction('選べない選択です: ' + action.choice + '（選べるもの: ' + options.join('・') + '）');
+    }
+    settleDraft(s, action.choice, false, events, C);
+  }
+
+  // 選択を記録して進める：draftDecision →（join）draftBonus → gameEnded /（retire）gameEnded /
+  // （refuse・continue）routeDecided → 次の段階の進学先
+  function settleDraft(s, choice, auto, events, C) {
+    const record = lastRecord(s);
+    const d = record.draft;
+    d.decision = choice;
+    events.push({ type: 'draftDecision', kind: d.kind, choice, drafted: d.drafted, rank: d.drafted ? d.rank : null, auto });
+    const ch = C.draft.choices;
+    if (choice === ch.drafted[0]) {
+      // 入団（join）：入団時の伸び（D-056）を当てて終わる
+      const b = core.draft.applyJoinBonus({ player: s.player, rank: d.rank, mode: s.mode }, C);
+      s.player = b.player;
+      events.push(b.event);
+      endGame(s, true, events, C);
+      return;
+    }
+    if (choice === ch.undrafted[0]) {
+      // やめる・引退（retire）：保存しない（D-053・D-054）
+      endGame(s, false, events, C);
+      return;
+    }
+    // 指名を拒否して進む（refuse）・進む（continue）：進む先は総合で自動に決まる（D-030）。拒否しても伸びない
+    const ov = overallOf(s);
+    const route = core.draft.nextRoute(d.kind, ov, C);
+    if (!route.next) throw new Error('次の段階がないドラフトです: ' + d.kind);
+    const reason = choice === ch.drafted[1] ? 'refused' : 'undrafted';
+    events.push({ type: 'routeDecided', from: d.kind, next: route.next, overall: ov, threshold: route.threshold, reason });
+    offerSchools(s, route.next, C);
+  }
+
+  // 1プレイの終わり（docs/api.md 4節 Ending、8節 gameEnded）。joined なら state.result に SavedPlayer を入れる
+  function endGame(s, joined, events, C) {
+    const stages = s.career.stages;
+    const d = lastRecord(s).draft;
+    const refused = [];
+    for (const r of stages) {
+      if (r.draft && r.draft.decision === C.draft.choices.drafted[1]) refused.push({ kind: r.draft.kind, rank: r.draft.rank });
+    }
+    const type = joined ? 'joined' : 'retired';
+    s.ending = {
+      type,
+      saved: joined,
+      stage: s.career.stage,
+      route: d.kind,
+      drafted: joined,
+      draftRank: joined ? d.rank : null,
+      draftAge: d.age,
+      joinBonus: joined ? core.draft.joinBonusAmount(d.rank, C) : null,
+      joinGrowth: joined ? core.draft.joinGrowth(d.rank, s.mode, C) : null,
+      overall: overallOf(s),
+      refused,
+    };
+    events.push({ type: 'gameEnded', ending: type, saved: joined, route: d.kind, drafted: joined, draftRank: joined ? d.rank : null });
+    setPhase(s, 'result', null);
+    s.result = joined ? core.save.toSavedPlayer(s, C) : null;
+  }
+
+  const HANDLERS = { chooseMode, createPlayer, chooseTeammates, chooseSchool, spin, playTournament, draft, decideDraft };
 
   // 写した state を、その場で1回の行動ぶん進める（step の中身。sim は写しを1回だけ作ってこれを繰り返す）。
   // 戻り値は events

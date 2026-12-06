@@ -36,14 +36,13 @@ function makeSaved(C, over) {
         regularYear: 1,
         tiers: [2, 3, 4],
         bestTier: 4,
-        draft: { kind: 'high', scout: 74.2, line: 71, drafted: true, rank: 2 },
+        draft: { kind: 'high', scout: 74.2, line: 71, drafted: true, rank: 2, decision: 'join' },
       },
     ],
     mode: 'normal',
     route: 'high',
     drafted: true,
     draftRank: 2,
-    team: C.draft.teams[0],
     draftAge: C.draft.ages.high,
     potentialAdjust: C.teammates.potentialAdjust.high,
     teammates: [],
@@ -53,8 +52,18 @@ function makeSaved(C, over) {
   return out;
 }
 
-// プレイの終わった state（phase: 'result' の手前まで。toSavedPlayer に渡す）。
-// opts：{ mode, kind, drafted, route（最後のドラフトの種類）, teammates, stats }
+// M5 までの形の保存した選手（古い保存データの読み替えのテスト用。M6、D-053〜D-057）。
+// team を持ち、経歴の draft に decision がない。over で項目を上書きする
+function makeLegacySaved(C, over) {
+  const base = makeSaved(C);
+  base.team = 'ドパ港ジャックポッツ';
+  for (const e of base.career) if (e.draft) delete e.draft.decision;
+  return Object.assign(base, over || {});
+}
+
+// プレイの終わった state（phase: 'result'。toSavedPlayer に渡す）。
+// opts：{ mode, kind, drafted, route（最後のドラフトの種類）, teammates, stats }。
+// drafted が true なら入団（ending.type 'joined'）、false なら引退（'retired'）。M6：途中のドラフトは指名漏れで進んだもの
 function makeResultState(C, opts) {
   const o = opts || {};
   const kind = o.kind || 'batter';
@@ -73,7 +82,7 @@ function makeResultState(C, opts) {
     chance: 0.4,
     drafted: d,
     rank: d ? 3 : null,
-    team: d ? { index: 5, name: C.draft.teams[5] } : null,
+    decision: d ? 'join' : k === route ? 'retire' : 'continue',
   });
   const stages = [
     {
@@ -134,12 +143,13 @@ function makeResultState(C, opts) {
     stage: null,
     year: 0,
   }));
+  const lastDraft = stages[stages.length - 1].draft;
   return {
     v: 1,
     seed: 1,
     rng: null,
     createdAt: 1764900000000,
-    phase: 'draft',
+    phase: 'result',
     pending: null,
     mode,
     player: {
@@ -159,7 +169,20 @@ function makeResultState(C, opts) {
     teammateBonus: 0,
     career: { stage: stages[stages.length - 1].stage, year: 1, spin: 15, school: stages[stages.length - 1].school, regular: false, zoneYears: 0, luck: null, stages },
     result: null,
+    ending: {
+      type: drafted ? 'joined' : 'retired',
+      saved: drafted,
+      stage: stages[stages.length - 1].stage,
+      route,
+      drafted,
+      draftRank: drafted ? lastDraft.rank : null,
+      draftAge: lastDraft.age,
+      joinBonus: drafted ? C.draft.joinBonusByRank[lastDraft.rank - 1] : null,
+      joinGrowth: drafted ? C.draft.joinBonusByRank[lastDraft.rank - 1] * C.modes[mode].growthMult : null,
+      overall: 0,
+      refused: [],
+    },
   };
 }
 
-module.exports = { makeSaved, makeResultState };
+module.exports = { makeSaved, makeLegacySaved, makeResultState };
