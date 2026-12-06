@@ -255,6 +255,11 @@ button.card[aria-pressed="true"] {
   padding: 2px 6px;
 }
 
+/* 幅 320 の結果カード（2列）では、間を詰めて「ミート S 93 +1.5」を1行に収める */
+@media (max-width: 359px) {
+  .stats--compact .stat { gap: 3px; padding: 2px 5px; }
+}
+
 /* ---- 特殊能力の札 ---- */
 .chips {
   display: flex;
@@ -270,9 +275,23 @@ button.card[aria-pressed="true"] {
   padding: 2px 8px;
   border-radius: 999px;
   border: 1px solid currentColor;
-  font-size: 12px;
+  font-size: 13px;
   line-height: 1.5;
   overflow-wrap: anywhere;
+}
+
+/* 押すと効果の説明が出る札の一覧（M9 の U5。tip.js）。一覧の箱全体が押せる所で、高さは 44px 以上 */
+.chips--tap {
+  min-height: var(--tap-min);
+  align-content: center;
+  align-items: center;
+  cursor: pointer;
+}
+
+.chips--tap:focus-visible {
+  outline: 3px solid var(--c-accent);
+  outline-offset: 2px;
+  border-radius: 8px;
 }
 
 .chip--talent { color: var(--c-talent); }
@@ -300,7 +319,7 @@ button.card[aria-pressed="true"] {
   display: inline-block;
   padding: 2px 8px;
   border-radius: 6px;
-  font-size: 12px;
+  font-size: 13px;
   font-weight: 700;
   background: var(--c-tint-2);
   color: var(--c-text-dim);
@@ -373,7 +392,7 @@ button.card[aria-pressed="true"] {
 }
 
 .status__label {
-  font-size: 12px;
+  font-size: 13px;
   color: var(--c-text-dim);
   white-space: nowrap;
 }
@@ -582,7 +601,7 @@ button.card[aria-pressed="true"] {
   flex: 0 0 auto;
   padding: 0 6px;
   border-radius: 4px;
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 800;
   line-height: 1.6;
   white-space: nowrap;
@@ -652,4 +671,136 @@ button.card[aria-pressed="true"] {
 /* 大会成績の文字（ui.tierText）。狭いときは括弧の前でだけ折れる */
 .tier-text__seg {
   white-space: nowrap;
+}
+
+/* ---- 説明の札（M9 の U4・U5。tip.js）：画面の下に重ねる。覆いを押すと閉じる ---- */
+.tip {
+  position: absolute;
+  inset: 0;
+  z-index: 40;
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  padding: 12px 12px calc(var(--safe-bottom) + 12px);
+}
+
+.tip__veil {
+  position: absolute;
+  inset: 0;
+  background: rgba(20, 35, 61, 0.38);
+}
+
+.tip__card {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-height: 0;
+  max-height: 100%;
+  padding: 14px 14px 12px;
+  border-radius: 18px;
+  background: #fff;
+  color: var(--c-text);
+  box-shadow: 0 8px 30px rgba(20, 50, 90, 0.35);
+  animation: tip-in 0.18s ease-out;
+}
+
+@keyframes tip-in {
+  from { opacity: 0; transform: translateY(12px); }
+  to { opacity: 1; transform: none; }
+}
+
+/* 見本で開いた札（play:breakdown など）は、すぐに出た形で撮る */
+.tip[data-instant] .tip__card {
+  animation: none;
+}
+
+.tip__title {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 900;
+}
+
+.tip__body {
+  min-height: 0;
+  overflow-y: auto;
+}
+
+.tip__text {
+  margin: 8px 0 0;
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--c-text-dim);
+}
+
+.tip__close {
+  flex: 0 0 auto;
+}
+
+.breakdown,
+.tip-abilities,
+.tip-notes {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.breakdown__row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: baseline;
+  gap: 2px 10px;
+  padding: 6px 10px;
+  border-radius: 10px;
+  background: var(--c-tint);
+  font-size: 14px;
+}
+
+.breakdown__label {
+  overflow-wrap: anywhere;
+}
+
+.breakdown__mult {
+  font-weight: 900;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.breakdown__row--hidden .breakdown__mult {
+  color: var(--c-text-dim);
+}
+
+.breakdown__note {
+  grid-column: 1 / -1;
+  font-size: 13px;
+  color: var(--c-text-dim);
+}
+
+.breakdown__row--total {
+  background: #fff1c2;
+  font-weight: 800;
+}
+
+.tip-ability,
+.tip-note {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 4px;
+  padding: 7px 10px;
+  border-radius: 10px;
+  background: var(--c-tint);
+}
+
+.tip-ability[data-current] {
+  background: #fff1c2;
+}
+
+.tip-ability__text,
+.tip-note__text {
+  font-size: 14px;
+  line-height: 1.45;
 }

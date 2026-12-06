@@ -400,7 +400,7 @@ html[data-keyboard] .create .head__sub {
 
 .slot .rank {
   flex: 0 0 auto;
-  font-size: 12px;
+  font-size: 13px;
 }
 
 /* 名前は全角8文字まで。狭い枠では2行に折り返す */
@@ -475,7 +475,7 @@ html[data-keyboard] .create .head__sub {
 }
 
 .bonus__note {
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 400;
   color: var(--c-text-dim);
 }
@@ -517,7 +517,7 @@ html[data-keyboard] .create .head__sub {
 }
 
 .pcard__rank-label {
-  font-size: 10px;
+  font-size: 12px;
   font-weight: 700;
   color: var(--c-text-dim);
 }
@@ -570,7 +570,7 @@ html[data-keyboard] .create .head__sub {
 
 /* 相性の前の値（小さく添える） */
 .pcard__base {
-  font-size: 11px;
+  font-size: 12px;
   color: var(--c-text-dim);
 }
 
@@ -594,7 +594,7 @@ html[data-keyboard] .create .head__sub {
 /* 幅 320px（T-901）：相性の札「守備位置が違う ×0.75」がカードの中に収まる大きさにする */
 @media (max-width: 359px) {
   .pcard { gap: 8px; }
-  .pcard__match { padding: 1px 6px; font-size: 11px; }
+  .pcard__match { padding: 1px 4px; font-size: 12px; letter-spacing: -0.02em; }
 }
 
 button.pcard--same {
@@ -608,7 +608,7 @@ button.pcard--same {
   border-radius: 999px;
   background: var(--c-accent);
   color: #fff;
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 800;
 }
 
@@ -713,4 +713,65 @@ button.pcard--same[data-picked] {
   .kind-btn {
     min-height: var(--tap-min);
   }
+}
+
+/* 遊び方の特殊能力の一覧（M9 の U5） */
+.howto__abilities {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 8px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.howto__ability {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 3px;
+}
+
+.howto__ability-text {
+  font-size: 13px;
+  line-height: 1.45;
+  color: var(--c-text-dim);
+}
+
+/* 名鑑の「評価＝総合＋伸びしろ」（M9 の U11） */
+.roster__eval-note {
+  margin: 0 0 6px;
+  font-size: 13px;
+  color: var(--c-text-dim);
+}
+
+/* モード選択の能力の上限（M9 の U11） */
+.mode-btn__cap {
+  align-self: flex-start;
+  margin-top: 2px;
+  padding: 0 6px;
+  border-radius: 6px;
+  background: rgba(255, 255, 255, 0.92);
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--c-text);
+}
+
+/* 確認用の URL で開いたチームメイト選択の知らせ（M9 の U11） */
+.tm__seed {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0 0 6px;
+  padding: 6px 10px;
+  border-radius: 10px;
+  background: #fff1c2;
+  color: #5a3300;
+  font-size: 13px;
+  line-height: 1.4;
+}
+
+.tm__seed-icon svg {
+  width: 18px;
+  height: 18px;
 }

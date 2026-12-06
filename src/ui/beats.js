@@ -19,6 +19,8 @@
 //   終わるまで ui.screenBusy に Promise を置く（自己テストとスクリーンショットは終わってから測る）。
 //   演出中のタップ（section の中の click）は次へ進まず、早送りする（climax の拍の光と音は、まだなら出す）。
 //   その間、主ボタン（[data-primary]）の文字は「早送り」にし、[data-fx-skip] を付ける（終わると元の文字に戻す）。
+//   ただし [data-fx-pass="on"] の要素（とその中）の click は早送りにせず、そのまま通す（M9 の U2：指名漏れの選択のボタンは
+//   結果が出た拍から押せる。画面が拍の fn で付ける。主ボタンの文字を戻すのも画面の役目）。
 //   ctx.fxFreeze が拍の名前（か tag）なら、その拍まで進めた見た目で止める（見本。音・振動は出さず、その拍の光は止めて出す）。
 //   終わると section に 'fxend' イベントを送る（時間で終わった・タップや長押しで早送りした・skip() のどれでも。
 //   見本で止めたときと、途中で画面を離れたときは送らない）。ドラフトの選択の押し間違い対策（D-059）が使う。
@@ -117,6 +119,8 @@
 
     // 早送りのタップ（演出中は次へ進まない）
     function tap(e) {
+      var pass = e.target && e.target.closest ? e.target.closest('[data-fx-pass="on"]') : null;
+      if (pass && section.contains(pass)) return;
       e.stopPropagation();
       e.preventDefault();
       ctl.finish(true);

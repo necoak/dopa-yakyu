@@ -1,7 +1,9 @@
 // 大会（T-205。勝ち上がりの動きと全国優勝の演出は T-403。リーグ戦と段階ごとの段の名前は M7、T-702）。
-// 行動の前：pending の大会名と、いちばん下からいちばん上までの段の道のり、「大会に挑む」。
-// M9（D-074）：ベンチ入りで出る大会（pending・イベントの role が 'bench'）は、その旨と、伸びと評価が半分であることを出す。
-// 行動のあと：tournament イベントの結果の段まで道のりを点け、結果を大きく見せる。いちばん上の段は最大の扱い（金色の帯とトロフィー）。
+// M9 の U1（D-080・D-081 (4)）：大会の前の確認の画面はなくした。プレイ画面の主ボタン（「大会へ」）が playTournament を送り、
+// この画面は大会の結果（tournament イベント）を演出から見せる。pending（playTournament）のまま開かれたとき（確認用の URL など）は、
+// その場で playTournament を送って結果を見せる（押下なし）。
+// M9（D-074）：ベンチ入りで出た大会（イベントの role が 'bench'）は、その旨と、伸びと評価が半分であることを出す。
+// 結果：tournament イベントの結果の段まで道のりを点け、結果を大きく見せる。いちばん上の段は最大の扱い（金色の帯とトロフィー）。
 // 下剋上（upset）、本番に弱いで下がったこと（choked、naturalTier）、伸びた能力（gains）も見せる。
 // 形式（pending・イベントの format）：'cup' トーナメント（小学・中学・高校）は地方（地区）大会から全国大会へ勝ち上がる道のり、
 // 'league' リーグ戦（大学・社会人）は順位が1つずつ上がる道のり（トーナメントの言葉「全国」「地方」「地区」を出さない。D-063）。
@@ -211,24 +213,21 @@
         var next = ui.screenFor(state, ctx.events);
         button = ui.button(NEXT_LABELS[next] || 'つぎへ', function () { ui.proceed(); }, { primary: true, action: 'next' });
       } else {
+        // 大会の前（pending）のまま開かれた：その場で大会を行い、結果の画面を描き直す（U1）
         var pending = state.pending;
         if (!pending || pending.type !== 'playTournament') return ui.show('title');
+        if (ui.act({ type: 'playTournament' }, { stay: 'tournament', extra: ctx.fxFreeze ? { fxFreeze: ctx.fxFreeze } : null })) return null;
+        // 送れなかった（ui.act が知らせを出した）：もう一度送るボタンだけ置く
         t = info(pending);
         title = t.league ? t.title : pending.localName;
         sub = Dopa.view.gradeLabel(pending.stage, pending.year) + '　' + state.player.name;
-        var goal = t.league ? ui.tierLabel(tiers().length - 1, pending.stage) : pending.nationalName + ' 優勝';
-        body = [
-          path(t, null),
-          el('p', { class: 'tour__goal' }, [ui.icon('trophy'), el('span', { text: 'めざせ ' + goal })]),
-          // M9：ベンチ入りで出る大会（pending.role）
-          pending.role === 'bench' ? el('p', { class: 'tour__bench', 'data-role': 'bench', text: 'ベンチ入りで出場（伸びとスカウトの評価は半分）' }) : null,
-        ];
-        button = ui.button('大会に挑む', function () {
+        body = [path(t, null)];
+        button = ui.button('大会へ', function () {
           ui.act({ type: 'playTournament' }, { stay: 'tournament' });
         }, { primary: true, action: 'play' });
       }
       var section = root.appendChild(
-        el('section', { class: 'screen tour', 'data-format': t.format, 'data-role': ev ? ev.role || null : state.pending.role || null, 'data-done': ev ? '1' : null, 'data-champion': champion ? '1' : null }, [
+        el('section', { class: 'screen tour', 'data-format': t.format, 'data-role': ev ? ev.role || null : (state.pending && state.pending.role) || null, 'data-done': ev ? '1' : null, 'data-champion': champion ? '1' : null }, [
           ui.head(title, sub),
           el('div', { class: 'body tour__body' }, body),
           ui.foot([button]),
@@ -325,17 +324,6 @@
     return tournamentScene(params, 'ベンチ入りの大会', function (ev) {
       return ev.role === 'bench' && ev.growth > 0 && ev.format !== 'league';
     }, ELITE);
-  });
-
-  // 大学のリーグ戦の行動の前（リーグの名前と順位の道のり）
-  ui.registerPreset('tournament', 'league-before', function (params) {
-    var scene = ui.findScene(params, {
-      match: function (prev, r) {
-        var p = r.state.pending;
-        return r.state.phase === 'tournament' && !!p && p.type === 'playTournament' && p.format === 'league' && p.stage === 'university';
-      },
-    });
-    return ui.useScene(scene) ? null : ui.sceneMissing('リーグ戦の前');
   });
 
   // 演出（T-403）の途中。全国優勝の場面で、勝ち上がっている最中（fx-climb：地方大会優勝まで）、

@@ -158,6 +158,17 @@
   visibility: hidden;
 }
 
+/* スピンのボタンは押している指の下に残し、回っている間は結果も次の画面も明かさない文字にする（U3） */
+.play[data-fx="spin"] .play__spin-busy {
+  display: flex;
+}
+
+.play[data-fx="spin"] .play__spin--next {
+  background: linear-gradient(180deg, #ffd95c, #ffb300);
+  color: #2a1a00;
+  box-shadow: 0 4px 0 #c27c00;
+}
+
 /* 止まっていないリールの能力は、UP を隠して値を薄くする */
 .pstat[data-fx="wait"] .pstat__up {
   visibility: hidden;
@@ -272,7 +283,8 @@
   visibility: hidden;
 }
 
-/* ---- ゾーンの帯（止まりきったあと台の上に短く出す。突入・継続 N年目・終了） ---- */
+/* ---- ゾーンの帯（止まりきったあと台の上に短く出す。突入・継続 N年目・終了） ----
+   M9 の U10（T-919）：台の上の端（「〇〇の結果」の行）に細い帯で出し、リールの成績（.reel__metric・.reel__value）に重ねない */
 .play__machine {
   position: relative;
 }
@@ -289,12 +301,13 @@
 .zone-banner {
   position: absolute;
   left: 50%;
-  top: 50%;
+  top: 2px;
   display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 0;
-  padding: 10px 26px 12px;
+  flex-direction: row;
+  align-items: baseline;
+  justify-content: center;
+  gap: 8px;
+  padding: 3px 18px 4px;
   border-radius: 16px;
   background: linear-gradient(135deg, rgba(123, 44, 255, 0.94), rgba(208, 77, 255, 0.94));
   box-shadow: 0 0 0 2px rgba(255, 255, 255, 0.5), 0 0 30px rgba(200, 90, 255, 0.85);
@@ -302,20 +315,21 @@
   text-align: center;
   white-space: nowrap;
   pointer-events: none;
-  transform: translate(-50%, -50%);
+  transform: translateX(-50%);
+  transform-origin: 50% 0;
   animation: zone-banner 1.2s ease-out both;
   /* 台より広くならない（狭い画面で帯が切れないように） */
   max-width: 96%;
 }
 
 .zone-banner__main {
-  font-size: 15px;
+  font-size: 13px;
   font-weight: 800;
   letter-spacing: 0.08em;
 }
 
 .zone-banner__sub {
-  font-size: 30px;
+  font-size: 20px;
   font-weight: 900;
   line-height: 1.1;
   letter-spacing: 0.06em;
@@ -323,13 +337,13 @@
 }
 
 .zone-banner[data-zone-banner="enter"] {
-  padding: 14px 30px 16px;
+  padding: 3px 20px 4px;
   animation-name: zone-banner-enter;
   animation-duration: 1.7s;
 }
 
 .zone-banner[data-zone-banner="enter"] .zone-banner__sub {
-  font-size: 40px;
+  font-size: 22px;
   color: #fff6b0;
 }
 
@@ -339,7 +353,7 @@
 }
 
 .zone-banner[data-zone-banner="end"] .zone-banner__sub {
-  font-size: 24px;
+  font-size: 18px;
   color: #d9cff2;
   text-shadow: none;
 }
@@ -349,18 +363,19 @@
 }
 
 @keyframes zone-banner {
-  0% { opacity: 0; transform: translate(-50%, -50%) scale(0.85); }
-  15% { opacity: 1; transform: translate(-50%, -50%) scale(1); }
+  0% { opacity: 0; transform: translateX(-50%) scale(0.85); }
+  15% { opacity: 1; transform: translateX(-50%) scale(1); }
   80% { opacity: 1; }
   100% { opacity: 0; }
 }
 
+/* 突入：横に大きく伸びてから落ち着く（縦には大きくしない。リールの成績に重ねない） */
 @keyframes zone-banner-enter {
-  0% { opacity: 0; transform: translate(-50%, -50%) scale(2.2) rotate(-6deg); }
-  14% { opacity: 1; transform: translate(-50%, -50%) scale(0.92) rotate(-3deg); }
-  24% { transform: translate(-50%, -50%) scale(1.05) rotate(-3deg); }
-  32%, 82% { opacity: 1; transform: translate(-50%, -50%) scale(1) rotate(-3deg); }
-  100% { opacity: 0; transform: translate(-50%, -50%) scale(1.1) rotate(-3deg); }
+  0% { opacity: 0; transform: translateX(-50%) scaleX(1.8) scaleY(0.6); }
+  14% { opacity: 1; transform: translateX(-50%) scaleX(0.94) scaleY(1.05); }
+  24% { transform: translateX(-50%) scaleX(1.04); }
+  32%, 82% { opacity: 1; transform: translateX(-50%) scale(1); }
+  100% { opacity: 0; transform: translateX(-50%) scale(1); }
 }
 
 /* ---- 画面全体の光（超特大・ドパ級・全国優勝）。表示領域いっぱいに重ね、タップは通す ---- */
@@ -503,7 +518,8 @@
   .zone-banner[data-zone-banner="enter"] {
     animation-name: zone-banner-soft;
     animation-duration: 0.8s;
-    transform: translate(-50%, -50%) rotate(0deg);
+    /* T-919 の配置（台の上端、top: 2px）に合わせ、横の中央寄せだけにする */
+    transform: translateX(-50%);
   }
 
   .zone-banner[data-held] {
@@ -512,9 +528,9 @@
 }
 
 @keyframes zone-banner-soft {
-  0% { opacity: 0; transform: translate(-50%, -50%); }
-  15%, 75% { opacity: 1; transform: translate(-50%, -50%); }
-  100% { opacity: 0; transform: translate(-50%, -50%); }
+  0% { opacity: 0; transform: translateX(-50%); }
+  15%, 75% { opacity: 1; transform: translateX(-50%); }
+  100% { opacity: 0; transform: translateX(-50%); }
 }
 
 /* ==== T-404：長押しの早送り（src/ui/hold.js） ==== */

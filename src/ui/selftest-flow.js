@@ -35,9 +35,14 @@
     ];
   }
   ui.selftestHitWords = HIT_WORDS;
+  // M9 の U9（D-081・D-084 (2)）：ドラフト画面では「ライン」の言葉を使わない（指名の目安は確率の言い方で出す）
+  var DRAFT_BANNED_WORDS = ['ライン'];
   ui.selftestBannedWords = function (root) {
-    var text = (root || document.getElementById('app')).textContent;
-    return BANNED_WORDS.filter(function (w) { return text.indexOf(w) >= 0; });
+    root = root || document.getElementById('app');
+    var text = root.textContent;
+    var words = BANNED_WORDS;
+    if (root.getAttribute('data-screen') === 'draft') words = words.concat(DRAFT_BANNED_WORDS);
+    return words.filter(function (w) { return text.indexOf(w) >= 0; });
   };
 
   function click(sel) {
@@ -52,6 +57,9 @@
   // opts.name：選手作成で入れる名前。opts.pickTeammates(root)：チームメイト選択で押す（なければ先頭のカードを1枚）。
   // opts.onStep()：画面が変わるたびに呼ぶ（測るため）。opts.join：入団で終わるまで遊び直す（引退は保存されないため）。
   // opts.mode（M9、T-912。D-081 (6)）：モード選択で押すモード（既定 'normal'。通常は主ボタンと同じ）。
+  // M9 の T-917：大会の年はプレイ画面の主ボタン（「大会へ」）1回で大会の結果まで進む（大会の前の画面はない）。
+  // 押しっぱなし（U3）は使わない（click だけ。押下の数を比べるため）。進学先の確認（U8）の出る学校を選んだときは、
+  // 決めるボタンの2回押しを主ボタンの押下2回で越える（ui.choiceGuard.release が2回押しの間も解く）。
   // 戻り値 { ok, clicks, error, tries, byScreen }。clicks は主ボタン（モード選択は opts.mode のボタン）を押した数
   // （タイトルの「はじめる」は数えない）。byScreen は押したときの画面ごとの数（{ play: 15, draft: 2, … }。和は clicks）。
   // join で遊び直したときは、全部の回の和
@@ -139,6 +147,9 @@
         }
         var wrapped = ui.nowrapProblems ? ui.nowrapProblems(root) : [];
         if (wrapped.length) bad.push(name + ' 1行の文字が折れた ' + wrapped[0]);
+        // U6（T-919）：幅 360px 以上で文字の大きさ（selftest-text.js）
+        var small = ui.textSizeProblems && window.innerWidth >= 360 ? ui.textSizeProblems(root) : [];
+        if (small.length) bad.push(name + ' 文字が小さい ' + small[0]);
         var notice = root.querySelector('.notice');
         if (notice) bad.push(name + ' エラー表示: ' + notice.textContent);
         var banned = ui.selftestBannedWords(root);

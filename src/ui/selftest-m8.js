@@ -11,6 +11,7 @@
 //   すべての色、要素いっぱいに重なる ::before の背景（opacity をかけて）を順に重ね、重なりうる色の組み合わせをすべて作る。
 //   透明な祖先は下の色をそのまま通す。その中で文字の色との比がいちばん小さい色（最も不利な色）で比べる。
 //   兄弟の重ね（全画面の光など）と画像・filter は見ない。
+// 測る時刻（D-084 (5)、T-919）：終わりのある CSS の動きが終わるのを待ってから測る（ui.waitAnimations）。
 // 規則は持たない（見た目の検査だけ）。
 (function () {
   'use strict';
@@ -200,7 +201,40 @@
     return worst;
   }
 
+  // 演出が終わってから測る（D-084 (5)、T-919）：#app の中で動いている、終わりのある CSS の動き（止まったリールの文字が
+  // 薄い色から濃くなる動きなど）が終わるのを待つ。終わりのない動き（光の明滅など）と、止めてある動きは待たない。
+  // 待つのは ANIM_WAIT_MS まで。待ったあと2フレーム置く（見本の止めた時計〔fxFreeze〕の絵は動かないので、そのまま測る）
+  var ANIM_WAIT_MS = 3000;
+  function frame() {
+    return new Promise(function (resolve) {
+      if (typeof requestAnimationFrame === 'function') requestAnimationFrame(function () { resolve(); });
+      else setTimeout(resolve, 16);
+    });
+  }
+  function running(root) {
+    if (typeof document.getAnimations !== 'function') return [];
+    return document.getAnimations().filter(function (a) {
+      if (a.playState !== 'running' && a.playState !== 'pending') return false;
+      var eff = a.effect;
+      var t = eff && eff.getComputedTiming ? eff.getComputedTiming() : null;
+      if (!t || !isFinite(t.endTime)) return false;
+      var target = eff.target;
+      return !!target && root.contains(target);
+    });
+  }
+  ui.waitAnimations = function (root) {
+    var list = running(root || document.getElementById('app'));
+    if (!list.length) return frame().then(frame);
+    var all = Promise.all(list.map(function (a) { return a.finished.catch(function () {}); }));
+    var limit = new Promise(function (resolve) { setTimeout(resolve, ANIM_WAIT_MS); });
+    return Promise.race([all, limit]).then(frame).then(frame);
+  };
+
   ui.registerSelfTest('本文の文字と背景のコントラストが 4.5:1 以上（大きな文字は 3:1 以上）', function (ctx) {
+    return ui.waitAnimations(ctx.root).then(function () { return measure(ctx); });
+  });
+
+  function measure(ctx) {
     var root = ctx.root;
     var nodes = root.querySelectorAll('*');
     var bad = [];
@@ -233,5 +267,5 @@
         hex(lowest.r.text) + ' / ' + hex(lowest.r.bg) + '）'
       : '文字なし';
     return { ok: true, detail: '調べた文字 ' + checked + '個。' + low + '。' + how };
-  });
+  }
 })();

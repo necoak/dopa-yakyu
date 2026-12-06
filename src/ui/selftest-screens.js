@@ -216,7 +216,10 @@
         var cards = root.querySelectorAll('[data-offer]');
         var submit = q(root, '[data-action="choose"]');
         if (cards.length !== state.pending.offers.length) bad.push('カードの数 ' + cards.length + '（候補は ' + state.pending.offers.length + '）');
-        if (!submit || !submit.disabled) bad.push('選ぶ前に決定できる');
+        // 見本 school:warn（T-917、U8）は1枚押した形で描く（ctx.pickOffer）
+        var picked = typeof (ui.currentContext() || {}).pickOffer === 'number';
+        if (!picked && (!submit || !submit.disabled)) bad.push('選ぶ前に決定できる');
+        if (picked && (!submit || submit.disabled || root.querySelectorAll('[data-offer][aria-pressed="true"]').length !== 1)) bad.push('見本で1枚押した形になっていない');
         // 公式戦の始まる学年（新設の「公式戦は3年目から」。T-404）：2年目以降からの学校だけに注記がある
         state.pending.offers.forEach(function (o, i) {
           var y = o.tournamentFromYear;

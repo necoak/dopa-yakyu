@@ -88,17 +88,27 @@
     return null;
   }
 
-  // 年の始めの発表（regular の画面）を出すか：regularCheck があるか、貧乏校の大当たり年・外れ年（D-032）。
-  // 貧乏校のその年の id は config.schools.poorLuck の名前を使う（ふつうの年だけなら出さない）
+  // 年の始めの発表（regular の画面）を出すか（D-032、M9 の U1：D-080・D-081 (4)、docs/api.md 13節「テストプレイの反映」）：
+  //   - regularCheck があり、段階の最初の年（prevRole が null）で確定でない（guaranteed が false）とき
+  //   - regularCheck があり、立場が前の年（prevRole）から変わったとき
+  //   - 貧乏校の大当たり年・外れ年（poorLuck の jackpot・bust。ふつうの年だけなら出さない）
+  // 確定の学校の1年目と、立場が同じ年は出さない（立場は上の帯で見える）。prevRole を持たない古いイベントは M8 までと同じく出す。
+  // 貧乏校のその年の id は config.schools.poorLuck の名前を使う
   var ANNOUNCED_LUCK = ['jackpot', 'bust'];
+  function announcedCheck(e) {
+    if (!('prevRole' in e)) return true;
+    if (e.prevRole === null || e.prevRole === undefined) return !e.guaranteed;
+    return e.role !== e.prevRole;
+  }
   function hasYearAnnouncement(events) {
     return (events || []).some(function (e) {
       if (!e) return false;
-      if (e.type === 'regularCheck') return true;
+      if (e.type === 'regularCheck') return announcedCheck(e);
       return e.type === 'poorLuck' && ANNOUNCED_LUCK.indexOf(e.luck) >= 0;
     });
   }
   ui.hasYearAnnouncement = hasYearAnnouncement;
+  ui.announcedCheck = announcedCheck;
 
   // いまの局面に対応する画面（docs/api.md 6節の表）。ドラフトのあとの選択（draftChoice）はドラフト会議の画面の中で選ぶ（M6）
   var PHASE_SCREENS = { draftChoice: 'draft' };

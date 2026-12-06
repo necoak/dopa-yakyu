@@ -160,7 +160,8 @@
     var target;
     function start(label) {
       ui.show(screen, c);
-      target = root.querySelector('[data-primary]') || root.querySelector('.screen');
+      // プレイ画面のスピンのボタンは押した瞬間にスピンする（U3、T-917）ので、長押しはボタンの外（リールの台）で試す
+      target = (screen === 'play' && root.querySelector('.play__board')) || root.querySelector('[data-primary]') || root.querySelector('.screen');
       if (!running()) bad.push(label + '：描き直しても演出が始まらない');
     }
     function same(label) {

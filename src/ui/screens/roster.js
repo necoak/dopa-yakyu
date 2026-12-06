@@ -89,7 +89,7 @@
             p.genius ? el('span', { class: 'mini-tag mini-tag--gold', 'data-nowrap': true, text: '天才型' }) : null,
           ]),
           el('span', { class: 'pcard__meta', text: ui.positionLabel(p.position) + '・総合 ' + Dopa.view.statValue(p.overall) + '・' + outcomeText(p) }),
-          ui.abilityChips(p.abilities),
+          ui.abilityChips(p.abilities, { inButton: true }),
         ]),
       ]);
       var del = el('button', {
@@ -160,6 +160,8 @@
       el('section', { class: 'screen roster', 'data-step': 'list' }, [
         ui.head('選手名鑑', null, { back: function () { ui.show('title'); } }),
         el('div', { class: 'roster__bar' }, [countText, el('span', { class: 'roster__hint', text: 'カードを押すと詳しく見られます' })]),
+        // M9 の U11：評価のランクの決め方（数値は書かない）
+        el('p', { class: 'roster__eval-note', 'data-eval-note': true, text: '評価＝総合＋伸びしろ（チームメイトにしたときの効き目）' }),
         ui.saveNote(),
         el('div', { class: 'seg', role: 'group', 'aria-label': '並べ替え' }, sortButtons),
         warnBox,

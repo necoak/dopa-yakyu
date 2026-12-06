@@ -8,11 +8,12 @@
   var ui = Dopa.ui;
   var el = ui.el;
 
-  // 1行の説明（数値は書かない。違いの中身はエンジンと config.js が持つ）
+  // 1行の説明（数値は書かない。違いの中身はエンジンと config.js が持つ）。
+  // M9 の U11：能力の上限（config の modes[mode].statCap）を添え、超接待は「必ず指名されるわけではない」ことを書く
   var MODE_TEXT = {
     normal: 'いちばん強い選手が育つ本番のモード',
     easy: '当たりが出やすく、指名されやすい',
-    veryEasy: '大当たり連発。最も指名されやすい',
+    veryEasy: '大当たり連発。最も指名されやすい（必ず指名されるわけではない）',
   };
   // 右のボールの大きさ（見た目の段階。並びの順に大・中・小）
   var BALL_SIZES = ['l', 'm', 's'];
@@ -44,6 +45,7 @@
               el('span', { class: 'mode-btn__body' }, [
                 el('span', { class: 'mode-btn__label', text: ui.modeLabel(id) }),
                 el('span', { class: 'mode-btn__text', text: MODE_TEXT[id] || '' }),
+                el('span', { class: 'mode-btn__cap', 'data-cap': String(Dopa.config.modes[id].statCap), 'data-nowrap': true, text: '能力の上限 ' + Dopa.config.modes[id].statCap }),
               ]),
               ui.ballSvg('mode-btn__ball mode-btn__ball--' + (BALL_SIZES[i] || 's')),
             ],

@@ -73,7 +73,7 @@
         var r = null;
         if (spin) spin.reels.forEach(function (x) { if (x.stat === stat) r = x; });
         if (!r) return bad.push(stat + '：spin のリールがない');
-        var line = Dopa.view.reelLine(r, pos);
+        var line = Dopa.view.reelLine(r, pos, spin.role || null);
         shown++;
         if (node.getAttribute('data-grade') !== String(outcomeIndex(id))) bad.push(stat + '：data-grade ' + node.getAttribute('data-grade'));
         if (!metric || metric.textContent !== line.metric) bad.push(stat + '：指標 ' + (metric && metric.textContent) + '（' + line.metric + '）');
@@ -93,7 +93,7 @@
       }
       var wantTag = null;
       if (top && outcomeIndex(top.outcome) >= from) {
-        var tl = Dopa.view.reelLine(top, pos);
+        var tl = Dopa.view.reelLine(top, pos, spin.role || null);
         wantTag = ui.statLabel(top.stat) + ' ' + tl.metric + tl.value + tl.mark;
       }
       if (!wantTag !== !tag) bad.push('目立つ当たりのタグ ' + (tag ? 'がある' : 'がない'));
@@ -125,11 +125,16 @@
           tags.appendChild(n);
           extra.push(n);
         });
+        // 目立つ当たりのタグは超特大以上の年だけに出るので、帯も超特大以上の年の形（.pcap--big）にして測る（T-919：
+        // 背の低い画面では、そのときゾーンのタグと「〇〇の結果」を外して1行に収める。play.css）
+        var pcap = root.querySelector('.pcap');
+        var wasBig = pcap.classList.contains('pcap--big');
+        pcap.classList.add('pcap--big');
         try {
-          var pcap = root.querySelector('.pcap');
           var pb = pcap.getBoundingClientRect();
           [pcap, tags].concat(extra).forEach(function (n) {
             var r = n.getBoundingClientRect();
+            if (!(r.width > 0)) return;
             if (r.left < pb.left - EPS || r.right > pb.right + EPS || n.scrollWidth > n.clientWidth + EPS) bad.push('長いタグ「' + longest + '」で帯がはみ出す（' + n.className + '）');
           });
           if (!root.querySelector('[data-allow-scroll]')) {
@@ -138,6 +143,7 @@
           }
         } finally {
           extra.forEach(function (n) { n.parentNode.removeChild(n); });
+          if (!wasBig) pcap.classList.remove('pcap--big');
         }
       }
 

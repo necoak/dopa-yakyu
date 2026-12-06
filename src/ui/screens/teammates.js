@@ -113,7 +113,7 @@
             ]),
             el('span', { class: 'pcard__meta', text: playerMeta(p) }),
             el('span', { class: 'pcard__match', 'data-match': m.type, 'data-nowrap': true, text: Dopa.view.teammateMatchLabel(m.type) }),
-            ui.abilityChips(p.abilities, { emptyText: '特殊能力なし' }),
+            ui.abilityChips(p.abilities, { emptyText: '特殊能力なし', inButton: true }),
           ]),
           el('span', { class: 'pcard__side' }, [
             el('span', { class: 'pcard__bonus', 'data-nowrap': true, text: Dopa.view.bonusText(m.bonus) }),
@@ -201,9 +201,14 @@
         ui.show('create', ui.context({ still: true }));
       }
 
+      // M9 の U11：確認用の URL（?seed= だけ。D-043）で開いたときは、この回の選手を名鑑に保存しないことを知らせる
+      var seedNote = ui.saveStatus && ui.saveStatus.reason === 'seed'
+        ? el('p', { class: 'tm__seed', role: 'note', 'data-seed-note': true }, [ui.icon('info', 'tm__seed-icon'), el('span', { text: '確認用の URL で開いています。この回の選手は名鑑に保存しません' })])
+        : null;
       root.appendChild(
         el('section', { class: 'screen teammates' }, [
           ui.head('チームメイトを選ぶ', '自分は' + ui.positionLabel(me.position) + '。同じポジションほど効く', { back: back }),
+          seedNote,
           body,
           ui.foot([submit]),
         ]),
@@ -358,6 +363,13 @@
       { position: 'second' },
     ]);
     return withPlayers(players, picksOf(players, players.slice(0, 3).map(function (p) { return p.id; })));
+  });
+
+  // M9 の U11：確認用の ?seed= で開いたチームメイト選択（保存しない旨の知らせ）。保存の状態だけを確認用の形にする
+  // （localStorage には触らない。D-043 の ui.closeStore('seed') と同じ）
+  ui.registerPreset('teammates', 'seed', function (params) {
+    ui.closeStore('seed');
+    return withPlayers(samples(seedOf(params), 3), [0]);
   });
 
   // 保存した選手が多い（20人）

@@ -15,6 +15,12 @@
 // 規則は持たない。数値はイベントと pending と補助関数の値を見せるだけ。
 // 演出（T-403、beats.js）：指名の前に、順位のリール（1位指名〜6位指名）を1段ずつ送って引っ張り、止まった段で溜める。
 // 指名なら順位がドンと出て光る（1位は強く）。指名漏れは最後の段まで送ったあと、静かに出す。選択のボタンは最後の拍で出す。
+// M9 の U2（D-081 (3)・D-082 (1)、docs/api.md 13節「テストプレイの反映」）：
+// - 注目度が圏外（ドラフトの前の Dopa.engine.scoutOutlook(state).level が 'none'。指名の確率の目安が10%未満）のドラフトは、
+//   指名を引っ張る演出を短くする（section.dr[data-short="1"]）。注目度は「運命の指名を待つ」を押す前の state で求め、ctx.draftLevel で渡す
+// - 指名漏れの選択（高校・大学・高卒社会人の3・4年目）は、注目度によらず、指名漏れが出た拍で進むボタンと「やめる」を出し、
+//   その場で押せる（受け付け待ちなし、演出の残りを待たせない。[data-fx-pass="on"]）。結果より先には出さない（D-046）。
+//   拒否・やめるの2回押し（D-059 (2)）は残す。指名されたときの選択は今までどおり（最後の拍で出し、受け付け待ちあり）
 (function () {
   'use strict';
   var Dopa = globalThis.Dopa;
@@ -54,6 +60,9 @@
   var MISS_GAP = 1100; // 溜めてから指名漏れが出るまで（静かに）
   var NEXT_GAP = 700; // 指名漏れから次の進路まで
   var CHOICE_GAP = 600; // 結果が出てから選択のボタンが出るまで
+  // 注目度が圏外のドラフトの短い演出（U2）
+  var SHORT = { stepFrom: 200, stepGap: 90, holdGap: 120, pickGap: 500, missGap: 350, nextGap: 300, choiceGap: 300, settle: 250 };
+  var NORMAL = { stepFrom: STEP_FROM, stepGap: STEP_GAP, holdGap: HOLD_GAP, pickGap: PICK_GAP, missGap: MISS_GAP, nextGap: NEXT_GAP, choiceGap: CHOICE_GAP, settle: undefined };
 
   // 選択の押し間違い対策（D-059。見た目の値。ミリ秒）。自己テストは一時的に変えて試す（ui.choiceGuard.GUARD）
   //   lockMs：選択のボタンが押せるようになってから（演出の終わり・早送りの長押しを離したときの遅い方）、押下を受け付けない間
@@ -79,26 +88,31 @@
     return labels.length - 1;
   }
 
-  function draftBeats(ev, reel, wait, stop, choice) {
-    // choice：選択のボタンを出す拍で呼ぶ関数（選択のない社会人は null）
+  // choice：選択のボタンを出す拍で呼ぶ関数（選択のない社会人は null）。T：拍の間（NORMAL か SHORT）。
+  // missChoice：指名漏れの選択（U2）。選択のボタンは指名漏れが出た拍で出す（'next'・'choice' の拍を待たない）
+  function draftBeats(ev, reel, wait, stop, choice, T, missChoice) {
     var beats = [{ name: 'open', at: 0, sound: 'start', fn: function () { ui.beats.reelTo(reel, 0); } }];
     var t = 0;
     for (var i = 1; i <= stop; i++) {
-      t = STEP_FROM + (i - 1) * STEP_GAP;
+      t = T.stepFrom + (i - 1) * T.stepGap;
       beats.push({ name: 's' + i, at: t, sound: 'tick', fn: ui.beats.reelTo.bind(null, reel, i) });
     }
-    t = (stop ? t : STEP_FROM) + HOLD_GAP;
+    t = (stop ? t : T.stepFrom) + T.holdGap;
     beats.push({ name: 'hold', at: t, sound: 'holdTick', level: 3, fn: function () { wait.classList.add('fx-hold'); } });
     if (ev.drafted) {
-      t += PICK_GAP;
+      t += T.pickGap;
       beats.push({ name: 'pick', at: t, reveal: true, fx: stop === 0 ? 'grandSlam' : 'homeRun', climax: true });
+    } else if (missChoice) {
+      t += T.missGap;
+      beats.push({ name: 'miss', at: t, reveal: true, fn: choice });
+      return beats;
     } else {
-      t += MISS_GAP;
+      t += T.missGap;
       beats.push({ name: 'miss', at: t, reveal: true });
-      t += NEXT_GAP;
+      t += T.nextGap;
       beats.push({ name: 'next', at: t });
     }
-    if (choice) beats.push({ name: 'choice', at: t + CHOICE_GAP, fn: choice });
+    if (choice) beats.push({ name: 'choice', at: t + T.choiceGap, fn: choice });
     return beats;
   }
 
@@ -156,12 +170,20 @@
         ]),
         ui.foot([
           ui.button('運命の指名を待つ', function () {
-            ui.act({ type: 'draft' }, { stay: 'draft' });
+            // 注目度はドラフトの前の state で求める（U2。指名のあとの state では次のドラフトの値になる）
+            ui.act({ type: 'draft' }, { stay: 'draft', extra: { draftLevel: draftLevel(state) } });
           }, { primary: true, action: 'draft' }),
         ]),
       ]),
     );
   }
+
+  // ドラフトの前の state の注目度（ScoutOutlook の level。出せなければ null）
+  function draftLevel(state) {
+    var o = Dopa.engine.scoutOutlook ? Dopa.engine.scoutOutlook(state) : null;
+    return o ? o.level : null;
+  }
+  ui.draftLevelOf = draftLevel;
 
   // 進む先の説明（routeDecided・draftChoice の pending の overall と threshold）
   function routeWhy(overall, threshold) {
@@ -218,10 +240,11 @@
   //     その間はボタンに [data-locked] と aria-disabled を付けて薄くする。演出の途中のタップは beats.js が早送りに変える（ここまで届かない）
   //   - 2回押し：1回目から GUARD.gapMs 未満の2回目は受け付けない（押した形のまま）。GUARD.armMs たつと元の形に戻る
   // 戻り値 { buttons, onChoiceBeat（選択のボタンが出る拍で呼ぶ）, onEnd（演出の終わりで呼ぶ）, dispose（画面を離れるとき） }
-  function choiceButtons(pending, ctx) {
+  // missChoice（U2）：指名漏れの選択。受け付け待ちはせず、指名漏れが出た拍（onChoiceBeat）で全部のボタンを出して押せるようにする
+  function choiceButtons(pending, ctx, missChoice) {
     var texts = choiceTexts(pending);
     var buttons = [];
-    var g = { readyAt: null, released: false, armedAt: 0, armTimer: null, lockTimer: null, settle: null, done: null };
+    var g = { readyAt: null, released: !!missChoice, armedAt: 0, armTimer: null, lockTimer: null, settle: null, done: null };
 
     function lockUntil() {
       var from = g.readyAt;
@@ -315,8 +338,19 @@
 
     var guard = {
       buttons: buttons,
-      // 選択のボタンが出る拍：主ボタン以外は薄い形で出す（主ボタンはまだ「早送り」）
+      // 選択のボタンが出る拍：主ボタン以外は薄い形で出す（主ボタンはまだ「早送り」）。
+      // 指名漏れの選択（U2）は、全部のボタンをその場で押せる形にし、主ボタンの文字を戻す（演出の残りの間も早送りにしない）
       onChoiceBeat: function () {
+        if (missChoice) {
+          buttons.forEach(function (b) {
+            b.setAttribute('data-fx-pass', 'on');
+            if (b.hasAttribute('data-fx-skip')) {
+              b.removeAttribute('data-fx-skip');
+              b.textContent = texts[b.getAttribute('data-choice')].button;
+            }
+          });
+          return;
+        }
         buttons.forEach(function (b) { if (!b.hasAttribute('data-primary')) look(b, true); });
       },
       onEnd: function () {
@@ -345,7 +379,9 @@
   ui.choiceGuard = {
     GUARD: GUARD,
     // いまの画面の受け付け待ちを解く。選択の画面でなければ false
+    // 進学先の確認（U8、school.js の ui.schoolConfirm）の2回押しの間も、同じく待たない
     release: function () {
+      if (ui.schoolConfirm) ui.schoolConfirm.release();
       if (!activeGuard) return false;
       activeGuard.release();
       return true;
@@ -359,11 +395,15 @@
   function renderAfter(root, ctx, title, ev) {
     var state = ctx.state;
     var pending = state.phase === 'draftChoice' && state.pending && state.pending.type === 'decideDraft' ? state.pending : null;
+    // U2：注目度が圏外のドラフトは短い演出。指名漏れの選択は、指名漏れが出た拍で選べる
+    var short = ctx.draftLevel === 'none';
+    var missChoice = !ev.drafted && !!pending;
     var ended = ui.findEvent(ctx.events, 'gameEnded');
     // M9（D-076）：ドラフトのあとの戦力外の判定（高卒社会人の3・4年目の指名漏れ）。戦力外なら引退の知らせに使う
     var check = ui.findEvent(ctx.events, 'releaseCheck');
     var released = check && check.released ? check : null;
-    var scoutLine = 'スカウト評価 ' + num(ev.scout.total) + '（指名ライン ' + ev.line + '）';
+    // M9 の U9（D-084 (2)）：指名ラインの数と「ライン」の言葉は出さず、そのドラフトの指名の確率（ev.chance）で言う
+    var scoutLine = 'スカウト評価 ' + num(ev.scout.total) + '・指名の確率 ' + ui.pct(ev.chance);
     var labels = rankLabels();
     var stop = stopIndex(ev, labels);
     var reel = ui.beats.reel(labels, stop, 'dr__reel');
@@ -399,6 +439,7 @@
         info = el('div', { class: 'card dr__opts' }, pending.options.map(function (c) {
           return infoRow(tm[c].label, tm[c].value, tm[c].note, 'dr__opt--' + c);
         }));
+        info = ui.beats.mark(info, 'miss', 'fx-gone fx-fade');
       } else if (ended && ended.reason === 'released' && released) {
         // M9（D-076）：高卒社会人の3・4年目の指名漏れのあと、戦力外の判定に届かず引退
         info = el('div', { class: 'card dr__next dr__next--end dr__next--released', 'data-reason': 'released' }, [
@@ -414,14 +455,16 @@
           el('p', { class: 'dr__next-why', text: 'ここで夢はついえた。この選手は名鑑に残らない' }),
         ]);
       }
-      if (info) body.push(ui.beats.mark(info, 'next', 'fx-gone fx-fade'));
+      if (info && !pending) info = ui.beats.mark(info, 'next', 'fx-gone fx-fade');
+      if (info) body.push(info);
     }
     var foot;
     var guard = null;
     if (pending) {
-      guard = choiceButtons(pending, ctx);
-      // 主ボタンは演出の間「早送り」として見せ、ほかの選択は最後の拍で出す（結果を先に見せない）
-      foot = ui.foot(guard.buttons.map(function (b) { return b.hasAttribute('data-primary') ? b : ui.beats.mark(b, 'choice', 'fx-gone fx-fade'); }));
+      guard = choiceButtons(pending, ctx, missChoice);
+      // 主ボタンは演出の間「早送り」として見せ、ほかの選択は最後の拍（指名漏れは指名漏れが出た拍）で出す（結果を先に見せない）
+      var at = missChoice ? 'miss' : 'choice';
+      foot = ui.foot(guard.buttons.map(function (b) { return b.hasAttribute('data-primary') ? b : ui.beats.mark(b, at, 'fx-gone fx-fade'); }));
     } else {
       var to = ui.screenFor(state, ctx.events);
       var label = to === 'result' ? '結果カードへ' : to === 'school' ? '進学先選びへ' : 'つぎへ';
@@ -435,15 +478,18 @@
         'data-kind': ev.kind,
         'data-year': typeof ev.year === 'number' ? String(ev.year) : null,
         'data-reason': ended && ended.reason ? ended.reason : null,
+        'data-short': short ? '1' : null,
+        'data-level': ctx.draftLevel || null,
       }, [
         ui.head(title, headSub(state, ev.kind, ev.year, ev.age)),
         el('div', { class: 'body body--center dr__body' }, body),
         foot,
       ]),
     );
-    if (!guard) return ui.beats.start(section, draftBeats(ev, reel, wait, stop, null), ctx);
+    var T = short ? SHORT : NORMAL;
+    if (!guard) return ui.beats.start(section, draftBeats(ev, reel, wait, stop, null, T, false), ctx, T.settle);
     section.addEventListener('fxend', guard.onEnd);
-    var stopBeats = ui.beats.start(section, draftBeats(ev, reel, wait, stop, guard.onChoiceBeat), ctx);
+    var stopBeats = ui.beats.start(section, draftBeats(ev, reel, wait, stop, guard.onChoiceBeat, T, missChoice), ctx, T.settle);
     return function () {
       if (stopBeats) stopBeats();
       guard.dispose();
@@ -480,16 +526,22 @@
 
   // ---- 見本（?screen=draft&preset=…） ----
 
+  // 見つけたら ctx の追加分 { draftLevel }（ドラフトの前の state の注目度。U2 の短い演出）を返す。なければ見つからない印
   function draftScene(params, label, test, play) {
     var scene = ui.findScene(params, {
       play: play,
       match: function (prev, r, action) {
         if (action.type !== 'draft') return false;
         var ev = ui.findEvent(r.events, 'draft');
-        return !!ev && test(ev, r);
+        return !!ev && test(ev, r, prev);
       },
     });
-    return ui.useScene(scene) ? null : ui.sceneMissing(label);
+    return ui.useScene(scene) ? { draftLevel: draftLevel(scene.prev) } : ui.sceneMissing(label);
+  }
+
+  // 見本が見つかったか（draftScene の戻り値）
+  function found(x) {
+    return !!x && !x.presetMissing;
   }
 
   // 指名の前（まとめを見たあと）
@@ -528,7 +580,9 @@
 
   // 押し間違いの確かめ：高校で指名漏れして「やめる（引退）」を1回押した形（もう一度押すと引退する）
   ui.registerPreset('draft', 'choice-confirm', function (params) {
-    return choiceScene(params, '高校で指名漏れして選ぶ', 'high', false) || { armChoice: 'retire' };
+    var x = choiceScene(params, '高校で指名漏れして選ぶ', 'high', false);
+    if (found(x)) x.armChoice = 'retire';
+    return x;
   });
 
   // 社会人のドラフト（最後。選択なし）で指名漏れ → 引退（D-053。M9：最後のドラフトの指名漏れ、reason 'lastDraft'）
@@ -553,9 +607,10 @@
   });
 
   // M9：高卒社会人の4・5年目のドラフト会議（22歳・23歳）。指名・指名漏れのどちらでも
+  // T-920 の指摘（D-086）：work-released と同じ絵にならないよう、5年目の最後のドラフトか、4・5年目の指名の場面に絞る
   ui.registerPreset('draft', 'work-late', function (params) {
-    return draftScene(params, '高卒社会人の4・5年目のドラフト', function (ev) {
-      return ev.kind === 'workHigh' && ev.year >= 4;
+    return draftScene(params, '高卒社会人の5年目の最後のドラフトか4・5年目の指名', function (ev) {
+      return ev.kind === 'workHigh' && (ev.year === 5 || (ev.year >= 4 && ev.drafted));
     });
   });
 
@@ -570,17 +625,31 @@
   // 演出（T-403）の途中。3位以下の指名の場面で、順位のリールを送っている最中（fx-wait）、止まった段で溜めている最中
   // （fx-hold）、指名がドンと出て光った瞬間（fx-pick）。指名漏れの場面で、最後の段まで送って溜めている最中（fx-miss）
   var FX_WAIT_RANK = 3;
+  // 演出を見せる見本なので、短い演出（注目度が圏外）でない場面を選ぶ
   function laterPick(params) {
-    return draftScene(params, FX_WAIT_RANK + '位以下の指名', function (ev) {
-      return ev.drafted && ev.rank >= FX_WAIT_RANK;
+    return draftScene(params, FX_WAIT_RANK + '位以下の指名', function (ev, r, prev) {
+      return ev.drafted && ev.rank >= FX_WAIT_RANK && draftLevel(prev) !== 'none';
     });
   }
   [['fx-wait', 's2'], ['fx-hold', 'hold'], ['fx-pick', 'pick']].forEach(function (p) {
     ui.registerPreset('draft', p[0], function (params) {
-      return laterPick(params) || { fxFreeze: p[1] };
+      var x = laterPick(params);
+      if (found(x)) x.fxFreeze = p[1];
+      return x;
     });
   });
   ui.registerPreset('draft', 'fx-miss', function (params) {
-    return choiceScene(params, '高校で指名漏れして選ぶ', 'high', false) || { fxFreeze: 'hold' };
+    var x = draftScene(params, '高校で指名漏れして選ぶ', function (ev, r, prev) {
+      return ev.kind === 'high' && !ev.drafted && r.state.phase === 'draftChoice' && draftLevel(prev) !== 'none';
+    });
+    if (found(x)) x.fxFreeze = 'hold';
+    return x;
+  });
+
+  // U2：注目度が圏外（確率の目安が10%未満）のドラフトの短い演出のあと。指名漏れで、進むボタンが最初から出ている形
+  ui.registerPreset('draft', 'low', function (params) {
+    return draftScene(params, '注目度が圏外のドラフトの指名漏れ', function (ev, r, prev) {
+      return !ev.drafted && r.state.phase === 'draftChoice' && draftLevel(prev) === 'none';
+    });
   });
 })();

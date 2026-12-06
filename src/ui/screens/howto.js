@@ -154,9 +154,57 @@
     return s && s.draftYears && s.draftYears.length ? s.draftYears[0] : '';
   }
 
+  // モード（M9 の U11：能力の上限〔modes[mode].statCap〕と、超接待でも必ず指名されるわけではないこと）
   function modeWords() {
     var m = cfg().modes;
-    return m.normal.label + 'がいちばん手ごたえがあります。' + m.easy.label + '・' + m.veryEasy.label + 'は指名されやすい代わりに、育つ選手は小粒になります。';
+    var caps = Object.keys(m).map(function (k) { return m[k].label + ' ' + m[k].statCap; }).join('・');
+    return m.normal.label + 'がいちばん手ごたえがあります。' + m.easy.label + '・' + m.veryEasy.label + 'は指名されやすい代わりに、育つ選手は小粒になります（' +
+      m.veryEasy.label + 'でも必ず指名されるわけではありません）。能力の上限は' + caps + 'です。';
+  }
+
+  // 伸びの倍率（M9 の U4）。かける順の名前は config の内訳の名前（slot.breakdownLabels）。数値の細部は書かない
+  function multWords() {
+    var L = cfg().slot.breakdownLabels;
+    var parts = [L.school, L.growthType, L.mode.replace(/（\{mode\}）/, ''), L.teammates.replace(/ ?\{bonus\}/, '')];
+    return '止まった役の伸びに、その年の「伸び×」の倍率がかかります。倍率は「' + parts.join('」×「') + '」をかけ合わせたものです。' +
+      'プレイ画面の「伸び×」を押すと、その年の内訳が見られます（成長型は判明するまで「？」）。';
+  }
+
+  function capWords() {
+    return '能力が' + cfg().slot.highStatThreshold + '以上になると伸びが半分になり（「半減」の札）、モードの能力の上限で止まります（「上限」の札）。札の付いたリールを押すと意味が出ます。';
+  }
+
+  // 特殊能力の一覧（M9 の U5）：名前と効果（Dopa.view.abilityDescription）。〇〇の才はまとめて1行
+  function abilityList() {
+    var A = cfg().abilities;
+    var talentKeys = Object.keys(A.talent.names);
+    var rows = [];
+    if (talentKeys.length) {
+      var first = 'talent:' + talentKeys[0];
+      var text = Dopa.view.abilityDescription(first).split(ui.statLabel(talentKeys[0])).join('その能力');
+      rows.push({ kind: 'talent', name: '〇〇の才（' + talentKeys.length + '種）', text: text, id: 'talent' });
+    }
+    ['rare', 'minus'].forEach(function (kind) {
+      Object.keys(A[kind]).forEach(function (id) {
+        rows.push({ kind: kind, name: Dopa.view.abilityLabel(id), text: Dopa.view.abilityDescription(id), id: id });
+      });
+    });
+    return el(
+      'ul',
+      { class: 'howto__abilities' },
+      rows.map(function (r) {
+        return el('li', { class: 'howto__ability', 'data-ability-row': r.id }, [
+          el('span', { class: 'chip chip--' + r.kind, 'data-nowrap': true, text: r.name }),
+          el('span', { class: 'howto__ability-text', text: r.text }),
+        ]);
+      }),
+    );
+  }
+
+  // 小学の大会の学年（config.timeline.stages.elementary.tournamentYears。M9 の U11）
+  function elementaryTournamentWords() {
+    var years = cfg().timeline.stages.elementary.tournamentYears || [];
+    return '小学の大会は' + years.map(function (y) { return Dopa.view.gradeLabel('elementary', y); }).join('・') + 'だけです。';
   }
 
   ui.registerScreen('howto', {
@@ -164,8 +212,9 @@
       var tiers = cfg().tournament.tiers;
       var items = [
         section('play', '1タップで1年', [
-          p('小1から始まり、1年に1回スロットを回します。画面の下半分のどこをタップしても回ります。能力1つにつきリールが1本回り、止まった役の分だけその能力が伸びます。'),
+          p('小1から始まり、1年に1回スロットを回します。画面のいちばん下の「スピン」のボタンを押した瞬間に回ります。能力1つにつきリールが1本回り、止まった役の分だけその能力が伸びます。'),
           p('高校・大学・社会人のどこかのドラフトで指名されて入団すればクリアです。'),
+          p('「スピン」を押し続けると早送りになり、そのまま次の年も続けて回ります。立場の発表・大会・進学先選び・ドラフトなどの節目で止まり、指を離しても止まります。'),
           p('演出の途中で画面を長押しすると早送りできます。レギュラー発表や大会などの演出は、タップでも早送りできます。'),
         ]),
         section('sprout', '選手を作る', [
@@ -177,6 +226,7 @@
           p('止まったリールには、その能力の「今年の成績」が出ます（' + reelExample('power', cfg().slot.homeRunOrBetterFrom) + '）。格が上がるほど成績が良くなり、' + gradeFrom(cfg().slot.doubleOrBetterFrom) + 'には「！」、' + Dopa.view.outcomeLabel(cfg().slot.homeRunOrBetterFrom) + '以上には「！！」が付きます。'),
           p('ときどき「ドパゾーン」に入ります。ゾーン中は大きな役が出やすく、背景の色と音が変わります。最長' + cfg().zone.maxYears + '年続きます。'),
         ]),
+        section('up', '伸びの倍率', [p(multWords()), p(capWords())]),
         section('school', '進学先は4種類', [
           p('中学・高校・大学・社会人に進むとき、3つの候補から選びます。いまの能力で合う学校が変わります。カードの★と「レギュラー確率」が目安です。'),
           schoolList(),
@@ -188,7 +238,7 @@
         ]),
         section('trophy', '大会', [
           p('レギュラーと' + roleName('bench') + 'の選手は大会に出ます。成績は' + tiers.length + '段階で、上の段ほど全能力が伸び、スカウトの目にも留まります。'),
-          p('小学・中学・高校はトーナメントで、地区や地方の大会から全国大会へ勝ち上がります。大学と社会人はリーグ戦で、1年に2つのリーグ（' + leagueExample() + 'など）の順位がその年の成績です。'),
+          p(elementaryTournamentWords() + '小学・中学・高校はトーナメントで、地区や地方の大会から全国大会へ勝ち上がります。大学と社会人はリーグ戦で、1年に2つのリーグ（' + leagueExample() + 'など）の順位がその年の成績です。'),
           tierList(),
         ]),
         section('eye', 'ドラフトとルート', [
@@ -208,7 +258,8 @@
           p('小学・中学・高校・大学の終わりに、チームメイトから特殊能力を受け継ぐことがあります。'),
         ]),
         section('crown', '特殊能力', [
-          p('特殊能力は' + cfg().abilities.maxCount + 'つまで。節目のひらめきや継承でも手に入ります。マイナスの特殊能力は、節目に克服できることがあります。'),
+          p('特殊能力は' + cfg().abilities.maxCount + 'つまで。節目のひらめきや継承でも手に入ります。マイナスの特殊能力は、節目に克服できることがあります。札を押すと効果が出ます。'),
+          abilityList(),
         ]),
         section('info', 'モード', [p(modeWords())]),
         section('book', '保存について', [

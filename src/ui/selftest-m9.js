@@ -224,17 +224,18 @@
           },
         });
         if (!before || !after) return '場面が見つからない（大会の前 ' + !!before + '・結果 ' + !!after + '）';
+        // U1（T-917）：大会の前の画面はなくした。pending のまま開くと、その場で大会を行って結果を出す
         open(before, 'tournament');
-        if (!q('.tour__bench')) bad.push('大会の前にベンチ入りの知らせがない');
-        if (q('section.tour') && q('section.tour').getAttribute('data-role') !== 'bench') bad.push('大会の前の section の [data-role]');
-        noHikae(bad, '大会の前');
+        if (!q('section.tour[data-done="1"]') || !ui.findEvent(ui.game.events, 'tournament')) bad.push('大会の前のまま開いて結果まで進まない');
+        else if (!q('.tag--bench[data-role="bench"]')) bad.push('大会の前から進めた結果に「ベンチ入りで出場」の札がない');
+        noHikae(bad, '大会の前から進めた結果');
         open(after, 'tournament');
         var ev = ui.findEvent(after.events, 'tournament');
         if (!q('.tag--bench[data-role="bench"]')) bad.push('大会の結果に「ベンチ入りで出場」の札がない');
         if (!q('.tres__bench')) bad.push('大会の結果に伸びと評価が半分の知らせがない');
         if (q('section.tour') && q('section.tour').getAttribute('data-role') !== 'bench') bad.push('大会の結果の section の [data-role]');
         noHikae(bad, '大会の結果');
-        return { ok: bad.length === 0, detail: bad.length ? bad.join(' / ') : '大会の前と結果（' + ev.stage + '、伸び ' + ev.growth + '）にベンチ入りの表示' };
+        return { ok: bad.length === 0, detail: bad.length ? bad.join(' / ') : '大会の前のまま開いても結果まで進み、結果（' + ev.stage + '、伸び ' + ev.growth + '）にベンチ入りの表示' };
       } finally {
         restore(saved, ctx);
       }

@@ -189,7 +189,10 @@
     var before = {};
     Object.keys(stats).forEach(function (k) { before[k] = stats[k]; });
     info.spin.reels.forEach(function (x) { if (typeof x.before === 'number') before[x.stat] = x.before; });
-    return { value: value, rank: rank, before: Dopa.view.overall(before), saved: null };
+    // M9 の U9：スカウトの注目度と大学進学の目安の行も、回っている間は伸びる前の能力で描いた行にする
+    var scout = root.querySelector('.phud__scout');
+    var scoutBefore = scout && ui.playHud ? ui.playHud.scoutRow(ui.playHud.beforeState(info.state, info.spin)) : null;
+    return { value: value, rank: rank, before: Dopa.view.overall(before), saved: null, scout: scout, scoutBefore: scoutBefore };
   }
 
   // 見本で止めた光（画面全体で1つだけ。前の描画の光が後片付けされずに残っても、新しい光を出すときに消す）
@@ -320,11 +323,13 @@
         overall.saved = { text: overall.value.textContent, rank: overall.rank, rankNow: ui.rankBadge(Dopa.view.rank(overall.before)) };
         overall.value.textContent = String(Dopa.view.statValue(overall.before));
         overall.rank.replaceWith(overall.saved.rankNow);
+        if (overall.scout && overall.scoutBefore && overall.scout.parentNode) overall.scout.replaceWith(overall.scoutBefore);
       } else if (!spinning && overall.saved) {
         var s = overall.saved;
         overall.saved = null;
         overall.value.textContent = s.text;
         if (s.rankNow.parentNode) s.rankNow.replaceWith(s.rank);
+        if (overall.scout && overall.scoutBefore && overall.scoutBefore.parentNode) overall.scoutBefore.replaceWith(overall.scout);
       }
     }
 
@@ -608,7 +613,7 @@
           var plain = {};
           Object.keys(c).forEach(function (k) { if (k !== 'fxFreeze') plain[k] = c[k]; });
           ui.show('play', plain);
-          var board = root.querySelector('.play__board');
+          var board = root.querySelector('[data-primary]');
           if (!ui.playFx.running() || !root.querySelector('.reel__roll')) bad.push('描き直しても演出が始まらない');
           bad.push.apply(bad, hiddenProblems(root, ui.findEvent(c.events, 'spin')).map(function (x) { return '始まり：' + x; }));
           bad.push.apply(bad, overallProblems(root, c.state, ui.findEvent(c.events, 'spin')).map(function (x) { return '始まり：' + x; }));

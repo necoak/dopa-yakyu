@@ -135,15 +135,28 @@
     return el('ul', { class: 'stats' + (opts.compact ? ' stats--compact' : '') }, items);
   };
 
-  // 特殊能力の札。ids は識別子か AbilityEntry の配列
+  // 特殊能力の札。ids は識別子か AbilityEntry の配列。
+  // M9 の U5（T-919）：札があれば、一覧の箱全体が押せる所（[data-abilities]）になり、押すと効果の説明を出す（tip.js）。
+  // opts.inButton：カード（ボタン）の中に置く。ボタンの中にボタンを入れないよう role と tabindex を付けない
+  // （押すとカードの代わりに説明を出すのは同じ）。opts.className・opts.fresh（{ id: true } 新しく得た札に chip--new）
   ui.abilityChips = function (list, opts) {
+    opts = opts || {};
+    var ids = [];
     var items = (list || []).map(function (a) {
       var id = typeof a === 'string' ? a : a.id;
       var kind = Dopa.view.abilityKind(id) || 'talent';
-      return el('li', { class: 'chip chip--' + kind, text: Dopa.view.abilityLabel(id) });
+      ids.push(id);
+      return el('li', { class: 'chip chip--' + kind + (opts.fresh && opts.fresh[id] ? ' chip--new' : ''), 'data-ability': id, text: Dopa.view.abilityLabel(id) });
     });
-    if (items.length === 0 && opts && opts.emptyText) items.push(el('li', { class: 'chip chip--none', text: opts.emptyText }));
-    return el('ul', { class: 'chips' }, items);
+    if (items.length === 0 && opts.emptyText) items.push(el('li', { class: 'chip chip--none', text: opts.emptyText }));
+    var tappable = ids.length > 0;
+    return el('ul', {
+      class: 'chips' + (opts.className ? ' ' + opts.className : '') + (tappable ? ' chips--tap' : ''),
+      'data-abilities': tappable ? ids.join(' ') : null,
+      role: tappable && !opts.inButton ? 'button' : null,
+      tabindex: tappable && !opts.inButton ? '0' : null,
+      'aria-label': tappable ? '特殊能力の効果を見る（' + ids.map(function (id) { return Dopa.view.abilityLabel(id); }).join('、') + '）' : null,
+    }, items);
   };
 
   // ★の表示。0 は「毎年抽選」
@@ -174,12 +187,13 @@
   ui.statusBar = function (state) {
     var career = state.career;
     if (!career) return el('div', { class: 'status' });
-    var grade = Dopa.view.gradeLabel(career.stage, career.year);
+    // M9 の U11：上の帯の学年は短い形（社会人は「社1」）。長い形は読み上げに
+    var grade = Dopa.view.gradeShortLabel(career.stage, career.year);
     var badges = [];
     badges.push(ui.roleBadge(ui.roleOf(career), 'badge'));
     if (career.zoneYears > 0) badges.push(el('span', { class: 'badge badge--zone', text: 'ドパゾーン' }));
     return el('div', { class: 'status' }, [
-      el('div', { class: 'status__grade', text: grade }),
+      el('div', { class: 'status__grade', 'aria-label': Dopa.view.gradeLabel(career.stage, career.year), text: grade }),
       el('div', { class: 'status__school' }, [
         el('span', { class: 'status__name', text: career.school.name }),
         el('span', { class: 'status__label', text: career.school.label }),

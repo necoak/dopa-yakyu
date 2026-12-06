@@ -2,7 +2,8 @@
 // M9（D-074）：立場は3通り（レギュラー・ベンチ入り・ベンチ外）。regularCheck の role で出し分け、小学でも出る。section[data-role]。
 // 演出：立場は、確率の棒が伸びる間「立場の発表」で少し引っ張ってから出す。
 // 貧乏校の大当たり年は帯がドンと出て光る、外れ年はしょんぼり沈む。ドパゾーンの出入りは最後。
-// 出すとき（app.js の screenFor、D-032）：events に regularCheck があるか、貧乏校の大当たり年・外れ年（poorLuck）があるとき。
+// 出すとき（app.js の screenFor、D-032。M9 の U1）：regularCheck があり、段階の最初の年で確定でないか立場が前の年から変わったとき、
+// または貧乏校の大当たり年・外れ年（poorLuck）のとき。確定の学校の1年目と、立場が同じ年は出さない（ui.hasYearAnnouncement）。
 // 見せる順（D-032）：前の年のスピンの結果はプレイ画面で見せ終わっているので、ここでは年の始めの出来事だけ
 // （最後の yearStarted より後の regularCheck・poorLuck・zone。入学した年は stageStarted も）。
 // 規則は持たない。確率・倍率はイベントの値を見せるだけ。
@@ -61,10 +62,22 @@
     ]);
   }
 
+  // 発表の確率（PO の決定 D-084 (3)、T-919）：進学先カードと同じく「レギュラー X%」と「ベンチ入り以上 Y%」。
+  // X は roleChances.regular、Y は roleChances.regular + roleChances.bench（判定の前のその年の確率。エンジンの値）。
+  // roleChances のない古いイベント（見本など）は、benchChance があれば Y = chance + (1 − chance) × benchChance、なければ X だけ
+  function chancesOf(check) {
+    var rc = check.roleChances;
+    if (rc && typeof rc.regular === 'number' && typeof rc.bench === 'number') return { regular: rc.regular, benchUp: rc.regular + rc.bench };
+    var x = check.chance;
+    if (typeof check.benchChance === 'number') return { regular: x, benchUp: x + (1 - x) * check.benchChance };
+    return { regular: x, benchUp: null };
+  }
+  ui.regularChances = chancesOf;
+
   function regularBlock(check) {
     if (!check) return null;
     var cls = checkKind(check);
-    var bench = typeof check.benchChance === 'number' ? check.benchChance : null;
+    var chances = chancesOf(check);
     var big;
     var sub;
     if (cls === 'sure') {
@@ -72,7 +85,7 @@
       sub = '入ってすぐレギュラー';
     } else if (cls === 'win') {
       big = 'レギュラー獲得！';
-      sub = '確率 ' + ui.pct(check.chance) + ' をつかんだ';
+      sub = '確率 ' + ui.pct(chances.regular) + ' をつかんだ';
     } else if (cls === 'bench') {
       big = 'ベンチ入り';
       sub = 'レギュラーにはとどかず。大会にはベンチから出る（伸びと評価は半分）';
@@ -83,8 +96,8 @@
     var odds = null;
     if (cls !== 'sure') {
       odds = el('span', { class: 'yr__odds' }, [
-        chanceRow('レギュラー', check.chance, cls === 'win'),
-        bench !== null ? chanceRow('ベンチ入り', bench, cls === 'bench') : null,
+        chanceRow('レギュラー', chances.regular, cls === 'win'),
+        chances.benchUp !== null ? chanceRow('ベンチ入り以上', chances.benchUp, cls === 'bench') : null,
       ]);
     }
     var mark = ui.beats.mark;
@@ -202,7 +215,7 @@
           el('div', { class: 'body body--center yr__body' }, [
             el('div', { class: 'yr__head' }, [
               el('p', { class: 'yr__grade', 'data-nowrap': true, text: grade + 'の春' }),
-              y.started ? el('p', { class: 'yr__enter', text: y.started.school.name + '（' + y.started.school.label + '）に' + (y.started.stage === 'elementary' ? '入団' : '入学') }) : null,
+              y.started ? el('p', { class: 'yr__enter', text: y.started.school.name + '（' + Dopa.view.schoolTypeLabel(y.started.school.type, y.started.stage) + '）に' + Dopa.view.stageWords(y.started.stage).join }) : null,
             ]),
             regularBlock(check),
             luckRoll(luck),
@@ -271,11 +284,12 @@
     }, { policy: 'smart', mode: 'normal', forcedSchools: { junior: 'elite', high: 'elite', university: 'elite', workHigh: 'elite', workUniv: 'elite' } });
   });
 
-  // 新設・貧乏の「1年目からレギュラー確定」（貧乏校ならその年の抽選も並ぶ）
+  // 新設・貧乏の「1年目からレギュラー確定」。M9 の U1 で確定の1年目だけでは発表を出さなくなったので、
+  // 貧乏校の1年目で、その年の抽選が大当たりか外れ（発表が出る年）を探す
   ui.registerPreset('regular', 'sure', function (params) {
     return yearScene(params, 'レギュラー確定', function (rest) {
       return has(rest, 'regularCheck', function (e) { return e.guaranteed; });
-    }, { policy: 'smart', mode: 'normal', forcedSchools: { high: 'rising' } });
+    }, { policy: 'smart', mode: 'normal', forcedSchools: { junior: 'poor', high: 'poor', university: 'poor', workHigh: 'poor', workUniv: 'poor' } });
   });
 
   ui.registerPreset('regular', 'jackpot', function (params) {

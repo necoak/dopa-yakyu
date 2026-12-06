@@ -1,6 +1,6 @@
-/* プレイ画面（T-204）。上の帯 .phud、リールの台 .play__machine、出来事 .pnews、能力の一覧 .play__lower。
-   帯より下（.play__board）はどこをタップしてもスピン。演出（M4）は .play[data-best] [data-zone-years] [data-luck] と
-   .reel[data-reel] [data-outcome] を足場にする */
+/* プレイ画面（T-204）。上の帯 .phud、リールの台 .play__machine、出来事 .pnews、能力の一覧 .play__lower、
+   いちばん下にスピンのボタン .play__spin（M9 の U3：ボタンの上で押したときだけスピン。touch-action: none はボタンだけ。D-082 (4)）。
+   演出（M4）は .play[data-best] [data-zone-years] [data-luck] と .reel[data-reel] [data-outcome] を足場にする */
 
 .play {
   gap: 8px;
@@ -55,8 +55,16 @@
   overflow-wrap: anywhere;
 }
 
+.phud__sub {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  column-gap: 6px;
+  min-width: 0;
+}
+
 .phud__type {
-  font-size: 11px;
+  font-size: 13px;
   color: var(--c-text-dim);
   overflow-wrap: anywhere;
 }
@@ -66,7 +74,7 @@
   border-radius: 999px;
   background: var(--c-tint-2);
   color: var(--c-text-dim);
-  font-size: 12px;
+  font-size: 13px;
   font-weight: 800;
   white-space: nowrap;
 }
@@ -104,7 +112,7 @@
 }
 
 .phud__pos {
-  font-size: 12px;
+  font-size: 13px;
   color: var(--c-text-dim);
   white-space: nowrap;
 }
@@ -112,7 +120,7 @@
 .flag {
   padding: 1px 7px;
   border-radius: 999px;
-  font-size: 11px;
+  font-size: 13px;
   font-weight: 800;
   white-space: nowrap;
 }
@@ -138,6 +146,59 @@
   color: #4a5468;
 }
 
+/* スカウトの注目度と大学進学の目安（M9 の U9）。高校・大学・社会人の年だけ（hidden なら出さない） */
+.phud__scout {
+  grid-column: 1 / -1;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 3px 4px;
+  min-width: 0;
+  margin-top: 5px;
+}
+
+.phud__scout[hidden] {
+  display: none;
+}
+
+.phud__lead {
+  font-size: 13px;
+  color: var(--c-text-dim);
+  white-space: nowrap;
+}
+
+.phud__outlook,
+.phud__univ {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 0 7px;
+  border-radius: 999px;
+  font-size: 13px;
+  font-weight: 800;
+  line-height: 1.5;
+  white-space: nowrap;
+  background: #e3e6ee;
+  color: #3c4456;
+}
+
+.phud__outlook-key {
+  font-weight: 700;
+}
+
+.phud__outlook[data-level="watch"] { background: #d9ecff; color: #124f96; }
+.phud__outlook[data-level="strong"] { background: #d9f0df; color: #0f5a2e; box-shadow: inset 0 0 0 1px rgba(29, 122, 70, 0.4); }
+.phud__outlook[data-level="sure"] { background: linear-gradient(90deg, #ffe27a, #ffc229); color: #3a2200; }
+
+.phud__univ[data-reached="1"] {
+  background: #d9f0df;
+  color: #0f5a2e;
+}
+
+.phud__univ-mark {
+  font-weight: 900;
+}
+
 .phud__overall {
   display: flex;
   align-items: center;
@@ -146,7 +207,7 @@
 }
 
 .phud__overall-label {
-  font-size: 12px;
+  font-size: 13px;
   color: var(--c-text-dim);
 }
 
@@ -158,7 +219,7 @@
   font-variant-numeric: tabular-nums;
 }
 
-/* ---- 帯より下：どこをタップしてもスピン ---- */
+/* ---- 帯より下：リール・出来事・能力一覧（押してもスピンしない。ふつうにスクロールできる） ---- */
 .play__board {
   flex: 1 1 auto;
   min-height: 0;
@@ -166,15 +227,8 @@
   flex-direction: column;
   gap: 8px;
   border-radius: 20px;
-  cursor: pointer;
-  touch-action: manipulation;
   user-select: none;
   -webkit-user-select: none;
-}
-
-.play__board:focus-visible {
-  outline: 3px solid var(--c-accent);
-  outline-offset: 2px;
 }
 
 /* リールの台。余った高さはここが受け取り、リールが縦に伸びる（上限あり） */
@@ -217,7 +271,7 @@
 .pcap__tag {
   padding: 1px 7px;
   border-radius: 999px;
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 900;
   white-space: nowrap;
 }
@@ -227,12 +281,63 @@
 .pcap__tag--homeRun { background: linear-gradient(90deg, #ffe27a, #ffb300); color: #3a2200; }
 .pcap__tag--grandSlam { background: linear-gradient(90deg, #d6237a, #8a35d6); color: #fff; box-shadow: 0 0 8px rgba(214, 35, 122, 0.6); }
 
+/* 「伸び×」（M9 の U4）：押すと倍率の内訳。見た目は小さな札、押せる所（ボタンの箱）は上下に広げて 44px にする。
+   箱は上下に負の余白を取り、行の高さを増やさない（下はリールの上の端に少しかかるので、z-index で前に出す） */
 .pcap__mult {
+  position: relative;
+  z-index: 2;
   flex: 0 0 auto;
-  margin-left: auto;
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  min-width: var(--tap-min);
+  min-height: var(--tap-min);
+  margin: calc((var(--tap-min) - 22px) / -2) 0 calc((var(--tap-min) - 22px) / -2) auto;
+  padding: 0 0 0 6px;
+  border: 0;
+  background: none;
   color: var(--c-text-dim);
+  font: inherit;
+  font-size: 13px;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+
+.pcap__mult-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 1px 3px 1px 8px;
+  border-radius: 999px;
+  background: #fff;
+  box-shadow: inset 0 0 0 1px rgba(20, 50, 90, 0.28);
+  font-weight: 800;
+  line-height: 1.4;
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
+}
+
+.pcap__mult-i {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 17px;
+  height: 17px;
+  border-radius: 50%;
+  background: var(--c-text-dim);
+  color: #fff;
+  font-size: 12px;
+  font-weight: 900;
+  line-height: 1;
+}
+
+.pcap__mult:focus-visible {
+  outline: none;
+}
+
+.pcap__mult:focus-visible .pcap__mult-pill {
+  outline: 3px solid var(--c-accent);
+  outline-offset: 1px;
 }
 
 /* リール：野手 3本×2段、投手 上3本・下2本（真ん中寄せ） */
@@ -279,7 +384,7 @@
 }
 
 .reel__stat {
-  font-size: 11px;
+  font-size: 13px;
   font-weight: 800;
   line-height: 1.2;
   opacity: 0.85;
@@ -311,7 +416,7 @@
 }
 
 .reel__metric {
-  font-size: min(11px, 2.9vw);
+  font-size: 12px;
   font-weight: 800;
   line-height: 1.2;
   opacity: 0.85;
@@ -323,7 +428,7 @@
 }
 
 .reel__value {
-  font-size: min(17px, 4.5vw);
+  font-size: min(17px, 4.6vw);
   font-weight: 900;
   line-height: 1.1;
   letter-spacing: -0.01em;
@@ -331,7 +436,7 @@
 }
 
 .reel__unit {
-  font-size: 0.72em;
+  font-size: max(12px, 0.72em);
   letter-spacing: 0;
 }
 
@@ -368,13 +473,28 @@
   border-radius: 4px;
   background: var(--oc-ink);
   color: var(--oc-bg);
-  font-size: 10px;
+  font-size: 12px;
   font-weight: 800;
 }
 
 .reel__mark--capped {
   background: #3a4258;
   color: #fff;
+}
+
+/* 「半減」「上限」の札のあるリールは押せる（M9 の U4。押すと札の意味） */
+.reel--note {
+  cursor: pointer;
+}
+
+.reel--note:focus-visible {
+  outline: 3px solid var(--c-accent);
+  outline-offset: 1px;
+}
+
+.reel--note .reel__mark {
+  text-decoration: underline dotted;
+  text-underline-offset: 2px;
 }
 
 /* 超特大以上で得た才の印（右上） */
@@ -391,7 +511,7 @@
   background: #fff;
   color: #8a4600;
   border: 2px solid #ffb300;
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 900;
   line-height: 1;
 }
@@ -585,7 +705,7 @@
 .pstat {
   display: flex;
   align-items: center;
-  gap: 5px;
+  gap: 4px;
   min-width: 0;
   padding: 3px 6px 3px 8px;
   border-radius: 8px;
@@ -612,13 +732,15 @@
 }
 
 .pstat__up {
-  padding: 1px 4px;
+  flex: 0 0 auto;
+  padding: 0 2px;
   border-radius: 4px;
   background: var(--c-field);
   color: #fff;
-  font-size: 10px;
+  font-size: 12px;
   font-weight: 900;
   line-height: 1.3;
+  letter-spacing: -0.06em;
 }
 
 .pstat__value {
@@ -638,32 +760,93 @@
   font-weight: 800;
 }
 
-.play__hint {
+/* スピンのボタン（U3）。押した瞬間にスピンし、押している間は早送り・続けて次の年。
+   touch-action: none でボタンの上の指はスクロールに取られない（ボタンの外はふつうにスクロールできる） */
+.play__spin {
+  position: relative;
+  flex: 0 0 auto;
+  width: 100%;
+  min-height: 56px;
   margin: 0;
-  min-height: var(--tap-min);
+  padding: 4px 12px;
   display: flex;
   align-items: center;
   justify-content: center;
-  flex: 0 0 auto;
+  border: 0;
   border-radius: var(--radius);
   background: linear-gradient(180deg, #ffd95c, #ffb300);
   color: #2a1a00;
-  font-size: 18px;
-  font-weight: 900;
-  letter-spacing: 0.1em;
+  font: inherit;
   box-shadow: 0 4px 0 #c27c00;
+  cursor: pointer;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+  -webkit-tap-highlight-color: transparent;
 }
 
-.play__hint--next {
+.play__spin--next {
   background: linear-gradient(180deg, #ffffff, #d6e2ff);
   color: #12305e;
   box-shadow: 0 4px 0 #7f93bd;
+}
+
+.play__spin:active {
+  transform: translateY(2px);
+  box-shadow: 0 2px 0 #c27c00;
+}
+
+.play__spin--next:active {
+  box-shadow: 0 2px 0 #7f93bd;
+}
+
+.play__spin:focus-visible {
+  outline: 3px solid var(--c-accent);
+  outline-offset: 2px;
+}
+
+.play__hint {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  line-height: 1.15;
+}
+
+.play__hint-main {
+  font-size: 20px;
+  font-weight: 900;
+  letter-spacing: 0.1em;
+}
+
+.play__hint--next .play__hint-main {
   letter-spacing: 0.04em;
 }
 
-.play__board:active .play__hint {
+.play__hint-sub {
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  opacity: 0.85;
+}
+
+/* 回っている間の文字（.play[data-fx="spin"] のときだけ。fx.css） */
+.play__spin-busy {
+  position: absolute;
+  inset: 0;
+  display: none;
+  align-items: center;
+  justify-content: center;
+  font-size: 18px;
+  font-weight: 900;
+  letter-spacing: 0.08em;
+  white-space: nowrap;
+}
+
+/* 押しっぱなしで続けて回している間（data-auto）は、ボタンを押した形にして印を光らせる */
+.play[data-auto="1"] .play__spin {
   transform: translateY(2px);
-  box-shadow: 0 2px 0 #c27c00;
+  box-shadow: 0 2px 0 #c27c00, 0 0 0 3px rgba(255, 179, 0, 0.45);
 }
 
 /* 背の高い画面（390×844 など）では、リールと能力一覧を大きくする */
@@ -676,16 +859,16 @@
   .reel__stat { font-size: 13px; }
   .reel__icon svg { width: 58px; height: 58px; }
   .reel__face { font-size: 18px; }
-  .reel__metric { font-size: min(12px, 2.9vw); }
+  .reel__metric { font-size: 12px; }
   .reel__value { font-size: min(21px, 4.8vw); }
   .reel__gain { font-size: 15px; min-height: 19px; }
-  .reel__mark { font-size: 11px; }
+  .reel__mark { font-size: 12px; }
   .reel__talent { width: 24px; height: 24px; font-size: 13px; }
   .pstats { gap: 6px 8px; }
   .pstat { padding: 6px 8px 6px 10px; font-size: 16px; }
   .pstat__kmh { font-size: 16px; }
   .pnews__item { font-size: 14px; padding: 5px 10px; }
-  .play__hint { min-height: 56px; font-size: 20px; }
+  .play__spin { min-height: 60px; }
 }
 
 /* 背の低い画面（360×640 など）では余白を詰める。特殊能力のチップも小さくして、折り返しても低く収める */
@@ -697,12 +880,24 @@
   .phud__row { margin-top: 4px; padding-top: 4px; }
   .pcap { margin-bottom: 4px; min-height: 20px; }
   .reels { min-height: calc(2 * 86px + 6px); }
+  /* U6 で文字を大きくした分、絵柄を小さくし行の高さを詰めて、リールの中身を枠に収める（T-919） */
+  .reel { gap: 0; padding: 2px; }
+  .reel__stat { line-height: 1.15; }
+  .reel__icon svg { width: 26px; height: 26px; }
+  .reel__metric { line-height: 1.1; }
+  .reel__value { line-height: 1.05; }
+  .reel__gain { min-height: 16px; }
+  /* タグがあるときは「〇〇の結果」を外し（学年は上の帯に出ている。U10）、目立つ当たりのタグがあるときはゾーンのタグも外して
+     （ゾーンは台の色と上の帯でわかる）、タグと「伸び×」を1行に収める */
+  .pcap:has(.pcap__tag) .pcap__title { display: none; }
+  .pcap--big .pcap__tag--zone { display: none; }
+  .pcap__mult-i { width: 15px; height: 15px; }
   .pnews { gap: 2px; }
   .pnews__item { padding: 2px 8px; font-size: 12px; line-height: 1.3; }
   .play__lower { gap: 6px; padding: 8px; }
   .pstat { padding-top: 2px; padding-bottom: 2px; }
   .pabil { gap: 3px; }
-  .pabil .chip { padding: 0 6px; font-size: 11px; line-height: 1.4; }
+  .pabil .chip { padding: 0 6px; font-size: 13px; line-height: 1.4; }
 }
 
 /* さらに低い画面（360×560 まで）。プレイ画面だけ枠の上下の余白も詰め、リールを低くする。
@@ -714,31 +909,34 @@
   }
   .play { gap: 5px; }
   .play__board { gap: 5px; }
-  .phud { padding: 5px 8px 5px 10px; }
+  .phud { padding: 5px 8px 5px 10px; column-gap: 6px; }
+  .phud__regular { padding: 3px 6px; }
   .phud__grade { font-size: 22px; }
   .phud__grade--long { font-size: 13px; }
   /* 小学の長いチーム名（こぐまベースボールクラブなど）でも、立場の札と並んで1行に収まる大きさ */
   .phud__name { font-size: 14px; letter-spacing: -0.01em; }
-  .phud__type { font-size: 10px; }
+  .phud__type { font-size: 13px; }
   .phud__row { margin-top: 3px; padding-top: 3px; }
   .play__machine { padding: 4px 6px 6px; }
-  .pcap { margin-bottom: 3px; min-height: 18px; font-size: 11px; }
-  .pcap__tag { font-size: 10px; }
-  .reels { gap: 5px; min-height: calc(2 * 74px + 5px); }
-  .reel { padding: 2px; }
-  .reel__stat { font-size: 10px; }
-  .reel__icon svg { width: 28px; height: 28px; }
+  .pcap { margin-bottom: 3px; min-height: 18px; font-size: 12px; }
+  .pcap__tag { font-size: 12px; }
+  .reels { gap: 5px; min-height: calc(2 * 80px + 5px); }
+  .reel { padding: 1px 2px; }
+  .reel__stat { font-size: 13px; line-height: 1.1; }
+  .reel__icon svg { width: 22px; height: 22px; }
   .reel__face { font-size: 14px; }
-  .reel__metric { font-size: min(10px, 2.8vw); }
-  .reel__value { font-size: min(15px, 4.2vw); }
-  .reel__gain { min-height: 15px; font-size: 12px; }
-  .reel__mark { padding: 1px 3px; font-size: 9px; }
-  .reel__talent { top: 3px; right: 3px; width: 18px; height: 18px; font-size: 10px; }
+  .reel__metric { font-size: 12px; line-height: 1.05; }
+  .reel__value { font-size: min(15px, 4.2vw); line-height: 1.05; }
+  .reel__gain { min-height: 15px; font-size: 13px; }
+  .reel__mark { padding: 0 3px; font-size: 12px; }
+  .reel__talent { top: 3px; right: 3px; width: 18px; height: 18px; font-size: 12px; }
   .play__lower { gap: 5px; padding: 6px 8px 8px; }
   .pstats { gap: 3px 6px; }
   .pstat { padding: 1px 6px 1px 8px; font-size: 13px; }
   .pstat__kmh { font-size: 13px; }
-  .play__hint { font-size: 17px; }
+  .play__spin { min-height: 46px; }
+  .play__hint-main { font-size: 18px; }
+  .play__hint-sub { font-size: 12px; }
 }
 
 /* 幅の狭い画面（320 など）では、能力一覧の横の余白を詰めて、能力名（変化球など）を1行に保つ */
@@ -750,9 +948,15 @@
   .play__lower { padding-left: 6px; padding-right: 6px; }
   .pstats { column-gap: 5px; }
   .pstat { gap: 3px; padding-left: 6px; padding-right: 4px; }
-  .pstat__up { padding: 1px 2px; font-size: 9px; }
   .phud__flags { gap: 3px; }
   .flag { padding: 1px 5px; }
+  /* 幅 320 ではリールが 87px ほどしかないので、成績の名前（バックホーム刺殺など）だけ幅に合わせて小さくする
+     （文字の 12px 以上は 360〜430 の約束。T-919 の前は 9px ほど） */
+  .reel__metric { font-size: min(12px, 3.3vw); }
+  /* 長いタグ（肩力 バックホーム刺殺12回！！）と「伸び×」を1行に収める */
+  .pcap { column-gap: 4px; }
+  .pcap__tag { padding: 1px 5px; }
+  .pcap__mult { padding-left: 0; }
 }
 
 /* 高さ 560 未満ではプレイ画面に縦スクロールを許す（POの暫定の決定）。枠の中だけが縦に動き、リールは最小の高さを保つ */
@@ -764,4 +968,11 @@
   .play {
     flex: 1 0 auto;
   }
+}
+
+/* 説明の札（tip.js）の中の「半減」「上限」の札（リールの外なので色を決める） */
+.tip-note .reel__mark {
+  --oc-ink: #3c4456;
+  --oc-bg: #fff;
+  text-decoration: none;
 }
