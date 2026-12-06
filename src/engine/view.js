@@ -8,6 +8,7 @@
 // - M9（D-074・D-076・D-078）：roleLabel・endingLabel
 // - M9 の追加（T-918、D-081。企画書 テストプレイの反映 U4・U5・U7・U8・U10・U11）：growthBreakdown・gainNote・
 //   abilityDescription・gradeShortLabel・stageWords・schoolTypeLabel・roleWarning、reelLine の role と球速の「最速更新」
+// - M10（T-1001、D-095）：reelLine の stage（段階ごとの物差し。config.slot.reelStats.byStage）
 (function (Dopa) {
   'use strict';
 
@@ -116,10 +117,17 @@
   // M9 の追加（T-918、U7）：role（spin イベントの role）が 'out'（ベンチ外）なら、どの能力も metric は
   // reelStats.practiceMetric（練習）、value は役の格の名前（試合の成績は出さない）。
   // 3番目の引数が object なら config として読む（M7 の呼び方 reelLine(reel, position, config)）
-  function reelLine(reel, position, role, config) {
+  // M10（T-1001、D-095）：reelLine(reel, position, role?, stage?, config?)。stage（spin イベントの stage）があれば、
+  // 数を数える指標の成績を reelStats.byStage[stage][stat] から引く。表の引き方は 守備位置の表 → 段階の表 → byStat。
+  // stage を省く・null・知らない段階なら byStat（高校の物差し）。3番目か4番目の引数が object なら config として読む
+  function reelLine(reel, position, role, stage, config) {
     if (role !== null && typeof role === 'object') {
       config = role;
       role = null;
+      stage = null;
+    } else if (stage !== null && typeof stage === 'object') {
+      config = stage;
+      stage = null;
     }
     const C = cfg(config);
     const outcomes = C.slot.outcomes;
@@ -127,14 +135,21 @@
     if (index < 0) throw new Error('知らない役です: ' + reel.outcome);
     const o = outcomes[index];
     const R = C.slot.reelStats;
-    const byPos = (position && R.byPosition[position]) || null;
-    const row = (byPos && byPos[reel.stat]) || R.byStat[reel.stat];
+    const has = (obj, key) => typeof key === 'string' && Object.prototype.hasOwnProperty.call(obj, key);
+    const byPos = (has(R.byPosition, position) && R.byPosition[position]) || null;
+    const posRow = (byPos && has(byPos, reel.stat) && byPos[reel.stat]) || null;
+    const row = posRow || (has(R.byStat, reel.stat) ? R.byStat[reel.stat] : null);
     if (!row) throw new Error('成績の表がない能力です: ' + reel.stat);
+    const byStage = (!posRow && R.byStage && has(R.byStage, stage) && R.byStage[stage]) || null;
+    const stageValues = (byStage && has(byStage, reel.stat) && byStage[reel.stat]) || null;
     let metric;
     let value;
     if (role === 'out') {
       metric = R.practiceMetric;
       value = o.label;
+    } else if (stageValues) {
+      metric = row.metric;
+      value = stageValues[index];
     } else if (row.values === null) {
       // 球速（伸びたあとの km/h）
       const up = typeof reel.before === 'number' ? velocityKmh(reel.after, C) > velocityKmh(reel.before, C) : reel.gain > 0;

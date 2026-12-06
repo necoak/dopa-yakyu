@@ -27,6 +27,8 @@
 //   Store として読めたら ok: true。形の正しくない選手と、同じ id の2人目以降は捨て、その人数を dropped に入れる
 //   選手の中の知らない特殊能力の識別子は捨てる（選手は残す）
 // - 公開名 Dopa.save は public.js でつなぐ（T-108。emptyStore・parse・serialize・addPlayer・removePlayer・findPlayer）
+// - M10（T-1001、D-095）：前回の設定（LastSetup。キー dopadama.v1.last）の lastSetupOf・parseLastSetup・
+//   serializeLastSetup・lastTeammates（下の節）
 (function (Dopa) {
   'use strict';
 
@@ -419,7 +421,108 @@
     };
   }
 
+  // ---------------------------------------------------------------------------
+  // 前回の設定（LastSetup。M10、T-1001、D-095。docs/api.md 11節）
+  // 選手の保存（Store）とは別のキー（config.save.storageKey + '.' + config.save.lastSetup.pref）に置く文字列の形と検査。
+  // localStorage の読み書きは UI。ここは純粋な関数だけ（乱数は引かない）
+  // ---------------------------------------------------------------------------
+
+  // 1年目が始まる前の局面（この局面の state からは前回の設定を作らない）
+  const BEFORE_FIRST_YEAR = ['mode', 'create', 'teammates'];
+
+  // チームメイトの id の並びを読む：配列でなければ []。id の形（config.player.id）でない値・重なりの2つめ以降・
+  // 上限（teammates.maxCount）を超えた分を捨てる
+  function normalizeLastTeammates(list, C) {
+    if (!Array.isArray(list)) return [];
+    const P = C.player.id;
+    const out = [];
+    for (let i = 0; i < list.length && out.length < C.teammates.maxCount; i++) {
+      const id = list[i];
+      if (!isPlayerId(id, P) || out.includes(id)) continue;
+      out.push(id);
+    }
+    return out;
+  }
+
+  // 'p' で始まり、英小文字と数字が length 文字（player.makeId の形）
+  function isPlayerId(v, P) {
+    if (typeof v !== 'string' || v.length !== P.prefix.length + P.length || !v.startsWith(P.prefix)) return false;
+    return /^[0-9a-z]*$/.test(v.slice(P.prefix.length));
+  }
+
+  // LastSetup として読めれば正規の形の新しいオブジェクト（知らないキーは写さない）。mode・name・position が
+  // 正しくなければ null（版は見ない）
+  function normalizeLastSetup(d, C) {
+    if (!isObject(d)) return null;
+    if (typeof d.mode !== 'string' || !has(C.modes, d.mode)) return null;
+    if (!isValidName(d.name, C)) return null;
+    if (typeof d.position !== 'string' || !has(C.player.positions, d.position)) return null;
+    return {
+      v: C.save.lastSetup.version,
+      mode: d.mode,
+      name: d.name,
+      position: d.position,
+      teammates: normalizeLastTeammates(d.teammates, C),
+    };
+  }
+
+  // docs/api.md 11節 lastSetupOf：1年目が始まったあとの state から前回の設定を作る。それ以外は null
+  function lastSetupOf(state, config) {
+    const C = cfg(config);
+    if (!isObject(state) || typeof state.phase !== 'string' || BEFORE_FIRST_YEAR.includes(state.phase)) return null;
+    if (!isObject(state.player)) return null;
+    const teammates = Array.isArray(state.teammates) ? state.teammates.map((t) => (isObject(t) ? t.id : null)) : [];
+    return normalizeLastSetup({ mode: state.mode, name: state.player.name, position: state.player.position, teammates }, C);
+  }
+
+  function failedLastSetup(error) {
+    return { setup: null, ok: false, error };
+  }
+
+  // docs/api.md 11節 parseLastSetup。戻り値 { setup, ok, error }。例外を投げない
+  function parseLastSetup(text, config) {
+    try {
+      const C = cfg(config);
+      if (text === null || text === undefined || text === '') return failedLastSetup('empty');
+      if (typeof text !== 'string') return failedLastSetup('shape');
+      let data;
+      try {
+        data = JSON.parse(text);
+      } catch (e) {
+        return failedLastSetup('json');
+      }
+      if (!isObject(data)) return failedLastSetup('shape');
+      if (data.v !== C.save.lastSetup.version) return failedLastSetup('version');
+      const setup = normalizeLastSetup(data, C);
+      if (!setup) return failedLastSetup('shape');
+      return { setup, ok: true, error: null };
+    } catch (e) {
+      // 想定していない形（getter で例外を投げるオブジェクトなど）でも外に出さない
+      return failedLastSetup('shape');
+    }
+  }
+
+  // docs/api.md 11節 serializeLastSetup
+  function serializeLastSetup(setup) {
+    return JSON.stringify(setup);
+  }
+
+  // docs/api.md 11節 lastTeammates：setup.teammates の id のうち store にいる選手を、id の並びで返す（いない id は飛ばす）
+  function lastTeammates(store, setup) {
+    if (!isObject(setup) || !Array.isArray(setup.teammates)) return [];
+    const out = [];
+    for (const id of setup.teammates) {
+      const p = findPlayer(store, id);
+      if (p && !out.includes(p)) out.push(p);
+    }
+    return out;
+  }
+
   core.save = {
+    lastSetupOf,
+    parseLastSetup,
+    serializeLastSetup,
+    lastTeammates,
     emptyStore,
     normalizePlayer,
     isValidPlayer,

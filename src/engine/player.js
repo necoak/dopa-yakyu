@@ -12,6 +12,7 @@
 // 乱数を引く順番（同じシードで同じ選手になるための決まり）：
 //   ID（opts.id がないとき）→ 投手の型（投手だけ）→ 成長型 → 天才型 → 初期能力（能力の並び順）
 //   → 天才型ならレア → 天才型以外なら通常（当たればどの才か）→ マイナス（当たればどれか）
+// M10（T-1001）：おまかせの名前 randomName（自分専用の乱数。state.rng は使わない）
 (function (Dopa) {
   'use strict';
 
@@ -157,5 +158,37 @@
     return JSON.parse(JSON.stringify(p));
   }
 
-  core.player = { validateName, makeId, create, clonePlayer };
+  // 選手作成の「おまかせ」の架空の名前（M10、T-1001、D-095。docs/api.md 9節 randomName）。
+  // randomName(seed, avoid?, config?)。2番目の引数が object なら config として読む。
+  // 材料は config.player.namePool（造語の姓 family × よくある名 given）。seed から自分専用の乱数を作って
+  // 姓 → 名の順に1回ずつ引く（state と state.rng は読まず書かない。ゲームの乱数の並びと sim の値は変わらない）。
+  // avoid（いまの入力欄の値。前後の空白は除いて比べる）と同じ名前になったら、名の番号を1つ進める
+  // （名が1つしかなければ姓の番号を1つ進める。材料が1通りしかなければ同じでよい）。
+  // 戻り値は validateName を通った、整えたあとの形。seed が有限の number でなければ BAD_ACTION
+  function randomName(seed, avoid, config) {
+    if (avoid !== null && typeof avoid === 'object') {
+      config = avoid;
+      avoid = null;
+    }
+    if (typeof seed !== 'number' || !Number.isFinite(seed)) {
+      throw actionError('randomName の seed は有限の数にしてください: ' + String(seed));
+    }
+    const C = cfg(config);
+    const pool = C.player.namePool;
+    const family = pool.family;
+    const given = pool.given;
+    const r = core.rng.stream(core.rng.create(seed));
+    let f = r.int(0, family.length - 1);
+    let g = r.int(0, given.length - 1);
+    const avoidName = typeof avoid === 'string' ? avoid.trim() : null;
+    if (avoidName !== null && family[f] + given[g] === avoidName) {
+      if (given.length > 1) g = (g + 1) % given.length;
+      else if (family.length > 1) f = (f + 1) % family.length;
+    }
+    const checked = validateName(family[f] + given[g], C);
+    if (!checked.ok) throw new Error('config.player.namePool の名前が validateName を通りません: ' + checked.name);
+    return checked.name;
+  }
+
+  core.player = { validateName, makeId, create, clonePlayer, randomName };
 })(globalThis.Dopa);

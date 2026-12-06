@@ -166,13 +166,63 @@ test('企画書の表（M7、D-062）：リールの見せ方の指標と成績�
   // 球速の注（D-065 (2)）
   const v = R.byStat.velocity;
   assert.ok(DESIGN.includes('伸びたときは指標を「' + v.metric + '」、伸びなしのときは「' + v.metricNoGain + '」にする'), '企画書の球速の注が見つからない');
-  // 上の帯のタグの例（「パワー ホームラン40本！！」）の指標・成績・印が reelLine と同じ。
+  // 上の帯のタグの例（高校で「パワー ホームラン20本！！」。M10 で高校の物差しに）の指標・成績・印が reelLine と同じ。
   // 指標と成績のあいだの空白は企画書の例では無く、api.md 10節の text は空白あり（タグの組み立ては画面の側）
   const ex = Dopa.view.reelLine({ stat: 'power', outcome: 'homeRun', gain: 11, after: 50 }, 'first');
   assert.ok(DESIGN.includes('「' + C.player.statLabels.power + ' ' + ex.metric + ex.value + ex.mark + '」'), '企画書の上の帯の例: ' + ex.text);
   // 「最速更新 138km/h！」の例：大（！）で伸びたあと 56（110 + 56 × 0.5 = 138）
   const ex2 = Dopa.view.reelLine({ stat: 'velocity', outcome: 'double', gain: 4, after: 56 }, 'pitcher');
   assert.ok(DESIGN.includes('「' + ex2.text + '」'), '企画書の球速の例: ' + ex2.text);
+});
+
+// M10（T-1001、D-095、PO の決定 P4）：段階ごとの物差し。企画書「リールの見せ方」の2つめの表（小学・中学・大学・社会人）と
+// config.slot.reelStats.byStage を1対1で比べ、高校（1つめの表の数を数える指標）は byStat と同じであることを確かめる。
+// reelLine の stage で引いた値も表と同じ
+test('企画書の表（M10、D-095）：段階ごとの物差しが config.slot.reelStats.byStage と同じ（全段階 × 数を数える指標 × 全役）', () => {
+  assert.ok(DESIGN.includes('**段階ごとの物差し（数を数える指標。高校は上の表）**'), '企画書に段階ごとの物差しの見出しがない');
+  const t = tableAfter('#### リールの見せ方（能力ごとの「今年の成績」）', 1);
+  assert.deepEqual(t[0].slice(0, 2), ['段階', '能力']);
+  assert.deepEqual(t[0].slice(2), Array.from(C.slot.outcomes, (o) => o.label), '表の列は役の格の並び');
+  const R = C.slot.reelStats;
+  const byLabel = { 小学: ['elementary'], 中学: ['junior'], 大学: ['university'], 社会人: ['workHigh', 'workUniv'] };
+  const labelToStat = {};
+  for (const [stat, label] of Object.entries(C.player.statLabels)) labelToStat[label] = stat;
+  const seen = {};
+  for (const [stageLabel, name, ...values] of t.slice(1)) {
+    const stages = byLabel[stageLabel];
+    assert.ok(stages, '企画書の段階の名前が読めない: ' + stageLabel);
+    const stat = labelToStat[name.replace(/（捕手以外）$/, '')];
+    assert.ok(stat, '企画書の能力の名前が config.player.statLabels にない: ' + name);
+    assert.equal(values.length, C.slot.outcomes.length, stageLabel + ' ' + name);
+    for (const stage of stages) {
+      assert.ok(R.byStage[stage] && R.byStage[stage][stat], stage + ' ' + stat + ' の表が config にない');
+      assert.deepEqual(Array.from(R.byStage[stage][stat]), values, stage + ' ' + stat);
+      (seen[stage] = seen[stage] || []).push(stat);
+      C.slot.outcomes.forEach((o, i) => {
+        const line = Dopa.view.reelLine({ stat, outcome: o.id, gain: o.min, before: 40, after: 40 + o.min }, 'first', 'regular', stage);
+        assert.equal(line.value, values[i], stage + ' ' + stat + ' ' + o.id);
+        assert.equal(line.metric, R.byStat[stat].metric, stage + ' ' + stat + ' の指標は段階で変わらない');
+      });
+    }
+  }
+  // config の段階は高校を除く全段階。各段階の指標は企画書の表と同じ（数を数える7つ）
+  const stagesOtherThanHigh = Object.keys(C.timeline.stages).filter((s) => s !== 'high');
+  assert.deepEqual(Object.keys(R.byStage).sort(), stagesOtherThanHigh.sort());
+  const counting = ['power', 'speed', 'arm', 'defense', 'eye', 'stamina', 'breaking'];
+  for (const stage of stagesOtherThanHigh) {
+    assert.deepEqual((seen[stage] || []).slice().sort(), counting.slice().sort(), stage + ' の行が企画書にそろう');
+    assert.deepEqual(Object.keys(R.byStage[stage]).sort(), counting.slice().sort(), stage + ' の config の指標');
+  }
+  // 高校は1つめの表（byStat）。段階に 'high' を渡しても byStat と同じ
+  for (const stat of counting) {
+    C.slot.outcomes.forEach((o, i) => {
+      const line = Dopa.view.reelLine({ stat, outcome: o.id, gain: o.min, before: 40, after: 40 + o.min }, 'first', 'regular', 'high');
+      assert.equal(line.value, R.byStat[stat].values[i], 'high ' + stat + ' ' + o.id);
+    });
+  }
+  // 試合数の目安と、率の指標・球速は段階で変えない注
+  assert.ok(DESIGN.includes('小学30・中学40・高校60・大学50・社会人70試合'), '企画書の試合数の目安が見つからない');
+  assert.ok(DESIGN.includes('率の指標（打率・盗塁阻止率・ストライク率・被打率）と球速は段階で変えない'), '企画書の率の指標の注が見つからない');
 });
 
 test('企画書の表（M7、D-063）：大会の形式と大会名が config.tournament.names と同じ', () => {
