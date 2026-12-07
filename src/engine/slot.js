@@ -155,6 +155,7 @@
   //   events は [spin, abilityGained / abilityMissed …]（docs/api.md 8節）。
   //   M9 の追加（T-918、D-081）：spin に stage・year・grade（スピンした年）・role・multInfo（倍率の内訳の元）。乱数は引かない
   //   M9 の追加（T-921、D-084 (1)）：multInfo に growthTypeRevealed（player.growthTypeRevealed）。乱数は引かない
+  //   M11 の追加（T-1103、V6）：spin に playsGames（その年、公式戦に出られるか）。乱数は引かない
   function spin(input, rng, config) {
     const C = cfg(config);
     const A = core.abilities;
@@ -224,7 +225,12 @@
       zone,
     };
     const grade = Number.isInteger(year) ? core.view.gradeLabel(input.stage, year, C) : null;
-    const events = [{ type: 'spin', reels, injured, zone, mult, multParts, stage: input.stage, year, grade, role, multInfo }];
+    // M11 の追加（T-1103、V6）：その年、公式戦に出られるか（core.school.playsGames）。乱数は引かない。
+    // 学校の種類が分からない呼び方（単体のテストなど）では、立場だけで決める
+    const playsGames = input.schoolType === undefined || input.schoolType === null
+      ? role !== 'out'
+      : core.school.playsGames({ schoolType: input.schoolType, stage: input.stage, year, role }, C);
+    const events = [{ type: 'spin', reels, injured, zone, mult, multParts, stage: input.stage, year, grade, role, multInfo, playsGames }];
 
     let abilities = player.abilities;
     for (const stat of homeRunStats) {

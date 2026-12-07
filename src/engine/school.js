@@ -18,6 +18,8 @@
 // - 練習の倍率：立場ごとに growthRegular / growthBench / growthOut。貧乏校はその年の当たり年の倍率
 // - 大会：レギュラーとベンチ入りが出られる（ベンチ外は notRegular で出られない）
 // - 公式戦に出られる最初の学年：min(学校の tournamentFromYear, 段階の年数)（D-021）
+// - M11 の追加（T-1103、V6）：playsGames（その年、公式戦に出られるか。spin イベントに入れて、画面はその年の
+//   リールを「練習 ＜格＞」で出す）
 // - 年の始め（7節）：regularCheck → zone → poorLuck（→ 大当たりでゾーン外なら zone）。
 //   当たり年の抽選をするのは types.<type>.yearlyLuck が true の学校（poor）。
 //   乱数もこの順に引く（参照シミュレーションの stage() と同じ順：レギュラー →〔外れたら〕ベンチ入り → ゾーン → 当たり年）
@@ -128,6 +130,18 @@
     if (role !== 'regular' && role !== 'bench') return { held: true, ok: false, reason: 'notRegular' };
     if (input.year < tournamentFromYear(input.schoolType, input.stage, C)) return { held: true, ok: false, reason: 'notYet' };
     return { held: true, ok: true, reason: null };
+  }
+
+  // その年、公式戦に出られるか（M11、T-1103。V6。spin イベントの playsGames）。
+  // input：tournamentEntry と同じ（{ schoolType, stage, year, role }）。乱数は引かない。
+  // 出られないのは、立場がベンチ外（role === 'out'）か、大会のある学年なのに公式戦に出られる学年より前
+  // （急成長新設の1・2年目。tournamentSkipped の reason が 'notYet' になる年）のとき。
+  // その学年に大会がない年（小1〜小5。年表で大会は小6だけ）は「公式戦に出られない年」とは言わない
+  // （企画書 V6 が挙げるのは急成長新設の出られない年とベンチ入りの年で、小学の物差しは練習試合を含めた表になっている）
+  function playsGames(input, config) {
+    const C = cfg(config);
+    if (roleOf(input) === 'out') return false;
+    return tournamentEntry(input, C).reason !== 'notYet';
   }
 
   // 練習の倍率（スロットの伸びの「進学先とレギュラー」の分）。
@@ -342,6 +356,7 @@
     roleOf,
     tournamentFromYear,
     tournamentEntry,
+    playsGames,
     practiceMult,
     schoolLabel,
     suffixesOf,

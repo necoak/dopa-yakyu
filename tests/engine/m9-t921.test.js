@@ -10,7 +10,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const { loadEngine } = require('./helpers/load-engine.js');
 const { json } = require('./helpers/stats.js');
-const { rngDigest, playOptions, PLAYS } = require('./helpers/rng-digest.js');
+const { rngDigest, withM10Names, playOptions, PLAYS } = require('./helpers/rng-digest.js');
 
 const Dopa = loadEngine();
 const C = Dopa.config;
@@ -274,7 +274,8 @@ test('regularCheck の roleChances：レギュラーを取った年（benchChanc
 const T918_DIGEST = { hash: '8b4ee1f1228aad95ad4f6fffca9bd73621b139d4e783766385911d3f65450972', steps: 4960, plays: 160 };
 
 function t918Config() {
-  const c = JSON.parse(JSON.stringify(C));
+  // M11（T-1103、V7）で変わった学校の名前と進学先の呼び名も M10 の値に戻す（乱数の並びは同じ）
+  const c = withM10Names(C);
   c.draft.linesByAge.workHigh[23] = 88;
   return c;
 }
