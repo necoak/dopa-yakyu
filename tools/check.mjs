@@ -4,17 +4,23 @@
 //
 // 使い方:
 //   node tools/check.mjs                  既定（dist/index.html と src/）
-//   node tools/check.mjs --dist PATH      検査する成果物の場所（既定 dist/index.html）
+//   node tools/check.mjs --dist PATH      検査する本番の1枚の場所（既定 dist/index.html）
+//   node tools/check.mjs --test-dist PATH 検査用の1枚の場所（既定は --dist と同じディレクトリの index.test.html。なければ検査しない）
 //   node tools/check.mjs --src DIR        検査するソースの場所（既定 src/）
 //   node tools/check.mjs --no-src         src/ の検査をしない
-//   node tools/check.mjs --max-kb N       サイズの上限（既定 700）
+//   node tools/check.mjs --max-kb N       本番の1枚のサイズの上限（既定 700）
+//   node tools/check.mjs --max-test-kb N  検査用の1枚のサイズの見張り（既定 1024）
 //   node tools/check.mjs --list-words     禁止語（と打球の名前）の一覧を出して終わる
 //   node tools/check.mjs --help
 //
 // 終了コード: 0 全部合格 / 1 1つでも不合格 / 2 引数の誤りなど道具の失敗
 //
 // 検査（CLAUDE.md の「成果物の中に http:// や https:// の参照を入れない」、D-011、計画書の品質ゲート）
-//   dist: 1枚であること / 別ファイルを参照しない / 外部URLがない / 通信APIがない / 700KB以下 / viewport / 禁止語 / 打球の名前がない（M7）
+//   本番 dist/index.html  : 本番が1枚で完結している（dist/ は index.html と検査用の index.test.html だけ）/
+//                           別ファイルを参照しない / 外部URLがない / 通信APIがない / 700KB以下 / viewport / 禁止語 / 打球の名前がない（M7）
+//   検査用 dist/index.test.html（M11・D-108。自己テスト入りの1枚。あるときだけ）:
+//                           別ファイルを参照しない / 外部URLがない / 通信APIがない / viewport / 禁止語 / 打球の名前がない
+//                           サイズは 700KB ではなく、見張りの上限（既定 1024KB）を当てる（理由は下の DEFAULT_MAX_TEST_KB）
 //   src : 外部URLがない / 別ファイルを参照しない（html と css）/ 禁止語がない
 //
 // 禁止語の考え方: 実在の大会・球団・球場・リーグ名、既存の野球ゲームの作品名と特殊能力名は使わない。
@@ -28,7 +34,15 @@ import { fileURLToPath } from 'node:url';
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const DEFAULT_DIST = join(ROOT, 'dist', 'index.html');
 const DEFAULT_SRC = join(ROOT, 'src');
-const DEFAULT_MAX_KB = 700; // 1KB = 1024 バイト
+const DEFAULT_MAX_KB = 700; // 1KB = 1024 バイト。本番の1枚（遊ぶ人に届けるもの）だけに当てる（D-072・D-108）
+const TEST_NAME = 'index.test.html'; // 検査用の1枚（tools/build.mjs が dist/ に並べて出す）
+// 検査用の1枚には 700KB の上限を当てない（M11・D-108）。
+// 検査用は本番の1枚に自己テスト（src/ui/selftest*.js）を足したもので、遊ぶ人に届けるものではなく、
+// 自己テストが増えるたびに大きくなる。700KB を当てると、本番の予算を自己テストが食う形になり、
+// 本番が余裕でも検査用の1枚の増加で落ちる。本番の大きさの守りは本番の1枚の 700KB だけで行う。
+// ただし際限なく太るのは見張りたいので、大きな上限（本番の上限の約1.5倍）を別に当てる。
+// 超えたら、検査用に余計なものが入っていないか（自己テスト以外が混ざっていないか）を疑う
+const DEFAULT_MAX_TEST_KB = 1024;
 const MAX_LISTED = 12; // 検査ごとに詳しく並べる違反の数
 
 // ---------------------------------------------------------------------------
@@ -399,7 +413,7 @@ function hasViewport(html) {
 // 実行
 // ---------------------------------------------------------------------------
 function parseArgs(argv) {
-  const opts = { dist: DEFAULT_DIST, src: DEFAULT_SRC, maxKb: DEFAULT_MAX_KB, help: false, listWords: false };
+  const opts = { dist: DEFAULT_DIST, testDist: null, src: DEFAULT_SRC, maxKb: DEFAULT_MAX_KB, maxTestKb: DEFAULT_MAX_TEST_KB, help: false, listWords: false };
   for (let i = 0; i < argv.length; i++) {
     let arg = argv[i];
     let value = null;
@@ -417,11 +431,16 @@ function parseArgs(argv) {
     else if (arg === '--list-words') opts.listWords = true;
     else if (arg === '--no-src') opts.src = null;
     else if (arg === '--dist') opts.dist = resolve(takeValue());
+    else if (arg === '--test-dist') opts.testDist = resolve(takeValue());
     else if (arg === '--src') opts.src = resolve(takeValue());
     else if (arg === '--max-kb') {
       const v = Number(takeValue());
       if (!Number.isFinite(v) || v <= 0) throw new Error('--max-kb は正の数にしてください');
       opts.maxKb = v;
+    } else if (arg === '--max-test-kb') {
+      const v = Number(takeValue());
+      if (!Number.isFinite(v) || v <= 0) throw new Error('--max-test-kb は正の数にしてください');
+      opts.maxTestKb = v;
     } else throw new Error(`知らないオプションです: ${arg}`);
   }
   return opts;
@@ -430,8 +449,8 @@ function parseArgs(argv) {
 function usage() {
   console.log(
     [
-      '使い方: node tools/check.mjs [--dist PATH] [--src DIR | --no-src] [--max-kb N] [--list-words]',
-      '  既定は dist/index.html と src/ を検査します。1つでも不合格なら終了コード1。',
+      '使い方: node tools/check.mjs [--dist PATH] [--test-dist PATH] [--src DIR | --no-src] [--max-kb N] [--max-test-kb N] [--list-words]',
+      '  既定は dist/index.html（本番）と dist/index.test.html（検査用。あれば）と src/ を検査します。1つでも不合格なら終了コード1。',
     ].join('\n'),
   );
 }
@@ -468,14 +487,13 @@ function main() {
       console.log(`## ${g.group}`);
       for (const w of g.words) console.log(`  ${w.pattern}`);
     }
-    console.log('## 打球の名前（dist のみ）');
+    console.log('## 打球の名前（dist の2枚のみ）');
     for (const w of HIT_NAMES) console.log(`  ${w}`);
     return 0;
   }
 
   const rows = []; // [検査, 結果, 詳細]
   const details = []; // 不合格の検査の違反の一覧
-  const maxBytes = Math.round(opts.maxKb * 1024);
 
   function record(name, target, problems, okDetail, failSummary) {
     const ok = problems.length === 0;
@@ -484,6 +502,23 @@ function main() {
   }
 
   // ---- dist ----
+  // 本番の1枚と検査用の1枚に共通の検査（検査用も同じソースから出るので、同じ守りを当てる）
+  function checkCommon(html, label) {
+    record('別ファイルを参照しない（src/href/@import/url）', label, findFileRefsInHtml(html, label), 'なし');
+    record('外部URLがない（http:// https:// // ホスト）', label, findExternalUrls(html, label), 'なし');
+    record('通信APIを使わない（fetch など）', label, findNetworkApis(html, label), 'なし');
+    const vp = hasViewport(html);
+    record('viewport の指定がある', label, vp.ok ? [] : [{ where: label, what: vp.detail }], vp.detail, vp.detail);
+    record('禁止語がない', label, findForbiddenWords(html, label), `${FORBIDDEN_COMPILED.length}パターン`);
+    record('打球の名前がない（空振り・ゴロ・ヒット・二塁打・三塁打・本塁打・満塁弾）', label, findHitNames(html, label), `${HIT_NAMES.length}語`);
+  }
+
+  function checkSize(name, html, label, kb) {
+    const bytes = Buffer.byteLength(html, 'utf8');
+    const sizeText = `${bytes} バイト（${(bytes / 1024).toFixed(1)} KB / 上限 ${kb} KB）`;
+    record(name, label, bytes > Math.round(kb * 1024) ? [{ where: label, what: sizeText }] : [], sizeText, sizeText);
+  }
+
   const distLabel = rel(opts.dist);
   const html = existsSync(opts.dist) ? readTextOrNull(opts.dist) : null;
   if (html === null) {
@@ -491,39 +526,31 @@ function main() {
   } else {
     record('成果物がある', distLabel, [], 'あり');
 
-    const others = readdirSync(dirname(opts.dist)).filter((n) => join(dirname(opts.dist), n) !== opts.dist);
+    // 本番が1枚で完結している：dist/ にあってよいのは、本番の1枚と、検査用の1枚（index.test.html）だけ。
+    // 本番の1枚が別ファイルを参照しないことは、下の「別ファイルを参照しない」で確かめる
+    const distDir = dirname(opts.dist);
+    const testPath = opts.testDist || join(distDir, TEST_NAME);
+    const allowed = new Set([opts.dist, testPath]);
+    const others = readdirSync(distDir).filter((n) => !allowed.has(join(distDir, n)));
     record(
-      '1枚である（ほかのファイルがない）',
-      rel(dirname(opts.dist)) + '/',
-      others.map((n) => ({ where: rel(join(dirname(opts.dist), n)), what: 'index.html 以外のファイル' })),
-      'index.html だけ',
+      '本番が1枚で完結する（dist/ は index.html と検査用の index.test.html だけ）',
+      rel(distDir) + '/',
+      others.map((n) => ({ where: rel(join(distDir, n)), what: 'index.html と index.test.html 以外のファイル' })),
+      'index.html（と検査用の index.test.html）だけ',
     );
 
-    const fileRefs = findFileRefsInHtml(html, distLabel);
-    record('別ファイルを参照しない（src/href/@import/url）', distLabel, fileRefs, 'なし');
+    checkCommon(html, distLabel);
+    checkSize(`本番のサイズが ${opts.maxKb}KB 以下`, html, distLabel, opts.maxKb);
 
-    const urls = findExternalUrls(html, distLabel);
-    record('外部URLがない（http:// https:// // ホスト）', distLabel, urls, 'なし');
-
-    const apis = findNetworkApis(html, distLabel);
-    record('通信APIを使わない（fetch など）', distLabel, apis, 'なし');
-
-    const bytes = Buffer.byteLength(html, 'utf8');
-    const sizeText = `${bytes} バイト（${(bytes / 1024).toFixed(1)} KB / 上限 ${opts.maxKb} KB）`;
-    record(
-      `サイズが ${opts.maxKb}KB 以下`,
-      distLabel,
-      bytes > maxBytes ? [{ where: distLabel, what: sizeText }] : [],
-      sizeText,
-      sizeText,
-    );
-
-    const vp = hasViewport(html);
-    record('viewport の指定がある', distLabel, vp.ok ? [] : [{ where: distLabel, what: vp.detail }], vp.detail, vp.detail);
-
-    record('禁止語がない', distLabel, findForbiddenWords(html, distLabel), `${FORBIDDEN_COMPILED.length}パターン`);
-
-    record('打球の名前がない（空振り・ゴロ・ヒット・二塁打・三塁打・本塁打・満塁弾）', distLabel, findHitNames(html, distLabel), `${HIT_NAMES.length}語`);
+    // 検査用の1枚（自己テスト入り）。ビルドしていなければ検査しない（git に入らない生成物なので）
+    const testLabel = rel(testPath);
+    const testHtml = existsSync(testPath) ? readTextOrNull(testPath) : null;
+    if (testHtml === null) {
+      record('検査用の1枚', testLabel, [], 'なし（検査しない。node tools/build.mjs で出る）');
+    } else {
+      checkCommon(testHtml, testLabel);
+      checkSize(`検査用のサイズが見張りの ${opts.maxTestKb}KB 以下`, testHtml, testLabel, opts.maxTestKb);
+    }
   }
 
   // ---- src ----
