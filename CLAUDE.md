@@ -26,6 +26,13 @@ GitHubへの `git push` と `git pull` 以外の外部通信はしない。
 - WebFetch、WebSearch、MCPサーバー、ブラウザのダウンロードを使わない
 - 成果物の中に `http://` や `https://` の参照を入れない（`tools/check.mjs` で検査する）
 
+例外は、画面の回帰テストの e2e だけ（D-105。ユーザーの承認：2026-12-07）。
+
+- テスト専用に `e2e` 0.26.1 と `@e2e-dev/web` 0.17.2 を devDependencies に入れる（`package.json`・`package-lock.json` で版を固定）。dist には入れない。ゲーム本体は引き続き Node.js の標準機能と外部参照なしで作る
+- パッケージ（`npm ci`）とブラウザ（Chromium・WebKit）を入れるのは、クラウド環境のセットアップスクリプト（`tools/cloud-setup.sh`）だけ。エージェントは `npm install`・`npm ci`・`npx`・ブラウザの取得を使わない。足りなければ報告する
+- e2e の利用統計と新しい版の確認は止める（`npm run e2e` の入口 `tools/e2e.mjs` が環境変数を付ける）。e2e の AI の機能（agent ステップ、`e2e mcp`）は使わない
+- e2e で開くページの外部への通信は、テストの下ごしらえ（`tests/e2e/support.mjs` の `guard`）がすべて止める
+
 ## 成果物とコマンド
 
 成果物は `dist/index.html` の1枚。サーバーなしで、ファイルを直接開いても動く。
@@ -37,6 +44,9 @@ GitHubへの `git push` と `git pull` 以外の外部通信はしない。
 | バランス検証 | `node tools/sim.mjs` |
 | 静的チェック | `node tools/check.mjs` |
 | 画面のスクリーンショットと自己テスト | `node tools/shot.mjs`（ヘッドレスChrome、`$CHROME_PATH`） |
+| 画面の回帰テスト（基準画像との比較と自己テスト。回すのはテストエージェント `e2e`） | `npm run e2e`（絞るときは `npm run e2e -- --grep play`、`-- --target chromium-390x844`） |
+| 意図した見た目の変化を基準画像にする | `npm run e2e:update -- --grep <画面>` |
+| 画面と見本の一覧を作り直す | `npm run e2e:targets` |
 | 参照シミュレーション（答え合わせ用） | `python3 -X utf8 tools/reference/balance_sim.py overview 15000` |
 
 ## ディレクトリの持ち主
@@ -50,7 +60,8 @@ GitHubへの `git push` と `git pull` 以外の外部通信はしない。
 | `tests/flow/`、`tests/static/`、`tools/check.mjs`、`docs/qa/` | qa |
 | `docs/backlog.md`、`docs/decisions.md`、`docs/api.md` | pm |
 | `docs/status.md` | pmo |
-| `docs/game-design.md`、`docs/dev-plan.md`、`CLAUDE.md` | PO（メインセッション） |
+| `tests/e2e/`（基準画像を含む）、`e2e.config.mjs`、`tools/e2e.mjs` | e2e（テストエージェント） |
+| `docs/game-design.md`、`docs/dev-plan.md`、`CLAUDE.md`、`package.json`、`package-lock.json`、`tools/cloud-setup.sh` | PO（メインセッション） |
 
 ## コードの決まり
 

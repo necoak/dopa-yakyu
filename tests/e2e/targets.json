@@ -1,0 +1,582 @@
+[
+ {
+  "screen": "create",
+  "preset": null
+ },
+ {
+  "screen": "create",
+  "preset": "back-input"
+ },
+ {
+  "screen": "create",
+  "preset": "back-result"
+ },
+ {
+  "screen": "create",
+  "preset": "badchar"
+ },
+ {
+  "screen": "create",
+  "preset": "filled"
+ },
+ {
+  "screen": "create",
+  "preset": "fx-genius-burst"
+ },
+ {
+  "screen": "create",
+  "preset": "fx-genius-charge"
+ },
+ {
+  "screen": "create",
+  "preset": "genius"
+ },
+ {
+  "screen": "create",
+  "preset": "last"
+ },
+ {
+  "screen": "create",
+  "preset": "omakase"
+ },
+ {
+  "screen": "create",
+  "preset": "reveal"
+ },
+ {
+  "screen": "create",
+  "preset": "reveal-pitcher"
+ },
+ {
+  "screen": "draft",
+  "preset": null
+ },
+ {
+  "screen": "draft",
+  "preset": "before"
+ },
+ {
+  "screen": "draft",
+  "preset": "choice-confirm"
+ },
+ {
+  "screen": "draft",
+  "preset": "choice-miss"
+ },
+ {
+  "screen": "draft",
+  "preset": "choice-pick"
+ },
+ {
+  "screen": "draft",
+  "preset": "choice-univ"
+ },
+ {
+  "screen": "draft",
+  "preset": "drafted"
+ },
+ {
+  "screen": "draft",
+  "preset": "fx-hold"
+ },
+ {
+  "screen": "draft",
+  "preset": "fx-miss"
+ },
+ {
+  "screen": "draft",
+  "preset": "fx-pick"
+ },
+ {
+  "screen": "draft",
+  "preset": "fx-wait"
+ },
+ {
+  "screen": "draft",
+  "preset": "low"
+ },
+ {
+  "screen": "draft",
+  "preset": "work-continue"
+ },
+ {
+  "screen": "draft",
+  "preset": "work-join"
+ },
+ {
+  "screen": "draft",
+  "preset": "work-late"
+ },
+ {
+  "screen": "draft",
+  "preset": "work-released"
+ },
+ {
+  "screen": "draft",
+  "preset": "work-retire"
+ },
+ {
+  "screen": "howto",
+  "preset": null
+ },
+ {
+  "screen": "mode",
+  "preset": null
+ },
+ {
+  "screen": "mode",
+  "preset": "back"
+ },
+ {
+  "screen": "play",
+  "preset": null
+ },
+ {
+  "screen": "play",
+  "preset": "ability"
+ },
+ {
+  "screen": "play",
+  "preset": "auto"
+ },
+ {
+  "screen": "play",
+  "preset": "batter"
+ },
+ {
+  "screen": "play",
+  "preset": "bench"
+ },
+ {
+  "screen": "play",
+  "preset": "breakdown"
+ },
+ {
+  "screen": "play",
+  "preset": "breakdown-early"
+ },
+ {
+  "screen": "play",
+  "preset": "bust"
+ },
+ {
+  "screen": "play",
+  "preset": "capped"
+ },
+ {
+  "screen": "play",
+  "preset": "catcher"
+ },
+ {
+  "screen": "play",
+  "preset": "crowded"
+ },
+ {
+  "screen": "play",
+  "preset": "fx-flash-grandslam"
+ },
+ {
+  "screen": "play",
+  "preset": "fx-flash-homerun"
+ },
+ {
+  "screen": "play",
+  "preset": "fx-hold"
+ },
+ {
+  "screen": "play",
+  "preset": "fx-landed"
+ },
+ {
+  "screen": "play",
+  "preset": "fx-partial"
+ },
+ {
+  "screen": "play",
+  "preset": "fx-spin"
+ },
+ {
+  "screen": "play",
+  "preset": "fx-zone-end"
+ },
+ {
+  "screen": "play",
+  "preset": "fx-zone-enter"
+ },
+ {
+  "screen": "play",
+  "preset": "grandslam"
+ },
+ {
+  "screen": "play",
+  "preset": "high"
+ },
+ {
+  "screen": "play",
+  "preset": "homerun"
+ },
+ {
+  "screen": "play",
+  "preset": "jackpot"
+ },
+ {
+  "screen": "play",
+  "preset": "kids-stats"
+ },
+ {
+  "screen": "play",
+  "preset": "newyear"
+ },
+ {
+  "screen": "play",
+  "preset": "note"
+ },
+ {
+  "screen": "play",
+  "preset": "out"
+ },
+ {
+  "screen": "play",
+  "preset": "outlook"
+ },
+ {
+  "screen": "play",
+  "preset": "outlook-work"
+ },
+ {
+  "screen": "play",
+  "preset": "pitcher"
+ },
+ {
+  "screen": "play",
+  "preset": "stageend"
+ },
+ {
+  "screen": "play",
+  "preset": "totournament"
+ },
+ {
+  "screen": "play",
+  "preset": "velocity-miss"
+ },
+ {
+  "screen": "play",
+  "preset": "work-stats"
+ },
+ {
+  "screen": "play",
+  "preset": "works"
+ },
+ {
+  "screen": "play",
+  "preset": "zone"
+ },
+ {
+  "screen": "play",
+  "preset": "zone-reel"
+ },
+ {
+  "screen": "regular",
+  "preset": null
+ },
+ {
+  "screen": "regular",
+  "preset": "bench"
+ },
+ {
+  "screen": "regular",
+  "preset": "bust"
+ },
+ {
+  "screen": "regular",
+  "preset": "fx-drum"
+ },
+ {
+  "screen": "regular",
+  "preset": "fx-luck"
+ },
+ {
+  "screen": "regular",
+  "preset": "jackpot"
+ },
+ {
+  "screen": "regular",
+  "preset": "kids"
+ },
+ {
+  "screen": "regular",
+  "preset": "lose"
+ },
+ {
+  "screen": "regular",
+  "preset": "out"
+ },
+ {
+  "screen": "regular",
+  "preset": "sure"
+ },
+ {
+  "screen": "regular",
+  "preset": "win"
+ },
+ {
+  "screen": "regular",
+  "preset": "zone"
+ },
+ {
+  "screen": "result",
+  "preset": null
+ },
+ {
+  "screen": "result",
+  "preset": "bonus"
+ },
+ {
+  "screen": "result",
+  "preset": "genius"
+ },
+ {
+  "screen": "result",
+  "preset": "long-name"
+ },
+ {
+  "screen": "result",
+  "preset": "over"
+ },
+ {
+  "screen": "result",
+  "preset": "refused"
+ },
+ {
+  "screen": "result",
+  "preset": "released"
+ },
+ {
+  "screen": "result",
+  "preset": "retired"
+ },
+ {
+  "screen": "result",
+  "preset": "university"
+ },
+ {
+  "screen": "result",
+  "preset": "unsaved"
+ },
+ {
+  "screen": "result",
+  "preset": "work-late"
+ },
+ {
+  "screen": "roster",
+  "preset": null
+ },
+ {
+  "screen": "roster",
+  "preset": "backupfail"
+ },
+ {
+  "screen": "roster",
+  "preset": "detail"
+ },
+ {
+  "screen": "roster",
+  "preset": "dropped"
+ },
+ {
+  "screen": "roster",
+  "preset": "dropped-kept"
+ },
+ {
+  "screen": "roster",
+  "preset": "empty"
+ },
+ {
+  "screen": "roster",
+  "preset": "full"
+ },
+ {
+  "screen": "roster",
+  "preset": "locked"
+ },
+ {
+  "screen": "roster",
+  "preset": "long-name"
+ },
+ {
+  "screen": "roster",
+  "preset": "nosave"
+ },
+ {
+  "screen": "school",
+  "preset": null
+ },
+ {
+  "screen": "school",
+  "preset": "elite"
+ },
+ {
+  "screen": "school",
+  "preset": "fx-inherit"
+ },
+ {
+  "screen": "school",
+  "preset": "growth"
+ },
+ {
+  "screen": "school",
+  "preset": "kids-win"
+ },
+ {
+  "screen": "school",
+  "preset": "offers"
+ },
+ {
+  "screen": "school",
+  "preset": "refused"
+ },
+ {
+  "screen": "school",
+  "preset": "rising-poor"
+ },
+ {
+  "screen": "school",
+  "preset": "route"
+ },
+ {
+  "screen": "school",
+  "preset": "warn"
+ },
+ {
+  "screen": "school",
+  "preset": "work"
+ },
+ {
+  "screen": "sim",
+  "preset": null
+ },
+ {
+  "screen": "sim",
+  "preset": "running"
+ },
+ {
+  "screen": "teammates",
+  "preset": null
+ },
+ {
+  "screen": "teammates",
+  "preset": "cap"
+ },
+ {
+  "screen": "teammates",
+  "preset": "empty"
+ },
+ {
+  "screen": "teammates",
+  "preset": "last"
+ },
+ {
+  "screen": "teammates",
+  "preset": "locked"
+ },
+ {
+  "screen": "teammates",
+  "preset": "long-name"
+ },
+ {
+  "screen": "teammates",
+  "preset": "many"
+ },
+ {
+  "screen": "teammates",
+  "preset": "match-batter"
+ },
+ {
+  "screen": "teammates",
+  "preset": "match-pitcher"
+ },
+ {
+  "screen": "teammates",
+  "preset": "picked"
+ },
+ {
+  "screen": "teammates",
+  "preset": "seed"
+ },
+ {
+  "screen": "teammates",
+  "preset": "unpick"
+ },
+ {
+  "screen": "title",
+  "preset": null
+ },
+ {
+  "screen": "title",
+  "preset": "last"
+ },
+ {
+  "screen": "title",
+  "preset": "nosave"
+ },
+ {
+  "screen": "tournament",
+  "preset": null
+ },
+ {
+  "screen": "tournament",
+  "preset": "bench"
+ },
+ {
+  "screen": "tournament",
+  "preset": "champion"
+ },
+ {
+  "screen": "tournament",
+  "preset": "choked"
+ },
+ {
+  "screen": "tournament",
+  "preset": "fx-champion"
+ },
+ {
+  "screen": "tournament",
+  "preset": "fx-choke"
+ },
+ {
+  "screen": "tournament",
+  "preset": "fx-climb"
+ },
+ {
+  "screen": "tournament",
+  "preset": "fx-top"
+ },
+ {
+  "screen": "tournament",
+  "preset": "league-champion"
+ },
+ {
+  "screen": "tournament",
+  "preset": "league-univ"
+ },
+ {
+  "screen": "tournament",
+  "preset": "league-work"
+ },
+ {
+  "screen": "tournament",
+  "preset": "national"
+ },
+ {
+  "screen": "tournament",
+  "preset": "out"
+ },
+ {
+  "screen": "tournament",
+  "preset": "result"
+ },
+ {
+  "screen": "tournament",
+  "preset": "upset"
+ }
+]
