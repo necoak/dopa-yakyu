@@ -580,6 +580,10 @@ SchoolOffer = {
     mode: 'normal',
     zone: true,               // ドパゾーン中か（倍率ではなく役の出やすさに効く）
   },
+  // M11 の追加（T-1103。V6。乱数は引かない）
+  playsGames: true,           // その年、公式戦に出られるか。立場がベンチ外（role === 'out'）か、
+                              //   その学校で公式戦に出られる学年より前（急成長新設の1・2年目。school.tournamentFromYear）なら false。
+                              //   画面はこれが false の年のリールを「練習 ＜格＞」で出す（10節 reelLine の role: 'none'）
 }
 
 // tournament イベント
@@ -622,6 +626,8 @@ SchoolOffer = {
 | `draftChance(scoutTotal, draftKind, mode, age?, config?)` | 0〜1 | 内訳表示の「指名確率の目安」。M9：`age`（そのドラフトの年齢。`pending.age` を渡す）で年齢ごとのライン（`draft.linesByAge`）を使う。`age` を省く・null なら `draft.lines[draftKind]`（最初のドラフトのライン） |
 | `toSavedPlayer(state, config?)` | SavedPlayer または null | `phase: 'result'` の state から保存データを作る（`state.result` と同じもの）。引退（`state.ending.type === 'retired'`）と、まだ終わっていない state では null（M6、D-053） |
 | `randomName(seed, avoid?, config?)`（M10、T-1001） | 文字列 | 選手作成の「おまかせ」の架空の名前（下記）。乱数は自分専用で、state に触らない |
+| `refuseOutlook(state, config?)`（M11、T-1106。V8・D-110 (1)） | RefuseOutlook（下記）か null | ドラフトのあとの選択で「指名を拒否して進む」を選んだ場合に、最後までに指名される見込み。`phase: 'draftChoice'` で `options` に `'refuse'` があるときだけ値を返し、ほかは null。乱数を引かず state に触らない |
+| `continueOutlook(state, config?)`（M11、T-1106。V8・D-110 (2)(3)） | ContinueOutlook（下記）か null | 高卒社会人の「続ける（社会人N年目へ）」の来年の見込みと、「もう声はかからない」と言い切るか。`phase: 'draftChoice'` で `options` に `'continue'` があり `pending.nextYear` があるときだけ値を返し、ほかは null。乱数を引かず state に触らない |
 | `kind` | `'real'` | 本物のエンジンの印（15節） |
 
 ```js
@@ -676,6 +682,27 @@ ScoutOutlook = {             // M9 の追加（T-918、D-081）
 
 - `randomName(seed, avoid?, config?)`（M10、T-1001。PM 承認、D-095）：選手作成の「おまかせ」の架空の名前を1つ返す（文字列）。材料は `config.player.namePool`（16節。造語の姓 `family` とよくある名 `given` の組み合わせ。数と作り方は PO の決定 P3）。`seed` から自分専用の乱数（`Dopa.core.rng.create(seed)`）を作って引き、**state も `state.rng` も読まず書かない**（ゲームの乱数の並びと sim の値は変わらない）。同じ `seed`・同じ `avoid` なら必ず同じ名前。乱数は姓 → 名の順に1回ずつ引く。`avoid`（文字列か null。UI はいまの入力欄の値を渡す。前後の空白を除いて比べる。文字列でない値は無視する〔object なら config として読む〕。D-097）と同じ名前になったら、決まった手順（名の番号を1つ進める。名が1つしかなければ姓の番号）で別の名前にする（材料が1通りしかないときだけ同じでよい）。戻り値は必ず `validateName` を通り、整えたあとの形のまま（`config.player.nameMaxLength` 以内、制御文字なし、前後に空白なし）。`seed` が有限の number でなければ `Error`（`code: 'BAD_ACTION'`。`newGame` の seed と同じ扱い）。2番目の引数が object なら config として読む（`randomName(seed, config)` も動く）
 - 例（T-1001 の材料。`config.player.namePool` を変えれば変わる）：`randomName(1)`〜`randomName(5)` は「球森莉子」「円陣健太」「塁島蓮」「塁田湊」「熱球大和」。`randomName(1, '球森莉子')` は「球森花音」
+
+```js
+RefuseOutlook = {            // M11（T-1106。V8、D-110 (1)）
+  kind: 'high',              // いま受けたドラフトの種類（'high' | 'university'）
+  nextRoute: 'university',   // 拒否して進む段階（pending.nextRoute と同じ）
+  chance: 0.89,              // 拒否して進んだ選手が、最後までに指名される割合の目安。
+                             //   config.draft.refuseOutlook[kind]（tools/sim.mjs で測った値。調整の対象ではない）
+  measuredN: 2000,           // その値を測った人数（config に書いた値。画面で出すかは dev-ui の裁量）
+}
+
+ContinueOutlook = {          // M11（T-1106。V8、D-110 (2)(3)）
+  year: 4,                   // 続けたときの学年（pending.nextYear と同じ）
+  age: 22,                   // そのときのドラフトの年齢（draft.linesByAge の年齢）
+  nowChance: 0.01,           // いま受けたドラフトの指名の確率の目安（draftChance に pending.age を渡した値）
+  chance: 0.03,              // いまのスカウト評価のまま来年受けたときの確率の目安（draftChance に age を渡した値）
+  silent: true,              // nowChance と chance がどちらも config.draft.outlookSilentBelow（0.05）未満。
+                             //   画面はこのとき「もう声はかからない」と言い切る（V8）
+}
+```
+
+- `refuseOutlook`・`continueOutlook`（M11、D-110）：どちらも**表示だけの目安**で、乱数を引かず、state も config の調整の対象の値も変えない（sim の出力は変わらない）。`chance` の意味は画面で言う（`continueOutlook.chance` は「いまの力のままなら」の目安）。`state` が null・object でないときは Error（ほかの補助関数と同じ）。`phase` が合わないときは例外ではなく null を返す
 - おまかせの名前は入力欄に入れるだけで、送るのはいままでどおり `createPlayer`（エンジンの行動は増やさない）。おまかせで入れた名前と自分で打った名前は区別しない（保存データにも印を付けない）
 
 ## 10. 表示の補助関数（`Dopa.view`）
@@ -688,7 +715,7 @@ ScoutOutlook = {             // M9 の追加（T-918、D-081）
 | `rank(v, config?)` | `'S'`〜`'G'`（切り捨てた値で決める） | 79.9 → `'A'` |
 | `overall(stats)` | 全能力の平均（小数。規則で使う値と同じ） | |
 | `overallRank(stats, config?)` | 総合のランク | |
-| `velocityKmh(v, config?)` | 整数 km/h。`Math.min(160, Math.floor(110 + v × 0.5))` | 40 → 130 |
+| `velocityKmh(v, stage?, config?)`（M11 で `stage` を足した。V5） | 整数 km/h。段階ごとの式（`config.player.velocity.byStage`。企画書「能力項目」の表）：小学 `min(115, floor(70 + v × 0.8))`、中学 `min(140, floor(90 + v × 0.7))`、高校・大学・社会人 `min(160, floor(110 + v × 0.5))`。`stage` を省く・null・知らない段階なら高校以降の式（M10 までと同じ）。2番目の引数が object なら config として読む（`velocityKmh(v, config)` も動く） | `(40)` → 130、`(40, 'elementary')` → 102、`(40, 'junior')` → 118 |
 | `gradeLabel(stage, year, config?)` | `'小1'`〜`'小6'`、`'中1'`〜`'中3'`、`'高1'`〜`'高3'`、`'大1'`〜`'大4'`、`'社会人1年目'`〜（M9：高卒社会人は `'社会人5年目'` まで） | |
 | `roleLabel(role, config?)`（M9） | 立場の名前（`config.schools.roles[role].label`）。知らない値はそのまま文字にする（`null` を渡すと文字の `'null'`。M8 までの古い選手〔`careerRoles` が null〕や `role` のない古い state では呼ばない。D-083） | `'regular'` → `'レギュラー'`、`'bench'` → `'ベンチ入り'`、`'out'` → `'ベンチ外'` |
 | `endingLabel(ending, config?)`（M9） | 終わり方の文（`config.draft.endingLabels[ending.reason]`）。`ending` は `state.ending`（`reason` がない古い形は `type` から：joined → 入団、retired → 引退の既定の文） | `{ reason: 'released' }` → `'戦力外で引退'`、`'quit'` → `'引退を選んだ'`、`'lastDraft'` → `'指名されず引退'`、`'joined'` → `'入団'`、`reason` のない古い形の引退 → `endingLabels.retired`（`'引退'`）（PO の決定。T-910、D-079）。`ending` が null（まだ終わっていない state など）だと文字の `'undefined'` になるので、`state.ending` があるときだけ呼ぶ（D-083） |
@@ -720,6 +747,18 @@ ScoutOutlook = {             // M9 の追加（T-918、D-081）
 - 古い呼び方はそのまま動く：`reelLine(reel, position)`、`(reel, position, config)`、`(reel, position, role)`、`(reel, position, role, config)`。3番目か4番目の引数が object なら、それを config として読む
 - 表示だけの関数で、乱数・規則・state には関係しない（sim の値は変わらない）
 - 例（P4 の推奨の表）：`reelLine({ stat: 'eye', outcome: 'homeRun', gain: 11, after: 40 }, 'short', 'regular', 'elementary')` → `{ metric: '四球', value: '14個', mark: '！！', text: '四球 14個！！' }`。同じリールで `stage` が `'high'` か省略なら `'四球 30個！！'`
+
+**M11 の追加（T-1103。V4・V5・V6。企画書「リールの見せ方」「能力項目」の節）**：`reelLine` の形は変えない（`reelLine(reel, position, role?, stage?, config?)`）。足すのは次の3つで、どれも**表示だけ**の変更（伸びの量・確率・スカウト評価・乱数の並びには関係しない。sim の出力は変わらない）。
+
+- **(V4) 能力ランクで1段ずらす**：成績を引く段を、`reel.before`（スピンの前の能力）のランクで1段ずらす。`before >= config.slot.reelStats.rankShift.upFrom`（70。A 以上）なら1段上、`before <= rankShift.downTo`（39。E 以下）なら1段下、その間（40〜69。B〜D）はその段のまま。表の両端は超えない（ドパ級の1段上はドパ級、伸びなしの1段下は伸びなし）。**`grade`（格の名前）・`mark`（！・！！）はずらさない**（役のまま）。`reel.before` がない古いイベントではずらさない。球速（`velocity`）と「練習」の年にはかけない
+- **(V6) 公式戦に出られない年**：3番目の引数 `role` に `'none'` を渡せるようにする。`'none'` は `'out'` と同じ「練習 ＜格＞」の出し方（`metric` は `reelStats.practiceMetric`、`value` は格の名前、ずらしなし）。画面は `spin` イベントの `playsGames === false`（8節）のときに `'none'` を渡す（ベンチ外は今までどおり `'out'`）。`roleLabel` など立場を出すほかの関数に `'none'` は渡さない
+- **(V6) ベンチ入りの年は半分**：`role === 'bench'` のとき、**数を数える指標**（`config.slot.reelStats.countedStats`。ホームラン・盗塁・本塁補殺・ファインプレー・四球・完投・奪三振）の `value` の数を半分にして切り捨てる（単位はそのまま。`'7本'` → `'3本'`）。率の指標（打率・盗塁阻止率・ストライク率・被打率）と球速はそのまま。順は「表を引く（守備位置 → 段階 → `byStat`）→ (V4) のずらし → 半分」
+- **(V5) 球速**：`value` は `velocityKmh(reel.after, stage)`、「最速更新」かどうかの比較も同じ段階の式で行う（`velocityKmh(reel.after, stage) > velocityKmh(reel.before, stage)`）。段階が上がった最初の年は、同じ数値でも表示が上がる（式がそうなっている）
+
+| 関数 | 戻り値 | 例 |
+| --- | --- | --- |
+| `titles(state, config?)`（M11、T-1106。V9・D-109） | 称号の小札の配列 `[{ id, label, note }]`（条件を満たしたものだけ。並びは `config.result.titles` の順。満たすものがなければ空の配列）。`state.phase` が `'result'` でなければ空の配列。**入団した周回だけでなく、引退・指名漏れの周回でも条件を満たせば返す**（V9 の趣旨）。乱数を引かず state に触らない | `[{ id: 'draft1', label: 'ドラ1', note: '1位指名で入団' }]` |
+| `recordUpdates(state, records, config?)`（M11、T-1106。V9・D-109） | `{ bestOverall, bestRank, championship }`（それぞれ真偽）。`records` は `Dopa.save.rosterRecords(...)`（11節）。その周回の値が名鑑の記録を超えたら true。名鑑が空（`records.count === 0`）のときは、総合があれば `bestOverall: true`。`state.phase` が `'result'` でなければすべて false。**指名漏れ・引退の周回でも出す**（保存はしない） | 指名漏れでも `{ bestOverall: true, … }` なら画面に「最高総合更新！」 |
 
 モード・段階・学校の種類・守備位置・成長型・役・大会の段の名前は、`Dopa.config` の各 `label` を UI が直接読む。
 
@@ -799,6 +838,7 @@ SavedPlayer = {
 | `Dopa.save.findPlayer(store, id)` | SavedPlayer または null | |
 | `Dopa.save.careerRoles(entry)`（M9、T-910。D-079） | 配列か null | 経歴の1段階（保存データの `career` の要素、または StageRecord）の年ごとの立場。`roles` があればその写し、ない（M8 までのデータ）・null なら null（UI は立場を出さない） |
 | `Dopa.save.careerDrafts(entry)`（M9、T-910。D-079） | 配列 | 経歴の1段階のドラフトの全部（古い順）。`drafts` があればその写し、なければ `draft` から `[draft]`、`draft` が null なら `[]`。UI の結果カード・名鑑はこれで読む（`entry.drafts` を直接読まない） |
+| `Dopa.save.rosterRecords(players, config?)`（M11、T-1106。V9・D-109） | `{ count, bestOverall, bestRank, championships }` | 名鑑の記録。`players` は SavedPlayer の配列（`store.players`。配列でない・null なら空として扱う）。`count` は人数、`bestOverall` は総合の最高（小数。0人なら null）、`bestRank` は指名順位のいちばん良い値（1がいちばん良い。0人なら null）、`championships` は全段階の経歴で大会の最高の段（`tier === 4`）だった年の通算。**新しい保存のキーは作らない**（D-109）。形の正しくない選手は `parse` が先に捨てている前提で、読めない項目は数えない。乱数を引かず、players を書き換えない |
 
 選手の形の検査（`parse` と `addPlayer` の共通。T-308、D-042）：上の SavedPlayer の形に加え、次の範囲を1つでも外れた選手は丸ごと捨てる（`addPlayer` では `BAD_PLAYER`）。
 
@@ -1303,6 +1343,22 @@ M10 で dev-ui が足す見本（T-1002・T-1004。名前はこのとおり。�
 - **自己テストの項目**（T-1004、`src/ui/selftest-m10.js`）：「おまかせで入る名前が `validateName` を通り、2回押すと別の名前になり、押してもエンジンの state が JSON で同じ」「1年目が始まると前回の設定が書かれ、タイトルにボタンと中身の1行が出る。押すとモード・名前・守備位置が同じで seed が違う抽選の結果になる」「抽選の結果 → 入力（前回の名前と守備位置が入っている）→ モード選択 → タイトルと戻れ、1年目が始まったあとは戻れない」「チームメイトは名鑑にいる選手だけが選ばれ、いない人の知らせが出て、`chooseTeammates` に同じ id を送らない」「読めない・書けない storage、壊れた前回の設定（JSON でない、`v: 2`、知らないモード、9文字の名前）ではボタンが出ず、ふつうに遊べる。`teammates` が文字列ならボタンは「…・ひとり」で出て、ふつうに遊べる（D-100）」「確認用の `?seed=` では読み書きしない」「リールの成績が `reelLine(…, spin.role, spin.stage)` と同じで、小学の年は小学の物差し」「`nameFitProblems` が全画面で空」。既存の自己テスト（`selftestPlay`、M8 の戻る、テンポ）が新しいボタンで崩れないこと。実装（T-1004）は4項目：「おまかせで名前が入り、エンジンの state は変わらない（M10）」「前回と同じ設定で始められ、戻れて、チームメイトは名鑑にいる選手だけ（M10）」「読めない・壊れた前回の設定でもふつうに遊べ、確認用の URL では読み書きしない（M10）」「リールの数を数える指標がその年の段階の物差し（M10）」（`nameFitProblems` は T-1002 の「名前が1行で枠に収まる（M10）」）。前回の設定は `ui.lastStorage` の memoryStorage に置き、終わったら `ui.game`・名鑑・保存の状態・画面を元に戻す。見本では回さない。`src/ui/order.json` で `selftest-text.js` のあと、`boot.js` の前に読む
 - **`tools/shot.mjs`**（T-1002）：`--name long` で全画面・全見本の URL に `&name=long` を付けて撮る（`--sizes 320x568` などと組み合わせる）
 
+### テストプレイの反映（M11、T-1104・T-1107・T-1109・T-1110。V1〜V10。D-107〜D-110）
+
+企画書「画面構成・UI ＞ テストプレイの反映（M11）」の V1〜V10。**エンジンの約束（局面・行動・イベント）は変えない**（V2 の大会も、画面が `playTournament` を自動で送る）。
+
+- **成果物とビルド（D-108。T-1101）**：`node tools/build.mjs` が2枚を出す。本番の `dist/index.html` は `src/ui/selftest*.js` を含まない（`?selftest` は動かない）。自己テストとスクリーンショットと e2e が開くのは `dist/index.test.html`（git に入れない）。自己テストの登録口（`ui.registerSelfTest`）だけは本番の1枚にも入れ、`fx.js`・`hold.js`・`play-fx.js`・`screens/play.js`・`screens/sim.js` の登録が例外にならないようにする（登録はするが走らせない）。2枚の違いは自己テストの `<script>` だけで、それを取り除くと本番の1枚と一字一句一致する（`tests/build/` の回帰テスト）
+- **(V1) いちばん下のボタンは主ボタン**：画面の縦の並びでいちばん下に出すボタンは、必ず「2回押しの確かめが要らない、その画面でふつうに進むボタン」にする。ドラフトで指名されたときは最下段を「入団する」（「指名を拒否して〇〇へ進む」は上段）、結果カードは最下段を「もう一度遊ぶ」（「選手名鑑」「タイトルへ」は上段）。並びを変えても `pending.options` の並び（`['join', 'refuse']`）と送る行動は変えない。結果カードに「同じ設定でもう一度」を置き、1タップで次の周回の抽選の結果まで進む（道は `ui.startWithLast(setup)` と同じ。前回の設定が読めないときはボタンを出さない）
+    - 自己テストの口 `Dopa.ui.bottomActionProblems(root)`（`src/ui/selftest.js`）：いまの画面の見えているボタンのうち、いちばん下にあるものが「2回押しのボタン」（`[data-confirm]`）だったら、その内容を文の配列で返す（なければ空）。全画面・全見本で回す（自己テスト「いちばん下のボタンが主ボタン（M11）」）。2回押しのボタンには必ず `data-confirm` を付ける
+- **(V2) 大会の1タップ化**（T-1107）：大会のある年は、スピンの演出が終わったら画面が自分で `playTournament` を送り、続けて大会の画面の演出に入る（「大会へ」のボタンを出さない）。大会の結果は**必ず1タップ**見せてから次へ進む（タップ0にしない。D-107 (4)）。押し続け（`ui.hold`）の連続は大会を越える。止まるのは進学先・ドラフト・節目・ゲームの終わりのまま。大会に出られない年（`tournamentSkipped`）はいままでどおり
+- **(V3) 空のまとめを飛ばす**（T-1104）：`school` 画面の段階のまとめ（`data-step="summary"`）は、見せる中身（成長型の判明・ひらめき・克服・継承・その段階の大会の最高成績）が1つもないときは出さず、学校カードへ進む（`summarySeen` を立てる）。中身が1つでもあれば今までどおり出す。ドラフト会議の最初のまとめも同じ
+- **(V4)(V5)(V6) リールの見せ方**（T-1109）：画面は `Dopa.view.reelLine(reel, position, role, stage)` を呼ぶだけで数を決めない（10節 M11 の追加）。`role` は `spin` イベントの `playsGames === false` なら `'none'`、そうでなければ `spin.role`。球速を出すほかの所（能力一覧・上の帯・結果カード・名鑑）は `Dopa.view.velocityKmh(v, stage)` に段階を渡す（保存した選手は段階を渡さない＝高校以降の式）
+- **(V7) ことば**（T-1109）：画面に出す言い方を config から読む。「〇〇ドラフト会議」は「ドラフト会議」にする（`routeLabel` を足さない）。社会人の年の終わりの判定の言い方は `config.draft.release.labels`（`released`・`kept`）から読み、「戦力外通告」「契約更新」を画面に書かない
+- **(V8) ドラフトの納得感**（T-1110）：「指名を拒否して〇〇へ進む」の説明に `Dopa.engine.refuseOutlook(state).chance` の見込みを添える。高卒社会人の「続ける」には `Dopa.engine.continueOutlook(state)` の `chance` を「いまの力のままなら」の目安として出し、`silent` が true なら言い切る文（`config.draft.outlookSilentLabel`）を出す。高校の間、`Dopa.engine.scoutOutlook(state)` の `level === 'none'` のときは、プレイ画面か進学先選びで「大学で伸ばす道」を前向きに1行で出す（新しい計算はしない）
+- **(V9) 記録と称号**（T-1110）：名鑑の先頭に `Dopa.save.rosterRecords(ui.store.players)` の4つ（入団人数・最高総合・最高順位・全国優勝の通算）を出す。結果カードに `Dopa.view.titles(state)` の小札を、条件を満たしたものだけ出す（0個なら何も出さない）。`Dopa.view.recordUpdates(state, records)` が true の項目は「最高総合更新！」などの印を出す（指名漏れ・引退の周回でも出す。保存はしない）
+- **(V10) 幅320pxの3件**（T-1104）：進学先の3枚目のカードが「ここに決める」の下に隠れないようにする、「半減」「上限」の札が伸びの数字に重ならないようにする、結果カードは経歴を能力より上に出す。確かめるのは `node tools/shot.mjs --sizes 320x568,360x560,360x640,390x844`（4サイズ）
+- **操作を増やさない**（D-107 (5)）：V1〜V10 で新しい設定・新しいモード・覚えることを増やさない
+
 ### 保存（`localStorage`、T-302・T-303）
 
 `localStorage` の読み書きは `src/ui/storage.js` だけが行い、すべて try/catch で包む。中身の形は `Dopa.save`（11節）に任せ、UI は「どこに書くか」と「書けたか」だけを持つ。
@@ -1526,6 +1582,26 @@ M1 の各タスクで dev-engine が足す。名前はこのとおりにする�
 | `rising` | 3 | 3 | 2 | 2 |
 | `poor` | 3 | 0 | 1 | 1 |
 
+### M11（T-1103・T-1106。V4〜V9。D-107〜D-111）
+
+**調整の対象の値（指名ライン・学校の倍率と基準・貧乏校の当たり年・大会の確率とボーナス・モードの補正）は変えない。** 下はすべて表示と目安の値で、乱数の並びと sim の出力を変えない。
+
+| 置き場所 | 中身 |
+| --- | --- |
+| `player.velocity.byStage`（V5） | 球速の表示の式。段階ごとに `{ base, per, cap }`：小学 `{ 70, 0.8, 115 }`、中学 `{ 90, 0.7, 140 }`、高校・大学・社会人（`high`・`university`・`workHigh`・`workUniv`）`{ 110, 0.5, 160 }`。企画書「能力項目」の表と1対1 |
+| `slot.reelStats.rankShift`（V4） | `{ upFrom: 70, downTo: 39 }`。スピンの前の能力がこれ以上／以下のとき、成績の段を1つ上／下にずらす |
+| `slot.reelStats.countedStats`（V6） | 数を数える指標の一覧（`power`・`speed`・`arm`・`defense`・`eye`・`stamina`・`breaking`）。ベンチ入りの年に半分にする対象。捕手の肩力（盗塁阻止率）は `byPosition` が先に当たるので対象にならない |
+| `slot.reelStats.benchHalf`（V6） | 真偽（既定 true）。ベンチ入りの年に数を半分（切り捨て）にするか |
+| `slot.reelStats.byStat.arm.metric`（V7） | `'バックホーム刺殺'` → `'本塁補殺'` |
+| `slot.reelStats.byStat.control`（V7） | ストライク率の上限を 70%（`'70%'`）に |
+| `slot.reelStats.byStage.university`（V7） | 大学の物差しを企画書の表の値に（高校以上。試合数の目安65） |
+| `schools.namePool.suffixesByType`（V7） | `public` の `junior`・`high`・`university` に「学園」「学院」「中等部」を使わない末尾を置く。`work` の末尾から「倶楽部」をなくす（クラブは `poor` だけ）。**引く回数は変えない**（既存の決まり） |
+| `schools.names.poor`・`schools.types.poor.label`（V7、D-111） | 進学先の表示を和らげる（「貧乏私立中」など → 「無名〜」。PM の暫定。PO が言い方を決めたら直す） |
+| `draft.release.labels`（V7） | 社会人の年の終わりの判定の言い方 `{ released, kept }`（「戦力外通告」「契約更新」をやめる。PM の暫定、D-111） |
+| `draft.refuseOutlook`（V8） | 拒否して進んだ選手が最後までに指名される割合の目安 `{ high: { chance, n }, university: { chance, n } }`。`tools/sim.mjs` で測った値（測り方をコメントに書く） |
+| `draft.outlookSilentBelow`・`draft.outlookSilentLabel`（V8） | 「もう声はかからない」と言い切るしきい値（0.05）とその文 |
+| `result.titles`（V9） | 称号の表 `[{ id, label, note, … 条件 }]`。並びが画面の並び。最大10個（PM の暫定の案：ドラ1／高卒入団／全国3連覇／全国制覇／怪物〔能力90以上〕／オールラウンド〔全能力60以上〕／遅咲き〔社会人で入団〕／無名校から／才能の塊〔特殊能力5つ〕／弱点克服〔マイナス能力を克服〕。記録から読めない条件は dev-engine が報告して外す） |
+
 ## 17. 変更の記録
 
 | 日付 | 変更 | 承認 |
@@ -1558,3 +1634,4 @@ M1 の各タスクで dev-engine が足す。名前はこのとおりにする�
 | 2026-12-06 | M10「入力の手間を減らす」（T-1000、D-095。PM 承認）。9節：`randomName(seed, avoid?, config?)`（おまかせの名前。自分専用の乱数で、state と `state.rng` に触らない）。10節：`reelLine(reel, position, role?, stage?, config?)`（段階ごとの物差し。数を数える指標だけ `byStage` から引く。段階のないときの `byStat` は高校の物差し）。11節：前回の設定 LastSetup（キー `dopadama.v1.last`、`v: 1`）と `lastSetupOf`・`parseLastSetup`・`serializeLastSetup`・`lastTeammates`。12節：M10 の見本9個と見本の名前（8文字、`?name=long`）。13節：おまかせ・前回と同じ設定・物差し・名前の折れ（`[data-name]`、`nameFitProblems`・`nameSeed`・`readLastSetup`・`writeLastSetup`・`startWithLast`、`tools/shot.mjs --name long`）と自己テストの項目。16節：`player.namePool`・`slot.reelStats.byStage`・`byStat` の値の変更・`save.lastSetup`。PO の決定（付録：T-1000 の P1〜P7）が推奨と違えば、PM が決定のあとで直す | PM |
 | 2026-12-06 | M10 の T-1001・T-1002 の実装との照合（T-1003 の QA 合格のあと。PM）。9節：`randomName` の乱数を引く順（姓 → 名）、avoid は前後の空白を除いて比べ、文字列でない値は無視する、`randomName(1)`〜`(5)` の例。11節：`parseLastSetup` は文字列でない値を `'shape'`、判定の順は「文字列か → JSON → object か → `v` → 中身」、チームメイトの id は `makeId` の形だけ、`lastSetupOf` は往復できないとき null。12節：おまかせの名前の例を9節へ。13節：`Dopa.ui.nameEl` と `data-name` の値（`clip`・`fit`・`inline`）、`nameFitProblems` の調べる中身。16節：社会人の表は `workHigh` と `workUniv` で同じ値。どれも PO が受け入れた細部（D-097） | PM |
 | 2026-12-07 | M10 の仕上げ（T-1006。T-1004 の実装と T-1005 の QA 合格、PO の決定 D-100〜D-104 の反映。PM）。12節：M10 の見本6つ（`create:omakase`・`title:last`・`create:last`・`teammates:last`・`play:kids-stats`・`play:work-stats`）の中身を実装に合わせた。13節：タイトルの中身の1行の形（チームメイト0人は「ひとり」）、壊れた `teammates` は `[]` として読んでボタンを「…・ひとり」で出す（「ボタンが出ない」を直した。D-100）、UI の口 `ui.readLastSetup`・`writeLastSetup`・`startWithLast`・`lastGame`・`lastRun`・`nameSeed`・`lastStorage` の表、自己テスト `selftest-m10.js` の4項目 | PM |
+| 2026-12-07 | M11「ストレスを減らす」（T-1100、D-107〜D-111。PM 承認）。**エンジンの局面・行動・イベントの流れは変えない**（V2 の大会も画面が `playTournament` を自動で送る）。8節：`spin` に `playsGames`（V6）。9節：`refuseOutlook`・`continueOutlook`（V8、D-110）。10節：`velocityKmh(v, stage?, config?)`（V5）、`reelLine` のランクずらし・`role: 'none'`・ベンチ入り半分（V4・V6）、`titles`・`recordUpdates`（V9、D-109）。11節：`Dopa.save.rosterRecords`（V9。新しい保存のキーは作らない）。13節：M11 の節（成果物の2枚〔D-108〕、V1 の最下段の主ボタンと `bottomActionProblems`、V2 の大会の1タップ化、V3 の空のまとめを飛ばす、V4〜V7 の画面、V8 の見込み、V9 の記録と称号、V10 の幅320px）。16節：M11 の config（`player.velocity.byStage`、`slot.reelStats.rankShift`・`countedStats`・`benchHalf`・ことばの直し、`schools.namePool.suffixesByType`、`draft.refuseOutlook`・`outlookSilentBelow`、`result.titles`）。調整の対象の値は変えず、`node tools/sim.mjs` の出力は M10 と同じに保つ | PM |
