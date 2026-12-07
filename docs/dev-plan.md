@@ -26,6 +26,7 @@ flowchart TD
   PM --> ENG["dev-engine<br>ゲームエンジン"]
   PM --> UI["dev-ui<br>画面・演出・ビルド"]
   PM --> QA["qa<br>検証と判定"]
+  PM --> E2E["e2e（テストエージェント）<br>画面の回帰テスト"]
   PM --> PMO
 ```
 
@@ -38,6 +39,7 @@ flowchart TD
 | dev-engine | `.claude/agents/dev-engine.md` | ゲームのルール、乱数、保存形式、バランス検証ツール | `src/engine/`、`tests/engine/`、`tools/sim.mjs` |
 | dev-ui | `.claude/agents/dev-ui.md` | 画面、リール、演出、効果音、ビルド、スクリーンショット | `src/ui/`、`src/styles/`、`src/index.html`、`tools/build.mjs`、`tools/shot.mjs` |
 | qa | `.claude/agents/qa.md` | 検証、通しプレイの自動テスト、静的チェック、合否の判定 | `tests/flow/`、`tests/static/`、`tools/check.mjs`、`docs/qa/` |
+| e2e（テストエージェント） | `.claude/agents/e2e.md` | e2e を回す（全画面・全見本の自己テストと基準画像との比較）。落ちたら切り分け、テスト側の問題は直し、ゲームの不具合は PM に返す（D-105） | `tests/e2e/`（基準画像を含む）、`e2e.config.mjs`、`tools/e2e.mjs` |
 
 ### モデルとエフォート
 
@@ -50,6 +52,7 @@ flowchart TD
 | dev-engine | Opus 5.5 | high | ルールとバランスの正確さがゲームの核 |
 | dev-ui | Opus 5.5 | medium | 作る量が多い。見た目はスクリーンショットと実機で確かめる |
 | qa | Sonnet 5.5 | high | ブラウザで遊べない環境では、検証が品質の主な守り。弱い設定にしない |
+| e2e（テストエージェント） | Opus 5.5 | medium | 回すだけでなく、揺れの原因を突き止めてテストを直す。差の画像が意図どおりかの切り分けも要る |
 
 サブエージェントのモデルとエフォートは、`.claude/agents/` の各ファイルの `model` と `effort` に書いてあります。Fable が使えない、または Fable で xhigh を選べない環境では、シニアPMを Opus 5.5 の xhigh に替えます。
 
@@ -130,6 +133,7 @@ POの受け入れは、2つに分けて記録します。POは、見ていない
 | バランス | 下の段階1と段階2 | `node tools/sim.mjs` |
 | 静的チェック | 1枚であること、外部URLがないこと、サイズ上限（700KB。M8 で 500KB から引き上げ、D-072）、viewport の指定、禁止語 | `node tools/check.mjs` |
 | 画面 | 各画面を幅390×高さ844と幅360×高さ640で撮り、横スクロールやはみ出しを見る。画面内の自己テスト（`?selftest`）の結果を DOM から読む | `node tools/shot.mjs`（ヘッドレスChrome） |
+| 画面の回帰（D-105。Linux の基準画像がそろう T-932 の完了からゲートにし、上の「画面」と並べて回す。段階4で上の「画面」を置き換える） | 全画面・全見本を Chromium の 390×844・360×640（プレイは 360×560 も）と WebKit の 390×844 で開き、自己テスト、横スクロール、例外・外部への通信を確かめてから、基準画像（Linux で作ったもの）と比べる。見た目を変えたタスクでは、変わった画面の差の画像を qa が判定する | `npm run e2e`（回すのはテストエージェント `e2e`） |
 
 ### バランス検証の2段階
 
@@ -199,6 +203,7 @@ I6とI7は、企画書に書いた既知の課題を解消できたかの条件�
 - **数値**：`src/engine/config.js` に集め、企画書の表と1対1で対応させる
 - **バランス**：`node tools/sim.mjs` と、ブラウザの `?sim` は同じエンジンのコードを使う
 - **見た目の確認**：`/usr/bin/google-chrome`（Chrome for Testing）をヘッドレスで使い、`--screenshot` と `--dump-dom` で撮影と自己テストの読み取りをする
+- **画面の回帰テスト**（D-105）：e2e（e2e.com のテストランナー。中で Playwright がブラウザを動かす）を、テスト専用の例外として使う。設定は `e2e.config.mjs`、テストは `tests/e2e/*.e2e.mjs`（JavaScript）、入口は `tools/e2e.mjs`。基準画像はテストの横に環境と OS ごとの名前で入り、Linux のもの（`-linux.png`）を正にする。比較はしきい値0.1・許容0画素。e2e の AI の機能は使わない
 
 ## 9. クラウド環境の構成
 
@@ -215,6 +220,19 @@ I6とI7は、企画書に書いた既知の課題を解消できたかの条件�
 | 使わない機能 | エージェントチーム（実験機能） | 通常のサブエージェントと SendMessage で足りる |
 
 ネットワークを None にして `git push` が通らなかった場合は、Limited に変えて「Allow package managers」のチェックを外し、許可ドメインを空にします。M0の最初に `git push --dry-run` で確かめます。
+
+### e2e を回す環境（D-105。段階0で確かめる）
+
+e2e を回すには、パッケージとブラウザを入れる通信が要ります。いまの開発の環境（ネットワーク None）はそのままにして、まず確認用の環境を別に作り、段階0（T-931）で確かめてから、開発の環境も同じ設定にします。
+
+| 項目 | 設定 | 理由 |
+| --- | --- | --- |
+| ネットワーク | Limited。「Allow package managers」にチェックを入れ、許可ドメインに `cdn.playwright.dev` と `playwright.download.prss.microsoft.com` を足す | npm のレジストリと、ブラウザ（Chromium・WebKit）の配布先。ブラウザが使う Ubuntu のライブラリの取得にも、パッケージマネージャーの許可が要る見込み |
+| セットアップスクリプト | `tools/cloud-setup.sh` の中身をそのまま貼る | `npm ci` とブラウザの取得をここだけで行う（エージェントは入れない）。結果は最後の「e2e の準備：」の行に出る。失敗してもセッションは始まる |
+| 環境変数 | 上の2つに加えて `E2E_TELEMETRY_DISABLED=1`、`DO_NOT_TRACK=1`、`PLAYWRIGHT_BROWSERS_PATH=/opt/ms-playwright` | e2e の利用統計を止める（入口の `tools/e2e.mjs` でも止める）。ブラウザの置き場をセットアップスクリプトと合わせる |
+| Node | 22.22.3 以上（24 系なら 24.8 以上） | e2e 0.26.1 の条件。標準イメージの Node の版は段階0で確かめる |
+
+確かめていないこと（段階0で確かめる）：セットアップスクリプトが動くときの場所とユーザー、そのときリポジトリがもう置かれているか、標準イメージの Node の細かい版、WebKit が動くか、ブラウザの通信がプロキシに拒否されないか（D-035）。
 
 ## 10. 未決事項の扱い
 
