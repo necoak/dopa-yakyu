@@ -73,7 +73,7 @@
         var r = null;
         if (spin) spin.reels.forEach(function (x) { if (x.stat === stat) r = x; });
         if (!r) return bad.push(stat + '：spin のリールがない');
-        var line = Dopa.view.reelLine(r, pos, spin.role || null);
+        var line = Dopa.view.reelLine(r, pos, spin.role || null, spin.stage || null);
         shown++;
         if (node.getAttribute('data-grade') !== String(outcomeIndex(id))) bad.push(stat + '：data-grade ' + node.getAttribute('data-grade'));
         if (!metric || metric.textContent !== line.metric) bad.push(stat + '：指標 ' + (metric && metric.textContent) + '（' + line.metric + '）');
@@ -93,7 +93,7 @@
       }
       var wantTag = null;
       if (top && outcomeIndex(top.outcome) >= from) {
-        var tl = Dopa.view.reelLine(top, pos, spin.role || null);
+        var tl = Dopa.view.reelLine(top, pos, spin.role || null, spin.stage || null);
         wantTag = ui.statLabel(top.stat) + ' ' + tl.metric + tl.value + tl.mark;
       }
       if (!wantTag !== !tag) bad.push('目立つ当たりのタグ ' + (tag ? 'がある' : 'がない'));

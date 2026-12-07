@@ -36,10 +36,16 @@
       });
 
       var picked = []; // 選んだ選手の id（同じ id は1つだけ）
-      (ctx.initialPicks || []).forEach(function (i) {
-        var p = players[i];
-        if (p && picked.length < max && picked.indexOf(p.id) < 0) picked.push(p.id);
-      });
+      function pick(p) {
+        if (p && byId[p.id] && picked.length < max && picked.indexOf(p.id) < 0) picked.push(p.id);
+      }
+      (ctx.initialPicks || []).forEach(function (i) { pick(players[i]); });
+      // M10（T-1004、P1）：「前回と同じ設定で」なら、前回のチームメイトのうち名鑑にいる選手を選んだ形にする（選び直せる）。
+      // 名鑑にいない人の数を知らせる
+      var last = !ctx.initialPicks && ui.lastRun ? ui.lastRun.setup : null;
+      var lastFound = last ? Dopa.save.lastTeammates({ players: players }, last) : [];
+      lastFound.forEach(pick);
+      var missing = last ? last.teammates.length - lastFound.length : 0;
       var busy = false;
 
       // ---- 上の枠 ----
@@ -128,7 +134,13 @@
         if (busy) return;
         busy = true;
         var chosen = picked.map(function (id) { return byId[id]; });
-        if (!ui.act({ type: 'chooseTeammates', teammates: chosen })) busy = false;
+        var r = ui.act({ type: 'chooseTeammates', teammates: chosen });
+        if (!r) busy = false;
+        else {
+          // M10（T-1004、P5）：1年目が始まった直後に前回の設定を書く（書けなくても遊びは止めない。確認用の URL では書かない）
+          ui.lastRun = null;
+          ui.writeLastSetup(r.state);
+        }
       }, { primary: true, action: 'start' });
 
       function update() {
@@ -209,6 +221,7 @@
         el('section', { class: 'screen teammates' }, [
           ui.head('チームメイトを選ぶ', '自分は' + ui.positionLabel(me.position) + '。同じポジションほど効く', { back: back }),
           seedNote,
+          missing > 0 ? el('p', { class: 'tm__seed tm__last-note', role: 'note', 'data-missing': String(missing) }, [ui.icon('info', 'tm__seed-icon'), el('span', null, [el('span', { text: '前回のチームメイトのうち' }), el('span', { text: missing + '人は名鑑にいません' })])]) : null,
           body,
           ui.foot([submit]),
         ]),
@@ -376,6 +389,28 @@
   ui.registerPreset('teammates', 'seed', function (params) {
     ui.closeStore('seed');
     return withPlayers(samples(seedOf(params), 3), [0]);
+  });
+
+  // M10（T-1004）：前回の設定を見本の中の memoryStorage に置き、読み直した LastSetup を返す（localStorage には触らない）。
+  // 前回のチームメイトは見本の選手の先頭3人。2人目は名鑑から消しておく（いない人の知らせの見本）
+  ui.lastPreset = function (params) {
+    var players = samples(seedOf(params), 5);
+    var C = Dopa.config;
+    var setup = { v: C.save.lastSetup.version, mode: 'easy', name: ui.autoName(), position: 'short', teammates: players.slice(0, 3).map(function (p) { return p.id; }) };
+    ui.setPlayers(players.filter(function (p, i) { return i !== 1; }));
+    var init = {};
+    init[ui.prefKeyOf('last')] = Dopa.save.serializeLastSetup(setup);
+    // 書き込みは受け付けない（ほかの自己テストが遊んでも、見本の前回の設定を上書きしない）
+    ui.lastStorage = ui.memoryStorage(init, { failSet: true });
+    return ui.readLastSetup();
+  };
+
+  // M10（T-1004）：前回と同じ設定で進んだチームメイト選択（名鑑にいる2人が選ばれ、いない1人の知らせ）
+  ui.registerPreset('teammates', 'last', function (params) {
+    var setup = ui.lastPreset(params);
+    ui.game = ui.lastGame(Dopa.engine.newGame({ seed: seedOf(params), now: 0 }).state, setup);
+    ui.lastRun = { setup: setup };
+    return null;
   });
 
   // 保存した選手が多い（20人）

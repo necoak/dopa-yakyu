@@ -199,6 +199,29 @@ button.card:focus-visible {
   opacity: 0.45;
 }
 
+/* 名前の欄の横の「おまかせ」（M10） */
+.create__name-row {
+  display: flex;
+  gap: 8px;
+}
+
+.create__name-row .input {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.create__omakase {
+  flex: 0 0 auto;
+  width: auto;
+  gap: 4px;
+  padding: 8px 10px;
+}
+
+.create__omakase .icon svg {
+  width: 20px;
+  height: 20px;
+}
+
 .create__pick {
   margin: 0;
   text-align: center;
@@ -770,6 +793,10 @@ button.pcard--same[data-picked] {
   color: #5a3300;
   font-size: 13px;
   line-height: 1.4;
+}
+
+.tm__last-note span span {
+  display: inline-block;
 }
 
 .tm__seed-icon svg {

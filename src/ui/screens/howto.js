@@ -48,9 +48,10 @@
     return o ? o.label + '以上（+' + o.min + '以上）' : String(id);
   }
 
-  // 「今年の成績」の例：能力名と、ある役の成績（「パワー：ホームラン40本！！」）
+  // 「今年の成績」の例：能力名と、ある役の高校の年の成績（「パワーの超特大なら「ホームラン20本！！」」の形）。
+  // M10（T-1004）：数は段階ごとの物差しなので、例は高校（'high'）の物差しで出し、段階で変わることを1行添える
   function reelExample(stat, id) {
-    var line = Dopa.view.reelLine({ stat: stat, outcome: id, gain: 0, after: 0 }, null);
+    var line = Dopa.view.reelLine({ stat: stat, outcome: id, gain: 0, after: 0 }, null, null, 'high');
     return ui.statLabel(stat) + 'の' + Dopa.view.outcomeLabel(id) + 'なら「' + line.metric + line.value + line.mark + '」';
   }
 
@@ -219,11 +220,13 @@
         ]),
         section('sprout', '選手を作る', [
           p('決めるのは名前とポジションだけ。初期能力と成長型（' + labels(cfg().growthTypes) + '）は抽選で、成長型は中学を終えたときに分かります。まれに「天才型」が生まれます。'),
+          p('名前に迷ったら「おまかせ」で架空の名前が入ります（あとで書き直せます）。'),
+          p('2回目からはタイトルの「前回と同じ設定で」で、前回のモード・名前・ポジション・チームメイトのまま始められます（抽選は毎回やり直し）。'),
         ]),
         section('spark', '役とドパゾーン', [
           p('役は伸びの大きさで' + cfg().slot.outcomes.length + '種類の格があり、後ろの格ほど大きく伸びます。' + gradeFrom(cfg().slot.homeRunOrBetterFrom) + 'が出ると、その能力の「〇〇の才」が手に入ることがあります。'),
           outcomeList(),
-          p('止まったリールには、その能力の「今年の成績」が出ます（' + reelExample('power', cfg().slot.homeRunOrBetterFrom) + '）。格が上がるほど成績が良くなり、' + gradeFrom(cfg().slot.doubleOrBetterFrom) + 'には「！」、' + Dopa.view.outcomeLabel(cfg().slot.homeRunOrBetterFrom) + '以上には「！！」が付きます。'),
+          p('止まったリールには、その能力の「今年の成績」が出ます（' + ui.stageLabel('high') + 'の年に' + reelExample('power', cfg().slot.homeRunOrBetterFrom) + '）。数の大きさは' + ['elementary', 'junior', 'high'].map(ui.stageLabel).join('・') + 'などの段階によって変わります。格が上がるほど成績が良くなり、' + gradeFrom(cfg().slot.doubleOrBetterFrom) + 'には「！」、' + Dopa.view.outcomeLabel(cfg().slot.homeRunOrBetterFrom) + '以上には「！！」が付きます。'),
           p('ときどき「ドパゾーン」に入ります。ゾーン中は大きな役が出やすく、背景の色と音が変わります。最長' + cfg().zone.maxYears + '年続きます。'),
         ]),
         section('up', '伸びの倍率', [p(multWords()), p(capWords())]),

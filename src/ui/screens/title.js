@@ -1,4 +1,5 @@
 // タイトル画面。ロゴとメニュー（はじめる、選手名鑑、遊び方）と、画面の下に小さくバージョン（M7）。
+// M10（T-1004）：前回の設定（ui.readLastSetup）が読めたときだけ「はじめる」の下に「前回と同じ設定で」（ui.startWithLast）。
 (function () {
   'use strict';
   var ui = globalThis.Dopa.ui;
@@ -28,6 +29,20 @@
     return b;
   }
 
+  // M10（T-1004）：前回の設定が読めたときだけ「前回と同じ設定で」と中身の1行（モード・名前・ポジション・チームメイトの人数）
+  function lastButton(setup) {
+    if (!setup) return null;
+    var n = setup.teammates.length;
+    var b = ui.button('', function () { ui.startWithLast(setup); }, { action: 'last', className: 'title__last' });
+    b.appendChild(el('span', { class: 'title__last-label', text: '前回と同じ設定で' }));
+    b.appendChild(el('span', { class: 'title__last-sum', 'data-last-summary': true }, [
+      ui.modeLabel(setup.mode) + '・',
+      ui.nameEl('span', null, setup.name, 'inline'),
+      '・' + ui.positionLabel(setup.position) + '・' + (n ? 'チームメイト' + n + '人' : 'ひとり'),
+    ]));
+    return b;
+  }
+
   ui.registerScreen('title', {
     render: function (root) {
       // 回るボールの絵は、回転の角度によって箱からはみ出して測られるので、はみ出しの検査から外す（飾り）
@@ -49,6 +64,7 @@
 
       var menu = el('nav', { class: 'title__menu', 'aria-label': 'メニュー' }, [
         menuButton('はじめる', 'play', function () { ui.startNewGame(ui.nextStartSeed()); }, { primary: true, action: 'start', className: 'btn--big' }),
+        lastButton(ui.readLastSetup()),
         el('div', { class: 'title__sub-menu' }, [
           menuButton('選手名鑑', 'book', function () { ui.show('roster'); }, { action: 'roster' }),
           menuButton('遊び方', 'help', function () { ui.show('howto'); }, { action: 'howto' }),
@@ -64,6 +80,12 @@
   });
 
   // ---- 見本（?screen=title&preset=…） ----
+
+  // M10（T-1004）：前回の設定がある（見本の中の memoryStorage に置く。localStorage には触らない）
+  ui.registerPreset('title', 'last', function (params) {
+    ui.lastPreset(params);
+    return null;
+  });
 
   // この端末で保存できない（読み出しで例外を投げる見本の入れ物。localStorage には触らない）
   ui.registerPreset('title', 'nosave', function () {

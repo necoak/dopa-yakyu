@@ -196,6 +196,23 @@
     }
   };
 
+  // ---- 前回の設定（M10、T-1004。キー dopadama.v1.last。形と検査は Dopa.save の LastSetup） ----
+  // 読み書きは readPref・writePref と同じ決まり（ふつうに開いたときだけ localStorage。確認用の ?seed= などでは読み書きしない）。
+  // storage を省くと ui.lastStorage（見本・自己テストが memoryStorage を置く。ふつうは undefined で prefStorage）
+  function lastStorageOf(storage) {
+    return storage === undefined ? ui.lastStorage : storage;
+  }
+  // 読めた LastSetup か null（読めない・壊れている・版違いはボタンを出さない）
+  ui.readLastSetup = function (storage) {
+    var r = Dopa.save.parseLastSetup(ui.readPref('last', lastStorageOf(storage)));
+    return r.ok ? r.setup : null;
+  };
+  // 1年目が始まった state から書く。書けたら true（書けなくても遊びは止めない）
+  ui.writeLastSetup = function (state, storage) {
+    var setup = Dopa.save.lastSetupOf(state);
+    return !!setup && ui.writePref('last', Dopa.save.serializeLastSetup(setup), lastStorageOf(storage));
+  };
+
   // いまの選手がこの端末に残っているか（結果カードの見出しに使う）。'off' は見本なので残っている扱い
   ui.isPersisted = function () {
     var s = ui.saveStatus;

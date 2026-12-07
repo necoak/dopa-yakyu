@@ -252,9 +252,10 @@
   // 成績の単位（km/h・%）と印（！）は少し小さくして、狭い幅（360px）でも1行に収める（見せ方だけ）
   var UNIT_RE = /^([0-9.]+)([a-z/%]+)$/i;
   // M9 の U7：その年の立場（spin イベントの role）を渡す。ベンチ外の年は「練習 ＜格＞」（試合の成績を出さない）
-  function reelFace(r, position, role) {
+  // M10（T-1004）：段階（spin イベントの stage）も渡し、数を数える指標は段階ごとの物差しで出す（数はエンジンが決める）
+  function reelFace(r, position, role, stage) {
     if (!r) return el('span', { class: 'reel__face', text: '—' });
-    var line = Dopa.view.reelLine(r, position, role || null);
+    var line = Dopa.view.reelLine(r, position, role || null, stage || null);
     var m = UNIT_RE.exec(line.value);
     var value = el('span', { class: 'reel__value', 'data-nowrap': true }, [
       el('span', { text: m ? m[1] : line.value }),
@@ -269,7 +270,7 @@
 
   // 「半減」「上限」の札（M9 の U4）：札のあるリールは押せる（role="button"、[data-note]="halved capped" の形）。
   // 押すと Dopa.view.gainNote の文を出す（札は小さいので、リール全体を押せる所にする。回っている間は出さない）
-  function reel(key, r, index, talent, position, role) {
+  function reel(key, r, index, talent, position, role, stage) {
     var outcome = r ? r.outcome : 'idle';
     var marks = [];
     var notes = [];
@@ -297,7 +298,7 @@
       [
         el('span', { class: 'reel__stat', text: ui.statLabel(key) }),
         ui.outcomeSvg(outcome, 'reel__icon'),
-        reelFace(r, position, role),
+        reelFace(r, position, role, stage),
         el('span', { class: 'reel__gain' + (r && gainShown(r.gain) === 0 ? ' reel__gain--zero' : '') }, [r ? el('span', { class: 'reel__num', text: fmtGain(r.gain) }) : null].concat(marks)),
         talent ? el('span', { class: 'reel__talent' + (talent.got ? '' : ' reel__talent--missed'), title: Dopa.view.abilityLabel(talent.id), text: '才' }) : null,
       ],
@@ -315,7 +316,7 @@
       'div',
       { class: 'reels reels--' + keys.length },
       keys.map(function (key, i) {
-        return reel(key, byStat[key] || null, i, talents[key] || null, state.player.position, spinEvent ? spinEvent.role : null);
+        return reel(key, byStat[key] || null, i, talents[key] || null, state.player.position, spinEvent ? spinEvent.role : null, spinEvent ? spinEvent.stage : null);
       }),
     );
   }
@@ -343,7 +344,8 @@
   }
 
   // 上の帯の目立つ当たりのタグ（M7、D-062）。いちばん上の役のリール（同じ役なら左上）の能力名と成績。
-  // 形は「パワー ホームラン40本！！」（能力名のあとに空白1つ、指標と成績は続けて、印を付ける。PO の決定）
+  // 形は「パワー ホームラン20本！！」（高校の超特大。能力名のあとに空白1つ、指標と成績は続けて、印を付ける。PO の決定）。
+  // 数は段階ごとの物差し（M10、spin イベントの stage）
   ui.reelTagText = function (spinEvent, position, kind) {
     var keys = cfg().player.stats[kind];
     var top = null;
@@ -353,7 +355,7 @@
       });
     });
     if (!top) return null;
-    var line = Dopa.view.reelLine(top, position, spinEvent.role || null);
+    var line = Dopa.view.reelLine(top, position, spinEvent.role || null, spinEvent.stage || null);
     return ui.statLabel(top.stat) + ' ' + line.metric + line.value + line.mark;
   };
 
@@ -1336,7 +1338,7 @@
         if (a.type !== 'spin' || !sp || !sp.zone || !status || ui.screenFor(r.state, r.events) !== 'play') return null;
         var longest = 0;
         sp.reels.forEach(function (x) {
-          var l = Dopa.view.reelLine(x, r.state.player.position, sp.role || null);
+          var l = Dopa.view.reelLine(x, r.state.player.position, sp.role || null, sp.stage || null);
           longest = Math.max(longest, Array.from(l.metric).length + Array.from(l.value + l.mark).length);
         });
         return longest * 10 + (status === 'continue' ? 5 : status === 'enter' ? 3 : 0);
@@ -1346,6 +1348,27 @@
     extra.fxFreeze = 'zone';
     return extra;
   });
+
+  // M10（T-1004）：段階ごとの物差しの見本。数を数える指標（物差しの表のある能力）のリールに大以上がある、その段階のスピンの直後
+  function stageStats(stage, position, play) {
+    return function (params) {
+      var big = outcomeIndex(cfg().slot.doubleOrBetterFrom);
+      return findScene(params, {
+        position: position,
+        play: play,
+        match: function (prev, r, a) {
+          var sp = spinOf(r);
+          var table = sp && cfg().slot.reelStats.byStage[sp.stage];
+          return a.type === 'spin' && sp.stage.indexOf(stage) === 0 && r.state.phase === 'spin' && ui.screenFor(r.state, r.events) === 'play' &&
+            sp.reels.some(function (x) { return table[x.stat] && outcomeIndex(x.outcome) >= big; });
+        },
+      });
+    };
+  }
+  // 小学の年（小学の物差し）
+  ui.registerPreset('play', 'kids-stats', stageStats('elementary', 'first'));
+  // 社会人の年（社会人の物差し。高卒・大卒で同じ表）
+  ui.registerPreset('play', 'work-stats', stageStats('work', 'first', { policy: 'smart', mode: 'normal', forcedSchools: { workHigh: 'elite', workUniv: 'elite' } }));
 
   // 社会人（学年の表示が長い）。2年目以降
   ui.registerPreset('play', 'works', function (params) {

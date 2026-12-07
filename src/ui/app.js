@@ -174,7 +174,28 @@
     if (seed === null || seed === undefined) seed = Math.floor(Math.random() * 4294967296);
     var r = globalThis.Dopa.engine.newGame({ seed: seed, now: Date.now() });
     ui.game = { state: r.state, events: r.events };
+    ui.lastRun = null;
     return ui.proceed();
+  };
+
+  // ---- 前回と同じ設定で始める（M10、T-1004。docs/api.md 13節） ----
+  // モード選択の state から chooseMode・createPlayer を送った { state, events }（抽選は seed しだいで毎回新しい）。例外はそのまま投げる
+  ui.lastGame = function (state, setup) {
+    var step = globalThis.Dopa.engine.step;
+    var r = step(step(state, { type: 'chooseMode', mode: setup.mode }).state, { type: 'createPlayer', name: setup.name, position: setup.position });
+    return { state: r.state, events: r.events };
+  };
+  // タイトルの「前回と同じ設定で」。抽選の結果を演出ありで出す。途中で例外ならふつうのモード選択から。
+  // ui.lastRun はチームメイト選択で前回のチームメイトを選んだ形にする印（1年目が始まるか、ふつうに始めると消える）
+  ui.startWithLast = function (setup) {
+    ui.startNewGame(ui.nextStartSeed());
+    try {
+      ui.game = ui.lastGame(ui.game.state, setup);
+    } catch (e) {
+      return ui.proceed();
+    }
+    ui.lastRun = { setup: setup };
+    return ui.show('create');
   };
 
   // 行動をエンジンに渡し、結果の局面の画面へ進む。opts.stay を付けると、その画面で結果を見せる

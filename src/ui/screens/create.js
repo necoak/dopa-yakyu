@@ -7,6 +7,7 @@
 // 左上の「‹」（M8、D-070・D-071）：入力 → モード選択、抽選の結果 → 入力は step(state, { type: 'back' })（pending.canBack のときだけ）。
 // 結果から戻ったときは入力欄に前の名前と守備位置を入れておく。演出中（ui.screenBusy）は戻らない。
 // チームメイト選択から戻ったとき（ctx.still）は、抽選の結果を演出なしの止まった形で出す（演出と音をくり返さない）。
+// M10（T-1004）：名前の欄の横の「おまかせ」は Dopa.engine.randomName の名前を入力欄に入れるだけ（step は呼ばない）。
 (function () {
   'use strict';
   var Dopa = globalThis.Dopa;
@@ -37,8 +38,18 @@
     return ui.head(title, sub, canBack(ctx) ? { back: onBack } : null);
   }
 
+  // M10（T-1004）：おまかせの名前の seed。確認用の URL・見本・自己テストでは N（?seed、なければ1）+ この画面で押した回数、
+  // ふつうは乱数の種（規則ではない）。ゲームの state の乱数には触れない
+  var omakaseCount = 0;
+  ui.nameSeed = function () {
+    if (ui.usesBrowserStorage(location.search)) return Math.floor(Math.random() * 4294967296);
+    var n = ui.params && ui.params.seed !== null && ui.params.seed !== undefined ? ui.params.seed : 1;
+    return n + omakaseCount++;
+  };
+
   function renderForm(root, ctx) {
     var pending = ctx.state.pending;
+    omakaseCount = 0;
     var max = pending.nameMaxLength;
     var chosen = null; // 守備位置
     var kind = null; // 投手か野手か
@@ -74,6 +85,16 @@
         }
       },
     });
+    // おまかせ：randomName の名前を入力欄に入れるだけ（step は呼ばない。入れたあとに書き直せる）
+    var omakase = el('button', {
+      class: 'btn btn--small create__omakase',
+      type: 'button',
+      'data-action': 'omakase',
+      onclick: function () {
+        nameInput.value = Dopa.engine.randomName(ui.nameSeed(), nameInput.value);
+        update();
+      },
+    }, [ui.icon('dice'), el('span', { text: 'おまかせ' })]);
     var count = el('span', { class: 'field__count', 'aria-hidden': 'true' });
     var help = el('p', { class: 'field__help', id: 'create-name-help', 'aria-live': 'polite' });
 
@@ -163,6 +184,8 @@
       kind = kindOf(chosen);
     }
     update();
+    // 見本（create:omakase）：描いたあと本物の「おまかせ」を押した形
+    if (ctx.omakase) omakase.click();
 
     root.appendChild(
       el('section', { class: 'screen create' }, [
@@ -173,7 +196,7 @@
         el('div', { class: 'body create__body scroll' }, [
           el('div', { class: 'field' }, [
             el('div', { class: 'field__row' }, [el('label', { class: 'field__label', for: 'create-name', text: '名前' }), count]),
-            nameInput,
+            el('div', { class: 'create__name-row' }, [nameInput, omakase]),
             help,
           ]),
           el('div', { class: 'field' }, [
@@ -317,6 +340,19 @@
   ui.registerPreset('create', 'back-result', function (params) {
     var state = ui.game.state;
     createWith(state, ui.autoName(), positionFor(state, params.seed));
+    return { still: true };
+  });
+
+  // M10（T-1004）：「おまかせ」を押して名前が入った入力
+  ui.registerPreset('create', 'omakase', function () {
+    return { omakase: true };
+  });
+
+  // M10（T-1004）：タイトルの「前回と同じ設定で」から進んだ抽選の結果（演出のあとの止まった形）
+  ui.registerPreset('create', 'last', function (params) {
+    var setup = ui.lastPreset(params);
+    ui.game = ui.lastGame(Dopa.engine.newGame({ seed: params.seed || 1, now: 0 }).state, setup);
+    ui.lastRun = { setup: setup };
     return { still: true };
   });
 
