@@ -190,12 +190,14 @@ test('schools：4種類を固定した SimReport。高校入学時の総合は4�
 
 test('参照モード：特殊能力を一切持たない（最初から・本塁打・ひらめき・継承）', () => {
   const mate = makeSaved(C, { abilities: ['talent:power', 'practiceDemon', 'bigStage', 'talent:speed'], position: 'first', route: 'high', drafted: true });
+  // M8（D-067）：同じ選手は1枠だけなので、id の違う2人にする
+  const mate2 = Object.assign({}, mate, { id: 'psaved002' });
   let plays = 0;
   for (let seed = 1; seed <= 60; seed++) {
     const mode = ['normal', 'easy', 'veryEasy'][seed % 3];
     let { state } = Dopa.engine.newGame({ seed }, R);
     for (let i = 0; state.phase !== 'result'; i++) {
-      const r = Dopa.engine.step(state, SIM.autoAction(state, { mode, teammates: [mate, mate] }, R), R);
+      const r = Dopa.engine.step(state, SIM.autoAction(state, { mode, teammates: [mate, mate2] }, R), R);
       for (const e of r.events) {
         assert.notEqual(e.type, 'abilityGained', 'seed ' + seed);
         assert.notEqual(e.type, 'abilityLost');
@@ -254,7 +256,9 @@ test('参照モード：新設の公式戦を段階の年数で切り詰めな�
 });
 
 test('参照モード：D-009・D-015・D-016 の値と、全機能より指名率が下がること', () => {
-  assert.equal(R.schools.types.elite.growthBench, 0.5);
+  // M9：参照モードはベンチ入りがなく（benchOffset null）、レギュラーでない年はベンチ外の倍率（強豪0.5）を使う
+  assert.equal(R.schools.types.elite.growthOut, 0.5);
+  assert.equal(R.schools.benchOffset, null);
   assert.equal(R.teammates.tournament.normalize, 'renormalize');
   assert.equal(R.scout.noTournamentAddsSchoolScout, false);
   assert.equal(R.schools.clampTournamentFromYear, false);

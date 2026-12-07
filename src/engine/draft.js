@@ -19,8 +19,17 @@
 //   （参照シミュレーションの stage() が返す tb をその直後のドラフトに使うのと同じ）。
 //   大会の実績は core.tournament.stageScout、学校の補正は core.tournament.schoolScout（D-016 の扱いもそちら）
 //
+// 社会人の年数とドラフト（M9、D-075・D-078）：
+//   ドラフトのある学年は timeline.stages[段階].draftYears（高卒社会人は 3・4・5 年目）。年齢は
+//   draft.ages[種類] + (学年 − draftYears[0])（ageAt）。年齢ごとのライン draft.linesByAge、伸びしろ補正
+//   teammates.potentialAdjustByAge（ない年齢は lines・potentialAdjust の種類の値）
+//
+// 戦力外（M9、D-076。releaseCheck）：
+//   基準 = draft.release.thresholds[段階][学年 − 1] + draft.release.modeShift[モード]（配列にない学年は判定しない）。
+//   総合（小数のまま）が基準未満なら戦力外（基準ちょうどは残留）。乱数は使わない
+//
 // 指名（decide）：
-//   ライン = draft.lines[種類] + modes[モード].draftLineShift
+//   ライン = draft.lines[種類]（M9：その年齢の draft.linesByAge があればそれ）+ modes[モード].draftLineShift
 //   確率 = 1 / (1 + exp(−(スカウト評価 − ライン) / draft.logisticScale))
 //   乱数1つ（float）が確率より小さければ指名。指名なら順位を「スカウト評価 − ライン」で決める（D-002・D-055）
 //   乱数を引く順番：指名の判定（必ず1つ）だけ（M6：球団の抽選はない。D-057）
@@ -83,16 +92,17 @@
   }
 
   // スカウト評価の内訳（docs/api.md 9節 ScoutBreakdown）。
-  // input：{ stats, abilities, bestTier, schoolType }
+  // input：{ stats, abilities, bestTier, schoolType, years }
   //   stats・abilities は選手のいまの能力と特殊能力、bestTier と schoolType はドラフトのある段階（いまの段階）の
-  //   最高成績（-1〜4。-1 は一度も出ていない）と学校の種類
+  //   最高成績（-1〜4。-1 は一度も出ていない）と学校の種類。years（M9）はその段階の YearRecord の配列
+  //   （大会の実績を大会ごとのスカウト点〔ベンチ入りは半分〕の最大で出す。省くと bestTier をレギュラーとして計算）
   function scoutBreakdown(input, config) {
     const C = cfg(config);
     const S = C.scout;
     const average = overall(input.stats);
     const top2 = topAverage(input.stats, S.topCount);
     const base = average * S.averageWeight + top2 * S.topWeight;
-    const place = { bestTier: input.bestTier, schoolType: input.schoolType };
+    const place = { bestTier: input.bestTier, schoolType: input.schoolType, years: input.years };
     const tournament = core.tournament.stageScout(place, C);
     const school = core.tournament.schoolScout(place, C);
     const abilities = core.abilities.scoutBonus(input.abilities, C);
@@ -108,15 +118,102 @@
     if (!career || !career.stages || career.stages.length === 0) throw new Error('段階の記録がまだありません');
     const record = career.stages[career.stages.length - 1];
     return scoutBreakdown(
-      { stats: state.player.stats, abilities: state.player.abilities, bestTier: record.bestTier, schoolType: record.school.type },
+      { stats: state.player.stats, abilities: state.player.abilities, bestTier: record.bestTier, schoolType: record.school.type, years: record.years },
       config
     );
   }
 
-  // 指名ライン（モードの補正を足したあと）
-  function line(kind, mode, config) {
+  // 注目度（docs/api.md 9節 scoutOutlook。M9 の追加、T-918。企画書 テストプレイの反映 U9・U2、D-081・D-082 (2)）。
+  // 次に受けるドラフトについて、いまの scoutBreakdown(state).total でそのドラフトを受けたときの指名の確率の目安と、
+  // config.scout.outlook の段（上から順に、確率が minChance 以上の最初の行）。高校の間は大学進学の目安も出す。
+  // - phase: 'draft' は pending のドラフト（kind・year・age）
+  // - それ以外は、いまの段階（career.stage）の draftYears のうち、いまの学年以上でまだ受けていない（StageRecord.drafts に
+  //   その学年がない）最も近い学年。年齢は ageAt
+  // - null：phase: 'result'、段階がまだない、いまの段階にドラフトがない（小学・中学）、その段階に残りのドラフトがない
+  // 乱数は引かない。state は変えない
+  function scoutOutlook(state, config) {
     const C = cfg(config);
-    return C.draft.lines[kindOf(kind, C)] + modeOf(mode, C).draftLineShift;
+    if (!state || state.phase === 'result' || !state.player || !state.career) return null;
+    const career = state.career;
+    const stages = career.stages;
+    if (!stages || stages.length === 0) return null;
+    const stage = career.stage;
+    const st = C.timeline.stages[stage];
+    if (!st || !st.draft) return null;
+    let kind = st.draft;
+    let year;
+    let age;
+    const p = state.pending;
+    if (state.phase === 'draft' && p && p.type === 'draft') {
+      kind = p.kind;
+      year = p.year;
+      age = p.age === undefined ? ageAt(stage, year, C) : p.age;
+    } else {
+      const record = stages[stages.length - 1];
+      const taken = (record.drafts || []).map((d) => d.year);
+      if (record.draft && !taken.includes(record.draft.year)) taken.push(record.draft.year);
+      year = null;
+      for (const y of st.draftYears) {
+        if (y >= career.year && !taken.includes(y)) {
+          year = y;
+          break;
+        }
+      }
+      if (year === null) return null;
+      age = ageAt(stage, year, C);
+    }
+    const total = scoutBreakdownOfState(state, C).total;
+    const p0 = chance(total, kind, state.mode, age, C);
+    const levels = C.scout.outlook;
+    let row = levels[levels.length - 1];
+    for (const l of levels) {
+      if (p0 >= l.minChance) {
+        row = l;
+        break;
+      }
+    }
+    let university = null;
+    if (C.draft.routeByOverall[kind]) {
+      const ov = overall(state.player.stats);
+      const threshold = C.draft.universityThreshold;
+      university = { threshold, overall: ov, reached: ov >= threshold };
+    }
+    return { stage, draftKind: kind, year, age, chance: p0, level: row.id, label: row.label, university };
+  }
+
+  // 省ける引数（年齢など）の位置に config が来たら（M8 までの呼び方 f(..., config)）、config として読む
+  function splitOpt(v, config) {
+    if (v !== null && typeof v === 'object') return { v: null, C: cfg(v) };
+    return { v: v === undefined ? null : v, C: cfg(config) };
+  }
+
+  // 種類 kind のドラフトがある段階（timeline.stages の draft が kind の段階）
+  function stageOfKind(kind, C) {
+    for (const k of Object.keys(C.timeline.stages)) if (C.timeline.stages[k].draft === kind) return k;
+    throw new Error('ドラフトのある段階がない種類です: ' + kind);
+  }
+
+  // その段階の学年 year の年齢（M9）：draft.ages[段階のドラフトの種類] + (学年 − draftYears[0])。
+  // ドラフトのない段階は null
+  function ageAt(stage, year, config) {
+    const C = cfg(config);
+    const st = C.timeline.stages[stage];
+    if (!st) throw new Error('知らない段階です: ' + stage);
+    if (!st.draft || st.draftYears.length === 0) return null;
+    return C.draft.ages[st.draft] + (year - st.draftYears[0]);
+  }
+
+  // 指名ライン（モードの補正を足す前）。age（M9）の draft.linesByAge[種類][年齢] があればそれ、なければ draft.lines[種類]
+  function baseLine(kind, age, C) {
+    const byAge = C.draft.linesByAge[kindOf(kind, C)];
+    if (age !== null && byAge && typeof byAge[age] === 'number') return byAge[age];
+    return C.draft.lines[kind];
+  }
+
+  // 指名ライン（モードの補正を足したあと）。line(kind, mode, age?, config?)。age を省く・null なら最初のドラフトのライン
+  function line(kind, mode, age, config) {
+    const o = splitOpt(age, config);
+    return baseLine(kind, o.v, o.C) + modeOf(mode, o.C).draftLineShift;
   }
 
   // 「スカウト評価 − ライン」から指名される確率
@@ -124,10 +221,11 @@
     return 1 / (1 + Math.exp(-margin / cfg(config).draft.logisticScale));
   }
 
-  // 指名される確率（docs/api.md 9節 draftChance）
-  function chance(scoutTotal, kind, mode, config) {
-    const C = cfg(config);
-    return chanceOfMargin(scoutTotal - line(kind, mode, C), C);
+  // 指名される確率（docs/api.md 9節 draftChance）。chance(scoutTotal, kind, mode, age?, config?)。
+  // M9：age（そのドラフトの年齢。pending.age）で年齢ごとのラインを使う。省く・null なら draft.lines[kind]
+  function chance(scoutTotal, kind, mode, age, config) {
+    const o = splitOpt(age, config);
+    return chanceOfMargin(scoutTotal - line(kind, mode, o.v, o.C), o.C);
   }
 
   // 指名順位（D-002・D-055）。margin = スカウト評価 − ライン。戻り値 1〜6（minMargin が null の行は「それ未満すべて」）
@@ -160,17 +258,54 @@
     return { next: next === undefined ? null : next, threshold: null };
   }
 
-  // 伸びしろ補正（docs/api.md 11節 potentialAdjust）。route は入団したドラフトの種類
+  // 伸びしろ補正（docs/api.md 11節 potentialAdjust）。route は入団したドラフトの種類。potentialAdjust(route, mode, age?, config?)
+  // M9：age（入団したときの年齢）の teammates.potentialAdjustByAge[種類][年齢] があればそれ（高卒社会人の22歳 +2、23歳 +1）。
   // teammates.potentialAdjustModes にないモード（接待・超接待）は 0（D-024）。D-053：指名されなかった選手は
   // 保存しないので、指名漏れの補正はない
-  function potentialAdjust(route, mode, config) {
-    const C = cfg(config);
+  function potentialAdjust(route, mode, age, config) {
+    const o = splitOpt(age, config);
+    const C = o.C;
     const T = C.teammates;
     modeOf(mode, C);
-    const v = T.potentialAdjust[kindOf(route, C)];
+    let v = T.potentialAdjust[kindOf(route, C)];
+    const byAge = T.potentialAdjustByAge[route];
+    if (o.v !== null && byAge && typeof byAge[o.v] === 'number') v = byAge[o.v];
     if (typeof v !== 'number') throw new Error('伸びしろ補正がないルートです: ' + route);
     if (!T.potentialAdjustModes.includes(mode)) return 0;
     return v;
+  }
+
+  // 戦力外の基準（docs/api.md 9節 releaseThreshold。M9、D-076）。releaseThreshold(stage, year, mode?, config?)。
+  // draft.release.thresholds[stage][year − 1] に、mode があれば draft.release.modeShift[mode] を足した値。
+  // 判定しない段階・学年は null
+  function releaseThreshold(stage, year, mode, config) {
+    const o = splitOpt(mode, config);
+    const C = o.C;
+    const R = C.draft.release;
+    const list = Object.prototype.hasOwnProperty.call(R.thresholds, stage) ? R.thresholds[stage] : null;
+    if (!list || !Number.isInteger(year) || year < 1) return null;
+    const base = list[year - 1];
+    if (typeof base !== 'number') return null;
+    if (o.v === null) return base;
+    modeOf(o.v, C);
+    const shift = R.modeShift[o.v];
+    return base + (typeof shift === 'number' ? shift : 0);
+  }
+
+  // その年の終わりの戦力外の判定（M9、D-076）。input：{ stage, year, overall, mode }。
+  // 戻り値 ReleaseCheck（docs/api.md 4節。type なし）か、判定しない学年なら null。乱数は使わない
+  function releaseCheck(input, config) {
+    const C = cfg(config);
+    const threshold = releaseThreshold(input.stage, input.year, input.mode, C);
+    if (threshold === null) return null;
+    return {
+      stage: input.stage,
+      year: input.year,
+      age: ageAt(input.stage, input.year, C),
+      overall: input.overall,
+      threshold,
+      released: input.overall < threshold,
+    };
   }
 
   // ルートの表示名（docs/api.md 10節 routeLabel）。drafted が false なら引退
@@ -187,11 +322,13 @@
   //   kind,        // ドラフトの種類（high / university / workHigh / workUniv）
   //   mode,
   //   player,      // Player（stats、abilities を使う。節目の抽選のあとの状態。D-026）
-  //   record,      // ドラフトのある段階の StageRecord（bestTier、school.type を使う）
+  //   record,      // ドラフトのある段階の StageRecord（bestTier、school.type、years を使う）
+  //   year,        // M9：その段階の何年目の終わりのドラフトか（省くと draftYears の最初。高校・大学・大卒社会人は1つだけ）
+  //   age,         // M9：年齢（省くと ageAt(段階, year)）
   // }
   // 戻り値 {
   //   result,      // DraftResult（4節。decision は null）
-  //   record,      // draft を入れた新しい StageRecord（入力は変えない）
+  //   record,      // draft を入れ、drafts の末尾に足した新しい StageRecord（入力は変えない）
   //   events,      // [draft]
   //   rng,
   // }
@@ -199,16 +336,21 @@
     const C = cfg(config);
     const kind = kindOf(input.kind, C);
     const mode = input.mode;
+    const stage = stageOfKind(kind, C);
+    const draftYears = C.timeline.stages[stage].draftYears;
+    const year = input.year === undefined || input.year === null ? draftYears[0] : input.year;
+    const age = input.age === undefined || input.age === null ? ageAt(stage, year, C) : input.age;
     const scout = scoutBreakdown(
       {
         stats: input.player.stats,
         abilities: input.player.abilities,
         bestTier: input.record.bestTier,
         schoolType: input.record.school.type,
+        years: input.record.years,
       },
       C
     );
-    const l = line(kind, mode, C);
+    const l = line(kind, mode, age, C);
     const margin = scout.total - l;
     const p = chanceOfMargin(margin, C);
 
@@ -216,9 +358,10 @@
     const drafted = r.float() < p;
     const rank = drafted ? rankFor(margin, C) : null;
 
-    const result = { kind, age: C.draft.ages[kind], scout, line: l, chance: p, drafted, rank, decision: null };
+    const result = { kind, year, age, scout, line: l, chance: p, drafted, rank, decision: null };
     const events = [Object.assign({ type: 'draft' }, cloneResult(result))];
-    const record = Object.assign({}, input.record, { draft: cloneResult(result) });
+    const drafts = (input.record.drafts || []).map(cloneResult).concat([cloneResult(result)]);
+    const record = Object.assign({}, input.record, { draft: cloneResult(result), drafts });
     return { result, record, events, rng: r.state() };
   }
 
@@ -262,7 +405,7 @@
   }
 
   // draftChoice の pending（docs/api.md 6節）。result は DraftResult、overallValue はドラフトのときの総合、
-  // mode はモード（joinGrowth のため）
+  // mode はモード（joinGrowth のため）。高校・大学のドラフトのあと（nextYear・release は null）
   function choicePending(result, overallValue, mode, config) {
     const C = cfg(config);
     const route = nextRoute(result.kind, overallValue, C);
@@ -273,10 +416,32 @@
       rank: result.drafted ? result.rank : null,
       options: choiceOptions(result.drafted, C),
       nextRoute: route.next,
+      nextYear: null,
+      release: null,
       overall: overallValue,
       threshold: route.threshold,
       joinBonus: result.drafted ? joinBonusAmount(result.rank, C) : null,
       joinGrowth: result.drafted ? joinGrowth(result.rank, mode, C) : null,
+    };
+  }
+
+  // 高卒社会人の3・4年目の指名漏れで残ったときの draftChoice の pending（M9、D-075・D-078）。
+  // options は ['retire', 'continue']、nextRoute は null（段階は変わらない）、nextYear は次の学年、release はその年の判定
+  function continuePending(result, overallValue, release, config) {
+    const C = cfg(config);
+    return {
+      type: 'decideDraft',
+      kind: result.kind,
+      drafted: false,
+      rank: null,
+      options: choiceOptions(false, C),
+      nextRoute: null,
+      nextYear: result.year + 1,
+      release: release ? Object.assign({}, release) : null,
+      overall: overallValue,
+      threshold: null,
+      joinBonus: null,
+      joinGrowth: null,
     };
   }
 
@@ -320,6 +485,8 @@
     topAverage,
     scoutBreakdown,
     scoutBreakdownOfState,
+    scoutOutlook,
+    ageAt,
     line,
     chanceOfMargin,
     chance,
@@ -327,6 +494,8 @@
     ranks,
     nextRoute,
     potentialAdjust,
+    releaseThreshold,
+    releaseCheck,
     routeLabel,
     decide,
     hasChoice,
@@ -335,6 +504,7 @@
     joinBonusAmount,
     joinGrowth,
     choicePending,
+    continuePending,
     applyJoinBonus,
   };
 })(globalThis.Dopa);

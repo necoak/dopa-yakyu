@@ -20,6 +20,8 @@ const plain = (v) => (v === undefined ? v : json(v));
 const deq = (a, b, msg) => assert.deepEqual(plain(a), plain(b), msg);
 
 const saved = (over) => makeSaved(C, over);
+// チームメイトの相性を決める自分（M8：join は自分の選手を受け取る）
+const SELF = { kind: 'batter', position: 'short' };
 const SAVED_KEYS = [
   'v', 'id', 'name', 'kind', 'position', 'pitcherStyle', 'createdAt', 'stats', 'overall', 'abilities', 'growthType', 'genius',
   'career', 'mode', 'route', 'drafted', 'draftRank', 'draftAge', 'potentialAdjust', 'teammates',
@@ -115,15 +117,19 @@ test('toSavedPlayer：経歴は小学から最後の段階まで。tiers はそ�
     school: { type: 'kids', name: 'みどり台キッズ' },
     regularYear: null,
     tiers: [null, null, null, null, null, 1],
+    roles: [null, null, null, null, null, null], // M9：年の記録に立場がない（M8 の形の state）ので null
     bestTier: 1,
     draft: null,
+    drafts: [], // M9：ドラフトのない段階は []
   });
   deq(p.career[1].tiers, [null, 0, 2]);
   assert.equal(p.career[1].regularYear, 2);
   // ドラフトがあった段階だけ draft。scout は合計（小数第2位）
-  deq(p.career[2].draft, { kind: 'high', scout: 57.46, line: C.draft.lines.high, drafted: false, rank: null, decision: 'continue' });
-  deq(p.career[3].draft, { kind: 'university', scout: 57.46, line: C.draft.lines.university, drafted: false, rank: null, decision: 'continue' });
-  deq(p.career[4].draft, { kind: 'workUniv', scout: 57.46, line: C.draft.lines.workUniv, drafted: true, rank: 3, decision: 'join' });
+  // M9：draft に age（と year）。drafts は記録に drafts がなければ [draft]
+  deq(p.career[2].draft, { kind: 'high', age: 18, scout: 57.46, line: C.draft.lines.high, drafted: false, rank: null, decision: 'continue' });
+  deq(p.career[3].draft, { kind: 'university', age: 22, scout: 57.46, line: C.draft.lines.university, drafted: false, rank: null, decision: 'continue' });
+  deq(p.career[4].draft, { kind: 'workUniv', age: 24, scout: 57.46, line: C.draft.lines.workUniv, drafted: true, rank: 3, decision: 'join' });
+  deq(p.career[4].drafts, [p.career[4].draft]);
   assert.equal(p.career[4].bestTier, -1);
   assert.equal(p.route, 'workUniv');
   assert.equal(p.draftAge, C.draft.ages.workUniv);
@@ -160,7 +166,7 @@ test('D-053：引退した選手（社会人で指名漏れ・やめる）は保
 test('toSavedPlayer：連れていったチームメイトと、受け継いだ特殊能力', () => {
   const a = makeSaved(C, { id: 'pa', name: '先輩A', abilities: ['bigStage'], overall: 72, potentialAdjust: 8 });
   const b = makeSaved(C, { id: 'pb', name: '先輩B', abilities: ['zoneBody'], overall: 55, potentialAdjust: 3 });
-  const { teammates } = T.join([a, b]);
+  const { teammates } = T.join([a, b], SELF);
   const cfg = Dopa.createConfig({ teammates: { inherit: { baseProb: 1 } } });
   const state = makeResultState(C, { abilities: [] });
   const inh = T.rollInherit({ player: state.player, teammates, stage: 'high', year: 3 }, R.create(1), cfg);
@@ -248,7 +254,14 @@ test('parse：形の正しくない選手は捨て、読める分だけを返す
   assert.equal(r.error, null);
   assert.equal(r.dropped, bad.length);
   deq(r.store.players.map((p) => p.id), ['pg1', 'pg2']);
-  deq(r.store.players[0], good1);
+  // M8 の形の選手（roles・drafts なし）は、parse で項目を足さずにそのまま読む（M9、PO の決定 2026-12-06）。
+  // 読む側は careerRoles（null）・careerDrafts（[draft] か []）で解釈する
+  deq(r.store.players[0], json(good1));
+  for (const e of r.store.players[0].career) {
+    assert.ok(!('roles' in e) && !('drafts' in e));
+    assert.equal(S.careerRoles(e), null);
+    deq(S.careerDrafts(e), e.draft ? [e.draft] : []);
+  }
 });
 
 test('parse：同じ id の2人目以降は捨てる。知らない特殊能力の識別子は捨てて選手は残す。余計な項目は落とす', () => {
@@ -373,7 +386,7 @@ test('M6 の形：drafted は true、draftRank は1〜6、経歴の draft.decisi
   for (const p of bad) {
     assert.equal(S.isValidPlayer(p), false, JSON.stringify(p.career[1].draft) + ' ' + p.draftRank + ' ' + p.drafted);
     assert.throws(() => S.addPlayer(S.emptyStore(), p), (e) => e.code === 'BAD_PLAYER');
-    assert.throws(() => T.join([p]), (e) => e.code === 'BAD_ACTION', 'チームメイトにできない');
+    assert.throws(() => T.join([p], SELF), (e) => e.code === 'BAD_ACTION', 'チームメイトにできない');
   }
   // 球団（team）は読まない（余計な項目として落とす）
   const t = Object.assign(saved({ id: 'pteam' }), { team: 'どこか' });
@@ -408,7 +421,7 @@ test('古い保存データ（M5 までの形）：parse は読み替える。�
   // 読み替えた選手は M6 の形なので、addPlayer とチームメイトにそのまま使える。往復しても変わらない
   for (const p of r.store.players) {
     assert.ok(S.isValidPlayer(p));
-    assert.equal(T.join([p]).teammates.length, 1);
+    assert.equal(T.join([p], SELF).teammates.length, 1);
   }
   deq(S.parse(S.serialize(r.store)).store, r.store);
   // addPlayer は読み替えない（古い形は BAD_PLAYER）

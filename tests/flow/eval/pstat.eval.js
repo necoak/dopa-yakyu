@@ -33,7 +33,7 @@
   const visible = (n) => n.getClientRects().length > 0 && getComputedStyle(n).visibility !== 'hidden';
 
   async function oneSpin(tag, mode) {
-    const board = $('.play__board[data-action="spin"]', app());
+    const board = $('.play__spin[data-action="spin"]', app());
     if (!board) return false;
     const stBefore = JSON.parse(JSON.stringify(ui.game.state.player.stats));
     board.click();
@@ -130,11 +130,11 @@
           const mode = modes[(g + spinsHere) % modes.length];
           if (spinsHere < 6 + g % 3) {
             if (await oneSpin('g' + g + 's' + spinsHere, mode)) { spinsHere++; clicks++; if (mode === 'poll' || mode === 'skip') continue; }
-          } else if ($('.play__board[data-action="spin"]', app())) {
-            $('.play__board[data-action="spin"]', app()).click(); ui.playFx.skip(); clicks++; continue;
+          } else if ($('.play__spin[data-action="spin"]', app())) {
+            $('.play__spin[data-action="spin"]', app()).click(); ui.playFx.skip(); clicks++; continue;
           }
           if (ui.playFx.running()) ui.playFx.skip();
-          if (!$('.play__board[data-action="spin"]', app())) {
+          if (!$('.play__spin[data-action="spin"]', app())) {
             const prim = $('[data-primary]', app());
             if (prim && !prim.disabled) { prim.click(); clicks++; }
           }

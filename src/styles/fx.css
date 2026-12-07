@@ -5,11 +5,11 @@
 /* ---- 回っている（溜めを含む）リール：役の色と光を消し、絵柄・役名・伸び・印を隠す ---- */
 .reel[data-fx="spin"],
 .reel[data-fx="hold"] {
-  --oc-ink: #e6ecfa;
-  border-color: rgba(255, 255, 255, 0.14);
-  background: linear-gradient(180deg, #0d1a33 0%, #22396a 50%, #0d1a33 100%);
-  color: #e6ecfa;
-  box-shadow: inset 0 -4px 0 rgba(0, 0, 0, 0.25);
+  --oc-ink: #2a3a58;
+  border-color: rgba(20, 50, 90, 0.2);
+  background: linear-gradient(180deg, #c6d9ee 0%, #f6f9fd 50%, #c6d9ee 100%);
+  color: #2a3a58;
+  box-shadow: inset 0 -4px 0 rgba(20, 50, 90, 0.14);
 }
 
 .reel[data-fx="spin"]::before,
@@ -34,7 +34,7 @@
   z-index: 2;
   padding: 0 6px;
   border-radius: 999px;
-  background: rgba(5, 12, 28, 0.78);
+  background: rgba(20, 35, 61, 0.86);
   color: #fff;
   opacity: 1;
 }
@@ -67,7 +67,7 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  color: #c9d6f2;
+  color: #4f6283;
   opacity: 0.85;
 }
 
@@ -85,12 +85,12 @@
 
 /* ---- 溜め：そのリールだけ光って回りが遅くなり、止まったリールは少し暗くなる ---- */
 .reel[data-fx="hold"] {
-  --fx-hold-c: #ff5a6e;
+  --fx-hold-c: #f0384f;
   border-color: var(--fx-hold-c);
   animation: fx-hold 0.36s ease-in-out infinite alternate;
 }
 
-.reel[data-fx="hold"][data-fx-level="2"] { --fx-hold-c: #ffcf3f; }
+.reel[data-fx="hold"][data-fx-level="2"] { --fx-hold-c: #ffb300; }
 .reel[data-fx="hold"][data-fx-level="3"] { --fx-hold-c: #ff4f9a; }
 
 .reel[data-fx="hold"] .reel__strip {
@@ -98,12 +98,12 @@
 }
 
 @keyframes fx-hold {
-  from { box-shadow: inset 0 -4px 0 rgba(0, 0, 0, 0.25), 0 0 0 1px var(--fx-hold-c), 0 0 6px var(--fx-hold-c); }
-  to { box-shadow: inset 0 -4px 0 rgba(0, 0, 0, 0.25), 0 0 0 3px var(--fx-hold-c), 0 0 20px var(--fx-hold-c); }
+  from { box-shadow: inset 0 -4px 0 rgba(20, 50, 90, 0.14), 0 0 0 1px var(--fx-hold-c), 0 0 6px var(--fx-hold-c); }
+  to { box-shadow: inset 0 -4px 0 rgba(20, 50, 90, 0.14), 0 0 0 3px var(--fx-hold-c), 0 0 20px var(--fx-hold-c); }
 }
 
 .play[data-fx-hold] .reel[data-fx="land"] {
-  filter: brightness(0.62) saturate(0.7);
+  filter: brightness(0.78) saturate(0.55);
   transition: filter 0.2s;
 }
 
@@ -142,11 +142,12 @@
 }
 
 /* ---- 演出中の台と、結果を先に明かす部分 ---- */
-/* 役の色の台（本塁打以上）は止まるまで出さない（ドパゾーンの台は、スピンした年がゾーンならそのまま） */
+/* 役の色の台（超特大以上）は止まるまで出さない（ドパゾーンの台は、スピンした年がゾーンならそのまま） */
 .play[data-fx="spin"]:not([data-zone-years]):not([data-zone-fx="on"]) .play__machine,
 .play[data-fx="spin"][data-zone-fx="off"] .play__machine {
-  border-color: rgba(255, 255, 255, 0.08);
-  background: linear-gradient(180deg, #102445, #0c1c38);
+  border-color: rgba(20, 50, 90, 0.14);
+  background: linear-gradient(180deg, #ffffff, #e4eef9);
+  box-shadow: var(--c-shadow);
 }
 
 .play[data-fx="spin"] .pcap__tags,
@@ -155,6 +156,17 @@
 .play[data-fx="spin"] .pabil .chip--new,
 .play[data-fx="spin"] .play__hint {
   visibility: hidden;
+}
+
+/* スピンのボタンは押している指の下に残し、回っている間は結果も次の画面も明かさない文字にする（U3） */
+.play[data-fx="spin"] .play__spin-busy {
+  display: flex;
+}
+
+.play[data-fx="spin"] .play__spin--next {
+  background: linear-gradient(180deg, #ffd95c, #ffb300);
+  color: #2a1a00;
+  box-shadow: 0 4px 0 #c27c00;
 }
 
 /* 止まっていないリールの能力は、UP を隠して値を薄くする */
@@ -173,7 +185,7 @@
 }
 
 @keyframes fx-row {
-  from { background-color: rgba(255, 255, 255, 0.22); }
+  from { background-color: rgba(255, 194, 41, 0.45); }
 }
 
 /* 終わったら、隠していたものを出す */
@@ -200,7 +212,7 @@
     display: flex;
     align-items: center;
     justify-content: center;
-    color: #c9d6f2;
+    color: #4f6283;
     font-size: 26px;
     font-weight: 900;
   }
@@ -215,7 +227,7 @@
   }
 
   .reel[data-fx="hold"] {
-    box-shadow: inset 0 -4px 0 rgba(0, 0, 0, 0.25), 0 0 0 3px var(--fx-hold-c), 0 0 14px var(--fx-hold-c);
+    box-shadow: inset 0 -4px 0 rgba(20, 50, 90, 0.14), 0 0 0 3px var(--fx-hold-c), 0 0 14px var(--fx-hold-c);
   }
 }
 
@@ -236,9 +248,9 @@
   pointer-events: none;
   opacity: 0;
   background:
-    radial-gradient(90% 50% at 50% -5%, rgba(214, 92, 255, 0.5), transparent 70%),
-    radial-gradient(110% 55% at 50% 108%, rgba(255, 79, 200, 0.38), transparent 70%),
-    linear-gradient(180deg, #2b1052, #160a33 55%, #200b40);
+    radial-gradient(90% 50% at 50% -5%, rgba(190, 110, 255, 0.18), transparent 70%),
+    radial-gradient(110% 55% at 50% 108%, rgba(255, 110, 210, 0.1), transparent 70%),
+    linear-gradient(180deg, #ecdeff, #f6efff 55%, #fcf0f9);
   transition: opacity 0.8s ease;
 }
 
@@ -253,7 +265,7 @@
 
 /* 3年目はいちばん濃く */
 .app:has(.play[data-zone-years="3"]:not([data-zone-fx]))::before {
-  filter: saturate(1.35) brightness(1.18);
+  filter: saturate(1.6) brightness(0.97);
 }
 
 /* 突入の瞬間：背景が一度明るく弾む */
@@ -262,7 +274,7 @@
 }
 
 @keyframes zone-burst {
-  0% { filter: brightness(2.4) saturate(1.6); }
+  0% { filter: brightness(1.12) saturate(2.2); }
   100% { filter: none; }
 }
 
@@ -271,7 +283,8 @@
   visibility: hidden;
 }
 
-/* ---- ゾーンの帯（止まりきったあと台の上に短く出す。突入・継続 N年目・終了） ---- */
+/* ---- ゾーンの帯（止まりきったあと台の上に短く出す。突入・継続 N年目・終了） ----
+   M9 の U10（T-919）：台の上の端（「〇〇の結果」の行）に細い帯で出し、リールの成績（.reel__metric・.reel__value）に重ねない */
 .play__machine {
   position: relative;
 }
@@ -288,12 +301,13 @@
 .zone-banner {
   position: absolute;
   left: 50%;
-  top: 50%;
+  top: 2px;
   display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 0;
-  padding: 10px 26px 12px;
+  flex-direction: row;
+  align-items: baseline;
+  justify-content: center;
+  gap: 8px;
+  padding: 3px 18px 4px;
   border-radius: 16px;
   background: linear-gradient(135deg, rgba(123, 44, 255, 0.94), rgba(208, 77, 255, 0.94));
   box-shadow: 0 0 0 2px rgba(255, 255, 255, 0.5), 0 0 30px rgba(200, 90, 255, 0.85);
@@ -301,20 +315,21 @@
   text-align: center;
   white-space: nowrap;
   pointer-events: none;
-  transform: translate(-50%, -50%);
+  transform: translateX(-50%);
+  transform-origin: 50% 0;
   animation: zone-banner 1.2s ease-out both;
   /* 台より広くならない（狭い画面で帯が切れないように） */
   max-width: 96%;
 }
 
 .zone-banner__main {
-  font-size: 15px;
+  font-size: 13px;
   font-weight: 800;
   letter-spacing: 0.08em;
 }
 
 .zone-banner__sub {
-  font-size: 30px;
+  font-size: 20px;
   font-weight: 900;
   line-height: 1.1;
   letter-spacing: 0.06em;
@@ -322,13 +337,13 @@
 }
 
 .zone-banner[data-zone-banner="enter"] {
-  padding: 14px 30px 16px;
+  padding: 3px 20px 4px;
   animation-name: zone-banner-enter;
   animation-duration: 1.7s;
 }
 
 .zone-banner[data-zone-banner="enter"] .zone-banner__sub {
-  font-size: 40px;
+  font-size: 22px;
   color: #fff6b0;
 }
 
@@ -338,7 +353,7 @@
 }
 
 .zone-banner[data-zone-banner="end"] .zone-banner__sub {
-  font-size: 24px;
+  font-size: 18px;
   color: #d9cff2;
   text-shadow: none;
 }
@@ -348,21 +363,22 @@
 }
 
 @keyframes zone-banner {
-  0% { opacity: 0; transform: translate(-50%, -50%) scale(0.85); }
-  15% { opacity: 1; transform: translate(-50%, -50%) scale(1); }
+  0% { opacity: 0; transform: translateX(-50%) scale(0.85); }
+  15% { opacity: 1; transform: translateX(-50%) scale(1); }
   80% { opacity: 1; }
   100% { opacity: 0; }
 }
 
+/* 突入：横に大きく伸びてから落ち着く（縦には大きくしない。リールの成績に重ねない） */
 @keyframes zone-banner-enter {
-  0% { opacity: 0; transform: translate(-50%, -50%) scale(2.2) rotate(-6deg); }
-  14% { opacity: 1; transform: translate(-50%, -50%) scale(0.92) rotate(-3deg); }
-  24% { transform: translate(-50%, -50%) scale(1.05) rotate(-3deg); }
-  32%, 82% { opacity: 1; transform: translate(-50%, -50%) scale(1) rotate(-3deg); }
-  100% { opacity: 0; transform: translate(-50%, -50%) scale(1.1) rotate(-3deg); }
+  0% { opacity: 0; transform: translateX(-50%) scaleX(1.8) scaleY(0.6); }
+  14% { opacity: 1; transform: translateX(-50%) scaleX(0.94) scaleY(1.05); }
+  24% { transform: translateX(-50%) scaleX(1.04); }
+  32%, 82% { opacity: 1; transform: translateX(-50%) scale(1); }
+  100% { opacity: 0; transform: translateX(-50%) scale(1); }
 }
 
-/* ---- 画面全体の光（本塁打・満塁弾・全国優勝）。表示領域いっぱいに重ね、タップは通す ---- */
+/* ---- 画面全体の光（超特大・ドパ級・全国優勝）。表示領域いっぱいに重ね、タップは通す ---- */
 .fx-flash {
   position: fixed;
   inset: 0;
@@ -374,20 +390,20 @@
 }
 
 .fx-flash--homeRun {
-  background: radial-gradient(circle at 50% 42%, rgba(255, 252, 230, 0.95), rgba(255, 214, 80, 0.7) 40%, rgba(255, 170, 0, 0.18) 85%);
+  background: radial-gradient(circle at 50% 42%, rgba(255, 252, 230, 0.95), rgba(255, 200, 40, 0.75) 40%, rgba(255, 150, 0, 0.35) 85%);
 }
 
 .fx-flash--grandSlam,
 .fx-flash--champion {
-  background: radial-gradient(circle at 50% 42%, rgba(255, 255, 255, 1), rgba(255, 120, 210, 0.72) 38%, rgba(255, 200, 60, 0.4) 70%, rgba(120, 40, 255, 0.25));
+  background: radial-gradient(circle at 50% 42%, rgba(255, 255, 255, 1), rgba(255, 80, 190, 0.75) 38%, rgba(255, 190, 40, 0.5) 70%, rgba(120, 40, 255, 0.4));
   animation-name: fx-flash-gs;
 }
 
 .fx-flash--champion {
-  background: radial-gradient(circle at 50% 42%, rgba(255, 255, 255, 1), rgba(255, 220, 90, 0.8) 40%, rgba(255, 150, 0, 0.35) 80%);
+  background: radial-gradient(circle at 50% 42%, rgba(255, 255, 255, 1), rgba(255, 205, 50, 0.85) 40%, rgba(255, 140, 0, 0.45) 80%);
 }
 
-/* 満塁弾・優勝は光の筋が回る */
+/* ドパ級・優勝は光の筋が回る */
 .fx-flash--grandSlam::before,
 .fx-flash--champion::before {
   content: "";
@@ -474,7 +490,7 @@
   padding: 0;
   border: 1px solid var(--c-line);
   border-radius: 999px;
-  background: rgba(19, 40, 77, 0.8);
+  background: rgba(255, 255, 255, 0.85);
   color: var(--c-text);
   cursor: pointer;
 }
@@ -502,7 +518,8 @@
   .zone-banner[data-zone-banner="enter"] {
     animation-name: zone-banner-soft;
     animation-duration: 0.8s;
-    transform: translate(-50%, -50%) rotate(0deg);
+    /* T-919 の配置（台の上端、top: 2px）に合わせ、横の中央寄せだけにする */
+    transform: translateX(-50%);
   }
 
   .zone-banner[data-held] {
@@ -511,9 +528,9 @@
 }
 
 @keyframes zone-banner-soft {
-  0% { opacity: 0; transform: translate(-50%, -50%); }
-  15%, 75% { opacity: 1; transform: translate(-50%, -50%); }
-  100% { opacity: 0; transform: translate(-50%, -50%); }
+  0% { opacity: 0; transform: translateX(-50%); }
+  15%, 75% { opacity: 1; transform: translateX(-50%); }
+  100% { opacity: 0; transform: translateX(-50%); }
 }
 
 /* ==== T-404：長押しの早送り（src/ui/hold.js） ==== */
@@ -536,7 +553,7 @@
   gap: 6px;
   padding: 6px 14px;
   border-radius: 999px;
-  background: rgba(5, 12, 28, 0.82);
+  background: rgba(20, 35, 61, 0.86);
   color: #fff;
   font-size: 14px;
   font-weight: 800;
@@ -547,9 +564,15 @@
 }
 
 .hold-ff__icon {
-  color: var(--c-accent);
+  color: var(--c-gold);
 }
 
 @keyframes hold-ff-in {
   from { opacity: 0; transform: translate(-50%, 6px); }
+}
+
+/* ドパゾーン中は、明るい背景でも分かるように画面の縁を紫に光らせる（M8、D-069）。紫の層（.app::before）に付けるので、
+   出入りは層の濃さと一緒に移る（演出の間はスピンした年に合わせる） */
+.app::before {
+  box-shadow: inset 0 0 0 3px rgba(138, 53, 214, 0.55), inset 0 0 44px rgba(160, 70, 224, 0.34);
 }

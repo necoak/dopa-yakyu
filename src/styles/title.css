@@ -8,9 +8,9 @@
 
 .app[data-screen="title"] {
   background:
-    radial-gradient(120% 60% at 50% 0%, rgba(255, 207, 63, 0.18), transparent 60%),
-    radial-gradient(140% 50% at 50% 110%, rgba(47, 158, 90, 0.35), transparent 70%),
-    var(--c-bg);
+    radial-gradient(90% 40% at 50% 0%, rgba(255, 244, 200, 0.9), transparent 70%),
+    radial-gradient(160% 42% at 50% 112%, rgba(110, 190, 100, 0.3), transparent 72%),
+    linear-gradient(180deg, #bfe1fb 0%, #e3f2ff 45%, #f1f9ef 100%);
 }
 
 .title__hero {
@@ -40,7 +40,7 @@
 }
 
 .title__rays path {
-  fill: rgba(255, 220, 120, 0.2);
+  fill: rgba(255, 196, 40, 0.24);
 }
 
 .title__rays {
@@ -54,7 +54,7 @@
   top: 50%;
   width: 34%;
   transform: translate(-50%, -54%);
-  filter: drop-shadow(0 8px 14px rgba(0, 0, 0, 0.5));
+  filter: drop-shadow(0 8px 12px rgba(20, 50, 90, 0.3));
 }
 
 .title__ball svg {
@@ -74,8 +74,10 @@
   font-weight: 900;
   line-height: 1.05;
   letter-spacing: 0.06em;
-  color: var(--c-accent);
-  text-shadow: 0 4px 0 #b37400, 0 8px 24px rgba(255, 207, 63, 0.35);
+  color: #ffb800;
+  -webkit-text-stroke: 2px #8a4300;
+  paint-order: stroke fill;
+  text-shadow: 0 4px 0 #8a4300, 0 8px 18px rgba(160, 90, 0, 0.3);
   /* 右端の字間のぶん中心がずれないように */
   padding-left: 0.06em;
 }
@@ -107,6 +109,32 @@
   flex-direction: column;
   gap: var(--gap);
   width: 100%;
+}
+
+/* バージョン（「ver 0.1」。画面の下に小さく。D-061） */
+.title__version {
+  margin: -8px 0 0;
+  font-size: 12px;
+  line-height: 1.2;
+  letter-spacing: 0.06em;
+  color: var(--c-text-dim);
+}
+
+/* 「前回と同じ設定で」と中身の1行（M10） */
+.title__last {
+  flex-direction: column;
+  gap: 0;
+  padding: 6px 12px;
+}
+
+.title__last-label {
+  font-size: 16px;
+  font-weight: 800;
+}
+
+.title__last-sum {
+  font-size: 12px;
+  color: var(--c-text-dim);
 }
 
 .title__sub-menu {

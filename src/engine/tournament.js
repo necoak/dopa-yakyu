@@ -22,14 +22,17 @@
 //   2. 本番に弱い：naturalTier が0より上なら dropProb で1段下げる（乱数1つ。core.abilities.applyChoke）= tier
 //      → 大舞台の申し子（抽選前の確率）→ 本番に弱い（抽選後の段）の順。両方持っていれば、上げた確率で引いた段を下げる
 //   3. 下剋上：学校が tournament.upset.schoolType（貧乏）で、tier が0より上なら伸びを growthMult 倍
-//   4. 伸び growth = 段の伸び × 下剋上 × モードの成長の補正。全能力に core.slot.applyGain で足す
+//   4. 伸び growth = 段の伸び × 下剋上 × モードの成長の補正 × 立場の倍率（M9：ベンチ入りは tournament.bench.growthMult）。
+//      全能力に core.slot.applyGain で足す
 //      （80以上の半減、伸びしろ無限、モードの上限はスロットと共通。チームメイトの成長ボーナスはかけない）
-//   5. その段階の最高成績 bestTier = max(これまで, tier)
+//   5. その段階の最高成績 bestTier = max(これまで, tier)（立場によらない。表示用）
 //
-// 大会の実績のスカウト点（stageScout）：
-//   一度でも出たら tiers[bestTier].scout × 下剋上（貧乏校は upset.scoutMult 倍）。一度も出なければ
-//   scout.noTournamentPenalty（−3）。学校のスカウト補正（schoolScout）は別に足す。ただし一度も出ていなくて
-//   scout.noTournamentAddsSchoolScout が false（参照モード）なら 0（D-016）
+// 大会の実績のスカウト点（stageScout。M9、D-074・D-078）：
+//   その段階で出た大会ごとの「段のスカウト点 × 下剋上（貧乏校は upset.scoutMult 倍）× 立場の倍率（ベンチ入りは
+//   tournament.bench.scoutMult、レギュラーは1）」の最大（yearScout）。一度も出なければ scout.noTournamentPenalty（−3）。
+//   学校のスカウト補正（schoolScout）は別に足す。ただし一度も出ていなくて scout.noTournamentAddsSchoolScout が
+//   false（参照モード）なら 0（D-016）。段階の途中（高卒社会人の3・4年目のドラフト、scoutBreakdown）は、
+//   その時点までの記録で同じ計算をする
 (function (Dopa) {
   'use strict';
 
@@ -101,11 +104,13 @@
     return scaleDist(d, mult, C.teammates.tournament.normalize, C);
   }
 
-  // 段階ごとの架空の大会名 { localName, nationalName }（docs/api.md 6節 pending、8節 tournament）
+  // 段階ごとの架空の大会名 { format, title, localName, nationalName }（docs/api.md 6節 pending、8節 tournament）。
+  // M7（D-063・D-065）：format は 'cup' トーナメント / 'league' リーグ戦、title は大会のまとめの名前。
+  // リーグ戦の localName・nationalName は前半と後半のリーグの名前
   function names(stage, config) {
     const n = cfg(config).tournament.names[stage];
     if (!n) throw new Error('大会名がない段階です: ' + stage);
-    return { localName: n.local, nationalName: n.national };
+    return { format: n.format, title: n.title, localName: n.local, nationalName: n.national };
   }
 
   // 下剋上の学校か（貧乏校）
@@ -113,19 +118,34 @@
     return schoolType === cfg(config).tournament.upset.schoolType;
   }
 
-  // 段 tier を取った年の伸び（全能力に足す前）。戻り値 { growth, upset }
-  function growthFor(tier, schoolType, mode, config) {
+  // 立場の倍率（M9）。{ growth, scout }：ベンチ入りは tournament.bench の倍率、レギュラーは1
+  function roleMults(role, C) {
+    if (role === undefined || role === null || role === 'regular') return { growth: 1, scout: 1 };
+    if (role === 'bench') return { growth: C.tournament.bench.growthMult, scout: C.tournament.bench.scoutMult };
+    throw new Error('大会に出られない立場です: ' + role);
+  }
+
+  // 段 tier を取った年の伸び（全能力に足す前）。role は立場（省くとレギュラー）。戻り値 { growth, upset, roleMult }
+  function growthFor(tier, schoolType, mode, config, role) {
     const C = cfg(config);
     const t = tierOf(tier, C);
     const m = C.modes[mode];
     if (!m) throw new Error('知らないモードです: ' + mode);
     const upset = tier > 0 && isUpsetSchool(schoolType, C);
     const upsetMult = upset ? C.tournament.upset.growthMult : 1;
-    return { growth: t.growth * upsetMult * m.growthMult, upset };
+    const roleMult = roleMults(role, C).growth;
+    return { growth: t.growth * upsetMult * m.growthMult * roleMult, upset, roleMult };
+  }
+
+  // 1回の大会のスカウト点（M9）：段のスカウト点 × 下剋上（貧乏校は upset.scoutMult）× 立場の倍率
+  function yearScout(tier, schoolType, role, config) {
+    const C = cfg(config);
+    const mult = isUpsetSchool(schoolType, C) ? C.tournament.upset.scoutMult : 1;
+    return tierOf(tier, C).scout * mult * roleMults(role, C).scout;
   }
 
   // 大会の年に出られるか（core.school.tournamentEntry を使う）。
-  // input：{ schoolType, stage, year, regular }
+  // input：{ schoolType, stage, year, role }（role がなければ regular。M9：レギュラーとベンチ入りが出られる）
   // 戻り値 { held, ok, event }：event は出られないときの tournamentSkipped（8節）、ほかは null
   function entry(input, config) {
     const e = core.school.tournamentEntry(input, cfg(config));
@@ -141,17 +161,19 @@
   //   schoolType,      // 学校の種類
   //   teammateBonus,   // 成長ボーナスの合計（0〜0.15）。省略時 0
   //   bestTier,        // この段階のこれまでの最高成績（-1〜4）。省略時 -1
+  //   role,            // M9：'regular' | 'bench'（ベンチ入りは控えとして出る）。省略時 'regular'
   // }
-  // 出られない年（大会がない、新設で公式戦の前）に呼ぶとエラー。レギュラーかどうかは呼ぶ側が entry で確かめる
+  // 出られない年（大会がない、新設で公式戦の前）に呼ぶとエラー。立場（ベンチ外）は呼ぶ側が entry で確かめる
   // 戻り値 { player, event, bestTier, rng }：player は能力を更新した新しいオブジェクト（入力は変えない）
   // 乱数を引く順番：段（1つ）→ 本番に弱い（持っていて段が0より上のときだけ1つ）
   function play(input, rng, config) {
     const C = cfg(config);
     const player = input.player;
     const e = core.school.tournamentEntry(
-      { schoolType: input.schoolType, stage: input.stage, year: input.year, regular: true },
+      { schoolType: input.schoolType, stage: input.stage, year: input.year, role: 'regular' },
       C
     );
+    const role = input.role === undefined || input.role === null ? 'regular' : input.role;
     if (!e.ok) {
       throw new Error('この年は大会に出られません: ' + input.schoolType + ' ' + input.stage + ' ' + input.year + '年');
     }
@@ -163,7 +185,7 @@
     const choke = core.abilities.applyChoke(drawn, ids, r.state(), C);
     const tier = choke.tier;
 
-    const { growth, upset } = growthFor(tier, input.schoolType, input.mode, C);
+    const { growth, upset, roleMult } = growthFor(tier, input.schoolType, input.mode, C, role);
     const limitless = ids.includes('limitless');
     const stats = Object.assign({}, player.stats);
     const gains = {};
@@ -180,6 +202,8 @@
       type: 'tournament',
       stage: input.stage,
       year: input.year,
+      format: n.format,
+      title: n.title,
       localName: n.localName,
       nationalName: n.nationalName,
       tier,
@@ -187,6 +211,9 @@
       naturalTier: choke.naturalTier,
       choked: choke.choked,
       upset,
+      role,
+      roleMult,
+      scout: yearScout(tier, input.schoolType, role, C),
       growth,
       gains,
       bestTier,
@@ -195,13 +222,25 @@
   }
 
   // 大会の実績のスカウト点（docs/api.md 4節 tournamentScout、9節 ScoutBreakdown.tournament）。
-  // input：{ bestTier, schoolType }。bestTier が -1（一度も出ていない）なら scout.noTournamentPenalty
+  // input：{ bestTier, schoolType, years }。years（YearRecord の配列）があれば、出た大会（tier が null でない年）ごとの
+  // yearScout（立場の倍率を含む）の最大（M9）。years がなければ bestTier をレギュラーで出たものとして計算する。
+  // 一度も出ていない（bestTier が -1）なら scout.noTournamentPenalty
   function stageScout(input, config) {
     const C = cfg(config);
     const best = input.bestTier === undefined || input.bestTier === null ? -1 : input.bestTier;
+    if (Array.isArray(input.years)) {
+      let max = null;
+      for (const y of input.years) {
+        if (y.tier === null || y.tier === undefined) continue;
+        const v = yearScout(y.tier, input.schoolType, y.role === 'bench' ? 'bench' : 'regular', C);
+        if (max === null || v > max) max = v;
+      }
+      // 大会の記録が years にない（best だけがある）記録は、best をレギュラーで出たものとして読む
+      if (max !== null) return max;
+      return best < 0 ? C.scout.noTournamentPenalty : yearScout(best, input.schoolType, 'regular', C);
+    }
     if (best < 0) return C.scout.noTournamentPenalty;
-    const mult = isUpsetSchool(input.schoolType, C) ? C.tournament.upset.scoutMult : 1;
-    return tierOf(best, C).scout * mult;
+    return yearScout(best, input.schoolType, 'regular', C);
   }
 
   // 学校のスカウト補正（9節 ScoutBreakdown.school）。一度も出ていなくて
@@ -227,7 +266,7 @@
   // 戻り値 { record, event }：event は stageEnded（8節。stage、bestTier、tournamentScout）
   function endStage(record, config) {
     const C = cfg(config);
-    const tournamentScout = stageScout({ bestTier: record.bestTier, schoolType: record.school.type }, C);
+    const tournamentScout = stageScout({ bestTier: record.bestTier, schoolType: record.school.type, years: record.years }, C);
     const next = Object.assign({}, record, { tournamentScout });
     return { record: next, event: { type: 'stageEnded', stage: record.stage, bestTier: record.bestTier, tournamentScout } };
   }
@@ -239,6 +278,7 @@
     names,
     isUpsetSchool,
     growthFor,
+    yearScout,
     entry,
     play,
     stageScout,

@@ -2,13 +2,23 @@
 // 1) 段階が終わった直後（events に stageEnded があるとき）は、まず「〇〇を終えて」のまとめを見せる
 //    （大会の最高成績、成長型の判明、ひらめき・克服・継承。継承はチームメイトの名前と顔を出す）。
 // 2) 学校カード3枚（pending.offers）。種類の絵、★（offer.stars。0 は毎年抽選）、
-//    「いまの能力ならレギュラー確率◯%」（offer.regularChance）、公式戦の始まる学年、毎年の抽選の有無。
+//    「いまの能力ならレギュラー◯%・ベンチ入り以上◯%」（offer.roleChances。M9）、練習の伸び（レギュラー・ベンチ入り・ベンチ外の倍率。M9）、
+//    公式戦の始まる学年、毎年の抽選の有無。
+// 3) M9 の U8（D-080・D-082 (3)）：Dopa.view.roleWarning(offer.roleChances) が true の進学先（レギュラーもベンチ入りも20%未満）は、
+//    カードを押すと確認の知らせ（.school__warn[data-confirm]）を出し、決めるボタンは2回押しにする（1回目で赤くなり
+//    「もう一度押すと…」に変わる。2回目で決める。間を置かない2回目は受け付けず、時間がたつと元の形に戻る。D-059 と同じ形）。
+//    確認の文はレギュラーとベンチ入り以上の確率の目安（カードと同じ値）
 // 規則は持たない。数値はすべて offer とイベントの値を見せるだけ。
 (function () {
   'use strict';
   var Dopa = globalThis.Dopa;
   var ui = Dopa.ui;
   var el = ui.el;
+
+  // 見出し「〇〇の進学先を選ぶ」。社会人は「所属先を選ぶ」（M9 の U11。Dopa.view.stageWords）
+  function chooseTitle(stage) {
+    return ui.stageLabel(stage) + 'の' + Dopa.view.stageWords(stage).choose;
+  }
 
   var STAR_ROWS = [
     { key: 'regular', label: 'レギュラー', icon: 'uniform' },
@@ -31,13 +41,51 @@
     return notes;
   }
 
+  // 倍率の見せ方（×1.4。整数は ×1.0）
+  function fmtMult(v) {
+    var t = String(Math.round(v * 100) / 100);
+    return '×' + (t.indexOf('.') < 0 ? t + '.0' : t);
+  }
+
+  // 立場の確率の目安（M9、D-074）：offer.roleChances をそのまま見せる。「ベンチ入り以上」は regular + bench の足し算だけ
+  function roleOdds(offer) {
+    var rc = offer.roleChances || { regular: offer.regularChance, bench: 0, out: 1 - offer.regularChance };
+    return { regular: rc.regular, benchUp: rc.regular + rc.bench };
+  }
+
+  // 練習の伸び（M9）：レギュラー・ベンチ入り・ベンチ外の3つ。確定の学校はレギュラーだけ、貧乏校（null）は出さない
+  function growthRow(offer, sure) {
+    if (typeof offer.growthRegular !== 'number') return null;
+    var items = [['レギュラー', offer.growthRegular, 'regular']];
+    if (!sure) {
+      if (typeof offer.growthBench === 'number') items.push(['ベンチ入り', offer.growthBench, 'bench']);
+      if (typeof offer.growthOut === 'number') items.push(['ベンチ外', offer.growthOut, 'out']);
+    }
+    return el('span', { class: 'scard__growth' }, [
+      el('span', { class: 'scard__growth-key', 'data-nowrap': true, text: '立場ごとの伸び' }),
+      el('span', { class: 'scard__growth-list' }, items.map(function (x) {
+        return el('span', { class: 'scard__growth-item', 'data-role': x[2], 'data-nowrap': true }, [
+          el('span', { class: 'scard__growth-label', text: x[0] }),
+          el('b', { class: 'scard__growth-value', text: fmtMult(x[1]) }),
+        ]);
+      })),
+    ]);
+  }
+
   function offerCard(offer, onPick) {
     var s = offer.school;
     var sure = offer.regularBase === null;
+    var odds = roleOdds(offer);
     var chance = el('span', { class: 'scard__chance' + (sure ? ' scard__chance--sure' : '') }, [
-      el('span', { class: 'scard__chance-label', 'data-nowrap': true, text: sure ? 'レギュラー' : 'レギュラー確率' }),
-      el('span', { class: 'scard__chance-value', 'data-nowrap': true, text: sure ? '確定' : ui.pct(offer.regularChance) }),
-      sure ? null : ui.meter(offer.regularChance, 'scard__meter'),
+      el('span', { class: 'scard__chance-label', 'data-nowrap': true, text: 'レギュラー' }),
+      el('span', { class: 'scard__chance-value', 'data-nowrap': true, 'data-chance': sure ? null : 'regular', text: sure ? '確定' : ui.pct(odds.regular) }),
+      sure ? null : ui.meter(odds.regular, 'scard__meter'),
+      sure
+        ? null
+        : el('span', { class: 'scard__chance-sub', 'data-nowrap': true }, [
+            el('span', { text: 'ベンチ入り以上 ' }),
+            el('b', { 'data-chance': 'benchUp', text: ui.pct(odds.benchUp) }),
+          ]),
     ]);
     var notes = offerNotes(offer).map(function (n) {
       return el('span', { class: 'scard__note scard__note--' + n.cls, text: n.text });
@@ -71,6 +119,7 @@
             ]);
           }),
         ),
+        growthRow(offer, sure),
         notes.length ? el('span', { class: 'scard__notes' }, notes) : null,
       ],
     );
@@ -82,10 +131,10 @@
     var ended = ui.findEvent(ctx.events, 'stageEnded');
     var section = root.appendChild(
       el('section', { class: 'screen school', 'data-step': 'summary' }, [
-        ui.head(ui.stageLabel(ended.stage) + 'を終えて', state.player.name + '　総合 ' + Dopa.view.statValue(Dopa.view.overall(state.player.stats))),
+        ui.head(ui.stageLabel(ended.stage) + 'を終えて', ui.nameSub(state.player)),
         el('div', { class: 'body body--center' }, [ui.stageEndSummary(ctx.events), ui.stageEndStats(state.player)]),
         ui.foot([
-          ui.button(ui.stageLabel(state.pending.stage) + 'の進学先を選ぶ', function () {
+          ui.button(chooseTitle(state.pending.stage), function () {
             ui.show('school', ui.context({ summarySeen: true }));
           }, { primary: true, action: 'next' }),
         ]),
@@ -96,22 +145,99 @@
   }
 
   // 2) 学校カード
+  // 確認の2回押しの間（見た目の値。ミリ秒）。gapMs：1回目から2回目を受け付けるまで、armMs：1回目から元の形に戻すまで
+  var CONFIRM = { gapMs: 300, armMs: 4000 };
+  var confirmState = null; // いまの画面の確認（ui.schoolConfirm から使う）
+
+  ui.schoolConfirm = {
+    CONFIRM: CONFIRM,
+    // 2回押しの間を待たない（自己テストと画面の通しの操作が使う。ui.choiceGuard.release からも呼ぶ）
+    release: function () {
+      if (!confirmState) return false;
+      confirmState.released = true;
+      return true;
+    },
+  };
+
+  function warned(offer) {
+    return !!offer && !!offer.roleChances && !!Dopa.view.roleWarning && Dopa.view.roleWarning(offer.roleChances) === true;
+  }
+
+  function warnText(offer) {
+    var odds = roleOdds(offer);
+    return 'いまの力では、レギュラー ' + ui.pct(odds.regular) + '・ベンチ入り以上 ' + ui.pct(odds.benchUp) + '。ベンチ外の年が続くかもしれません';
+  }
+
   function renderOffers(root, ctx) {
     var state = ctx.state;
     var pending = state.pending;
     var chosen = null;
+    var cs = { released: false, armedAt: 0, armTimer: null };
+    confirmState = cs;
+    var warnBox = el('p', { class: 'school__warn', role: 'alert', 'data-confirm': true, hidden: true });
+
+    function offerAt(index) {
+      for (var i = 0; i < pending.offers.length; i++) if (pending.offers[i].index === index) return pending.offers[i];
+      return null;
+    }
+    function label() {
+      var offer = offerAt(chosen);
+      return offer ? offer.school.name + 'に決める' : 'ここに決める';
+    }
+    function disarm() {
+      if (cs.armTimer) clearTimeout(cs.armTimer);
+      cs.armTimer = null;
+      if (!submit.hasAttribute('data-armed')) return;
+      submit.removeAttribute('data-armed');
+      submit.classList.remove('btn--danger');
+      submit.textContent = label();
+    }
+    function arm() {
+      disarm();
+      submit.setAttribute('data-armed', '');
+      submit.classList.add('btn--danger');
+      submit.textContent = 'もう一度押すと' + offerAt(chosen).school.name + 'に決める';
+      cs.armedAt = Date.now();
+      cs.armTimer = setTimeout(disarm, CONFIRM.armMs);
+    }
+
     var submit = ui.button('ここに決める', function () {
       if (chosen === null) return;
+      if (warned(offerAt(chosen))) {
+        var armed = submit.hasAttribute('data-armed');
+        if (armed && Date.now() - cs.armedAt >= CONFIRM.armMs) {
+          disarm(); // 時間切れ（時計が遅れても、押した時刻で決める）
+          armed = false;
+        }
+        if (!armed) return arm();
+        if (!cs.released && Date.now() - cs.armedAt < CONFIRM.gapMs) return; // 速すぎる2回目
+      }
+      disarm();
       ui.act({ type: 'chooseSchool', index: chosen });
     }, { primary: true, disabled: true, action: 'choose' });
 
+    function pick(offer) {
+      var same = chosen === offer.index;
+      chosen = offer.index;
+      cards.forEach(function (c) { c.setAttribute('aria-pressed', String(c.getAttribute('data-offer') === String(chosen))); });
+      submit.disabled = false;
+      // 同じカードをもう一度押しても、確認の1回目は取り消さない
+      if (!same) disarm();
+      if (!submit.hasAttribute('data-armed')) submit.textContent = label();
+      var warn = warned(offer);
+      if (warn) {
+        submit.setAttribute('data-confirm', '');
+        warnBox.textContent = warnText(offer);
+        warnBox.hidden = false;
+      } else {
+        submit.removeAttribute('data-confirm');
+        warnBox.textContent = '';
+        warnBox.hidden = true;
+      }
+    }
+
     var cards = pending.offers.map(function (offer) {
-      return offerCard(offer, function () {
-        chosen = offer.index;
-        cards.forEach(function (c) { c.setAttribute('aria-pressed', String(c.getAttribute('data-offer') === String(chosen))); });
-        submit.disabled = false;
-        submit.textContent = offer.school.name + 'に決める';
-      });
+      return offerCard(offer, function () { pick(offer); });
     });
 
     var p = state.player;
@@ -125,11 +251,18 @@
 
     root.appendChild(
       el('section', { class: 'screen school', 'data-step': 'offers' }, [
-        ui.head(ui.stageLabel(pending.stage) + 'の進学先を選ぶ', p.name),
+        ui.head(chooseTitle(pending.stage), ui.nameEl('span', null, p.name, 'inline')),
         el('div', { class: 'body school__body' }, [lead, ui.scrollBox([el('div', { class: 'card-list school__list' }, cards)])]),
-        ui.foot([submit]),
+        ui.foot([warnBox, submit]),
       ]),
     );
+    // 見本（school:warn）：そのカードを1回押した形で描く
+    if (typeof ctx.pickOffer === 'number' && offerAt(ctx.pickOffer)) pick(offerAt(ctx.pickOffer));
+    return function () {
+      if (cs.armTimer) clearTimeout(cs.armTimer);
+      cs.armTimer = null;
+      if (confirmState === cs) confirmState = null;
+    };
   }
 
   ui.registerScreen('school', {
@@ -137,7 +270,7 @@
       var state = ctx.state;
       if (!state || !state.pending || state.pending.type !== 'chooseSchool') return ui.show('title');
       if (!ctx.summarySeen && ui.findEvent(ctx.events, 'stageEnded')) return renderSummary(root, ctx);
-      renderOffers(root, ctx);
+      return renderOffers(root, ctx);
     },
   });
 
@@ -183,7 +316,7 @@
   // 中学を終えたまとめ：成長型の判明と、チームメイトからの継承
   function inheritScene(params) {
     return schoolScene(params, {
-      teammatesFor: function (seed) { return Dopa.fixtures.samplePlayers(seed, 3); },
+      teammatesFor: function (seed) { return ui.fixtures.samplePlayers(seed, 3); },
       match: function (prev, r) {
         if (r.state.phase !== 'school' || r.state.pending.stage !== 'high') return false;
         return r.events.some(function (e) { return e.type === 'abilityGained' && e.source === 'inherit'; });
@@ -198,12 +331,12 @@
     return inheritScene(params) || { fxFreeze: 'inherit' };
   });
 
-  // 小学を終えたまとめ：最高成績が長い名前（地方大会優勝（全国出場））。狭い幅での折れ方を見る
+  // 小学を終えたまとめ：最高成績が長い名前（地区大会優勝（全国出場））。狭い幅での折れ方を見る
   ui.registerPreset('school', 'kids-win', function (params) {
     var tiers = Dopa.config.tournament.tiers;
     var longest = 0;
     tiers.forEach(function (t, i) {
-      if (t.label.length > tiers[longest].label.length) longest = i;
+      if (ui.tierLabel(i, 'elementary').length > ui.tierLabel(longest, 'elementary').length) longest = i;
     });
     return schoolScene(params, {
       match: function (prev, r) {
@@ -225,6 +358,32 @@
         return r.state.phase === 'school' && !!route && route.reason === 'refused';
       },
     }, '指名を拒否したあとの進学先');
+  });
+
+  // U8：レギュラーもベンチ入りも20%未満の進学先（roleWarning が true）のカードを1回押して、確認が出た形
+  ui.registerPreset('school', 'warn', function (params) {
+    var scene = ui.findScene(params, {
+      match: function (prev, r) {
+        return r.state.phase === 'school' && r.state.pending.offers.some(warned);
+      },
+    });
+    if (!ui.useScene(scene)) return ui.sceneMissing('確認の出る進学先');
+    var offer = scene.state.pending.offers.filter(warned)[0];
+    return { summarySeen: true, pickOffer: offer.index };
+  });
+
+  // M9 の U11：社会人の所属先選び（見出し「所属先を選ぶ」、貧乏の「〇〇クラブ」が並ぶ形を優先）
+  ui.registerPreset('school', 'work', function (params) {
+    var scene = ui.findScene(params, {
+      seeds: 120,
+      match: function (prev, r) {
+        var st = r.state;
+        return st.phase === 'school' && st.pending && (st.pending.stage === 'workHigh' || st.pending.stage === 'workUniv') &&
+          st.pending.offers.some(function (o) { return o.school.type === 'poor'; });
+      },
+    });
+    if (!ui.useScene(scene)) return ui.sceneMissing('社会人の所属先選び');
+    return { summarySeen: true };
   });
 
   // ドラフトで指名漏れのあとの進学先（大学・社会人へ進む知らせ）

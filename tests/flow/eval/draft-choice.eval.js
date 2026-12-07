@@ -12,6 +12,7 @@
 //      イベントの routeDecided.reason が refused / undrafted、進む先が pending.nextRoute、能力は変わらない
 //   E. 社会人のドラフト：選択のボタンがなく、入団か引退が決まった形（入団決定／現役引退）。結果カードへ進める
 //   F. 本物の localStorage（クエリなしで開く経路）：入団は保存に足され、引退は保存に触れない（本体も .bak も同じ）。20人を超えたら名鑑に帯。「球団」「育成」が画面に出ない
+//   G6（M9 の U2）：指名漏れの選択は受け付け待ちなし。指名漏れが出た拍から押せる（G1〜G3 の受け付け待ちは指名された場面だけ）
 //   G. 押し間違い対策（D-059、ui.choiceGuard）：早送りの直後（演出が終わって選択のボタンが出た直後）は押下を受け付けない。時間・早送り・長押しのどれで
 //      出ても同じ。受け付けない間は薄い（data-locked・aria-disabled）。lockMs 過ぎたら受け付ける。2回押しは1回目から gapMs 未満の2回目を受け付けず、
 //      armMs たつと元の形に戻る。長押しの早送りは離した時刻から lockMs 数える
@@ -122,10 +123,13 @@
     if (!btns.every((b) => b.getClientRects().length && cs(b).visibility !== 'hidden' && cs(b).display !== 'none')) err(tag + ' 演出が終わったのに選択のボタンが見えない');
     const prims = btns.filter((b) => b.hasAttribute('data-primary')).map((b) => b.getAttribute('data-choice'));
     if (prims.length !== 1 || !['join', 'continue'].includes(prims[0])) err(tag + ' 主ボタンが確かめの要らない方でない: ' + prims);
-    const nextName = ui.stageLabel(pend.nextRoute);
+    // M9（D-075）：高卒社会人の3・4年目の指名漏れの「続ける」は同じ段階の次の年へ（nextRoute は null、nextYear に学年）
+    const stay = pend.nextRoute === null && typeof pend.nextYear === 'number';
+    const nextName = stay ? Dopa.view.gradeLabel(pend.kind, pend.nextYear) : ui.stageLabel(pend.nextRoute);
     const label = text(btn);
     if (choice === 'refuse' && !(label.indexOf('指名を拒否') >= 0 && label.indexOf(nextName) >= 0)) err(tag + ' 拒否の文言 ' + label + '（進む先 ' + nextName + '）');
-    if (choice === 'continue' && label.indexOf(nextName + 'へ進む') < 0) err(tag + ' 進むの文言 ' + label + '（進む先 ' + nextName + '）');
+    if (choice === 'continue' && !stay && label.indexOf(nextName + 'へ進む') < 0) err(tag + ' 進むの文言 ' + label + '（進む先 ' + nextName + '）');
+    if (choice === 'continue' && stay && !(label.indexOf('続ける') >= 0 && label.indexOf(nextName) >= 0)) err(tag + ' 続けるの文言 ' + label + '（次の年 ' + nextName + '）');
     if (choice === 'join' && label.indexOf('入団する') < 0) err(tag + ' 入団の文言 ' + label);
     if (choice === 'retire' && label.indexOf('やめる') < 0) err(tag + ' やめるの文言 ' + label);
     // 進む先は pending.nextRoute と、説明の行にも出ている
@@ -203,6 +207,15 @@
       if (ui.players().length !== playersBefore) err(tag + ' 引退で名鑑が変わった ' + playersBefore + '→' + ui.players().length);
       if (ev('gameEnded') && ev('gameEnded').saved === true) err(tag + ' 引退なのに saved=true');
       if (statsOf(s) !== beforeStats) err(tag + ' 引退で能力が変わった');
+    } else if (choice === 'continue' && pend.nextRoute === null && typeof pend.nextYear === 'number') {
+      // M9：同じ段階の次の年へ。進学先の画面も routeDecided もなく、次の年の始め（プレイ画面）になる。能力・名鑑は変わらない
+      if (s.ending || s.phase !== 'spin') err(tag + ' 続けるのに phase=' + s.phase + ' ending=' + JSON.stringify(s.ending));
+      if (!['play', 'regular'].includes(ui.currentScreen())) err(tag + ' 続けるのあとプレイ画面でない: ' + ui.currentScreen());
+      if (ev('routeDecided')) err(tag + ' 続けるのに routeDecided が出た');
+      if (s.career.year !== pend.nextYear) err(tag + ' 続けるのあと学年 ' + s.career.year + '（nextYear ' + pend.nextYear + '）');
+      if (statsOf(s) !== beforeStats) err(tag + ' 続けるのに能力が変わった');
+      if (ev('draftBonus') || ev('gameEnded')) err(tag + ' 続けるのに draftBonus / gameEnded');
+      if (ui.players().length !== playersBefore) err(tag + ' 続けるのに名鑑が変わった');
     } else {
       if (s.ending || s.phase !== 'school') err(tag + ' 進むのに phase=' + s.phase + ' ending=' + JSON.stringify(s.ending));
       if (ui.currentScreen() !== 'school') err(tag + ' 進むのあと進学先の画面でない: ' + ui.currentScreen());
@@ -333,6 +346,8 @@
     const choiceBtn = (c) => $$('[data-choice]', app()).find((b) => b.getAttribute('data-choice') === c);
     const primBtn = () => $('.screen[data-step="choice"] [data-primary]', app());
     const primChoiceOf = (pend) => pend.options.find((c) => c === 'join' || c === 'continue');
+    // M9（U2、D-082 (1)）：指名漏れの選択は受け付け待ちなし（指名漏れが出た拍から押せる）。受け付け待ち（D-059）は指名された場面だけに残る
+    const pickedJoin = (p) => p.drafted === true && p.options.includes('join');
     // 選択を待つ局面（演出が始まったところ）まで進める。pred に合う pending だけ
     function reach(pred, base, mode) {
       for (let i = 1; i <= 400; i++) {
@@ -376,10 +391,11 @@
       $$('[data-choice]', app()).forEach((b) => { if (Number(cs(b).opacity) < 0.99) err(tag + ' 解けたのに薄いまま opacity=' + cs(b).opacity); });
     }
 
+    // G1〜G3 は指名された場面（join がある選択）で確かめる。指名漏れの選択は受け付け待ちなし（G6）
     // G1. 早送りのタップの直後：T-603 の再現（早送りを素早く2回押すと、2回目が選択として決まる）
     for (const via of ['tap', 'skip']) {
       const tag = 'G1-' + via;
-      const pend = reach((p) => primChoiceOf(p), 61000 + (via === 'skip' ? 5 : 0));
+      const pend = reach(pickedJoin, 61000 + (via === 'skip' ? 5 : 0));
       if (!pend) { err(tag + ' 場面が作れない'); continue; }
       const pc = primChoiceOf(pend);
       const before = ui.game;
@@ -416,7 +432,7 @@
     // G2. 時間で演出が終わった直後（早送りしない）も同じ
     {
       const tag = 'G2-time';
-      const pend = reach((p) => primChoiceOf(p), 62000);
+      const pend = reach(pickedJoin, 62000);
       if (!pend) err(tag + ' 場面が作れない');
       else {
         const pc = primChoiceOf(pend);
@@ -446,7 +462,7 @@
     {
       const tag = 'G3-hold';
       const HOLD = ui.hold.HOLD;
-      const pend = reach((p) => primChoiceOf(p), 63000);
+      const pend = reach(pickedJoin, 63000);
       if (!pend) err(tag + ' 場面が作れない');
       else {
         const pc = primChoiceOf(pend);
@@ -553,9 +569,49 @@
       if (acts.length !== 1 || acts[0].choice !== c) err(tag + ' 時間切れのあと、押し直した2回目が決まらない ' + JSON.stringify(acts));
       gcount(tag);
     }
+    // G6. 指名漏れの選択は受け付け待ちなし（M9 の U2、D-082 (1)）：指名漏れが出た拍から全部のボタンが押せる（薄くない・data-locked なし）。
+    //     早送り・時間のどちらでも。それまで（指名の行方は…）は主ボタンが「早送り」で、結果を先に見せない（D-046）。
+    //     拒否・やめるの2回押し（D-059 (2)）は残る（1回目は決まらない）
+    for (const via of ['skip', 'time']) {
+      const tag = 'G6-' + via;
+      const pend = reach((p) => p.drafted === false && p.options.includes('continue') && p.options.includes('retire'), 66000 + (via === 'time' ? 7 : 0));
+      if (!pend) { err(tag + ' 場面が作れない'); continue; }
+      const before = ui.game;
+      if (!ui.beats.running()) { err(tag + ' 演出が動いていない'); continue; }
+      const p0 = primBtn();
+      if (text(p0).indexOf('早送り') < 0) err(tag + ' 演出の初めの主ボタンが「早送り」でない（指名漏れの結果が先に出ている疑い）: ' + text(p0));
+      acts.length = 0;
+      if (via === 'skip') {
+        ui.beats.skip();
+      } else {
+        const w0 = Date.now();
+        while (text(primBtn()).indexOf('早送り') >= 0 && Date.now() - w0 < 40000) await sleep(5);
+        if (text(primBtn()).indexOf('早送り') >= 0) { err(tag + ' 指名漏れが出た拍が来ない'); continue; }
+        out.push('G6 指名漏れが出た拍まで ' + (Date.now() - w0) + 'ms（そのとき演出は' + (ui.beats.running() ? 'まだ動いている' : '終わっている') + '）');
+      }
+      if (ui.choiceGuard.locked()) err(tag + ' 指名漏れの選択が受け付け待ち（locked() が true）');
+      allLockedLook(tag, false);
+      await sleep(350); // 指名漏れの拍で出るボタンが現れる（フェード）のを待つ。受け付け待ちの薄さではない
+      $$('[data-choice]', app()).forEach((b) => {
+        if (Number(cs(b).opacity) < 0.99) err(tag + ' ' + b.getAttribute('data-choice') + ' が薄い opacity=' + cs(b).opacity);
+        if (cs(b).visibility === 'hidden' || !b.getClientRects().length) err(tag + ' ' + b.getAttribute('data-choice') + ' が見えない');
+      });
+      // やめる（2回押し）：1回目は決まらない。速すぎる2回目（gapMs 未満）も決まらない
+      const sub = $$('[data-choice][data-confirm]', app());
+      if (!sub.length) err(tag + ' やめる（2回押し）のボタンがない');
+      sub.forEach((b) => b.click());
+      anyAct(tag, '2回押しの1回目で行動が送られた');
+      stateSame(tag, before);
+      sub.forEach((b) => b.click());
+      anyAct(tag, 'gapMs 未満の2回目が決まった');
+      // 主ボタン（進む）は、指名漏れが出た拍・早送りの直後からすぐ押せて、1回で決まる（ほかが押した形でも、こちらが決まる）
+      primBtn().click();
+      if (acts.length !== 1 || acts[0].choice !== 'continue') err(tag + ' 指名漏れの拍から主ボタンを押しても進む選択が送られない ' + JSON.stringify(acts));
+      gcount(tag);
+    }
     G.gapMs = 0; // F は2回押しの間を待たない
     out.push('G 押し間違い対策（本物の待ち時間 lockMs ' + REAL.lockMs + '・gapMs ' + REAL.gapMs + '・armMs ' + REAL.armMs + '）：' + JSON.stringify(gtally));
-    ['G1-tap', 'G1-skip', 'G2-time', 'G3-hold', 'G4-refuse', 'G4-retire', 'G5-refuse-before', 'G5-retire'].forEach((k) => { if (!gtally[k]) err('G の確認を通っていない: ' + k); });
+    ['G1-tap', 'G1-skip', 'G2-time', 'G3-hold', 'G6-skip', 'G6-time', 'G4-refuse', 'G4-retire', 'G5-refuse-before', 'G5-retire'].forEach((k) => { if (!gtally[k]) err('G の確認を通っていない: ' + k); });
 
     // H. 選択の画面の目安（全能力 +N（目安））＝ pending.joinGrowth（モード補正後）＝ 結果カードの伸びの帯の値（通常・接待・超接待）
     {

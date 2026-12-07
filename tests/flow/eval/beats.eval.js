@@ -1,5 +1,8 @@
 // 画面の短い演出（T-403、beats.js）の通し確認。shot.mjs の --eval で動かす。
 //   node tools/shot.mjs title --no-presets --sizes 390x844 --motion normal --eval tests/flow/eval/beats.eval.js
+// M7：段の名前は config.tournament.tierLabels[段階]（リーグ戦は「リーグ4位以下」〜「春秋連覇」「前後期完全優勝」、0段目の絵柄は「開幕」）、
+// 最上段の発表は「<最上段の名前>！」。見本のページ（tournament:league-champion・league-univ・league-work・champion・choked など）でも動かす
+// （T-917：大会の前の画面と見本 tournament:league-before はなくなった。大会は主ボタン1回で演出から結果まで進む）。
 // 動きを減らす設定（既定）と --motion normal の両方で動かす。作りものの AudioContext・振動を差し込んだ HTML（--dist。
 // tests/flow/eval/fx-effects.spy.txt を dist/index.html の <head> の直後に入れる）で動かすと、光・振動・音も確かめる（なくても動く）。
 //
@@ -32,6 +35,8 @@
   const err = (m) => { if (bad.length < 60) bad.push(m); };
   const tiers = cfg.tournament.tiers;
   const TOP = tiers.length - 1;
+  // 全段階の最上段の名前（全国優勝・春秋連覇・前後期完全優勝）
+  const topLabels = Array.from(new Set(Object.keys(cfg.tournament.tierLabels).map((k) => cfg.tournament.tierLabels[k][TOP])));
 
   // ---- 見えているか ----
   function isVisible(n) {
@@ -86,7 +91,7 @@
 
   // ---- 統計 ----
   const stat = {
-    games: 0, shown: {}, variants: {}, timed: {}, sigs: {}, effects: {}, tierResult: {}, draftResult: {}, regularResult: {}, luck: {}, zone: {}, choices: {}, genius: 0, nonGenius: 0, summaryMoments: {},
+    games: 0, shown: {}, variants: {}, timed: {}, sigs: {}, effects: {}, tierResult: {}, tierByStage: {}, draftResult: {}, regularResult: {}, luck: {}, zone: {}, choices: {}, genius: 0, nonGenius: 0, summaryMoments: {},
   };
   const count = (o, k) => { o[k] = (o[k] || 0) + 1; };
   const sigNote = (key, sig, tag) => { const m = stat.sigs[key] || (stat.sigs[key] = new Map()); if (!m.has(sig)) m.set(sig, tag); };
@@ -141,7 +146,7 @@
       const luck = ev('poorLuck');
       const zone = ev('zone');
       const leak = [];
-      if (check) ['レギュラー獲得', 'ベンチスタート', 'レギュラー確定', 'をつかんだ', 'にとどかず', '入ってすぐ'].forEach((s) => leak.push(s));
+      if (check) ['レギュラー獲得', '大会にはベンチから出る', '今年は大会に出られない', 'レギュラーにはとどかず', 'レギュラー確定', 'をつかんだ', 'にとどかず', '入ってすぐ'].forEach((s) => leak.push(s));
       if (luck) {
         cfg.schools.poorLuck.forEach((l) => leak.push(l.label));
         ['伝説のOB', 'いつもどおりの練習', '部費が尽きた', '練習の伸び'].forEach((s) => leak.push(s));
@@ -167,7 +172,8 @@
       if ($$('.path__mark, .champ__trophy, .tres__tags, .tag', section).some(isVisible)) err(tag + ' 印・トロフィー・タグが見える');
       const gains = $('.statlist, .stats', section);
       if (gains && $$('.stat-up, .pstat__up, .gain', section).some(isVisible)) err(tag + ' 伸びが見える');
-      ['全国優勝！', '下剋上', '本番に弱い', '全能力', '能力の伸びなし', 'ここまで'].forEach((s) => { if (has(text, s)) err(tag + ' 結果の文字「' + s + '」が見える'); });
+      // 結果の文字（最上段の発表「全国優勝！」「春秋連覇！」「前後期完全優勝！」を含む。段の名前は段階ごと〔M7〕）
+      ['下剋上', '本番に弱い', '全能力', '能力の伸びなし', 'ここまで'].concat(topLabels.map((s) => s + '！')).forEach((s) => { if (has(text, s)) err(tag + ' 結果の文字「' + s + '」が見える'); });
       // 道のり：1段目（地方大会で敗退）だけが点いていて、ほかの段は点いていない。結果によらず同じ見た目
       const rungs = $$('.path__step', section);
       rungs.forEach((n) => {
@@ -237,20 +243,29 @@
       const want = t.tier === 0 && !t.choked ? 0 : t.tier + 1;
       const items = $$('.breel__item', reel).map((n) => n.textContent);
       if (reel.getAttribute('data-k') !== String(want)) err(tag + '（' + how + '）リールの段 ' + reel.getAttribute('data-k') + '（結果は ' + want + '）');
-      if (want > 0 && items[want] !== tiers[t.tier].label) err(tag + '（' + how + '）リールの止まった絵柄 ' + items[want] + '（結果は ' + tiers[t.tier].label + '）');
-      if (want === 0 && items[0] !== '試合開始') err(tag + ' 0 段目の絵柄 ' + items[0]);
-      for (let i = 0; i < tiers.length; i++) if (items[i + 1] !== tiers[i].label) err(tag + ' リールの絵柄 ' + (i + 1) + ' = ' + items[i + 1] + '（config は ' + tiers[i].label + '）');
+      // 段の名前は config.tournament.tierLabels[段階]（M7、D-063・D-065）。0 段目の絵柄は大会の形で決まる（カップ「試合開始」、リーグ戦「開幕」）
+      const labs = cfg.tournament.tierLabels[t.stage];
+      if (!labs || labs.length !== tiers.length) err(tag + ' config の段階の名前の表がない: ' + t.stage);
+      const fmt = Dopa.view.tournamentFormat(t.stage);
+      if (t.format !== fmt) err(tag + ' イベントの format ' + t.format + '（view は ' + fmt + '）');
+      if (fmt !== (cfg.tournament.names[t.stage] || {}).format) err(tag + ' format が config.tournament.names と違う');
+      if (want > 0 && items[want] !== labs[t.tier]) err(tag + '（' + how + '）リールの止まった絵柄 ' + items[want] + '（結果は ' + labs[t.tier] + '）');
+      const startLabel = fmt === 'league' ? '開幕' : '試合開始';
+      if (want === 0 && items[0] !== startLabel) err(tag + ' 0 段目の絵柄 ' + items[0] + '（期待 ' + startLabel + '）');
+      for (let i = 0; i < tiers.length; i++) if (items[i + 1] !== labs[i]) err(tag + ' リールの絵柄 ' + (i + 1) + ' = ' + items[i + 1] + '（config は ' + labs[i] + '）');
       const big = $('.announce__big', section);
-      const wantBig = t.tier === TOP ? '全国優勝！' : ui.tierLabel(t.tier);
+      const wantBig = t.tier === TOP ? labs[TOP] + '！' : labs[t.tier];
       if (!big || big.textContent !== wantBig || !isVisible(big)) err(tag + '（' + how + '）発表の文字 ' + (big && big.textContent) + '（結果は ' + wantBig + '）');
       const lit = $$('.path__step[data-fx-on]', section).length;
       const wantLit = (t.choked ? t.naturalTier : t.tier) + 1;
       if (lit !== wantLit) err(tag + '（' + how + '）点いた段 ' + lit + '（期待 ' + wantLit + '）');
-      if (!!$('.tres--champ', section) !== (t.tier === TOP)) err(tag + ' 全国優勝の表示と結果が合わない');
+      if (!!$('.tres--champ', section) !== (t.tier === TOP)) err(tag + ' 最上段（優勝・連覇）の表示と結果が合わない');
+      if (section.getAttribute('data-format') !== fmt) err(tag + ' 画面の data-format が ' + fmt + ' でない');
       if (t.upset && !has(text, '下剋上')) err(tag + ' 下剋上が出ていない');
       if (t.choked && !has(text, '本番に弱い')) err(tag + ' 本番に弱いが出ていない');
       if (t.growth > 0 && !has(text, '全能力')) err(tag + ' 全能力の伸びが出ていない');
       count(stat.tierResult, t.tier + (t.choked ? 'c' : '') + (t.upset ? 'u' : ''));
+      count(stat.tierByStage, t.stage + ':' + t.format + ':' + (t.tier === TOP ? 'top' : 'other'));
     } else if (screen === 'draft' && ev('draft')) {
       const d = ev('draft');
       const reel = $('.dr__reel', section);
@@ -272,12 +287,16 @@
         if (btns.map((b) => b.getAttribute('data-choice')).join() !== pend.options.join()) err(tag + ' 選択のボタン ' + btns.map((b) => b.getAttribute('data-choice')) + '（pending.options ' + pend.options + '）');
         if (btns.some((b) => !isVisible(b))) err(tag + '（' + how + '）選択のボタンが見えない');
         if (!isVisible($('.dr__opts', section))) err(tag + '（' + how + '）選択の説明が見えない');
-        const nextName = ui.stageLabel(pend.nextRoute);
+        const nextName = pend.nextRoute ? ui.stageLabel(pend.nextRoute) : null;
         pend.options.forEach((c) => {
           const b = btns.find((x) => x.getAttribute('data-choice') === c);
           const t = b ? b.textContent : '';
           if (c === 'refuse' && !(has(t, '指名を拒否') && has(t, nextName))) err(tag + ' 拒否のボタンの文言 ' + t + '（進む先 ' + nextName + '）');
-          if (c === 'continue' && !has(t, nextName + 'へ進む')) err(tag + ' 進むのボタンの文言 ' + t + '（進む先 ' + nextName + '）');
+          // 高校・大学の指名漏れは「<進む先>へ進む」。高卒社会人の3・4年目（M9）は同じ段階の次の年へ「続ける（社会人N年目へ）」（nextRoute は null、nextYear がある）
+          if (c === 'continue') {
+            const wantText = pend.nextRoute ? nextName + 'へ進む' : '社会人' + pend.nextYear + '年目へ';
+            if (!has(t, wantText)) err(tag + ' 進むのボタンの文言 ' + t + '（期待 ' + wantText + '）');
+          }
           if (c === 'join' && !has(t, '入団する')) err(tag + ' 入団のボタンの文言 ' + t);
           if (c === 'retire' && !has(t, 'やめる')) err(tag + ' やめるのボタンの文言 ' + t);
         });
@@ -288,7 +307,10 @@
         count(stat.choices, 'show:' + pend.options.join('/'));
       } else {
         if (btns.length) err(tag + ' 選択のない社会人のドラフトに選択のボタン');
-        if (!has(text, d.drafted ? '入団決定' : '現役引退')) err(tag + ' 社会人の結果（' + (d.drafted ? '入団決定' : '現役引退') + '）が出ていない');
+        // M9：社会人の指名漏れは、戦力外（ending.reason === 'released'。「戦力外で引退」）か、指名されずに引退（「現役引退」）
+        const released = !d.drafted && !!ctx.state.ending && ctx.state.ending.reason === 'released';
+        const wantEnd = d.drafted ? '入団決定' : released ? '戦力外で引退' : '現役引退';
+        if (!has(text, wantEnd)) err(tag + ' 社会人の結果（' + wantEnd + '）が出ていない');
         count(stat.choices, 'show:auto-' + (d.drafted ? 'join' : 'retire'));
       }
       count(stat.draftResult, d.drafted ? String(d.rank) : 'miss');
@@ -297,11 +319,12 @@
       const luck = ev('poorLuck');
       const zone = ev('zone');
       if (check) {
-        const want = check.guaranteed ? 'レギュラー確定' : check.success ? 'レギュラー獲得！' : 'ベンチスタート';
+        // M9（D-074）：立場は3通り（レギュラー・ベンチ入り・ベンチ外）。外れても role が bench ならベンチ入りの発表
+        const want = check.guaranteed ? 'レギュラー確定' : check.success ? 'レギュラー獲得！' : check.role === 'bench' ? 'ベンチ入り' : 'ベンチ外';
         if (!has(text, want)) err(tag + '（' + how + '）レギュラーの結果「' + want + '」が出ていない');
         const badges = visText($('.status__badges', section));
         if (has(badges, 'レギュラー') !== !!ctx.state.career.regular) err(tag + ' 上の帯のレギュラーの印が state と合わない');
-        count(stat.regularResult, check.guaranteed ? 'sure' : check.success ? 'win' : 'lose');
+        count(stat.regularResult, check.guaranteed ? 'sure' : check.success ? 'win' : check.role === 'bench' ? 'bench' : 'out');
       }
       if (luck) {
         const def = cfg.schools.poorLuck.find((l) => l.id === luck.luck);
@@ -537,10 +560,12 @@
         const offers = $$('[data-offer]', app());
         const pick = (plan && offers.find((n) => n.getAttribute('data-type') === plan)) || offers[g % offers.length];
         if (pick) pick.click();
+        // U8：立場の確率が低い進学先は決めるボタンが2回押し。2回押しの間（0.3秒）を待たずに進める
+        if (pick && ui.schoolConfirm) ui.schoolConfirm.release();
       }
       if (screen === 'play') {
         if (ui.playFx && ui.playFx.skip) ui.playFx.skip();
-        const spin = $('.play__board[data-action="spin"]', app());
+        const spin = $('.play__spin[data-action="spin"]', app());
         if (spin) { spin.click(); clicks++; if (ui.playFx && ui.playFx.skip) ui.playFx.skip(); continue; }
       }
       const prim = $('[data-primary]', app());
@@ -620,6 +645,7 @@
     out.push('天才型 ' + stat.genius + '人（天才型でない ' + stat.nonGenius + '人は演出なし）、通しプレイ ' + stat.games + '回・演出のあった画面 ' + totalBeats + '回');
     out.push('画面 ' + JSON.stringify(stat.shown));
     out.push('操作 ' + JSON.stringify(stat.variants));
+    out.push('大会の段階別（段階:形:最上段か） ' + JSON.stringify(stat.tierByStage));
     out.push('大会の結果（段 c=本番に弱い u=下剋上） ' + JSON.stringify(stat.tierResult) + '、ドラフト ' + JSON.stringify(stat.draftResult) + '、ドラフトの選択の画面 ' + JSON.stringify(stat.choices) + '、レギュラー ' + JSON.stringify(stat.regularResult) + '、貧乏校の年 ' + JSON.stringify(stat.luck) + '、ドパゾーン ' + JSON.stringify(stat.zone));
     out.push('光・振動の確認 ' + JSON.stringify(stat.effects));
     const tt = Object.keys(stat.timed).sort().map((k) => k + ' ' + Math.min.apply(null, stat.timed[k]) + '〜' + Math.max.apply(null, stat.timed[k]) + 'ms（' + stat.timed[k].length + '回）');

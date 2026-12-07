@@ -1,12 +1,22 @@
 // プレイ（T-204）。上に学年・所属・レギュラー・ドパゾーン・貧乏校のその年、中央にリール
-// （野手 3本×2段、投手 3本+2本）、下に能力一覧と特殊能力。帯より下のどこをタップしてもスピン。
+// （野手 3本×2段、投手 3本+2本）、下に能力一覧と特殊能力、いちばん下にスピンのボタン（.play__spin）。
 //
 // 規則は持たない。役・伸び・半減・上限・才の獲得は、エンジンの spin・abilityGained などのイベントの値を描くだけ。
-// スピンしたら局面が変わってもこの画面に残り（ui.act の stay）、止まった結果を見せる。次のタップで
+// スピンしたら局面が変わってもこの画面に残り（ui.act の stay）、止まった結果を見せる。次の押下で
 // その局面の画面（レギュラー発表・大会・進学先・ドラフト）へ進む。
 //
+// M9 の U1・U3（D-080・D-081・D-082 (4)、docs/api.md 13節「テストプレイの反映」）：
+// - 大会の年は、スピンのあとの主ボタン（「大会へ」）1回で playTournament を送り、大会画面で演出から結果まで進む
+// - スピンはスピンのボタンの上で押した瞬間（pointerdown）に始まる。ボタンには touch-action: none を付け、
+//   ボタンの外（帯・リール・能力一覧）はふつうにスクロールできる（プレイ画面全体には付けない）
+// - 押している間は早送り（長押しの早送り hold.js と同じ口 ui.playFx.skip）。全リールが止まっても押し続けていれば、
+//   少し間を置いて次の年のスピンを続けて始める（.play[data-auto="1"]）。止まる所：次の画面がある年（年の始めの発表・
+//   大会・進学先選び・ドラフト・結果）と、節目（milestone・growthTypeRevealed・stageEnded・gameEnded のある年）。
+//   離したら、続けて回している年のリールはその場で止め（早送り）、そこで止まる。結果を先に見せない（D-046・D-049）ことは変えない
+// - キーボード（Enter・Space）と click（自己テストの selftestPlay）はボタンの click で動く（押しっぱなしはしない）
+//
 // 演出（M4：T-401〜T-404）の差し込み口：ui.playFx.onResult(root, info) を入れると、スピンした直後の描画のあとに呼ぶ。
-// Promise を返せば、終わるまでタップを受け付けない（その間は ui.screenBusy にも置き、自己テストは終わってから測る）。
+// Promise を返せば、終わるまで押下を受け付けない（その間は ui.screenBusy にも置き、自己テストは終わってから測る）。
 // info.signal（AbortSignal の形）は、ui.playFx.skip()（早送り）と画面を離れるときに中断する。info.freeze は見本の止める時刻の名前。
 // リールの演出そのものは src/ui/play-fx.js。リールの要素は [data-reel]（左上から順の番号）、
 // 役は [data-outcome]、画面は .play[data-best]（いちばん上の役）・[data-zone-years]・[data-luck] で選べる。
@@ -36,12 +46,12 @@
     return -1;
   }
 
+  // 役の格の名前（伸びなし〜ドパ級。M7、D-062）
   function outcomeLabel(id) {
-    var i = outcomeIndex(id);
-    return i >= 0 ? outcomeList()[i].label : String(id);
+    return Dopa.view.outcomeLabel(id);
   }
 
-  // 本塁打以上か（config の「本塁打以上」の先頭の役と、役の並び順で決める。見せ方の区別だけ）
+  // 超特大以上か（config の「超特大以上」の先頭の役と、役の並び順で決める。見せ方の区別だけ）
   function isBig(id) {
     var from = outcomeIndex(cfg().slot.homeRunOrBetterFrom);
     return from >= 0 && outcomeIndex(id) >= from;
@@ -66,63 +76,35 @@
     return '×' + (Math.round(v * 100) / 100).toFixed(2);
   }
 
-  // ---- 役の絵柄（SVG。色は currentColor、塗りの明るい部分は --oc-fill） ----
-  // 空振り：振ったバットの跡と、その先を抜けるボール / ゴロ：地面を跳ねるボール /
-  // ヒット・二塁打・三塁打：ダイヤモンドの塁が1・2・3つ埋まる / 本塁打：柵を越える放物線 / 満塁弾：王冠と4つの塁
+  // ---- 役の格の絵柄（SVG。M7、D-062：打球の絵をやめ、格がひと目でわかる絵にする） ----
+  // 色は currentColor（リールの文字の色）。格が上がるほどボールの数が増え（伸びなし 0 → 小 1 → 中 2 → 大 3）、
+  // その上は炎（特大）、炎と光（超特大）、王冠と炎と光（ドパ級）。役の並び（config.slot.outcomes）の id で引く
   var BALL = function (cx, cy, r) {
     return (
       '<circle cx="' + cx + '" cy="' + cy + '" r="' + r + '" fill="#fff" stroke="currentColor" stroke-width="2"/>' +
       '<path d="M' + (cx - r * 0.55) + ' ' + (cy - r * 0.8) + 'q' + r * 0.45 + ' ' + r * 0.8 + ' 0 ' + r * 1.6 + 'M' + (cx + r * 0.55) + ' ' + (cy - r * 0.8) + 'q' + -r * 0.45 + ' ' + r * 0.8 + ' 0 ' + r * 1.6 + '" fill="none" stroke="#e0464b" stroke-width="1.4"/>'
     );
   };
-
-  function diamond(lit) {
-    // 本塁（下）、一塁（右）、二塁（上）、三塁（左）
-    var bases = [
-      [24, 41],
-      [41, 24],
-      [24, 7],
-      [7, 24],
-    ];
-    var s = '<path d="M24 41L41 24L24 7L7 24Z" fill="none" stroke="currentColor" stroke-width="3" stroke-linejoin="round" opacity=".5"/>';
-    for (var i = 1; i < bases.length; i++) {
-      var b = bases[i];
-      var on = i <= lit;
-      s +=
-        '<rect x="' + (b[0] - 6.5) + '" y="' + (b[1] - 6.5) + '" width="13" height="13" rx="2" transform="rotate(45 ' + b[0] + ' ' + b[1] + ')" ' +
-        (on ? 'fill="currentColor" stroke="currentColor"' : 'fill="#fff" stroke="currentColor" opacity=".6"') + ' stroke-width="2.4"/>';
-    }
-    s += '<path d="M18.5 37.5h11v4l-5.5 4.5-5.5-4.5z" fill="currentColor"/>';
-    return s;
-  }
+  // 炎（ボールの後ろ。外は橙、内は黄）
+  var FLAME =
+    '<path d="M24 1c3 7 15 12 15 27a15 15 0 0 1-30 0c0-8 5-12 6-18 3 3 4 6 4 9 1-7 4-12 5-18z" fill="#ff6a1a" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/>' +
+    '<path d="M24 12c2 5 9 9 9 17a9 9 0 0 1-18 0c0-5 3-7 4-11 2 2 3 4 3 6 0-4 1-8 2-12z" fill="#ffd23f"/>';
+  // 光の筋
+  var RAYS = '<path d="M3 9l5 4M45 9l-5 4M1 26h6M41 26h6M5 43l5-3M43 43l-5-3" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"/>';
 
   var OUTCOME_SVG = {
     miss:
-      '<path d="M7 28C11 11 28 4 43 10" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-dasharray="1 6" opacity=".6"/>' +
-      '<path d="M11 40L34 13" stroke="currentColor" stroke-width="7" stroke-linecap="round"/>' +
-      '<circle cx="9" cy="42" r="3.4" fill="currentColor"/>' +
-      '<path d="M29 41h-6M29 35h-4" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" opacity=".6"/>' +
-      BALL(38, 38, 7.5),
-    grounder:
-      '<rect x="2" y="40" width="44" height="7" rx="2" fill="currentColor" opacity=".28"/>' +
-      '<path d="M2 40h44" stroke="currentColor" stroke-width="3" stroke-linecap="round"/>' +
-      '<path d="M3 37q5-16 10 0q4-11 8 0q3-7 6 0" fill="none" stroke="currentColor" stroke-width="2.8" stroke-dasharray="3 3" stroke-linecap="round"/>' +
-      '<circle cx="13" cy="37" r="1.8" fill="currentColor"/><circle cx="21" cy="37" r="1.8" fill="currentColor"/>' +
-      BALL(36, 31, 8.5),
-    single: diamond(1),
-    double: diamond(2),
-    triple: diamond(3),
-    homeRun:
-      '<path d="M4 47V31M11 47V31M18 47V31M25 47V31M1 34h27M1 41h27" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" opacity=".6"/>' +
-      '<path d="M5 28C9 6 29 1 35 9" fill="none" stroke="currentColor" stroke-width="3" stroke-dasharray="3 3.5" stroke-linecap="round"/>' +
-      BALL(38, 14, 8.5) +
-      '<path d="M40 27l2.2 4.6 5 .6-3.7 3.4 1 5-4.5-2.6-4.5 2.6 1-5-3.7-3.4 5-.6z" fill="currentColor"/>',
+      '<circle cx="24" cy="24" r="14" fill="none" stroke="currentColor" stroke-width="3" stroke-dasharray="3 4.4" opacity=".55"/>' +
+      '<path d="M17 24h14" stroke="currentColor" stroke-width="3.6" stroke-linecap="round"/>',
+    grounder: BALL(24, 25, 11),
+    single: BALL(15, 30, 9.5) + BALL(33, 19, 9.5),
+    double: BALL(12, 34, 8.5) + BALL(36, 34, 8.5) + BALL(24, 14, 8.5),
+    triple: FLAME + BALL(24, 32, 10),
+    homeRun: RAYS + FLAME + BALL(24, 32, 10.5),
     grandSlam:
-      '<path d="M5 18l9 8 10-15 10 15 9-8-4 19H9z" fill="currentColor" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/>' +
-      '<circle cx="5" cy="16" r="3.2" fill="currentColor"/><circle cx="24" cy="8" r="3.2" fill="currentColor"/><circle cx="43" cy="16" r="3.2" fill="currentColor"/>' +
-      '<rect x="8" y="39" width="32" height="8" rx="2" fill="currentColor"/>' +
-      '<path d="M14 40.5l2.5 2.5-2.5 2.5-2.5-2.5zM21 40.5l2.5 2.5-2.5 2.5-2.5-2.5zM28 40.5l2.5 2.5-2.5 2.5-2.5-2.5zM35 40.5l2.5 2.5-2.5 2.5-2.5-2.5z" fill="var(--oc-fill, #fff)"/>' +
-      '<circle cx="24" cy="27" r="4" fill="var(--oc-fill, #fff)"/>',
+      RAYS + '<g transform="translate(5.5 11.5) scale(.77)">' + FLAME + BALL(24, 32, 10.5) + '</g>' +
+      '<path d="M11 4l6.5 4.5L24-1l6.5 9.5L37 4l-2.5 10h-21z" fill="#ffd23f" stroke="#8a4b00" stroke-width="1.8" stroke-linejoin="round"/>' +
+      '<circle cx="24" cy="9" r="2" fill="#fff"/>',
     idle:
       '<circle cx="24" cy="24" r="17" fill="none" stroke="currentColor" stroke-width="2.5" stroke-dasharray="4 4" opacity=".55"/>' +
       '<text x="24" y="31" text-anchor="middle" font-size="21" font-weight="900" fill="currentColor" font-family="system-ui,sans-serif">?</text>',
@@ -136,18 +118,91 @@
 
   // ---- 上の帯 ----
 
-  // 学年。「社会人1年目」のように長いときは、数字の前で2行に分ける（見せ方だけ）
-  function gradeNode(grade) {
-    var m = Array.from(grade).length > 3 ? /^(\D+)(\d.*)$/.exec(grade) : null;
-    if (!m) return el('div', { class: 'phud__grade', text: grade });
-    return el('div', { class: 'phud__grade phud__grade--long', 'aria-label': grade }, [el('span', { text: m[1] }), el('span', { text: m[2] })]);
+  // 帯に出す年（M9 の U10、T-919）：スピンの結果を見せている間は spin イベントの年（stage・year・role。スピンした年）。
+  // state はもう次の年のことがあるので、次の年の値は年の初めの発表のあと（発表がなければ次のスピンを始めたとき）に出す
+  function hudYear(state, spinEvent) {
+    var c = state.career;
+    if (spinEvent && typeof spinEvent.stage === 'string' && typeof spinEvent.year === 'number') {
+      return { stage: spinEvent.stage, year: spinEvent.year, role: typeof spinEvent.role === 'string' ? spinEvent.role : ui.roleOf(c) };
+    }
+    return { stage: c.stage, year: c.year, role: ui.roleOf(c) };
   }
 
-  function hud(state) {
+  // 学年。短い形（gradeShortLabel。社会人は「社1」。U11）。長い形は読み上げに。
+  // 短い形が長いとき（config を変えたときなど）は、数字の前で2行に分ける（見せ方だけ）
+  function gradeNode(y) {
+    var grade = Dopa.view.gradeShortLabel(y.stage, y.year);
+    var full = Dopa.view.gradeLabel(y.stage, y.year);
+    var m = Array.from(grade).length > 3 ? /^(\D+)(\d.*)$/.exec(grade) : null;
+    if (!m) return el('div', { class: 'phud__grade', 'aria-label': full, text: grade });
+    return el('div', { class: 'phud__grade phud__grade--long', 'aria-label': full }, [el('span', { text: m[1] }), el('span', { text: m[2] })]);
+  }
+
+  // 立場の札（M9、D-074）。[data-regular] は role === 'regular' のとき '1'（M8 までの目印を残す）、[data-role] に立場、文字は roleLabel。
+  // 出す立場は hudYear の role（U10）
+  function roleTag(role) {
+    var mod = role === 'regular' ? ' phud__regular--on' : role === 'bench' ? ' phud__regular--bench' : ' phud__regular--out';
+    return el('span', {
+      class: 'phud__regular' + mod,
+      'data-regular': role === 'regular' ? '1' : '0',
+      'data-role': role,
+      text: Dopa.view.roleLabel(role),
+    });
+  }
+
+  // スカウトの注目度と大学進学の目安（M9 の U9）。Dopa.engine.scoutOutlook の値を出すだけ（高校・大学・社会人の年。
+  // 中学まで・結果のあとは null で、行は隠す）。目安であることを「今の力で」と書く。
+  // 回っている間は伸びる前の能力の state で描き、止まったら伸びたあとに替える（play-fx.js の syncOverall。D-046・D-049）
+  function outlookOf(state) {
+    try {
+      return Dopa.engine.scoutOutlook(state);
+    } catch (e) {
+      return null;
+    }
+  }
+
+  function scoutRow(state) {
+    var o = state ? outlookOf(state) : null;
+    if (!o) return el('div', { class: 'phud__scout', hidden: true });
+    var kids = [
+      el('span', { class: 'phud__lead', 'data-nowrap': true, text: '今の力で' }),
+      el('span', { class: 'phud__outlook', 'data-level': o.level, 'data-nowrap': true, 'aria-label': '今の力でのスカウトの注目度：' + o.label + '（目安）' }, [
+        el('span', { class: 'phud__outlook-key', text: 'スカウト' }),
+        el('span', { class: 'phud__outlook-val', text: o.label }),
+      ]),
+    ];
+    if (o.university) {
+      var u = o.university;
+      kids.push(
+        el('span', {
+          class: 'phud__univ',
+          'data-reached': u.reached ? '1' : '0',
+          'data-nowrap': true,
+          'aria-label': '大学進学の目安 総合' + u.threshold + '以上：' + (u.reached ? '届いている' : 'まだ届いていない'),
+        }, [el('span', { text: '大学 総合' + u.threshold }), el('span', { class: 'phud__univ-mark', text: u.reached ? '○' : '×' })]),
+      );
+    }
+    return el('div', { class: 'phud__scout', 'data-level': o.level }, kids);
+  }
+
+  // 伸びる前の state（スピンしたリールの能力を r.before にした写し。見せ方のためだけで、エンジンには戻さない）
+  function beforeState(state, spinEvent) {
+    if (!spinEvent || !spinEvent.reels) return state;
+    var stats = {};
+    Object.keys(state.player.stats).forEach(function (k) { stats[k] = state.player.stats[k]; });
+    spinEvent.reels.forEach(function (r) { if (typeof r.before === 'number') stats[r.stat] = r.before; });
+    var player = Object.assign({}, state.player, { stats: stats });
+    return Object.assign({}, state, { player: player });
+  }
+
+  // 演出（play-fx.js）と自己テストが使う
+  ui.playHud = { year: hudYear, scoutRow: scoutRow, outlookOf: outlookOf, beforeState: beforeState };
+
+  function hud(state, spinEvent) {
     var career = state.career;
-    var grade = Dopa.view.gradeLabel(career.stage, career.year);
+    var y = hudYear(state, spinEvent);
     var overall = Dopa.view.overall(state.player.stats);
-    var flags = [el('span', { class: 'phud__pos', text: ui.positionLabel(state.player.position) })];
+    var flags = [];
     if (career.zoneYears > 0) {
       flags.push(el('span', { class: 'flag flag--zone', 'data-flag': 'zone', text: 'ドパゾーン' + (career.zoneYears > 1 ? ' ' + career.zoneYears + '年目' : '') }));
     }
@@ -155,13 +210,17 @@
     if (luck) {
       flags.push(el('span', { class: 'flag flag--luck flag--' + luck.id, 'data-flag': 'luck', title: '練習の伸び×' + Math.round(luck.growthMult * 100) / 100, text: luck.label }));
     }
-    return el('header', { class: 'phud', 'data-school-type': career.school.type }, [
-      gradeNode(grade),
+    return el('header', { class: 'phud', 'data-school-type': career.school.type, 'data-stage': y.stage, 'data-year': String(y.year) }, [
+      gradeNode(y),
       el('div', { class: 'phud__school' }, [
         el('span', { class: 'phud__name', text: career.school.name }),
-        el('span', { class: 'phud__type', text: career.school.label }),
+        // 学校の種類（schoolTypeLabel。U11）と守備位置。2行目にまとめて帯を低くする（T-919）
+        el('span', { class: 'phud__sub' }, [
+          el('span', { class: 'phud__type', text: Dopa.view.schoolTypeLabel(career.school.type, career.stage) }),
+          el('span', { class: 'phud__pos', 'data-nowrap': true, text: ui.positionLabel(state.player.position) }),
+        ]),
       ]),
-      el('span', { class: 'phud__regular' + (career.regular ? ' phud__regular--on' : ''), 'data-regular': career.regular ? '1' : '0', text: career.regular ? 'レギュラー' : '控え' }),
+      roleTag(y.role),
       el('div', { class: 'phud__row' }, [
         el('div', { class: 'phud__flags' }, flags),
         el('div', { class: 'phud__overall' }, [
@@ -170,12 +229,13 @@
           el('span', { class: 'phud__overall-value', text: String(Dopa.view.statValue(overall)) }),
         ]),
       ]),
+      scoutRow(state),
     ]);
   }
 
   // ---- リール ----
 
-  // 本塁打以上で得た才（abilityGained / abilityMissed の source: 'homeRun'）を、能力ごとに拾う。
+  // 超特大以上で得た才（abilityGained / abilityMissed の source: 'homeRun'）を、能力ごとに拾う。
   // 才の識別子は 'talent:<能力>'（docs/api.md 3節）
   function homeRunTalents(events) {
     var out = {};
@@ -188,28 +248,65 @@
     return out;
   }
 
-  function reel(key, r, index, talent) {
+  // リールの「今年の成績」（M7、D-062）。指標（小さく）と成績（大きく、！・！！）。止まる前（r なし）は「—」だけ。
+  // 成績の単位（km/h・%）と印（！）は少し小さくして、狭い幅（360px）でも1行に収める（見せ方だけ）
+  var UNIT_RE = /^([0-9.]+)([a-z/%]+)$/i;
+  // M9 の U7：その年の立場（spin イベントの role）を渡す。ベンチ外の年は「練習 ＜格＞」（試合の成績を出さない）
+  // M10（T-1004）：段階（spin イベントの stage）も渡し、数を数える指標は段階ごとの物差しで出す（数はエンジンが決める）
+  function reelFace(r, position, role, stage) {
+    if (!r) return el('span', { class: 'reel__face', text: '—' });
+    var line = Dopa.view.reelLine(r, position, role || null, stage || null);
+    var m = UNIT_RE.exec(line.value);
+    var value = el('span', { class: 'reel__value', 'data-nowrap': true }, [
+      el('span', { text: m ? m[1] : line.value }),
+      m ? el('span', { class: 'reel__unit', text: m[2] }) : null,
+      line.mark ? el('span', { class: 'reel__bang', text: line.mark }) : null,
+    ]);
+    var metric = el('span', { class: 'reel__metric' + (Array.from(line.metric).length > LONG_METRIC ? ' reel__metric--long' : ''), 'data-nowrap': true, text: line.metric });
+    return el('span', { class: 'reel__face', title: line.grade }, [metric, value]);
+  }
+  // 指標の名前がこの文字数を超えたら（バックホーム刺殺など）字詰めを少し詰める
+  var LONG_METRIC = 5;
+
+  // 「半減」「上限」の札（M9 の U4）：札のあるリールは押せる（role="button"、[data-note]="halved capped" の形）。
+  // 押すと Dopa.view.gainNote の文を出す（札は小さいので、リール全体を押せる所にする。回っている間は出さない）
+  function reel(key, r, index, talent, position, role, stage) {
     var outcome = r ? r.outcome : 'idle';
     var marks = [];
-    if (r && r.halved) marks.push(el('span', { class: 'reel__mark reel__mark--halved', title: '能力が高いので伸びが半分', text: '半減' }));
-    if (r && r.capped) marks.push(el('span', { class: 'reel__mark reel__mark--capped', title: 'モードの上限に届いた', text: '上限' }));
+    var notes = [];
+    if (r && r.halved) {
+      notes.push('halved');
+      marks.push(el('span', { class: 'reel__mark reel__mark--halved', 'data-note': 'halved', text: '半減' }));
+    }
+    if (r && r.capped) {
+      notes.push('capped');
+      marks.push(el('span', { class: 'reel__mark reel__mark--capped', 'data-note': 'capped', text: '上限' }));
+    }
     return el(
       'div',
       {
-        class: 'reel reel--' + outcome + (r && isBig(outcome) ? ' reel--big' : ''),
+        class: 'reel reel--' + outcome + (r && isBig(outcome) ? ' reel--big' : '') + (notes.length ? ' reel--note' : ''),
         'data-reel': String(index),
         'data-stat': key,
         'data-outcome': r ? outcome : null,
+        'data-grade': r ? String(outcomeIndex(outcome)) : null,
+        'data-note': notes.length ? notes.join(' ') : null,
+        role: notes.length ? 'button' : null,
+        tabindex: notes.length ? '0' : null,
+        'aria-label': notes.length ? ui.statLabel(key) + 'の「' + marks.map(function (m) { return m.textContent; }).join('」「') + '」の意味を見る' : null,
       },
       [
         el('span', { class: 'reel__stat', text: ui.statLabel(key) }),
         ui.outcomeSvg(outcome, 'reel__icon'),
-        el('span', { class: 'reel__face', text: r ? outcomeLabel(outcome) : '—' }),
+        reelFace(r, position, role, stage),
         el('span', { class: 'reel__gain' + (r && gainShown(r.gain) === 0 ? ' reel__gain--zero' : '') }, [r ? el('span', { class: 'reel__num', text: fmtGain(r.gain) }) : null].concat(marks)),
         talent ? el('span', { class: 'reel__talent' + (talent.got ? '' : ' reel__talent--missed'), title: Dopa.view.abilityLabel(talent.id), text: '才' }) : null,
       ],
     );
   }
+
+  // 自己テスト（selftest-m7.js）が、全能力×全役の成績を同じ形のリールで描いて幅を測るために使う
+  ui.playReel = reel;
 
   function reels(state, spinEvent, talents) {
     var keys = cfg().player.stats[state.player.kind];
@@ -219,7 +316,7 @@
       'div',
       { class: 'reels reels--' + keys.length },
       keys.map(function (key, i) {
-        return reel(key, byStat[key] || null, i, talents[key] || null);
+        return reel(key, byStat[key] || null, i, talents[key] || null, state.player.position, spinEvent ? spinEvent.role : null, spinEvent ? spinEvent.stage : null);
       }),
     );
   }
@@ -246,24 +343,98 @@
     return Dopa.view.gradeLabel(career.stage, career.year) + 'の結果';
   }
 
+  // 上の帯の目立つ当たりのタグ（M7、D-062）。いちばん上の役のリール（同じ役なら左上）の能力名と成績。
+  // 形は「パワー ホームラン20本！！」（高校の超特大。能力名のあとに空白1つ、指標と成績は続けて、印を付ける。PO の決定）。
+  // 数は段階ごとの物差し（M10、spin イベントの stage）
+  ui.reelTagText = function (spinEvent, position, kind) {
+    var keys = cfg().player.stats[kind];
+    var top = null;
+    keys.forEach(function (key) {
+      spinEvent.reels.forEach(function (r) {
+        if (r.stat === key && (!top || outcomeIndex(r.outcome) > outcomeIndex(top.outcome))) top = r;
+      });
+    });
+    if (!top) return null;
+    var line = Dopa.view.reelLine(top, position, spinEvent.role || null, spinEvent.stage || null);
+    return ui.statLabel(top.stat) + ' ' + line.metric + line.value + line.mark;
+  };
+
   function caption(ctx, spinEvent, best) {
     if (!spinEvent) {
       return el('div', { class: 'pcap' }, [el('span', { class: 'pcap__title', text: '1タップで1年。能力1つにリール1本' })]);
     }
+    var player = ctx.state.player;
     var tags = [];
-    if (spinEvent.injured) tags.push(el('span', { class: 'pcap__tag pcap__tag--injured', text: 'ケガで全部空振り' }));
+    if (spinEvent.injured) tags.push(el('span', { class: 'pcap__tag pcap__tag--injured', text: 'ケガで今年は伸びなし' }));
     if (spinEvent.zone) tags.push(el('span', { class: 'pcap__tag pcap__tag--zone', text: 'ゾーン' }));
-    if (best && isBig(best)) tags.push(el('span', { class: 'pcap__tag pcap__tag--' + best, text: outcomeLabel(best) + '！' }));
-    return el('div', { class: 'pcap' }, [
+    if (best && isBig(best)) tags.push(el('span', { class: 'pcap__tag pcap__tag--big pcap__tag--' + best, 'data-grade': String(outcomeIndex(best)), text: ui.reelTagText(spinEvent, player.position, player.kind) }));
+    return el('div', { class: 'pcap' + (best && isBig(best) ? ' pcap--big' : '') }, [
       el('span', { class: 'pcap__title', text: resultTitle(ctx, spinEvent) }),
       el('span', { class: 'pcap__tags' }, tags),
-      el('span', { class: 'pcap__mult', title: '伸びにかかった倍率', text: '伸び' + fmtMult(spinEvent.mult) }),
+      // M9 の U4：押すと倍率の内訳（growthBreakdown）を出す。見た目は小さな札で、押せる所は 44px（play.css）
+      el('button', { class: 'pcap__mult', type: 'button', 'data-breakdown': true, 'aria-label': '伸びの倍率 ' + fmtMult(spinEvent.mult) + ' の内訳を見る' }, [
+        el('span', { class: 'pcap__mult-pill', 'data-nowrap': true }, [el('span', { text: '伸び' + fmtMult(spinEvent.mult) }), el('span', { class: 'pcap__mult-i', 'aria-hidden': 'true', text: '?' })]),
+      ]),
     ]);
   }
 
-  // 出来事の文（最大 NEWS_MAX 行。残りは「ほか N件」）
-  var NEWS_TYPES = ['abilityGained', 'abilityMissed', 'abilityLost', 'zone', 'poorLuck', 'tournamentSkipped', 'growthTypeRevealed', 'stageEnded', 'routeDecided'];
+  // ---- 説明の札（M9 の U4。tip.js） ----
+
+  // 倍率の内訳（Dopa.view.growthBreakdown の行）。成長型がまだ分かっていない年の成長型の行（hidden）は倍率を「？」にし、
+  // 文と注（伸び悩みの数）を出さない（D-084 (1)）。ゾーンの行は倍率ではない（mult が null）ので文だけ
+  function breakdownBody(spinEvent) {
+    var b = Dopa.view.growthBreakdown(spinEvent);
+    // 「？」の注は、成長型を伏せている年（hidden の行がある年）だけ出す
+    var anyHidden = b.rows.some(function (row) {
+      return row.hidden;
+    });
+    var rows = b.rows.map(function (row) {
+      var multText = row.hidden ? '？' : typeof row.mult === 'number' ? row.text : null;
+      return el('li', { class: 'breakdown__row' + (row.hidden ? ' breakdown__row--hidden' : ''), 'data-row': row.id, 'data-hidden': row.hidden ? '1' : null }, [
+        el('span', { class: 'breakdown__label', text: row.label }),
+        multText !== null ? el('span', { class: 'breakdown__mult', 'data-nowrap': true, text: multText }) : null,
+        !row.hidden && (row.note || (typeof row.mult !== 'number' && row.text)) ? el('span', { class: 'breakdown__note', text: row.note || row.text }) : null,
+      ]);
+    });
+    return [
+      el('ul', { class: 'breakdown', 'data-mult': String(b.mult) }, rows.concat([
+        el('li', { class: 'breakdown__row breakdown__row--total', 'data-total': true }, [
+          el('span', { class: 'breakdown__label', text: '合わせて' }),
+          el('span', { class: 'breakdown__mult', 'data-nowrap': true, text: fmtMult(b.mult) }),
+        ]),
+      ])),
+      el('p', { class: 'tip__text', text: '役の伸びに、この倍率をかけた分だけ能力が伸びる' + (anyHidden ? '。成長型の「？」は判明するまでわからない' : '') }),
+    ];
+  }
+
+  function openBreakdown(spinEvent, from) {
+    return ui.tip.open({ kind: 'breakdown', title: '伸びの倍率の内訳', body: breakdownBody(spinEvent), from: from });
+  }
+
+  // 「半減」「上限」の意味（Dopa.view.gainNote）
+  function openNote(kinds, mode, from) {
+    var names = { halved: '半減', capped: '上限' };
+    var body = el(
+      'ul',
+      { class: 'tip-notes' },
+      kinds.map(function (k) {
+        return el('li', { class: 'tip-note', 'data-note': k }, [
+          el('span', { class: 'reel__mark reel__mark--' + k, 'data-nowrap': true, text: names[k] || k }),
+          el('span', { class: 'tip-note__text', text: Dopa.view.gainNote(k, mode) }),
+        ]);
+      }),
+    );
+    return ui.tip.open({ kind: 'note', title: '伸びの札の意味', body: body, from: from });
+  }
+
+  // 出来事の文（最大 NEWS_MAX 行。残りは「ほか N件」）。M9：社会人の年の終わりの戦力外の判定（releaseCheck。残ったら「契約更新」）も出す
+  var NEWS_TYPES = ['abilityGained', 'abilityMissed', 'abilityLost', 'zone', 'poorLuck', 'tournamentSkipped', 'growthTypeRevealed', 'stageEnded', 'routeDecided', 'releaseCheck'];
   var NEWS_MAX = 2;
+  // 背の低い画面（高さ 600 以下。play.css の max-height: 600px と同じ境目）では1行にする（リールの高さを残す。T-919）
+  var NEWS_SHORT_QUERY = '(max-height: 600px)';
+  function newsMax() {
+    return window.matchMedia && window.matchMedia(NEWS_SHORT_QUERY).matches ? 1 : NEWS_MAX;
+  }
 
   function news(events) {
     var items = [];
@@ -274,9 +445,9 @@
       var hot = (ev.type === 'abilityGained' && ev.source === 'homeRun') || (ev.type === 'zone' && ev.status === 'enter') || (ev.type === 'poorLuck' && ev.luck === 'jackpot');
       items.push({ text: text, type: ev.type, hot: hot });
     });
-    // 本塁打の才・ゾーン突入・大当たりを先に
+    // 超特大以上の才・ゾーン突入・大当たりを先に
     var ordered = items.filter(function (x) { return x.hot; }).concat(items.filter(function (x) { return !x.hot; }));
-    var shown = ordered.slice(0, NEWS_MAX);
+    var shown = ordered.slice(0, newsMax());
     var rest = ordered.length - shown.length;
     return el(
       'ul',
@@ -313,18 +484,13 @@
     return el('ul', { class: 'pstats pstats--' + keys.length }, items);
   }
 
+  // 特殊能力の札（M9 の U5：押すと効果の説明。parts.js の abilityChips と tip.js）
   function abilities(state, events) {
     var fresh = {};
     (events || []).forEach(function (ev) {
       if (ev && ev.type === 'abilityGained' && ev.ability) fresh[ev.ability.id] = true;
     });
-    var list = state.player.abilities || [];
-    var items = list.map(function (a) {
-      var kind = Dopa.view.abilityKind(a.id) || 'talent';
-      return el('li', { class: 'chip chip--' + kind + (fresh[a.id] ? ' chip--new' : ''), text: Dopa.view.abilityLabel(a.id) });
-    });
-    if (!items.length) items.push(el('li', { class: 'chip chip--none', text: '特殊能力なし' }));
-    return el('ul', { class: 'chips pabil' }, items);
+    return ui.abilityChips(state.player.abilities || [], { className: 'pabil', fresh: fresh, emptyText: '特殊能力なし' });
   }
 
   // タップしたときに行く先（スピンの直後で局面が変わったなら、その画面）
@@ -337,6 +503,7 @@
     return state.phase === 'spin' ? null : ui.screenFor(state, ctx.events);
   }
 
+  // スピンのあとの主ボタンの文字（次の画面）
   var NEXT_LABELS = {
     regular: '年の始めへ',
     tournament: '大会へ',
@@ -369,6 +536,65 @@
   // 高さがこれ未満の画面では、プレイ画面に縦スクロールを許す（POの暫定の決定。play.css の max-height: 559px と同じ境目）
   var SCROLL_BELOW_QUERY = '(max-height: 559px)';
 
+  // ---- 押しっぱなし（U3、D-082 (4)） ----
+  // 見た目の時間（ミリ秒）。dwell：全リールが止まってから次の年を回し始めるまで（結果を読む間。動きを減らす設定は reduceDwell）。
+  // skip：続けて回した年のリールを早送りするまで（回っている絵を少し見せる）。swallow：スピンを始めた押下を離したあとの click を捨てる間
+  var AUTO = { dwellMs: 700, reduceDwellMs: 450, skipMs: 300, swallowMs: 400 };
+  // 続けて回すのを止める出来事（企画書：節目で止まる）
+  var AUTO_STOP_EVENTS = ['milestone', 'growthTypeRevealed', 'stageEnded', 'gameEnded'];
+  // いまスピンのボタンを押している指（1本だけ）。{ id, acted（この押下でスピンを始めた）, auto（続けて回した年の数） }
+  var press = null;
+  var swallowUntil = 0;
+  var autoTimer = null;
+  var autoSkipTimer = null;
+
+  function now() {
+    return Date.now();
+  }
+
+  function clearAutoTimers() {
+    if (autoTimer) clearTimeout(autoTimer);
+    if (autoSkipTimer) clearTimeout(autoSkipTimer);
+    autoTimer = autoSkipTimer = null;
+  }
+
+  // 指を離した（取り消された）：続けて回すのをやめる。続けて回している年が回っていれば、その場で止める（早送り）
+  function release(e) {
+    if (!press || (e && e.pointerId !== press.id)) return;
+    var p = press;
+    press = null;
+    clearAutoTimers();
+    if (p.acted) swallowUntil = now() + AUTO.swallowMs;
+    if (p.auto > 0 && ui.playFx.running && ui.playFx.running()) ui.playFx.skip();
+    var section = document.querySelector('.play[data-auto]');
+    if (section) section.removeAttribute('data-auto');
+  }
+
+  if (typeof window !== 'undefined' && window.addEventListener) {
+    window.addEventListener('pointerup', release, true);
+    window.addEventListener('pointercancel', release, true);
+  }
+
+  // 自己テストが時間を短くして試すための口
+  ui.playAuto = {
+    AUTO: AUTO,
+    pressing: function () {
+      return !!press;
+    },
+    // 押している状態と、離したあとの click を捨てる間をなくす（作りものの押下で試した自己テストのあと片付け。
+    // 名残があると、すぐあとの本物の click が1回捨てられる）
+    reset: function () {
+      press = null;
+      swallowUntil = 0;
+      clearAutoTimers();
+    },
+    // 押しっぱなしで続けて回してよい年か（スピンした直後の events と、次の画面から決める）
+    canContinue: function (state, events, next) {
+      if (next || !state || state.phase !== 'spin') return false;
+      return !(events || []).some(function (e) { return e && AUTO_STOP_EVENTS.indexOf(e.type) >= 0; });
+    },
+  };
+
   ui.registerScreen('play', {
     render: function (root, ctx) {
       var state = ctx.state;
@@ -379,50 +605,97 @@
       var talents = homeRunTalents(events);
       var next = nextScreen(ctx);
       var busy = false;
+      var section;
 
+      // スピンを送る（auto：押しっぱなしで続けて回した年）。送れたら true
+      function spinNow(auto) {
+        if (busy || next || state.phase !== 'spin') return false;
+        busy = true;
+        var grade = Dopa.view.gradeLabel(state.career.stage, state.career.year);
+        // 失敗したら（ui.act が null）この画面に残るので、もう一度押せるように戻す
+        if (!ui.act({ type: 'spin' }, { stay: 'play', extra: { fresh: true, spinGrade: grade, auto: auto ? true : null } })) {
+          busy = false;
+          return false;
+        }
+        return true;
+      }
+
+      // click（キーボード・自己テスト・押しっぱなしにしなかった押下）
       function tap() {
+        if (swallowUntil && now() <= swallowUntil) {
+          swallowUntil = 0;
+          return;
+        }
         if (busy) return;
+        if (next === 'tournament' && state.phase === 'tournament' && state.pending && state.pending.type === 'playTournament') {
+          // U1：大会の前の確認の画面を出さず、大会画面で演出から結果まで進める
+          busy = true;
+          if (!ui.act({ type: 'playTournament' }, { stay: 'tournament' })) busy = false;
+          return;
+        }
         if (next) {
           busy = true;
           ui.show(next);
           return;
         }
-        if (state.phase !== 'spin') return;
-        busy = true;
-        var grade = Dopa.view.gradeLabel(state.career.stage, state.career.year);
-        // 失敗したら（ui.act が null）この画面に残るので、もう一度押せるように戻す
-        if (!ui.act({ type: 'spin' }, { stay: 'play', extra: { fresh: true, spinGrade: grade } })) busy = false;
+        spinNow(false);
       }
 
-      var hint = next
-        ? el('p', { class: 'play__hint play__hint--next', text: 'タップで' + (NEXT_LABELS[next] || 'つぎへ') })
-        : el('p', { class: 'play__hint' }, [el('span', { text: 'タップでスピン' })]);
+      // スピンのボタンの上で押した瞬間にスピン（U3）。次の画面へ進むボタンのときは click で進む（押した瞬間には進まない）
+      function down(e) {
+        if (e.isPrimary === false || (e.button !== undefined && e.button !== 0)) return;
+        if (next) return;
+        clearAutoTimers();
+        press = { id: e.pointerId, acted: false, auto: 0 };
+        // 演出の途中に押したときは、止まったあとも押していれば続けて回す（早送りは長押しの hold.js）
+        if (busy) return;
+        if (spinNow(false)) press.acted = true;
+      }
 
-      var board = el(
-        'div',
+      // 全リールが止まったあとも押していれば、少し間を置いて次の年を回す
+      function continueLater() {
+        var p = press;
+        if (!p || !ui.playAuto.canContinue(state, events, next)) return;
+        clearAutoTimers();
+        autoTimer = setTimeout(function () {
+          autoTimer = null;
+          if (press !== p || !section || !section.isConnected || busy) return;
+          p.acted = true;
+          p.auto++;
+          spinNow(true);
+        }, ui.fx && ui.fx.reduced && ui.fx.reduced() ? AUTO.reduceDwellMs : AUTO.dwellMs);
+      }
+
+      var label = next ? NEXT_LABELS[next] || 'つぎへ' : 'スピン';
+      var button = el(
+        'button',
         {
-          class: 'play__board',
-          role: 'button',
-          tabindex: '0',
-          'aria-label': next ? 'つぎへ' : 'スピンする',
+          class: 'play__spin' + (next ? ' play__spin--next' : ''),
+          type: 'button',
+          'aria-label': next ? label : 'スピンする',
           'data-primary': true,
           'data-action': next ? 'next' : 'spin',
           onclick: tap,
-          onkeydown: function (e) {
-            if (e.key === 'Enter' || e.key === ' ') {
-              e.preventDefault();
-              tap();
-            }
-          },
+          onpointerdown: down,
+          oncontextmenu: function (e) { e.preventDefault(); },
         },
         [
-          el('div', { class: 'play__machine' }, [caption(ctx, spinEvent, best), reels(state, spinEvent, talents)]),
-          news(events),
-          el('div', { class: 'play__lower' }, [statList(state, spinEvent), abilities(state, events), hint]),
+          el('span', { class: 'play__hint' + (next ? ' play__hint--next' : '') }, [
+            el('span', { class: 'play__hint-main', 'data-nowrap': true, text: label }),
+            next ? null : el('span', { class: 'play__hint-sub', 'data-nowrap': true, text: '押し続けると連続' }),
+          ]),
+          // 回っている間の文字（結果と次の画面を明かさない）
+          el('span', { class: 'play__spin-busy', 'aria-hidden': 'true', text: ctx.auto ? '連続スピン中' : '回転中' }),
         ],
       );
 
-      var section = el(
+      var board = el('div', { class: 'play__board' }, [
+        el('div', { class: 'play__machine' }, [caption(ctx, spinEvent, best), reels(state, spinEvent, talents)]),
+        news(events),
+        el('div', { class: 'play__lower' }, [statList(state, spinEvent), abilities(state, events)]),
+      ]);
+
+      section = el(
         'section',
         {
           class: 'screen play',
@@ -434,11 +707,52 @@
           'data-zone-status': zoneStatus(events),
           'data-luck': state.career.luck,
           'data-fresh': ctx.fresh ? '1' : null,
+          // 押しっぱなしで続けて回した年（U3）。離すと外す
+          'data-auto': ctx.auto && (press || ctx.fxFreeze) ? '1' : null,
           'data-allow-scroll': window.matchMedia && window.matchMedia(SCROLL_BELOW_QUERY).matches ? '1' : null,
         },
-        [hud(state), board],
+        [hud(state, spinEvent), board, button],
       );
       root.appendChild(section);
+
+      // 説明の札（U4）：「伸び×」で倍率の内訳、「半減」「上限」の札のあるリールで意味。回っている間は出さない（結果を先に見せない）
+      function reelSpinning(node) {
+        var f = node && node.getAttribute('data-fx');
+        return f === 'spin' || f === 'hold';
+      }
+      function openFor(target) {
+        if (!target || !target.closest) return null;
+        var mult = target.closest('[data-breakdown]');
+        if (mult && spinEvent) {
+          if (section.getAttribute('data-fx') === 'spin') return null;
+          return openBreakdown(spinEvent, mult);
+        }
+        var r = target.closest('.reel[data-note]');
+        if (r && !reelSpinning(r)) return openNote(r.getAttribute('data-note').split(' '), state.mode, r);
+        return null;
+      }
+      board.addEventListener('click', function (e) {
+        if (openFor(e.target)) e.stopPropagation();
+      });
+      board.addEventListener('keydown', function (e) {
+        if ((e.key === 'Enter' || e.key === ' ') && e.target && e.target.matches && e.target.matches('.reel[data-note]')) {
+          e.preventDefault();
+          openFor(e.target);
+        }
+      });
+      // 見本（play:breakdown・play:note・play:ability）：演出が終わったら札を開いた形にする
+      function presetTip() {
+        if (!ctx.openTip || !section.isConnected) return;
+        if (ctx.openTip === 'breakdown') openFor(section.querySelector('[data-breakdown]'));
+        else if (ctx.openTip === 'note') openFor(section.querySelector('.reel[data-note]'));
+        else if (ctx.openTip === 'ability') {
+          var chip = section.querySelector('[data-abilities] [data-ability]');
+          if (chip) chip.click();
+        }
+        // 見本の札は出る動きを付けない（動きを減らさない設定でも、撮る絵が出る途中にならないように）
+        var tipNode = ui.tip && ui.tip.current();
+        if (tipNode) tipNode.setAttribute('data-instant', '');
+      }
 
       // 演出の差し込み口（M4）。スピンした直後だけ。
       // info.signal（AbortSignal の形）が中断されたら、演出は残りをすぐに止めて終わりの見た目にする（早送り・画面を離れる）。
@@ -452,6 +766,10 @@
           current = null;
           busy = false;
           if (ui.screenBusy === waiting) ui.screenBusy = null;
+          if (!ctl.signal.aborted || ctl.skipped) {
+            continueLater();
+            presetTip();
+          }
         };
         ctl.settleNow = settle;
         current = ctl;
@@ -463,13 +781,26 @@
         } catch (e) {
           settle();
         }
+        // 押しっぱなしで続けて回した年は、回る絵を少し見せてから早送りする（押している間は早送り）
+        if (ctx.auto && press && current === ctl && !ctx.fxFreeze) {
+          autoSkipTimer = setTimeout(function () {
+            autoSkipTimer = null;
+            if (current === ctl && press) ui.playFx.skip();
+          }, AUTO.skipMs);
+        }
         // 画面を離れるとき（ui.show が呼ぶ）：演出を止めて後片付け
         return function () {
+          if (autoSkipTimer) clearTimeout(autoSkipTimer);
+          autoSkipTimer = null;
           if (current !== ctl) return;
           ctl.abort();
-          settle();
+          current = null;
+          busy = false;
+          if (ui.screenBusy === waiting) ui.screenBusy = null;
         };
       }
+      presetTip();
+      return null;
     },
   });
 
@@ -506,6 +837,7 @@
   ui.playFx.skip = function () {
     var ctl = current;
     if (!ctl) return false;
+    ctl.skipped = true;
     ctl.abort();
     ctl.settleNow();
     return true;
@@ -540,6 +872,7 @@
       for (var g = 0; g < STEP_GUARD && state.phase !== 'result'; g++) {
         var action = Dopa.sim.autoAction(state, play);
         if (action.type === 'createPlayer' && opts.position) action.position = opts.position;
+        if (action.type === 'createPlayer' && ui.longNames()) action.name = ui.autoName();
         var r = Dopa.engine.step(state, action);
         if (r.state.phase === 'spin' || action.type === 'spin') {
           var scene = { prev: state, r: r, action: action, seed: seed };
@@ -596,6 +929,36 @@
     });
   });
 
+  // 捕手のスピンの直後（肩力のリールが「盗塁阻止率」。M7）
+  ui.registerPreset('play', 'catcher', function (params) {
+    return findScene(params, {
+      position: 'catcher',
+      match: function (prev, r, a) {
+        return a.type === 'spin' && r.state.phase === 'spin' && r.state.career.spin >= 4 && ui.screenFor(r.state, r.events) === 'play';
+      },
+    });
+  });
+
+  // 投手のスピンで、球速のリールが伸びなし（指標が「最速」）。ほかのリールに大以上（「！」）があるものを選ぶ（M7）
+  ui.registerPreset('play', 'velocity-miss', function (params) {
+    var key = cfg().stats.velocityDisplay.stat;
+    var bang = outcomeIndex(cfg().slot.doubleOrBetterFrom);
+    return findScene(params, {
+      position: 'pitcher',
+      match: function (prev, r, a) {
+        var sp = spinOf(r);
+        if (a.type !== 'spin' || !sp || ui.screenFor(r.state, r.events) !== 'play') return false;
+        var v = null;
+        var big = false;
+        sp.reels.forEach(function (x) {
+          if (x.stat === key) v = x;
+          else if (outcomeIndex(x.outcome) >= bang) big = true;
+        });
+        return !!v && outcomeIndex(v.outcome) === 0 && big;
+      },
+    });
+  });
+
   // ドパゾーンの中で回した年（2年目以上が続いている）
   ui.registerPreset('play', 'zone', function (params) {
     return findScene(params, {
@@ -607,7 +970,7 @@
     });
   });
 
-  // 本塁打（以上）が出て「〇〇の才」を得た
+  // 超特大（以上）が出て「〇〇の才」を得た
   ui.registerPreset('play', 'homerun', function (params) {
     return findScene(params, {
       position: 'first',
@@ -617,7 +980,7 @@
     });
   });
 
-  // 満塁弾
+  // ドパ級
   ui.registerPreset('play', 'grandslam', function (params) {
     return findScene(params, {
       position: 'third',
@@ -627,8 +990,8 @@
     });
   });
 
-  // 演出（T-401、play-fx.js）の途中の見た目：本塁打以上が3本目以降のリールに出た野手のスピンで、演出の時計を止めて撮る。
-  // fx-spin（全部回っている）、fx-partial（左上から半分止まった）、fx-hold（本塁打以上のリールを溜めている）、fx-landed（全部止まった）
+  // 演出（T-401、play-fx.js）の途中の見た目：超特大以上が3本目以降のリールに出た野手のスピンで、演出の時計を止めて撮る。
+  // fx-spin（全部回っている）、fx-partial（左上から半分止まった）、fx-hold（超特大以上のリールを溜めている）、fx-landed（全部止まった）
   var FX_FREEZES = ['spin', 'partial', 'hold', 'landed'];
   var FX_BIG_FROM_REEL = 2;
   FX_FREEZES.forEach(function (name) {
@@ -642,14 +1005,14 @@
           return sp.reels.some(function (x) { return isBig(x.outcome) && keys.indexOf(x.stat) >= FX_BIG_FROM_REEL; });
         },
       });
-      if (!extra) return { presetMissing: '本塁打の場面が見つかりませんでした（ふつうの状態を表示）' };
+      if (!extra) return { presetMissing: outcomeLabel(cfg().slot.homeRunOrBetterFrom) + '以上の場面が見つかりませんでした（ふつうの状態を表示）' };
       extra.fxFreeze = name;
       return extra;
     });
   });
 
   // 光とドパゾーンの演出（T-402、play-fx.js と fx.js）の見本。演出の時計を止めて撮る。
-  // fx-flash-homerun / fx-flash-grandslam：いちばん上の役が本塁打・満塁弾のリールが3本目以降で止まった直後（画面全体の光）
+  // fx-flash-homerun / fx-flash-grandslam：いちばん上の役が超特大・ドパ級のリールが3本目以降で止まった直後（画面全体の光）
   // fx-zone-enter / fx-zone-end：スピンのあと次の年にドパゾーンへ入る・ゾーンが終わる場面で、止まりきったあとの帯
   function bigFreeze(params, outcome) {
     var extra = findScene(params, {
@@ -744,18 +1107,31 @@
     });
   });
 
-  // 控え（レギュラーになれなかった年）で、能力のランクが上がった（UP）スピンの直後。
-  // 控えになるのは年の始めのレギュラー判定なので、次のタップは年の始めの画面へ（「年の始めへ」の文言も見る）
+  // ベンチ入りの年（M9、D-074）のスピンの直後。上の帯に「ベンチ入り」。大会のある年を選ぶ（局面は tournament のまま、
+  // state はまだその年なので、帯の立場とスピンした年が合う）。能力のランクが上がった（UP）リールのある場面を優先する
+  var ELITE_ALL = { policy: 'smart', mode: 'normal', forcedSchools: { junior: 'elite', high: 'elite', university: 'elite', workHigh: 'elite', workUniv: 'elite' } };
   ui.registerPreset('play', 'bench', function (params) {
     return findScene(params, {
       position: 'catcher',
-      play: { policy: 'smart', mode: 'normal', forcedSchools: { junior: 'elite', high: 'elite', university: 'elite', workHigh: 'elite', workUniv: 'elite' } },
-      match: function (prev, r, a) {
+      seeds: 60,
+      play: ELITE_ALL,
+      score: function (prev, r, a) {
         var sp = spinOf(r);
-        return (
-          a.type === 'spin' && sp && r.state.phase === 'spin' && !r.state.career.regular &&
-          sp.reels.some(function (x) { return Dopa.view.rank(x.before) !== Dopa.view.rank(x.after); })
-        );
+        if (a.type !== 'spin' || !sp || prev.career.role !== 'bench' || r.state.phase !== 'tournament') return null;
+        var up = sp.reels.some(function (x) { return Dopa.view.rank(x.before) !== Dopa.view.rank(x.after); });
+        return (up ? 10 : 0) + (r.state.career.stage === 'high' ? 1 : 0);
+      },
+    });
+  });
+
+  // ベンチ外の年（M9）のスピンの直後。次の年もベンチ外のまま（同じ段階）で、上の帯に「ベンチ外」
+  ui.registerPreset('play', 'out', function (params) {
+    return findScene(params, {
+      position: 'second',
+      play: ELITE_ALL,
+      match: function (prev, r, a) {
+        var c = r.state.career;
+        return a.type === 'spin' && !!spinOf(r) && r.state.phase === 'spin' && prev.career.role === 'out' && c.role === 'out' && c.stage === prev.career.stage && c.stage !== 'elementary';
       },
     });
   });
@@ -787,7 +1163,7 @@
   // 出来事が2行以上、ドパゾーン3年目と大当たり年の印。実際の1プレイから社会人のスピンの直後を探し、
   // 見本のために、写しの state の特殊能力・ゾーンの年数・その年の運だけを、見た目のいちばん長いものに置き換える
   // （描くだけの見本。エンジンには戻さない）
-  var NEWS_COUNT_TYPES = ['abilityGained', 'abilityMissed', 'abilityLost', 'zone', 'poorLuck', 'tournamentSkipped', 'growthTypeRevealed', 'stageEnded', 'routeDecided'];
+  var NEWS_COUNT_TYPES = ['abilityGained', 'abilityMissed', 'abilityLost', 'zone', 'poorLuck', 'tournamentSkipped', 'growthTypeRevealed', 'stageEnded', 'routeDecided', 'releaseCheck'];
 
   function longestAbilityIds(owned, count) {
     var A = cfg().abilities;
@@ -808,7 +1184,7 @@
         var st = r.state;
         if (a.type !== 'spin' || st.phase !== 'spin' || (st.career.stage !== 'workHigh' && st.career.stage !== 'workUniv')) return null;
         var news = r.events.filter(function (e) { return e && NEWS_COUNT_TYPES.indexOf(e.type) >= 0; }).length;
-        return Math.min(news, 3) * 100 + st.player.abilities.length * 10 + (st.career.regular ? 0 : 1);
+        return Math.min(news, 3) * 100 + st.player.abilities.length * 10 + (st.career.role === 'regular' ? 0 : 1);
       },
     });
     if (!found || !ui.game) return found;
@@ -823,7 +1199,178 @@
     return found;
   });
 
-  // 社会人（学年の表示が長い）で控え
+  // U3：押しっぱなしで次の年も続けて回っている途中（.play[data-auto="1"]）。前の年から続けて回せる年（同じ段階で、
+  // 年の始めの発表も節目もない）のスピンを、左上から半分止まった時刻で止めて撮る
+  ui.registerPreset('play', 'auto', function (params) {
+    var extra = findScene(params, {
+      position: 'short',
+      match: function (prev, r, a) {
+        if (a.type !== 'spin' || !spinOf(r) || prev.career.year < 2 || prev.career.stage !== r.state.career.stage) return false;
+        var to = ui.screenFor(r.state, r.events);
+        return ui.playAuto.canContinue(r.state, r.events, to === 'play' ? null : to);
+      },
+    });
+    if (!extra) return { presetMissing: '続けて回せる年の場面が見つかりませんでした（ふつうの状態を表示）' };
+    extra.auto = true;
+    extra.fxFreeze = 'partial';
+    return extra;
+  });
+
+  // ---- M9 の追加の見本（T-919。U4・U5・U9・U10・U11） ----
+
+  function multInfoOf(sp) {
+    return (sp && sp.multInfo) || {};
+  }
+
+  // U4：「伸び×」を押して内訳が開いた形。成長型が判明したあとの年で、伸び悩みか貧乏校の当たり年・外れ年のある場面を選ぶ
+  ui.registerPreset('play', 'breakdown', function (params) {
+    var extra = findScene(params, {
+      position: 'short',
+      seeds: 80,
+      play: { policy: 'smart', mode: 'normal', forcedSchools: { junior: 'poor', high: 'poor', university: 'poor', workHigh: 'poor', workUniv: 'poor' } },
+      score: function (prev, r, a) {
+        var sp = spinOf(r);
+        if (a.type !== 'spin' || !sp || ui.screenFor(r.state, r.events) !== 'play') return null;
+        var info = multInfoOf(sp);
+        if (info.growthTypeRevealed !== true) return null;
+        return (info.plateau ? 10 : 0) + (info.poorLuck && info.poorLuck !== 'normal' ? 10 : 0) + (sp.zone ? 3 : 0) + (r.state.teammates && r.state.teammates.length ? 1 : 0);
+      },
+    });
+    if (!extra) return { presetMissing: '成長型が判明したあとのスピンが見つかりませんでした（ふつうの状態を表示）' };
+    extra.openTip = 'breakdown';
+    return extra;
+  });
+
+  // U4（D-084 (1)）：成長型がまだ分かっていない年（小学・中学）の内訳。成長型の行の倍率が「？」
+  ui.registerPreset('play', 'breakdown-early', function (params) {
+    var extra = findScene(params, {
+      position: 'second',
+      match: function (prev, r, a) {
+        var sp = spinOf(r);
+        return a.type === 'spin' && !!sp && multInfoOf(sp).growthTypeRevealed === false && sp.stage === 'junior' && ui.screenFor(r.state, r.events) === 'play';
+      },
+    });
+    if (!extra) return { presetMissing: '成長型がまだ分かっていない年のスピンが見つかりませんでした（ふつうの状態を表示）' };
+    extra.openTip = 'breakdown';
+    return extra;
+  });
+
+  // U4：「半減」か「上限」の札のあるリールを押して、札の意味が出た形（両方あればなおよい）
+  ui.registerPreset('play', 'note', function (params) {
+    var extra = findScene(params, {
+      position: 'pitcher',
+      seeds: 40,
+      play: { policy: 'smart', mode: 'veryEasy' },
+      score: function (prev, r, a) {
+        var sp = spinOf(r);
+        if (a.type !== 'spin' || !sp || ui.screenFor(r.state, r.events) !== 'play') return null;
+        var halved = sp.reels.some(function (x) { return x.halved; });
+        var capped = sp.reels.some(function (x) { return x.capped; });
+        var both = sp.reels.some(function (x) { return x.halved && x.capped; });
+        if (!halved && !capped) return null;
+        return (both ? 100 : 0) + (halved ? 10 : 0) + (capped ? 10 : 0);
+      },
+    });
+    if (!extra) return { presetMissing: '「半減」「上限」の札のあるスピンが見つかりませんでした（ふつうの状態を表示）' };
+    extra.openTip = 'note';
+    return extra;
+  });
+
+  // U5：特殊能力の札を押して、効果の説明が出た形（特殊能力が2つ以上ある場面）
+  ui.registerPreset('play', 'ability', function (params) {
+    var extra = findScene(params, {
+      position: 'outfield',
+      seeds: 40,
+      score: function (prev, r, a) {
+        if (a.type !== 'spin' || !spinOf(r) || ui.screenFor(r.state, r.events) !== 'play') return null;
+        var list = r.state.player.abilities || [];
+        if (list.length < 2) return null;
+        var kinds = {};
+        list.forEach(function (x) { kinds[Dopa.view.abilityKind(x.id)] = true; });
+        return Object.keys(kinds).length * 10 + Math.min(list.length, 4);
+      },
+    });
+    if (!extra) return { presetMissing: '特殊能力が2つ以上ある場面が見つかりませんでした（ふつうの状態を表示）' };
+    extra.openTip = 'ability';
+    return extra;
+  });
+
+  // U9：高校の年の上の帯（スカウトの注目度と大学進学の目安）。注目以上で、大学の目安に届いた場面を優先する
+  ui.registerPreset('play', 'outlook', function (params) {
+    return findScene(params, {
+      position: 'catcher',
+      seeds: 40,
+      score: function (prev, r, a) {
+        var sp = spinOf(r);
+        if (a.type !== 'spin' || !sp || sp.stage !== 'high' || r.state.career.stage !== 'high' || ui.screenFor(r.state, r.events) !== 'play') return null;
+        var o = outlookOf(r.state);
+        if (!o || !o.university) return null;
+        return (o.level !== 'none' ? 10 : 0) + (o.university.reached ? 5 : 0) + sp.year;
+      },
+    });
+  });
+
+  // U9・U11：社会人の年の上の帯（「社1」などの短い学年と注目度）
+  ui.registerPreset('play', 'outlook-work', function (params) {
+    return findScene(params, {
+      position: 'pitcher',
+      seeds: 60,
+      play: { policy: 'smart', mode: 'normal', forcedSchools: { workHigh: 'elite', workUniv: 'elite' } },
+      score: function (prev, r, a) {
+        var sp = spinOf(r);
+        if (a.type !== 'spin' || !sp || (sp.stage !== 'workHigh' && sp.stage !== 'workUniv') || ui.screenFor(r.state, r.events) !== 'play') return null;
+        var o = outlookOf(r.state);
+        if (!o) return null;
+        return (o.level !== 'none' ? 10 : 0) + (sp.stage === 'workHigh' ? 2 : 0);
+      },
+    });
+  });
+
+  // U10：ドパゾーンの中で、リールの成績が長い（投手の球速の km/h など）年。止まりきったあとのゾーンの帯を止めて出し、
+  // 帯とリールの成績が重ならないことを見る
+  ui.registerPreset('play', 'zone-reel', function (params) {
+    var extra = findScene(params, {
+      position: 'pitcher',
+      seeds: 80,
+      score: function (prev, r, a) {
+        var sp = spinOf(r);
+        var status = zoneStatus(r.events);
+        if (a.type !== 'spin' || !sp || !sp.zone || !status || ui.screenFor(r.state, r.events) !== 'play') return null;
+        var longest = 0;
+        sp.reels.forEach(function (x) {
+          var l = Dopa.view.reelLine(x, r.state.player.position, sp.role || null, sp.stage || null);
+          longest = Math.max(longest, Array.from(l.metric).length + Array.from(l.value + l.mark).length);
+        });
+        return longest * 10 + (status === 'continue' ? 5 : status === 'enter' ? 3 : 0);
+      },
+    });
+    if (!extra) return { presetMissing: 'ドパゾーンの中のスピンが見つかりませんでした（ふつうの状態を表示）' };
+    extra.fxFreeze = 'zone';
+    return extra;
+  });
+
+  // M10（T-1004）：段階ごとの物差しの見本。数を数える指標（物差しの表のある能力）のリールに大以上がある、その段階のスピンの直後
+  function stageStats(stage, position, play) {
+    return function (params) {
+      var big = outcomeIndex(cfg().slot.doubleOrBetterFrom);
+      return findScene(params, {
+        position: position,
+        play: play,
+        match: function (prev, r, a) {
+          var sp = spinOf(r);
+          var table = sp && cfg().slot.reelStats.byStage[sp.stage];
+          return a.type === 'spin' && sp.stage.indexOf(stage) === 0 && r.state.phase === 'spin' && ui.screenFor(r.state, r.events) === 'play' &&
+            sp.reels.some(function (x) { return table[x.stat] && outcomeIndex(x.outcome) >= big; });
+        },
+      });
+    };
+  }
+  // 小学の年（小学の物差し）
+  ui.registerPreset('play', 'kids-stats', stageStats('elementary', 'first'));
+  // 社会人の年（社会人の物差し。高卒・大卒で同じ表）
+  ui.registerPreset('play', 'work-stats', stageStats('work', 'first', { policy: 'smart', mode: 'normal', forcedSchools: { workHigh: 'elite', workUniv: 'elite' } }));
+
+  // 社会人（学年の表示が長い）。2年目以降
   ui.registerPreset('play', 'works', function (params) {
     return findScene(params, {
       position: 'pitcher',
@@ -846,7 +1393,7 @@
     return '+' + Math.round(v * 10) / 10;
   }
 
-  // 本塁打以上で得た（逃した）才を能力ごとに。{ stat: true(得た) / false(逃した) }
+  // 超特大以上で得た（逃した）才を能力ごとに。{ stat: true(得た) / false(逃した) }
   function talentByStat(events) {
     var out = {};
     (events || []).forEach(function (ev) {
@@ -888,13 +1435,6 @@
       var reels = root.querySelectorAll('.reel[data-reel]');
       if (reels.length !== keys.length) bad.push('リールが ' + reels.length + ' 本（' + keys.length + ' 本のはず）');
       if (state.phase === 'spin' && state.pending && state.pending.reels !== keys.length) bad.push('pending.reels と能力の数が違う');
-      var grade = Dopa.view.gradeLabel(state.career.stage, state.career.year);
-      var g = root.querySelector('.phud__grade');
-      if (!g || g.textContent !== grade) bad.push('学年 ' + (g && g.textContent) + '（' + grade + ' のはず）');
-      var reg = root.querySelector('[data-regular]');
-      if (!reg || reg.getAttribute('data-regular') !== (state.career.regular ? '1' : '0')) bad.push('レギュラーの表示が state と違う');
-      if ((state.career.zoneYears > 0) !== !!root.querySelector('[data-flag="zone"]')) bad.push('ドパゾーンの表示が state と違う');
-      if (!!state.career.luck !== !!root.querySelector('[data-flag="luck"]')) bad.push('貧乏校のその年の表示が state と違う');
       // 答えは画面の関数（shownEvents）を使わず、events から直接決める。
       // 年の始めの画面から来たとき（ctx.fresh なし）は、最後の yearStarted より前のスピンを出さない
       var events = c.events || [];
@@ -904,6 +1444,22 @@
       var shown = events.slice(from);
       var spin = null;
       for (var k = 0; k < shown.length && !spin; k++) if (shown[k] && shown[k].type === 'spin') spin = shown[k];
+      // 帯の学年と立場（M9 の U10・U11）：スピンの結果を見せている間は spin イベントの年（stage・year・role）、
+      // そうでなければ state。学年は短い形（gradeShortLabel）
+      var useSpin = !!(spin && typeof spin.stage === 'string' && typeof spin.year === 'number');
+      var ys = useSpin ? spin.stage : state.career.stage;
+      var yy = useSpin ? spin.year : state.career.year;
+      var grade = Dopa.view.gradeShortLabel(ys, yy);
+      var g = root.querySelector('.phud__grade');
+      if (!g || g.textContent !== grade) bad.push('学年 ' + (g && g.textContent) + '（' + grade + ' のはず）');
+      // 立場（M9、D-074）：[data-role] は立場、文字は roleLabel、[data-regular] は role === 'regular' のとき '1'
+      var reg = root.querySelector('.phud__regular');
+      var role = useSpin && typeof spin.role === 'string' ? spin.role : state.career.role;
+      if (!reg || reg.getAttribute('data-role') !== role || reg.textContent !== Dopa.view.roleLabel(role) || reg.getAttribute('data-regular') !== (role === 'regular' ? '1' : '0')) {
+        bad.push('立場の表示 ' + (reg ? reg.getAttribute('data-role') + '「' + reg.textContent + '」' : 'なし') + '（' + (useSpin ? 'spin' : 'state') + ' は ' + role + '）');
+      }
+      if ((state.career.zoneYears > 0) !== !!root.querySelector('[data-flag="zone"]')) bad.push('ドパゾーンの表示が state と違う');
+      if (!!state.career.luck !== !!root.querySelector('[data-flag="luck"]')) bad.push('貧乏校のその年の表示が state と違う');
       var staleSpin = false;
       for (var s2 = 0; s2 < from; s2++) if (events[s2] && events[s2].type === 'spin') staleSpin = true;
       if (!spin && root.querySelector('.reel[data-outcome]')) {
@@ -925,7 +1481,7 @@
           // 見せた伸びが 0（0.05 未満を含む）ならゼロの色
           var zero = Math.round(r.gain * 10) / 10 === 0;
           if (!!node.querySelector('.reel__gain--zero') !== zero) bad.push(r.stat + ' のゼロの色（伸び ' + r.gain + '）');
-          // 才の印：本塁打以上でその能力の才を得た（逃した）ときだけ
+          // 才の印：超特大以上でその能力の才を得た（逃した）ときだけ
           var t = node.querySelector('.reel__talent');
           if (!!t !== (r.stat in talents)) bad.push(r.stat + ' の才の印');
           else if (t && t.classList.contains('reel__talent--missed') === talents[r.stat]) bad.push(r.stat + ' の才の印（得た／逃した）');
@@ -974,34 +1530,85 @@
             (spin
               ? '（役・伸び・半減・上限・ゼロ・才・UP が spin と一致。UP ' + marks.up + '・才 ' + marks.talent + '・上限 ' + marks.capped + '・半減 ' + marks.halved + '・ゼロ ' + marks.zero + '）'
               : staleSpin ? '（前の年のスピンは出さず、まだ回していない）' : '（まだ回していない）') +
-            '、能力' + keys.length + '行、帯は state と一致（総合 ' + ovWant + (spinningNow ? '、回っている間は伸びる前' : '') + '）',
+            '、能力' + keys.length + '行、帯は ' + (useSpin ? 'spin の年' : 'state') + ' と一致（' + grade + '・立場 ' + role + '、総合 ' + ovWant + (spinningNow ? '、回っている間は伸びる前' : '') + '）',
       };
     },
     { screen: 'play' },
   );
 
-  // 企画書「画面下半分のどこをタップしてもスピン」：下半分の格子の点が、すべてタップ領域に当たる
-  var XS = [0.06, 0.5, 0.94];
-  var YS = [0.52, 0.66, 0.8, 0.94];
+  // T-919（U6 で文字を大きくしたため）：リールの中身（能力名・絵柄・成績・伸び）がリールの枠で切れていない、
+  // 帯・台・出来事・能力一覧・スピンのボタンが縦に重ならない（「縦に1画面に収まる」は #app の枠しか見ないので別に調べる）
   ui.registerSelfTest(
-    '画面の下半分はどこでもタップできる',
+    'プレイの部品が切れず重ならない',
     function (ctx) {
-      var app = ctx.root.getBoundingClientRect();
-      var h = window.innerHeight;
+      var root = ctx.root;
       var bad = [];
-      var n = 0;
-      XS.forEach(function (fx) {
-        YS.forEach(function (fy) {
-          var x = app.left + app.width * fx;
-          var y = h * fy;
-          var hit = document.elementFromPoint(x, y);
-          n++;
-          if (!hit || !hit.closest('.play__board[role="button"]')) bad.push(Math.round(x) + ',' + Math.round(y) + ' → ' + (hit ? hit.className || hit.tagName : 'なし'));
+      var EPS = 1;
+      Array.prototype.forEach.call(root.querySelectorAll('.reels > .reel[data-reel]'), function (reel) {
+        var box = reel.getBoundingClientRect();
+        var cs = getComputedStyle(reel);
+        var top = box.top + (parseFloat(cs.borderTopWidth) || 0) - EPS;
+        var bottom = box.bottom - (parseFloat(cs.borderBottomWidth) || 0) + EPS;
+        var left = box.left - EPS;
+        var right = box.right + EPS;
+        Array.prototype.forEach.call(reel.children, function (n) {
+          var ns = getComputedStyle(n);
+          if (ns.position === 'absolute' || ns.display === 'none' || ns.visibility === 'hidden') return;
+          var r = n.getBoundingClientRect();
+          if (!(r.width > 0 && r.height > 0)) return;
+          if (r.top < top || r.bottom > bottom || r.left < left || r.right > right) {
+            bad.push(reel.getAttribute('data-stat') + ' の ' + String(n.className.baseVal !== undefined ? n.className.baseVal : n.className).split(' ')[0] + ' が切れる（' + Math.round(r.top - box.top) + '〜' + Math.round(r.bottom - box.top) + ' / 高さ ' + Math.round(box.height) + '）');
+          }
         });
       });
-      var board = ctx.root.querySelector('.play__board');
-      var action = board && board.getAttribute('data-action');
-      return { ok: bad.length === 0, detail: bad.length ? bad.slice(0, 4).join(' / ') : n + '点すべて当たる（' + action + '）' };
+      var order = ['.phud', '.play__machine', '.pnews', '.play__lower', '.play__spin'];
+      var prev = null;
+      order.forEach(function (sel) {
+        var n = root.querySelector(sel);
+        if (!n) return;
+        var r = n.getBoundingClientRect();
+        if (!(r.height > 0)) return;
+        if (prev && r.top < prev.r.bottom - EPS) bad.push(sel + ' が ' + prev.sel + ' に重なる（' + Math.round(prev.r.bottom - r.top) + 'px）');
+        prev = { sel: sel, r: r };
+      });
+      // 押しっぱなしの見本など、リールが回っている間の絵も同じ（回っている絵は .reel__roll など。止まる前の成績は出ない）
+      return { ok: bad.length === 0, detail: bad.length ? bad.slice(0, 5).join(' / ') : 'リールの中身は枠の中、帯・台・出来事・能力一覧・ボタンは縦に重ならない' };
+    },
+    { screen: 'play' },
+  );
+
+  // U3（D-082 (4)）：スピンはスピンのボタンの上で押したときだけ始まる。ボタンは touch-action: none で、44px 以上。
+  // ボタンの外（帯・リール・能力一覧・画面の枠）は touch-action が none でなく、押してもスピンしない（ふつうにスクロールできる）
+  ui.registerSelfTest(
+    'スピンのボタン（touch-action: none はボタンだけ）',
+    function (ctx) {
+      var root = ctx.root;
+      var bad = [];
+      var btn = root.querySelector('[data-primary]');
+      if (!btn || btn.tagName !== 'BUTTON' || !btn.classList.contains('play__spin')) return { ok: false, detail: '主ボタンが button.play__spin でない' };
+      var ta = getComputedStyle(btn).touchAction;
+      if (ta !== 'none') bad.push('スピンのボタンの touch-action が ' + ta);
+      var r = btn.getBoundingClientRect();
+      if (r.height < 44 || r.width < 44) bad.push('ボタンが ' + Math.round(r.width) + '×' + Math.round(r.height));
+      if (r.bottom > window.innerHeight + 0.5 && !root.querySelector('[data-allow-scroll]')) bad.push('ボタンが画面の外（下端 ' + Math.round(r.bottom) + '）');
+      ['.play__board', '.play__machine', '.play__lower', '.phud', '.play'].forEach(function (sel) {
+        var n = root.querySelector(sel);
+        if (n && getComputedStyle(n).touchAction === 'none') bad.push(sel + ' の touch-action が none');
+      });
+      if (getComputedStyle(root).touchAction === 'none') bad.push('#app の touch-action が none');
+      // ボタンの外の点を押しても（click）スピンしない・次へ進まない
+      var game = ui.game;
+      var board = root.querySelector('.play__board');
+      if (board && !ui.playFx.running()) {
+        board.click();
+        var reel = root.querySelector('.reel');
+        if (reel) reel.click();
+        if (ui.game !== game || ui.currentScreen() !== 'play') bad.push('ボタンの外を押して進んだ');
+      }
+      return {
+        ok: bad.length === 0,
+        detail: bad.length ? bad.slice(0, 5).join(' / ') : 'ボタン ' + Math.round(r.width) + '×' + Math.round(r.height) + '（touch-action: none、' + btn.getAttribute('data-action') + '）、ボタンの外は none でなく押しても進まない',
+      };
     },
     { screen: 'play' },
   );

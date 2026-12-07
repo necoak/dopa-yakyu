@@ -458,13 +458,59 @@ test('大会名：すべての段階に架空の地方大会・全国大会の�
   assert.throws(() => T.names('nope'));
 });
 
+test('大会名（M7、D-063・D-065）：段階ごとの format・title と、前半・後半（地方・全国）の名前', () => {
+  const want = {
+    elementary: ['cup', 'ドパっ子杯', 'ドパっ子杯 地区大会', 'ドパっ子杯 全国大会'],
+    junior: ['cup', '翔球旗', '翔球旗 地区大会', '翔球旗 全国大会'],
+    high: ['cup', '白陽旗', '白陽旗 地方大会', '白陽旗 全国大会'],
+    university: ['league', '星彩大学リーグ', '星彩大学リーグ 春', '星彩大学リーグ 秋'],
+    workHigh: ['league', '鋼星リーグ', '鋼星リーグ 前期', '鋼星リーグ 後期'],
+    workUniv: ['league', '鋼星リーグ', '鋼星リーグ 前期', '鋼星リーグ 後期'],
+  };
+  assert.deepEqual(Object.keys(want).sort(), Object.keys(C.timeline.stages).sort());
+  for (const [stage, [format, title, localName, nationalName]] of Object.entries(want)) {
+    assert.deepEqual(json(T.names(stage)), { format, title, localName, nationalName }, stage);
+    // まとめの名前は前半・後半の名前の頭にある
+    assert.ok(localName.startsWith(title) && nationalName.startsWith(title), stage);
+  }
+  // リーグ戦の名前に「全国」「地方」「地区」を出さない（D-063）
+  for (const stage of ['university', 'workHigh', 'workUniv']) {
+    const n = T.names(stage);
+    for (const s of [n.title, n.localName, n.nationalName]) {
+      for (const b of ['全国', '地方', '地区', '杯']) assert.ok(!s.includes(b), stage + ': ' + s);
+    }
+  }
+});
+
+test('tournament イベントの format・title（M7）：段階ごとに config.tournament.names と同じ', () => {
+  for (const stage of ['elementary', 'junior', 'high', 'university', 'workHigh', 'workUniv']) {
+    const year = C.timeline.stages[stage].tournamentYears[0];
+    const ev = T.play(baseInput({ stage, year, schoolType: stage === 'elementary' ? 'kids' : 'public' }), R.create(11)).event;
+    const n = C.tournament.names[stage];
+    assert.equal(ev.format, n.format, stage);
+    assert.equal(ev.title, n.title, stage);
+    assert.equal(ev.localName, n.local, stage);
+    assert.equal(ev.nationalName, n.national, stage);
+    assert.equal(ev.format, Dopa.view.tournamentFormat(stage), stage);
+  }
+});
+
 test('tournament イベントの形（docs/api.md 8節）', () => {
   const res = T.play(baseInput({ stage: 'university', year: 2, schoolType: 'elite' }), R.create(5));
   const ev = json(res.event);
-  assert.deepEqual(Object.keys(ev), ['type', 'stage', 'year', 'localName', 'nationalName', 'tier', 'tierId', 'naturalTier', 'choked', 'upset', 'growth', 'gains', 'bestTier']);
+  assert.deepEqual(Object.keys(ev), ['type', 'stage', 'year', 'format', 'title', 'localName', 'nationalName', 'tier', 'tierId', 'naturalTier', 'choked', 'upset', 'role', 'roleMult', 'scout', 'growth', 'gains', 'bestTier']);
+  // M9（D-074）：role を省くとレギュラー（倍率1）。scout はその大会のスカウト点
+  assert.equal(ev.role, 'regular');
+  assert.equal(ev.roleMult, 1);
+  assert.equal(ev.scout, C.tournament.tiers[ev.tier].scout);
   assert.equal(ev.type, 'tournament');
   assert.equal(ev.stage, 'university');
   assert.equal(ev.year, 2);
+  // M7（D-063・D-065）：大学はリーグ戦。localName・nationalName は春と秋のリーグ
+  assert.equal(ev.format, 'league');
+  assert.equal(ev.title, '星彩大学リーグ');
+  assert.equal(ev.localName, '星彩大学リーグ 春');
+  assert.equal(ev.nationalName, '星彩大学リーグ 秋');
   assert.equal(ev.localName, C.tournament.names.university.local);
   assert.equal(ev.nationalName, C.tournament.names.university.national);
   assert.equal(ev.tierId, C.tournament.tiers[ev.tier].id);

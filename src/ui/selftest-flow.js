@@ -15,13 +15,34 @@
   // チームメイト選択で使う見本の選手の数
   var SAMPLE_TEAMMATES = 2;
   var SIDE_SCREENS = ['roster', 'howto', 'sim'];
+  // 遊んでいる間の画面（立場の文字を確かめる。M9）
+  var PLAY_SCREENS = ['teammates', 'school', 'regular', 'play', 'tournament', 'draft', 'result', 'howto'];
   // opts.join のとき、入団で終わるまで遊び直す回数の上限（通常モードの入団率は約3割。40回続けて引退する見込みは 1e-6 未満）
   var JOIN_TRIES = 40;
-  // 画面に出してはいけない言葉（D-055：育成はない、D-057：球団名は出さない）
-  var BANNED_WORDS = ['育成', '球団'];
+  // 画面に出してはいけない言葉（D-055：育成はない、D-057：球団名は出さない）。
+  // M7（D-062・D-065）：打球の名前7つ（空振り・ゴロ・ヒット・二塁打・三塁打・本塁打・満塁弾）も足す。
+  // 成果物（dist/index.html）の文字にも打球の名前を出さない約束なので、ここでは文字コード（\u）の書き方で持つ
+  var BANNED_WORDS = ['育成', '球団'].concat(HIT_WORDS());
+  function HIT_WORDS() {
+    return [
+      '\u7a7a\u632f\u308a',
+      '\u30b4\u30ed',
+      '\u30d2\u30c3\u30c8',
+      '\u4e8c\u5841\u6253',
+      '\u4e09\u5841\u6253',
+      '\u672c\u5841\u6253',
+      '\u6e80\u5841\u5f3e',
+    ];
+  }
+  ui.selftestHitWords = HIT_WORDS;
+  // M9 の U9（D-081・D-084 (2)）：ドラフト画面では「ライン」の言葉を使わない（指名の目安は確率の言い方で出す）
+  var DRAFT_BANNED_WORDS = ['ライン'];
   ui.selftestBannedWords = function (root) {
-    var text = (root || document.getElementById('app')).textContent;
-    return BANNED_WORDS.filter(function (w) { return text.indexOf(w) >= 0; });
+    root = root || document.getElementById('app');
+    var text = root.textContent;
+    var words = BANNED_WORDS;
+    if (root.getAttribute('data-screen') === 'draft') words = words.concat(DRAFT_BANNED_WORDS);
+    return words.filter(function (w) { return text.indexOf(w) >= 0; });
   };
 
   function click(sel) {
@@ -35,27 +56,40 @@
   // タイトルから画面のボタンだけを押して、1プレイを結果カードまで進める（ほかの自己テストでも使う。selftest-save.js）。
   // opts.name：選手作成で入れる名前。opts.pickTeammates(root)：チームメイト選択で押す（なければ先頭のカードを1枚）。
   // opts.onStep()：画面が変わるたびに呼ぶ（測るため）。opts.join：入団で終わるまで遊び直す（引退は保存されないため）。
-  // 戻り値 { ok, clicks, error, tries }
+  // opts.mode（M9、T-912。D-081 (6)）：モード選択で押すモード（既定 'normal'。通常は主ボタンと同じ）。
+  // M9 の T-917：大会の年はプレイ画面の主ボタン（「大会へ」）1回で大会の結果まで進む（大会の前の画面はない）。
+  // 押しっぱなし（U3）は使わない（click だけ。押下の数を比べるため）。進学先の確認（U8）の出る学校を選んだときは、
+  // 決めるボタンの2回押しを主ボタンの押下2回で越える（ui.choiceGuard.release が2回押しの間も解く）。
+  // 戻り値 { ok, clicks, error, tries, byScreen }。clicks は主ボタン（モード選択は opts.mode のボタン）を押した数
+  // （タイトルの「はじめる」は数えない）。byScreen は押したときの画面ごとの数（{ play: 15, draft: 2, … }。和は clicks）。
+  // join で遊び直したときは、全部の回の和
   ui.selftestPlay = function (opts) {
     opts = opts || {};
     if (!opts.join) return playOnce(opts);
     var total = 0;
+    var byScreen = {};
+    function add(r) {
+      total += r.clicks;
+      Object.keys(r.byScreen || {}).forEach(function (k) { byScreen[k] = (byScreen[k] || 0) + r.byScreen[k]; });
+    }
     for (var t = 1; t <= JOIN_TRIES; t++) {
       var r = playOnce(opts);
-      total += r.clicks;
-      if (!r.ok) return { ok: false, clicks: total, error: r.error, tries: t };
+      add(r);
+      if (!r.ok) return { ok: false, clicks: total, error: r.error, tries: t, byScreen: byScreen };
       var st = ui.game.state;
-      if (st.ending && st.ending.type === 'joined') return { ok: true, clicks: total, error: null, tries: t };
+      if (st.ending && st.ending.type === 'joined') return { ok: true, clicks: total, error: null, tries: t, byScreen: byScreen };
     }
-    return { ok: false, clicks: total, error: JOIN_TRIES + '回遊んでも入団で終わらない', tries: JOIN_TRIES };
+    return { ok: false, clicks: total, error: JOIN_TRIES + '回遊んでも入団で終わらない', tries: JOIN_TRIES, byScreen: byScreen };
   };
 
   function playOnce(opts) {
     var clicks = 0;
+    var byScreen = {};
+    var mode = opts.mode || 'normal';
     var onStep = opts.onStep || function () {};
     ui.show('title');
     onStep();
-    if (!click('[data-action="start"]')) return { ok: false, clicks: 0, error: 'タイトルの「はじめる」が押せません' };
+    if (!click('[data-action="start"]')) return { ok: false, clicks: 0, error: 'タイトルの「はじめる」が押せません', byScreen: byScreen };
     onStep();
     while (ui.currentScreen() !== 'result' && clicks < MAX_CLICKS) {
       var screen = ui.currentScreen();
@@ -78,15 +112,18 @@
       ui.beats.skip();
       // ドラフトのあとの選択は、早送りの直後の押下を受け付けない（D-059）。通しの操作では待たずに解く
       if (ui.choiceGuard) ui.choiceGuard.release();
-      if (!click('[data-primary]')) return { ok: false, clicks: clicks, error: screen + ' で主ボタンが押せません' };
+      // モード選択は opts.mode のボタン（通常は主ボタンと同じ）。ほかの画面は主ボタン
+      var target = screen === 'mode' && state && state.phase === 'mode' ? '[data-mode="' + mode + '"]' : '[data-primary]';
+      if (!click(target)) return { ok: false, clicks: clicks, error: screen + ' で' + (target === '[data-primary]' ? '主ボタン' : 'モード「' + mode + '」のボタン') + 'が押せません', byScreen: byScreen };
       clicks++;
+      byScreen[screen] = (byScreen[screen] || 0) + 1;
       ui.beats.skip();
       onStep();
       var notice = document.getElementById('app').querySelector('.notice');
-      if (notice) return { ok: false, clicks: clicks, error: ui.currentScreen() + ' でエラー表示: ' + notice.textContent };
+      if (notice) return { ok: false, clicks: clicks, error: ui.currentScreen() + ' でエラー表示: ' + notice.textContent, byScreen: byScreen };
     }
-    if (ui.currentScreen() !== 'result') return { ok: false, clicks: clicks, error: '結果カードまで進めませんでした（' + clicks + '回押した）' };
-    return { ok: true, clicks: clicks, error: null, tries: 1 };
+    if (ui.currentScreen() !== 'result') return { ok: false, clicks: clicks, error: '結果カードまで進めませんでした（' + clicks + '回押した）', byScreen: byScreen };
+    return { ok: true, clicks: clicks, error: null, tries: 1, byScreen: byScreen };
   }
 
   ui.registerSelfTest(
@@ -110,10 +147,21 @@
         }
         var wrapped = ui.nowrapProblems ? ui.nowrapProblems(root) : [];
         if (wrapped.length) bad.push(name + ' 1行の文字が折れた ' + wrapped[0]);
+        // U6（T-919）：幅 360px 以上で文字の大きさ（selftest-text.js）
+        var small = ui.textSizeProblems && window.innerWidth >= 360 ? ui.textSizeProblems(root) : [];
+        if (small.length) bad.push(name + ' 文字が小さい ' + small[0]);
         var notice = root.querySelector('.notice');
         if (notice) bad.push(name + ' エラー表示: ' + notice.textContent);
         var banned = ui.selftestBannedWords(root);
         if (banned.length) bad.push(name + ' に「' + banned.join('・') + '」が出ている');
+        // M9（D-074）：立場の意味の「控え」はなくした（遊んでいる画面に出さない。名鑑の保存の知らせの「控え」は別の意味なので見ない）
+        if (PLAY_SCREENS.indexOf(name) >= 0 && root.textContent.indexOf('控え') >= 0) bad.push(name + ' に「控え」が出ている');
+        // M8 のチームメイトの知らせ（D-077 でなくした）
+        if (root.textContent.indexOf('外すときは上の枠を押してください') >= 0) bad.push(name + ' に M8 のチームメイトの知らせ');
+        // 1年目が始まったあと（チームメイトを決めたあと）の遊んでいる画面に「‹」を置かない（M8、D-070）
+        var st = ui.game.state;
+        var starting = !st || (ui.selftestStartPhases || []).indexOf(st.phase) >= 0;
+        if (!starting && SIDE_SCREENS.indexOf(name) < 0 && name !== 'title' && root.querySelector('[data-action="back"]')) bad.push(name + '（' + st.phase + '）に「‹」がある');
       }
 
       var clicks = 0;

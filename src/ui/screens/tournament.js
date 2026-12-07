@@ -1,18 +1,23 @@
-// 大会（T-205。勝ち上がりの動きと全国優勝の演出は T-403）。
-// 行動の前：pending の大会名（地方大会と全国大会）と、地方大会から全国優勝までの段の道のり、「大会に挑む」。
-// 行動のあと：tournament イベントの結果の段まで道のりを点け、結果を大きく見せる。全国優勝は最大の扱い（金色の帯とトロフィー）。
+// 大会（T-205。勝ち上がりの動きと全国優勝の演出は T-403。リーグ戦と段階ごとの段の名前は M7、T-702）。
+// M9 の U1（D-080・D-081 (4)）：大会の前の確認の画面はなくした。プレイ画面の主ボタン（「大会へ」）が playTournament を送り、
+// この画面は大会の結果（tournament イベント）を演出から見せる。pending（playTournament）のまま開かれたとき（確認用の URL など）は、
+// その場で playTournament を送って結果を見せる（押下なし）。
+// M9（D-074）：ベンチ入りで出た大会（イベントの role が 'bench'）は、その旨と、伸びと評価が半分であることを出す。
+// 結果：tournament イベントの結果の段まで道のりを点け、結果を大きく見せる。いちばん上の段は最大の扱い（金色の帯とトロフィー）。
 // 下剋上（upset）、本番に弱いで下がったこと（choked、naturalTier）、伸びた能力（gains）も見せる。
-// 大会名は pending・イベントの名前を使う。規則は持たない（段の名前は config.tournament.tiers）。
-// 演出（T-403、beats.js）：結果の段まで、大きなリール1本と道のりを地方大会から1段ずつ上げる（上の段ほど間を長く）。
+// 形式（pending・イベントの format）：'cup' トーナメント（小学・中学・高校）は地方（地区）大会から全国大会へ勝ち上がる道のり、
+// 'league' リーグ戦（大学・社会人）は順位が1つずつ上がる道のり（トーナメントの言葉「全国」「地方」「地区」を出さない。D-063）。
+// 段の名前は ui.tierLabel(tier, stage)（段階ごと）。大会名は pending・イベントの名前を使う。規則は持たない。
+// 演出（T-403、beats.js）：結果の段まで、大きなリール1本と道のりをいちばん下から1段ずつ上げる（上の段ほど間を長く）。
 // 本番に弱いで下がったときは、本来の段まで上げてから1段落とす。結果を出したあとに伸びた能力を見せる。
-// 全国優勝は画面の光・振動・音（ui.fx.celebrate('champion')）とトロフィー、下剋上は光と帯。
+// いちばん上の段は段階によらず画面の光・振動・音（ui.fx.celebrate('champion')）とトロフィー、下剋上は光と帯。
 (function () {
   'use strict';
   var Dopa = globalThis.Dopa;
   var ui = Dopa.ui;
   var el = ui.el;
 
-  // 段の並びのうち、全国大会の段の始まり（config の段の並びで、地方大会優勝の次から全国大会）。
+  // トーナメントの段の並びのうち、全国大会の段の始まり（config の段の並びで、地方大会優勝の次から全国大会）。
   // 見た目のまとまりを分けるだけで、規則ではない
   var NATIONAL_FROM_ID = 'nationalTop8';
 
@@ -26,11 +31,34 @@
     return list.length;
   }
 
-  // 段の道のり（上が全国優勝）。result がなければ全部消えた形
-  function path(names, result) {
+  // 大会の情報（pending か tournament イベント）から、見せ方に使う形式と名前をまとめる
+  function info(src) {
+    var format = src.format || Dopa.view.tournamentFormat(src.stage);
+    var league = format === 'league';
+    var title = src.title || src.localName;
+    return {
+      stage: src.stage,
+      format: format,
+      league: league,
+      title: title,
+      local: src.localName,
+      national: src.nationalName,
+      // リーグ戦の道のりの見出し：まとめの名前と、前半・後半の名前（「星彩大学リーグ 春・秋」）
+      leagueHead: league ? title + ' ' + [src.localName, src.nationalName].map(function (n) { return shortName(n, title); }).join('・') : null,
+    };
+  }
+
+  // 「星彩大学リーグ 春」から、まとめの名前を除いた「春」（除けなければそのまま）
+  function shortName(name, title) {
+    var s = String(name || '');
+    return title && s.indexOf(title) === 0 && s.length > title.length ? s.slice(title.length).replace(/^\s+/, '') : s;
+  }
+
+  // 段の道のり（上がいちばん上の段）。result がなければ全部消えた形
+  function path(t, result) {
     var list = tiers();
     var top = list.length - 1;
-    var split = nationalFrom();
+    var split = t.league ? list.length : nationalFrom();
     var reached = result ? result.tier : null;
     var natural = result && result.choked ? result.naturalTier : null;
     var climb = natural !== null ? natural : reached;
@@ -42,19 +70,26 @@
       if (i === top) cls += ' path__step--top';
       return el('li', { class: cls, 'data-tier': String(i), 'data-fx-at': result && i <= climb ? 't' + i : null }, [
         el('span', { class: 'path__dot', 'aria-hidden': 'true' }),
-        el('span', { class: 'path__label', 'data-nowrap': true, text: list[i].label }),
+        el('span', { class: 'path__label', 'data-nowrap': true, text: ui.tierLabel(i, t.stage) }),
         i === natural ? el('span', { class: 'path__mark', 'data-nowrap': true, text: '本番に弱い' }) : null,
         i === reached && natural === null ? el('span', { class: 'path__mark path__mark--here', 'data-nowrap': true, text: 'ここまで' }) : null,
       ]);
     }
-    var national = [];
-    var local = [];
-    for (var i = top; i >= 0; i--) (i >= split ? national : local).push(rung(i));
-    return el('div', { class: 'path' + (result ? ' path--done' : '') }, [
-      el('p', { class: 'path__group', 'data-nowrap': true, text: names.national }),
-      el('ol', { class: 'path__list' }, national),
-      el('p', { class: 'path__group', 'data-nowrap': true, text: names.local }),
-      el('ol', { class: 'path__list' }, local),
+    var upper = [];
+    var lower = [];
+    for (var i = top; i >= 0; i--) (i >= split ? upper : lower).push(rung(i));
+    var cls = 'path path--' + t.format + (result ? ' path--done' : '');
+    if (t.league) {
+      return el('div', { class: cls }, [
+        el('p', { class: 'path__group', 'data-nowrap': true, text: t.leagueHead }),
+        el('ol', { class: 'path__list' }, lower),
+      ]);
+    }
+    return el('div', { class: cls }, [
+      el('p', { class: 'path__group', 'data-nowrap': true, text: t.national }),
+      el('ol', { class: 'path__list' }, upper),
+      el('p', { class: 'path__group', 'data-nowrap': true, text: t.local }),
+      el('ol', { class: 'path__list' }, lower),
     ]);
   }
 
@@ -71,24 +106,32 @@
     return span;
   }
 
+  // いちばん上の段の見出し（「全国優勝！」「春秋連覇！」「前後期完全優勝！」）。長い名前は少し小さくする
+  var LONG_TOP = 5;
+
   // 結果の大きな一言
-  function announce(ev) {
+  function announce(ev, t) {
     var top = tiers().length - 1;
     var champion = ev.tier === top;
     var growth = Math.round(ev.growth * 10) / 10;
+    var big = champion ? ui.tierLabel(top, ev.stage) + '！' : ui.tierLabel(ev.tier, ev.stage);
     var cls = 'announce tres' + (champion ? ' tres--champ' : ev.tier > 0 ? ' announce--win' : ' announce--lose');
+    if (champion && Array.from(big).length > LONG_TOP + 1) cls += ' tres--long';
     var anim = champion || ev.upset ? 'fx-gone fx-slam' : ev.tier > 0 && !ev.choked ? 'fx-gone' : 'fx-gone fx-fade';
     return ui.beats.mark(el('div', { class: cls, 'data-tier-result': String(ev.tier) }, [
       champion ? trophy() : null,
-      champion ? el('p', { class: 'tres__name', text: ev.nationalName }) : null,
-      el('p', { class: 'announce__big', text: champion ? '全国優勝！' : ui.tierLabel(ev.tier) }),
+      champion ? el('p', { class: 'tres__name', text: t.league ? t.title : ev.nationalName }) : null,
+      el('p', { class: 'announce__big', text: big }),
       el('div', { class: 'tres__tags' }, [
+        ev.role === 'bench' ? el('span', { class: 'tag tag--bench', 'data-role': 'bench', 'data-nowrap': true, text: 'ベンチ入りで出場' }) : null,
         ev.upset ? el('span', { class: 'tag tag--gold', 'data-nowrap': true, text: '下剋上！' }) : null,
         ev.choked
-          ? el('span', { class: 'tag tag--minus tag--wrap', text: '本番に弱い…本来は' + ui.tierLabel(ev.naturalTier) })
+          ? el('span', { class: 'tag tag--minus tag--wrap', text: '本番に弱い…本来は' + ui.tierLabel(ev.naturalTier, ev.stage) })
           : null,
       ]),
       el('p', { class: 'announce__sub', text: growth > 0 ? '全能力 +' + growth : '能力の伸びなし' }),
+      // M9（D-074）：ベンチ入りで出た大会は、伸びとスカウトの評価が半分（伸びの数は ev.growth をそのまま出す）
+      ev.role === 'bench' ? el('p', { class: 'tres__bench', 'data-role': 'bench', text: 'ベンチ入りの大会は、伸びとスカウトの評価が半分' }) : null,
     ]), 'result', anim);
   }
 
@@ -98,9 +141,11 @@
   var RESULT_GAP = { normal: 600, choke: 750, champion: 850 };
   var CHAMP_SETTLE = 1100;
 
-  // リール：0 段目は「試合開始」、i + 1 段目に段 i の名前。地方大会で敗退は、本番に弱いで落ちたときだけ止まる
-  function reelLabels() {
-    return ['試合開始'].concat(tiers().map(function (t) { return t.label; }));
+  // リール：0 段目は「試合開始」（リーグ戦は「開幕」）、i + 1 段目に段 i の名前。
+  // いちばん下の段（地方大会で敗退・リーグ4位以下）は、本番に弱いで落ちたときだけ止まる
+  var REEL_START = { cup: '試合開始', league: '開幕' };
+  function reelLabels(t) {
+    return [REEL_START[t.format] || REEL_START.cup].concat(tiers().map(function (x, i) { return ui.tierLabel(i, t.stage); }));
   }
 
   function reelStop(ev) {
@@ -150,36 +195,39 @@
       var button;
       var title;
       var sub;
+      var t;
       var champion = false;
       if (ev) {
+        t = info(ev);
         champion = ev.tier === tiers().length - 1;
-        title = ev.localName;
-        sub = Dopa.view.gradeLabel(ev.stage, ev.year) + '　' + state.player.name;
+        title = t.league ? t.title : ev.localName;
+        sub = [Dopa.view.gradeLabel(ev.stage, ev.year) + '　', ui.nameEl('span', null, state.player.name, 'inline')];
         var gains = ev.growth > 0 ? ui.beats.mark(ui.statList(state.player.stats, state.player.kind, { compact: true, gains: ev.gains }), 'result', 'fx-gone') : null;
-        var reel = ui.beats.reel(reelLabels(), reelStop(ev), 'tour__reel');
+        var reel = ui.beats.reel(reelLabels(t), reelStop(ev), 'tour__reel');
         body = [
-          path({ local: ev.localName, national: ev.nationalName }, ev),
-          ui.beats.until('result', 'fx-box', [el('p', { class: 'fx-box__label', 'data-nowrap': true, text: ev.localName }), reel]),
-          announce(ev),
+          path(t, ev),
+          ui.beats.until('result', 'fx-box', [el('p', { class: 'fx-box__label', 'data-nowrap': true, text: t.league ? t.leagueHead : ev.localName }), reel]),
+          announce(ev, t),
           gains,
         ];
         var next = ui.screenFor(state, ctx.events);
         button = ui.button(NEXT_LABELS[next] || 'つぎへ', function () { ui.proceed(); }, { primary: true, action: 'next' });
       } else {
+        // 大会の前（pending）のまま開かれた：その場で大会を行い、結果の画面を描き直す（U1）
         var pending = state.pending;
         if (!pending || pending.type !== 'playTournament') return ui.show('title');
-        title = pending.localName;
-        sub = Dopa.view.gradeLabel(pending.stage, pending.year) + '　' + state.player.name;
-        body = [
-          path({ local: pending.localName, national: pending.nationalName }, null),
-          el('p', { class: 'tour__goal' }, [ui.icon('trophy'), el('span', { text: 'めざせ ' + pending.nationalName + ' 優勝' })]),
-        ];
-        button = ui.button('大会に挑む', function () {
+        if (ui.act({ type: 'playTournament' }, { stay: 'tournament', extra: ctx.fxFreeze ? { fxFreeze: ctx.fxFreeze } : null })) return null;
+        // 送れなかった（ui.act が知らせを出した）：もう一度送るボタンだけ置く
+        t = info(pending);
+        title = t.league ? t.title : pending.localName;
+        sub = [Dopa.view.gradeLabel(pending.stage, pending.year) + '　', ui.nameEl('span', null, state.player.name, 'inline')];
+        body = [path(t, null)];
+        button = ui.button('大会へ', function () {
           ui.act({ type: 'playTournament' }, { stay: 'tournament' });
         }, { primary: true, action: 'play' });
       }
       var section = root.appendChild(
-        el('section', { class: 'screen tour', 'data-done': ev ? '1' : null, 'data-champion': champion ? '1' : null }, [
+        el('section', { class: 'screen tour', 'data-format': t.format, 'data-role': ev ? ev.role || null : (state.pending && state.pending.role) || null, 'data-done': ev ? '1' : null, 'data-champion': champion ? '1' : null }, [
           ui.head(title, sub),
           el('div', { class: 'body tour__body' }, body),
           ui.foot([button]),
@@ -209,21 +257,21 @@
   // 地方大会の途中で負けた結果（ふつうの結果）
   ui.registerPreset('tournament', 'result', function (params) {
     return tournamentScene(params, '地方大会ベスト8', function (ev) {
-      return ev.tier === 1 && !ev.upset && !ev.choked;
+      return ev.format !== 'league' && ev.tier === 1 && !ev.upset && !ev.choked;
     });
   });
 
   // 地方大会で敗退
   ui.registerPreset('tournament', 'out', function (params) {
     return tournamentScene(params, '地方大会で敗退', function (ev) {
-      return ev.tier === 0;
+      return ev.format !== 'league' && ev.tier === 0;
     });
   });
 
   // 全国ベスト8（全国大会の段まで点く）
   ui.registerPreset('tournament', 'national', function (params) {
     return tournamentScene(params, '全国ベスト8', function (ev) {
-      return ev.tier === tiers().length - 2;
+      return ev.format !== 'league' && ev.tier === tiers().length - 2;
     }, ELITE);
   });
 
@@ -247,11 +295,42 @@
   }
   ui.registerPreset('tournament', 'choked', chokedScene);
 
+  // リーグ戦（M7、D-063）。大学のリーグ戦の結果（順位が上がる見せ方。いちばん上の段ではない）
+  function isLeague(ev) {
+    return ev.format === 'league';
+  }
+  ui.registerPreset('tournament', 'league-univ', function (params) {
+    return tournamentScene(params, '大学のリーグ戦', function (ev) {
+      return isLeague(ev) && ev.stage === 'university' && ev.tier >= 2 && ev.tier < tiers().length - 1 && !ev.choked;
+    });
+  });
+
+  // 社会人のリーグ戦の結果
+  ui.registerPreset('tournament', 'league-work', function (params) {
+    return tournamentScene(params, '社会人のリーグ戦', function (ev) {
+      return isLeague(ev) && ev.stage !== 'university' && ev.tier >= 1 && ev.tier < tiers().length - 1 && !ev.choked;
+    });
+  });
+
+  // リーグ戦のいちばん上の段（春秋連覇か前後期完全優勝）。最大の演出の止まった形
+  ui.registerPreset('tournament', 'league-champion', function (params) {
+    return tournamentScene(params, 'リーグ戦のいちばん上の段', function (ev) {
+      return isLeague(ev) && ev.tier === tiers().length - 1;
+    });
+  });
+
+  // M9（D-074）：ベンチ入りで出た大会の結果（伸び・評価が半分であることがわかる形）。伸びのあった大会を選ぶ
+  ui.registerPreset('tournament', 'bench', function (params) {
+    return tournamentScene(params, 'ベンチ入りの大会', function (ev) {
+      return ev.role === 'bench' && ev.growth > 0 && ev.format !== 'league';
+    }, ELITE);
+  });
+
   // 演出（T-403）の途中。全国優勝の場面で、勝ち上がっている最中（fx-climb：地方大会優勝まで）、
   // 全国優勝の段に届いた瞬間（fx-top）、結果が出て光った瞬間（fx-champion）。本番に弱いで1段落ちた瞬間（fx-choke）
   function championScene(params) {
     return tournamentScene(params, '全国優勝', function (ev) {
-      return ev.tier === tiers().length - 1;
+      return ev.format !== 'league' && ev.tier === tiers().length - 1;
     }, ELITE);
   }
   [['fx-climb', 't2'], ['fx-top', 't' + (tiers().length - 1)], ['fx-champion', 'result']].forEach(function (p) {

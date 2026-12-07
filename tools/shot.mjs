@@ -14,6 +14,8 @@
 // オプション:
 //   --no-build          先に node tools/build.mjs を呼ばない
 //   --seed N            各画面の URL に &seed=N を付ける
+//   --name long         各画面の URL に &name=long を付ける（選手の名前を8文字の見本にする。名前の折れの確認。M10、T-1002）。
+//                       画像は <画面>[-<見本>]-namelong-<幅>x<高さ>.png に保存する（ふつうの画像を上書きしない）
 //   --sizes WxH,WxH     撮るサイズ（既定 390x844,360x640）
 //   --motion normal     動きを減らす設定をやめる（既定は reduce。撮るたびに絵が変わらないようにする）
 //   --details           合格した項目も含め、自己テストの全項目の detail を表のあとに出す
@@ -48,7 +50,7 @@ const EXTRA_SIZES = { play: ['360x560'] };
 const DEFAULT_CHROME = '/usr/bin/google-chrome';
 
 // 待ち時間（ミリ秒）
-const TOTAL_TIMEOUT_MS = 180_000; // 全体の上限。超えたら Chrome を止めて終わる
+const TOTAL_TIMEOUT_MS = 1_800_000; // 全体の上限。超えたら Chrome を止めて終わる（M9 で --motion normal の全撮影が 600 秒を超えたので 1800 秒）
 const COMMAND_TIMEOUT_MS = 15_000; // DevTools の1命令の上限
 const PAGE_TIMEOUT_MS = 10_000; // 1画面の読み込みと自己テストの上限
 const EVAL_TIMEOUT_MS = 300_000; // --eval の1回の上限
@@ -67,7 +69,7 @@ const rel = (p) => {
 function usage() {
   console.log(
     [
-      '使い方: node tools/shot.mjs [画面名 | 画面名:見本名 ...] [--no-build] [--seed N] [--sizes 390x844,360x640] [--motion normal|reduce] [--details] [--no-presets] [--no-extra] [--eval FILE] [--dist PATH] [--out DIR]',
+      '使い方: node tools/shot.mjs [画面名 | 画面名:見本名 ...] [--no-build] [--seed N] [--name long] [--sizes 390x844,360x640] [--motion normal|reduce] [--details] [--no-presets] [--no-extra] [--eval FILE] [--dist PATH] [--out DIR]',
       '  画面名を省くと、UI に登録された全画面と全部の見本を撮ります。',
       '  出力: docs/qa/shots/<画面>-<幅>x<高さ>.png、見本は docs/qa/shots/<画面>-<見本>-<幅>x<高さ>.png',
       '  --dist PATH で別の HTML（一時コピーなど）を撮ります（ビルドはしません）。画像はその HTML と同じ場所の shots/ に保存します（--out で変更）。',
@@ -94,7 +96,7 @@ function sizesFor(opts, screen) {
 }
 
 function parseArgs(argv) {
-  const opts = { screens: [], build: true, dist: null, out: null, seed: null, sizes: DEFAULT_SIZES, sizesGiven: false, extra: true, evalFile: null, motion: 'reduce', details: false, presets: true };
+  const opts = { screens: [], build: true, dist: null, out: null, seed: null, name: null, sizes: DEFAULT_SIZES, sizesGiven: false, extra: true, evalFile: null, motion: 'reduce', details: false, presets: true };
   for (let i = 0; i < argv.length; i++) {
     let arg = argv[i];
     let value = null;
@@ -120,6 +122,10 @@ function parseArgs(argv) {
       const v = takeValue();
       if (!/^-?\d+$/.test(v)) throw new Error(`--seed は整数にしてください: ${v}`);
       opts.seed = v;
+    } else if (arg === '--name') {
+      const v = takeValue();
+      if (v !== 'long') throw new Error(`--name は long だけです: ${v}`);
+      opts.name = v;
     } else if (arg === '--sizes') {
       opts.sizes = takeValue();
       opts.sizesGiven = true;
@@ -399,11 +405,12 @@ const MEASURE = `(() => {
   };
 })()`;
 
-function buildUrl(screen, seed, preset) {
+function buildUrl(screen, seed, preset, name) {
   const base = pathToFileURL(DIST).href;
   let q = `?screen=${encodeURIComponent(screen)}`;
   if (seed !== null) q += `&seed=${encodeURIComponent(seed)}`;
   if (preset) q += `&preset=${encodeURIComponent(preset)}`;
+  if (name) q += `&name=${encodeURIComponent(name)}`;
   q += '&selftest';
   return base + q;
 }
@@ -547,11 +554,11 @@ async function main() {
         events.external.length = 0;
 
         await setViewport(page, size, opts.motion);
-        const url = buildUrl(screen, opts.seed, preset);
+        const url = buildUrl(screen, opts.seed, preset, opts.name);
         const loaded = await load(page, url, true);
         const m = await evaluate(page, MEASURE);
         const shot = await page('Page.captureScreenshot', { format: 'png', captureBeyondViewport: false });
-        const file = join(OUT_DIR, `${name}-${size.width}x${size.height}.png`);
+        const file = join(OUT_DIR, `${name}${opts.name ? `-name${opts.name}` : ''}-${size.width}x${size.height}.png`);
         writeFileSync(file, Buffer.from(shot.data, 'base64'));
 
         const issues = [];
@@ -641,7 +648,7 @@ async function main() {
   }
   const secs = ((Date.now() - started) / 1000).toFixed(1);
   if (DIST !== DEFAULT_DIST) console.log(`\n撮った HTML: ${rel(DIST)}（画像: ${rel(OUT_DIR)}）`);
-  console.log(`\n${rows.length}枚を撮影（${secs}秒、動きを減らす設定: ${opts.motion}${opts.seed !== null ? `、seed=${opts.seed}` : ''}）`);
+  console.log(`\n${rows.length}枚を撮影（${secs}秒、動きを減らす設定: ${opts.motion}${opts.seed !== null ? `、seed=${opts.seed}` : ''}${opts.name ? `、name=${opts.name}` : ''}）`);
   console.log(problems.length === 0 ? '結果: すべて合格' : `結果: 問題あり（${problems.length}件）`);
   return problems.length === 0 ? 0 : 1;
 }

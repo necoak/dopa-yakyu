@@ -12,6 +12,14 @@
 //   - 球団（team）は読まない（読んだ選手からキーを除く）
 //   - 経歴の draft.decision がなければ、指名された段階は 'join'、指名されなかった段階は 'continue'
 //
+// M9（D-074・D-075・D-078）：形と版（v: 1）は変えず、経歴の各段階に任意の項目 roles（年ごとの立場）と drafts（その段階の
+//   ドラフトの全部）、draft に year・age を足す。読むとき（parse・addPlayer とも）：
+//   - roles があれば tiers と同じ長さで、各値が立場の識別子か null。drafts があれば配列で、長さはその段階の draftYears の数以内
+//   - 古いデータ（M8 まで。roles・drafts がない）には parse で項目を足さない（PO の決定 2026-12-06。parse → serialize で
+//     元の文字列と同じ）。読む側は careerRoles（なければ null）・careerDrafts（なければ [draft] か []）で解釈する
+//   - draft の year・age がなければそのまま（足さない）
+//   戦力外の判定の記録は保存しない（戦力外の選手は保存されず、保存される選手の判定はすべて残留のため）
+//
 // - localStorage には触らない（読み書きは UI の T-302。ここは文字列と Store の変換と、Store の操作だけ）
 // - すべて純粋な関数。引数の Store・選手を書き換えず、新しいものを返す
 // - parse は例外を外に出さない。読めないときは空の Store と ok: false、error に理由を返す
@@ -19,6 +27,8 @@
 //   Store として読めたら ok: true。形の正しくない選手と、同じ id の2人目以降は捨て、その人数を dropped に入れる
 //   選手の中の知らない特殊能力の識別子は捨てる（選手は残す）
 // - 公開名 Dopa.save は public.js でつなぐ（T-108。emptyStore・parse・serialize・addPlayer・removePlayer・findPlayer）
+// - M10（T-1001、D-095）：前回の設定（LastSetup。キー dopadama.v1.last）の lastSetupOf・parseLastSetup・
+//   serializeLastSetup・lastTeammates（下の節）
 (function (Dopa) {
   'use strict';
 
@@ -69,36 +79,80 @@
     return v === ch.undrafted[1] ? v : undefined;
   }
 
-  function normalizeStageDraft(d, C, legacy) {
+  // spins はその段階の年数（year の範囲。M9）
+  function normalizeStageDraft(d, C, legacy, spins) {
     if (d === null) return null;
     if (!isObject(d)) return undefined;
     if (!has(C.draft.lines, d.kind)) return undefined;
     if (!isFiniteNumber(d.scout) || !isFiniteNumber(d.line) || typeof d.drafted !== 'boolean') return undefined;
+    // M9：year・age は任意（M8 までのデータにはない）。あれば year はその段階の学年、age は有限の数
+    if (d.year !== undefined && !isIntIn(d.year, 1, spins)) return undefined;
+    if (d.age !== undefined && !isFiniteNumber(d.age)) return undefined;
     const rank = normalizeRank(d.rank, C, legacy);
     if (rank === undefined || (d.drafted ? rank === null : rank !== null)) return undefined;
     const decision = normalizeDecision(d.decision, d.drafted, C, legacy);
     if (decision === undefined) return undefined;
-    return { kind: d.kind, scout: d.scout, line: d.line, drafted: d.drafted, rank, decision };
+    const out = { kind: d.kind };
+    if (d.year !== undefined) out.year = d.year;
+    if (d.age !== undefined) out.age = d.age;
+    return Object.assign(out, { scout: d.scout, line: d.line, drafted: d.drafted, rank, decision });
+  }
+
+  // 年ごとの立場（M9、任意）。ない（undefined）・null なら null。あれば tiers と同じ長さで、各値が立場の識別子か null
+  function normalizeRoles(roles, length, C) {
+    if (roles === undefined || roles === null) return null;
+    if (!Array.isArray(roles) || roles.length !== length) return undefined;
+    if (!roles.every((r) => r === null || (typeof r === 'string' && has(C.schools.roles, r)))) return undefined;
+    return roles.slice();
   }
 
   function normalizeCareerEntry(e, C, legacy) {
     if (!isObject(e) || !has(C.timeline.stages, e.stage)) return null;
     if (!isObject(e.school) || !has(C.schools.types, e.school.type) || typeof e.school.name !== 'string') return null;
-    const spins = C.timeline.stages[e.stage].spins;
+    const st = C.timeline.stages[e.stage];
+    const spins = st.spins;
     const topTier = C.tournament.tiers.length - 1;
     if (!(e.regularYear === null || isIntIn(e.regularYear, 1, spins))) return null;
     if (!Array.isArray(e.tiers) || e.tiers.length > spins || !e.tiers.every((t) => t === null || isIntIn(t, 0, topTier))) return null;
     if (!isIntIn(e.bestTier, -1, topTier)) return null;
-    const draft = normalizeStageDraft(e.draft === undefined ? null : e.draft, C, legacy);
+    const roles = normalizeRoles(e.roles, e.tiers.length, C);
+    if (roles === undefined) return null;
+    const draft = normalizeStageDraft(e.draft === undefined ? null : e.draft, C, legacy, spins);
     if (draft === undefined) return null;
-    return {
+    let drafts;
+    if (e.drafts !== undefined) {
+      if (!Array.isArray(e.drafts) || e.drafts.length > st.draftYears.length) return null;
+      drafts = e.drafts.map((d) => normalizeStageDraft(d, C, legacy, spins));
+      if (drafts.some((d) => d === undefined || d === null)) return null;
+    }
+    // M9（PO の決定 2026-12-06）：roles・drafts がない古いデータ（M8 まで）には項目を足さない（parse → serialize で
+    // 元の文字列と同じ）。読む側は careerRoles・careerDrafts で解釈する
+    const out = {
       stage: e.stage,
       school: { type: e.school.type, name: e.school.name },
       regularYear: e.regularYear,
       tiers: e.tiers.slice(),
-      bestTier: e.bestTier,
-      draft,
     };
+    if (e.roles !== undefined) out.roles = roles;
+    out.bestTier = e.bestTier;
+    out.draft = draft;
+    if (drafts !== undefined) out.drafts = drafts;
+    return out;
+  }
+
+  // 経歴の1段階（保存データの career の要素、または StageRecord）の年ごとの立場（M9）。
+  // roles があればその写し、ない（M8 までのデータ）・null なら null（立場はわからない。UI は立場を出さない）
+  function careerRoles(entry) {
+    if (!isObject(entry) || !Array.isArray(entry.roles)) return null;
+    return entry.roles.slice();
+  }
+
+  // 経歴の1段階のドラフトの全部（M9、古い順）。drafts があればその写し、ない（M8 までのデータ）なら
+  // draft があれば [draft]、なければ []
+  function careerDrafts(entry) {
+    if (!isObject(entry)) return [];
+    if (Array.isArray(entry.drafts)) return entry.drafts.map((d) => Object.assign({}, d));
+    return isObject(entry.draft) ? [Object.assign({}, entry.draft)] : [];
   }
 
   function normalizeTeammateLink(t) {
@@ -285,25 +339,34 @@
   // state → SavedPlayer（docs/api.md 9節 toSavedPlayer）
   // ---------------------------------------------------------------------------
 
+  // 経歴の draft（M9：year・age を足す。ない記録〔M8 までの形の state〕では足さない）
   function stageDraftOf(d, C) {
     if (!d) return null;
-    return { kind: d.kind, scout: round(d.scout.total, C), line: d.line, drafted: d.drafted, rank: d.rank, decision: d.decision };
+    const out = { kind: d.kind };
+    if (d.year !== undefined && d.year !== null) out.year = d.year;
+    if (d.age !== undefined && d.age !== null) out.age = d.age;
+    return Object.assign(out, { scout: round(d.scout.total, C), line: d.line, drafted: d.drafted, rank: d.rank, decision: d.decision });
   }
 
   function careerEntryOf(record, C) {
     const spins = C.timeline.stages[record.stage].spins;
     const tiers = [];
+    const roles = [];
     for (let y = 1; y <= spins; y++) {
       const yr = (record.years || []).find((x) => x.year === y);
       tiers.push(yr && yr.tier !== undefined ? yr.tier : null);
+      roles.push(yr && typeof yr.role === 'string' ? yr.role : null);
     }
+    const drafts = Array.isArray(record.drafts) ? record.drafts : record.draft ? [record.draft] : [];
     return {
       stage: record.stage,
       school: { type: record.school.type, name: record.school.name },
       regularYear: record.regularYear === undefined ? null : record.regularYear,
       tiers,
+      roles,
       bestTier: record.bestTier,
       draft: stageDraftOf(record.draft, C),
+      drafts: drafts.map((d) => stageDraftOf(d, C)),
     };
   }
 
@@ -348,7 +411,7 @@
       drafted: true,
       draftRank: last.rank,
       draftAge: last.age,
-      potentialAdjust: core.draft.potentialAdjust(route, state.mode, C),
+      potentialAdjust: core.draft.potentialAdjust(route, state.mode, last.age, C),
       teammates: (state.teammates || []).map((t) => ({
         id: t.id,
         name: t.name,
@@ -358,7 +421,108 @@
     };
   }
 
+  // ---------------------------------------------------------------------------
+  // 前回の設定（LastSetup。M10、T-1001、D-095。docs/api.md 11節）
+  // 選手の保存（Store）とは別のキー（config.save.storageKey + '.' + config.save.lastSetup.pref）に置く文字列の形と検査。
+  // localStorage の読み書きは UI。ここは純粋な関数だけ（乱数は引かない）
+  // ---------------------------------------------------------------------------
+
+  // 1年目が始まる前の局面（この局面の state からは前回の設定を作らない）
+  const BEFORE_FIRST_YEAR = ['mode', 'create', 'teammates'];
+
+  // チームメイトの id の並びを読む：配列でなければ []。id の形（config.player.id）でない値・重なりの2つめ以降・
+  // 上限（teammates.maxCount）を超えた分を捨てる
+  function normalizeLastTeammates(list, C) {
+    if (!Array.isArray(list)) return [];
+    const P = C.player.id;
+    const out = [];
+    for (let i = 0; i < list.length && out.length < C.teammates.maxCount; i++) {
+      const id = list[i];
+      if (!isPlayerId(id, P) || out.includes(id)) continue;
+      out.push(id);
+    }
+    return out;
+  }
+
+  // 'p' で始まり、英小文字と数字が length 文字（player.makeId の形）
+  function isPlayerId(v, P) {
+    if (typeof v !== 'string' || v.length !== P.prefix.length + P.length || !v.startsWith(P.prefix)) return false;
+    return /^[0-9a-z]*$/.test(v.slice(P.prefix.length));
+  }
+
+  // LastSetup として読めれば正規の形の新しいオブジェクト（知らないキーは写さない）。mode・name・position が
+  // 正しくなければ null（版は見ない）
+  function normalizeLastSetup(d, C) {
+    if (!isObject(d)) return null;
+    if (typeof d.mode !== 'string' || !has(C.modes, d.mode)) return null;
+    if (!isValidName(d.name, C)) return null;
+    if (typeof d.position !== 'string' || !has(C.player.positions, d.position)) return null;
+    return {
+      v: C.save.lastSetup.version,
+      mode: d.mode,
+      name: d.name,
+      position: d.position,
+      teammates: normalizeLastTeammates(d.teammates, C),
+    };
+  }
+
+  // docs/api.md 11節 lastSetupOf：1年目が始まったあとの state から前回の設定を作る。それ以外は null
+  function lastSetupOf(state, config) {
+    const C = cfg(config);
+    if (!isObject(state) || typeof state.phase !== 'string' || BEFORE_FIRST_YEAR.includes(state.phase)) return null;
+    if (!isObject(state.player)) return null;
+    const teammates = Array.isArray(state.teammates) ? state.teammates.map((t) => (isObject(t) ? t.id : null)) : [];
+    return normalizeLastSetup({ mode: state.mode, name: state.player.name, position: state.player.position, teammates }, C);
+  }
+
+  function failedLastSetup(error) {
+    return { setup: null, ok: false, error };
+  }
+
+  // docs/api.md 11節 parseLastSetup。戻り値 { setup, ok, error }。例外を投げない
+  function parseLastSetup(text, config) {
+    try {
+      const C = cfg(config);
+      if (text === null || text === undefined || text === '') return failedLastSetup('empty');
+      if (typeof text !== 'string') return failedLastSetup('shape');
+      let data;
+      try {
+        data = JSON.parse(text);
+      } catch (e) {
+        return failedLastSetup('json');
+      }
+      if (!isObject(data)) return failedLastSetup('shape');
+      if (data.v !== C.save.lastSetup.version) return failedLastSetup('version');
+      const setup = normalizeLastSetup(data, C);
+      if (!setup) return failedLastSetup('shape');
+      return { setup, ok: true, error: null };
+    } catch (e) {
+      // 想定していない形（getter で例外を投げるオブジェクトなど）でも外に出さない
+      return failedLastSetup('shape');
+    }
+  }
+
+  // docs/api.md 11節 serializeLastSetup
+  function serializeLastSetup(setup) {
+    return JSON.stringify(setup);
+  }
+
+  // docs/api.md 11節 lastTeammates：setup.teammates の id のうち store にいる選手を、id の並びで返す（いない id は飛ばす）
+  function lastTeammates(store, setup) {
+    if (!isObject(setup) || !Array.isArray(setup.teammates)) return [];
+    const out = [];
+    for (const id of setup.teammates) {
+      const p = findPlayer(store, id);
+      if (p && !out.includes(p)) out.push(p);
+    }
+    return out;
+  }
+
   core.save = {
+    lastSetupOf,
+    parseLastSetup,
+    serializeLastSetup,
+    lastTeammates,
     emptyStore,
     normalizePlayer,
     isValidPlayer,
@@ -369,5 +533,7 @@
     findPlayer,
     toSavedPlayer,
     round,
+    careerRoles,
+    careerDrafts,
   };
 })(globalThis.Dopa);

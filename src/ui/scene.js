@@ -12,6 +12,8 @@
   var STEP_GUARD = 200;
 
   ui.sampleName = function (seed) {
+    // ?name=long なら自分の選手は8文字の見本の名前（M10、T-1002）
+    if (ui.longNames()) return ui.autoName();
     var n = Math.abs(Number(seed) || 0) % SAMPLE_NAMES.length;
     return SAMPLE_NAMES[n];
   };

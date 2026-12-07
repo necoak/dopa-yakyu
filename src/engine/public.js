@@ -15,10 +15,16 @@
     validateName: core.player.validateName,
     teammateEval: core.teammates.evalOf,
     teammateBonusTotal: core.teammates.bonusTotal,
+    teammateMatch: core.teammates.matchOf, // M8（D-068）
+    teammateBonusTotalFor: core.teammates.bonusTotalFor, // M8
     regularChance: core.school.regularChance,
+    roleChances: core.school.roleChances, // M9（D-074）
+    releaseThreshold: core.draft.releaseThreshold, // M9（D-076）。releaseThreshold(stage, year, mode?, config?)
     scoutBreakdown: core.draft.scoutBreakdownOfState,
+    scoutOutlook: core.draft.scoutOutlook, // M9 の追加（T-918、D-081）。scoutOutlook(state, config?)
     draftChance: core.draft.chance,
     toSavedPlayer: core.save.toSavedPlayer,
+    randomName: core.player.randomName, // M10（T-1001、D-095）。randomName(seed, avoid?, config?)
   });
 
   Dopa.view = Object.freeze(Object.assign({}, core.view));
@@ -30,6 +36,13 @@
     addPlayer: core.save.addPlayer,
     removePlayer: core.save.removePlayer,
     findPlayer: core.save.findPlayer,
+    careerRoles: core.save.careerRoles, // M9：経歴の年ごとの立場（古いデータは null）
+    careerDrafts: core.save.careerDrafts, // M9：経歴のドラフトの全部（古いデータは [draft] か []）
+    // M10（T-1001、D-095）：前回の設定（LastSetup。キー dopadama.v1.last）。読み書きは UI
+    lastSetupOf: core.save.lastSetupOf,
+    parseLastSetup: core.save.parseLastSetup,
+    serializeLastSetup: core.save.serializeLastSetup,
+    lastTeammates: core.save.lastTeammates,
   });
 
   Dopa.fixtures = Object.freeze({

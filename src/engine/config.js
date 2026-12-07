@@ -18,21 +18,46 @@
 (function (Dopa) {
   'use strict';
 
+  // 企画書：リールの見せ方 ＞ 段階ごとの物差し の社会人の行（高卒・大卒で同じ表。slot.reelStats.byStage の workHigh・workUniv。
+  // createConfig が写すので、2つの段階は別々のオブジェクトになる）
+  const WORK_REEL_STATS = {
+    power: ['0本', '1本', '4本', '8本', '13本', '20本', '30本'],
+    speed: ['0個', '2個', '6個', '10個', '15個', '22個', '30個'],
+    arm: ['0回', '1回', '2回', '3回', '5回', '7回', '10回'],
+    defense: ['0回', '1回', '3回', '5回', '8回', '13回', '20回'],
+    eye: ['0個', '5個', '10個', '17個', '25個', '35個', '50個'],
+    stamina: ['0回', '1回', '2回', '3回', '4回', '6回', '9回'],
+    breaking: ['5個', '15個', '30個', '50個', '75個', '100個', '150個'],
+  };
+
   const DEFAULTS = {
+    // =====================================================================
+    // 企画書：概要・コンセプト（表の「バージョン」の行）
+    // D-061：タイトル画面の下に小さく「ver 0.1」（view.versionLabel）。上げるかどうかは PO が決める
+    // =====================================================================
+    meta: {
+      version: '0.1',
+      versionPrefix: 'ver ',
+    },
+
     // =====================================================================
     // 企画書：基本ゲームループ ＞ 年表
     // =====================================================================
     timeline: {
       // 段階の並び。spins はスピン数（=年数）、chooseSchool は進学先選びの有無、
       // tournamentYears は大会がある学年（学校の種類による制限は schools 側）、
-      // draft はその段階の最後にあるドラフトの種類（draft.lines のキー）
+      // draft はその段階のドラフトの種類（draft.lines のキー）。
+      // draftYears はドラフトのある学年（昇順。最後の要素は spins と同じ。ドラフトのない段階は []）（M9、D-075・D-078）。
+      // 企画書：年表「社会人（高卒は最長5年、大卒は2年）」、進路とドラフト（高卒社会人は3年目・4年目・5年目の終わりに毎年）。
+      // ドラフトの年齢は draft.ages[種類] + (学年 − draftYears[0])（高卒社会人は 21・22・23 歳、1年目は19歳）
       stages: {
-        elementary: { label: '小学', spins: 6, chooseSchool: false, tournamentYears: [6], draft: null },
-        junior: { label: '中学', spins: 3, chooseSchool: true, tournamentYears: [1, 2, 3], draft: null },
-        high: { label: '高校', spins: 3, chooseSchool: true, tournamentYears: [1, 2, 3], draft: 'high' },
-        university: { label: '大学', spins: 4, chooseSchool: true, tournamentYears: [1, 2, 3, 4], draft: 'university' },
-        workHigh: { label: '社会人（高卒）', spins: 3, chooseSchool: true, tournamentYears: [1, 2, 3], draft: 'workHigh' },
-        workUniv: { label: '社会人（大卒）', spins: 2, chooseSchool: true, tournamentYears: [1, 2], draft: 'workUniv' },
+        elementary: { label: '小学', spins: 6, chooseSchool: false, tournamentYears: [6], draft: null, draftYears: [] },
+        junior: { label: '中学', spins: 3, chooseSchool: true, tournamentYears: [1, 2, 3], draft: null, draftYears: [] },
+        high: { label: '高校', spins: 3, chooseSchool: true, tournamentYears: [1, 2, 3], draft: 'high', draftYears: [3] },
+        university: { label: '大学', spins: 4, chooseSchool: true, tournamentYears: [1, 2, 3, 4], draft: 'university', draftYears: [4] },
+        // M9（D-075）：高卒社会人は最長5年（3 → 5）。1プレイの最長は大卒社会人の18スピンのまま（高卒社会人は最長17）
+        workHigh: { label: '社会人（高卒）', spins: 5, chooseSchool: true, tournamentYears: [1, 2, 3, 4, 5], draft: 'workHigh', draftYears: [3, 4, 5] },
+        workUniv: { label: '社会人（大卒）', spins: 2, chooseSchool: true, tournamentYears: [1, 2], draft: 'workUniv', draftYears: [2] },
       },
       // 学年の呼び名（docs/api.md 10節 gradeLabel）：prefix + 学年 + suffix（'小1'、'社会人1年目' など）（T-108）
       gradeLabels: {
@@ -40,8 +65,21 @@
         junior: { prefix: '中', suffix: '' },
         high: { prefix: '高', suffix: '' },
         university: { prefix: '大', suffix: '' },
-        workHigh: { prefix: '社会人', suffix: '年目' },
-        workUniv: { prefix: '社会人', suffix: '年目' },
+        // short（M9 の追加、T-918。企画書 テストプレイの反映 U11「社会人の学年は短く（社1 など）」）：
+        // 上の帯・経歴など狭い所の形（view.gradeShortLabel）。short のない段階は長い形と同じ
+        workHigh: { prefix: '社会人', suffix: '年目', short: { prefix: '社', suffix: '' } },
+        workUniv: { prefix: '社会人', suffix: '年目', short: { prefix: '社', suffix: '' } },
+      },
+      // 企画書：画面構成・UI ＞ テストプレイの反映（M9）U11「社会人は『入社』『所属先を選ぶ』」（M9 の追加、T-918）。
+      // 段階ごとのことば（view.stageWords）：join は入る、choose は進学先選びの見出し、place は進む先の呼び名。
+      // 小学は進学先選びがない（地元のチームに入る）ので choose・place はチームの言い方（仮）
+      stageWords: {
+        elementary: { join: '入団', choose: 'チームを選ぶ', place: 'チーム' },
+        junior: { join: '入学', choose: '進学先を選ぶ', place: '進学先' },
+        high: { join: '入学', choose: '進学先を選ぶ', place: '進学先' },
+        university: { join: '入学', choose: '進学先を選ぶ', place: '進学先' },
+        workHigh: { join: '入社', choose: '所属先を選ぶ', place: '所属先' },
+        workUniv: { join: '入社', choose: '所属先を選ぶ', place: '所属先' },
       },
       // 小1〜高3は全員が通る（12スピン）。そのあとは draft.universityThreshold で分かれる
       commonStages: ['elementary', 'junior', 'high'],
@@ -65,16 +103,107 @@
     slot: {
       // 野手はリール6本、投手は5本（能力1つにつきリール1本）
       reels: { batter: 6, pitcher: 5 },
-      // 役の表。min〜max は能力の伸び（整数、両端を含む）、prob は通常モードの確率
+      // 役の表。min〜max は能力の伸び（整数、両端を含む）、prob は通常モードの確率。
+      // label は役の格の名前（M7、D-062：打球の名前から格に変えた。id は打球の名前のまま残す）。
+      // mark は「今年の成績」に付ける印（企画書 リールの見せ方：大以上は「！」、超特大以上は「！！」）
       outcomes: [
-        { id: 'miss', label: '空振り', min: 0, max: 0, prob: 0.12 },
-        { id: 'grounder', label: 'ゴロ', min: 1, max: 1, prob: 0.38 },
-        { id: 'single', label: 'ヒット', min: 2, max: 3, prob: 0.30 },
-        { id: 'double', label: '二塁打', min: 4, max: 5, prob: 0.13 },
-        { id: 'triple', label: '三塁打', min: 6, max: 8, prob: 0.05 },
-        { id: 'homeRun', label: '本塁打', min: 10, max: 12, prob: 0.018 },
-        { id: 'grandSlam', label: '満塁弾', min: 15, max: 20, prob: 0.002 },
+        { id: 'miss', label: '伸びなし', mark: '', min: 0, max: 0, prob: 0.12 },
+        { id: 'grounder', label: '小', mark: '', min: 1, max: 1, prob: 0.38 },
+        { id: 'single', label: '中', mark: '', min: 2, max: 3, prob: 0.30 },
+        { id: 'double', label: '大', mark: '！', min: 4, max: 5, prob: 0.13 },
+        { id: 'triple', label: '特大', mark: '！', min: 6, max: 8, prob: 0.05 },
+        { id: 'homeRun', label: '超特大', mark: '！！', min: 10, max: 12, prob: 0.018 },
+        { id: 'grandSlam', label: 'ドパ級', mark: '！！', min: 15, max: 20, prob: 0.002 },
       ],
+      // 企画書：基本ゲームループ ＞ スロットの役 ＞ リールの見せ方（能力ごとの「今年の成績」の表）。
+      // M7、D-062。view.reelLine が使う。values は役の並び（outcomes）と同じ長さ・順。
+      // metric は指標の名前（小さく出す）、values は成績（大きく出す）。成績は役だけで決まる（能力の値とは関係しない）。
+      // 球速だけは成績が伸びたあとの km/h（view.velocityKmh）なので values は null。
+      // 指標は伸びたら metric（最速更新）、伸びなし・ケガ・上限で伸びが0なら metricNoGain（最速）（D-065）
+      // M10（T-1001、D-095、PO の決定 P4）：byStat の数を数える指標（ホームラン・盗塁・バックホーム刺殺・ファインプレー・四球・
+      // 完投・奪三振）は高校の物差し（企画書「リールの見せ方」の表）。ほかの段階は byStage（企画書「段階ごとの物差し」の表）
+      reelStats: {
+        byStat: {
+          contact: { metric: '打率', values: ['1割8分', '2割4分', '2割7分', '3割', '3割4分', '3割8分', '4割'] },
+          power: { metric: 'ホームラン', values: ['0本', '1本', '4本', '7本', '12本', '20本', '30本'] },
+          speed: { metric: '盗塁', values: ['0個', '2個', '5個', '9個', '13個', '20個', '27個'] },
+          // 肩力（捕手以外）。捕手は byPosition.catcher.arm
+          arm: { metric: 'バックホーム刺殺', values: ['0回', '1回', '2回', '3回', '5回', '7回', '10回'] },
+          defense: { metric: 'ファインプレー', values: ['0回', '1回', '3回', '5回', '8回', '12回', '18回'] },
+          eye: { metric: '四球', values: ['0個', '4個', '9個', '15個', '22個', '30個', '42個'] },
+          velocity: { metric: '最速更新', metricNoGain: '最速', values: null },
+          control: { metric: 'ストライク率', values: ['50%', '55%', '60%', '65%', '70%', '75%', '80%'] },
+          stamina: { metric: '完投', values: ['0回', '1回', '2回', '3回', '5回', '7回', '10回'] },
+          breaking: { metric: '奪三振', values: ['5個', '15個', '30個', '50個', '70個', '100個', '140個'] },
+          stuff: { metric: '被打率', values: ['3割5分', '3割', '2割5分', '2割', '1割7分', '1割4分', '1割'] },
+        },
+        // 守備位置ごとの差し替え（肩力（捕手））
+        byPosition: {
+          catcher: {
+            arm: { metric: '盗塁阻止率', values: ['1割', '2割', '2割5分', '3割', '4割', '5割', '6割'] },
+          },
+        },
+        // 企画書：基本ゲームループ ＞ スロットの役 ＞ リールの見せ方 ＞ 段階ごとの物差し（M10、T-1001、D-095、PO の決定 P4）。
+        // 数を数える指標だけを段階ごとに引く（view.reelLine の stage）。値は役の並び（outcomes）と同じ長さ・順。
+        // 高校は byStat。率の指標（打率・盗塁阻止率・ストライク率・被打率）と球速は段階で変えないので置かない。
+        // 1年の試合（練習試合を含む）の目安は小学30・中学40・高校60・大学50・社会人70試合。社会人は高卒・大卒で同じ表
+        byStage: {
+          elementary: {
+            power: ['0本', '1本', '2本', '3本', '5本', '8本', '12本'],
+            speed: ['0個', '2個', '4個', '6個', '9個', '13個', '18個'],
+            arm: ['0回', '1回', '2回', '3回', '4回', '5回', '7回'],
+            defense: ['0回', '1回', '2回', '3回', '5回', '7回', '10回'],
+            eye: ['0個', '2個', '4個', '7個', '10個', '14個', '20個'],
+            stamina: ['0回', '1回', '2回', '3回', '4回', '5回', '7回'],
+            breaking: ['3個', '8個', '15個', '25個', '35個', '50個', '70個'],
+          },
+          junior: {
+            power: ['0本', '1本', '3本', '5本', '8本', '12本', '18本'],
+            speed: ['0個', '2個', '4個', '7個', '10個', '15個', '20個'],
+            arm: ['0回', '1回', '2回', '3回', '4回', '6回', '8回'],
+            defense: ['0回', '1回', '2回', '4回', '6回', '9回', '13回'],
+            eye: ['0個', '3個', '6個', '10個', '14個', '20個', '28個'],
+            stamina: ['0回', '1回', '2回', '3回', '4回', '6回', '8回'],
+            breaking: ['4個', '10個', '20個', '35個', '50個', '70個', '100個'],
+          },
+          university: {
+            power: ['0本', '1本', '3本', '6本', '10本', '15本', '22本'],
+            speed: ['0個', '2個', '4個', '7個', '11個', '16個', '22個'],
+            arm: ['0回', '1回', '2回', '3回', '4回', '6回', '9回'],
+            defense: ['0回', '1回', '2回', '4回', '6回', '10回', '15回'],
+            eye: ['0個', '3個', '7個', '12個', '18個', '25個', '35個'],
+            stamina: ['0回', '1回', '2回', '3回', '4回', '6回', '8回'],
+            breaking: ['4個', '12個', '25個', '40個', '60個', '85個', '120個'],
+          },
+          workHigh: WORK_REEL_STATS,
+          workUniv: WORK_REEL_STATS,
+        },
+        // 企画書：テストプレイの反映（M9）U7「ベンチ外の年は、リールの指標を『練習』にして格の名前で出す」（M9 の追加、T-918）。
+        // view.reelLine の role が 'out' のとき、どの能力も metric はこれ、value は役の格の名前（試合の成績は出さない）
+        practiceMetric: '練習',
+      },
+      // 企画書：テストプレイの反映（M9）U4「伸び×の内訳（学校と立場、成長型、モード、チームメイト、ゾーン）」（M9 の追加、T-918）。
+      // view.growthBreakdown の行の名前と文。{…} は view が値を差し込む所
+      breakdownLabels: {
+        // 学校と立場の行：学校の種類の呼び名 + separator + 立場の名前（貧乏校はその年の運の名前）
+        separator: '・',
+        school: '学校と立場', // multInfo のない古いイベント
+        growthType: '成長型',
+        plateauNote: '伸び悩み {delta}', // delta は abilities.minus.plateau.growthMultDelta（−0.1）
+        mode: 'モード（{mode}）', // mode は modes[mode].label
+        modeUnknown: 'モード', // multInfo のない古いイベント
+        teammates: 'チームメイト {bonus}', // bonus は view.bonusText（+9% など）
+        teammatesUnknown: 'チームメイト',
+        zone: 'ドパゾーン',
+        zoneText: '特大以上が出やすい（{mult}倍）', // mult は zone.tripleOrBetterMult。倍率の積には入らない
+        multPrefix: '×', // 倍率の文字（×1.4）。小数2桁まで、末尾の0は付けない
+      },
+      // 企画書：テストプレイの反映（M9）U4「『半減』『上限』も押すと意味が出る」（M9 の追加、T-918。view.gainNote）。
+      // threshold は highStatThreshold、cap は modes[mode].statCap。半分は highStatGainMult（0.5）に合わせた言い方
+      gainNotes: {
+        halved: '能力が{threshold}以上なので伸びが半分',
+        capped: 'このモードの能力の上限 {cap} に届いた',
+      },
       // 「〇〇以上」の倍率がかかる役の先頭（outcomes の id）
       doubleOrBetterFrom: 'double', // 〇〇の才
       tripleOrBetterFrom: 'triple', // モード、天才型、ドパゾーン
@@ -90,7 +219,7 @@
     // （入る確率はモードで変わるので modes の zoneEnterProb にある）
     // =====================================================================
     zone: {
-      tripleOrBetterMult: 2.5, // ゾーン中は三塁打以上の確率が2.5倍
+      tripleOrBetterMult: 2.5, // ゾーン中は特大以上の確率が2.5倍
       continueProb: 0.5, // 翌年も50%で続く
       maxYears: 3, // 最長3年
     },
@@ -101,6 +230,23 @@
     // =====================================================================
     player: {
       nameMaxLength: 8, // 名前は全角8文字まで
+      // 企画書：選手作成 ＞ プレイヤーが決めるもの（「おまかせ」。M10、T-1001、D-095、PO の決定 P3）。
+      // engine.randomName が family（造語の姓）と given（よくある名）を1つずつ選んでつなぐ（30 × 30 = 900通り）。
+      // 姓と名で合わせて6文字以内。名の3分の1（はじめの10個）は男女どちらとも読める名前。
+      // 実在の人物・既存の野球ゲームや漫画の登場人物と同じ名前、実在の大会名・球団名・既存の能力名、
+      // tools/check.mjs の禁止語（打球の名前を含む）に当たらないよう、姓は野球の言葉からの造語にし、カタカナは使わない
+      namePool: {
+        family: [
+          '球野', '快音寺', '白線', '塁川', '投野', '走沢', '豪原', '白球院', '芝塁', '塁島',
+          '球丘', '九回堂', '汗沢', '内角', '外角', '球森', '振原', '塁田', '快投院', '剛腕寺',
+          '金柵', '柵越', '好球', '夢塁', '熱球', '延長寺', '捕野', '虹球', '円陣', '鋭球',
+        ],
+        given: [
+          'ひかる', '歩', '薫', '渚', '遥', '真琴', '翼', '晴', '千尋', '優',
+          '蓮', '大和', '颯太', '悠真', '陽翔', '湊', '樹', '健太', '大輝', '拓海',
+          '陸', '隼人', '航平', '美咲', '結衣', '陽菜', 'さくら', '芽衣', '莉子', '花音',
+        ],
+      },
       // 選手の ID（docs/api.md 4節「'p' で始まる英数字」）。prefix のあとに英小文字と数字を length 文字（T-101）
       id: { prefix: 'p', length: 8 },
       // 能力項目の表
@@ -224,6 +370,15 @@
       // D-016：一度も出なかった段階でも、学校のスカウト補正を足すか。
       // 企画書の式どおり足す（true）。参照モードだけ参照シミュレーション（-3 だけを返す）に合わせて false
       noTournamentAddsSchoolScout: true,
+      // 企画書：テストプレイの反映（M9）U9「スカウトの注目度を4段階（圏外・注目・有力・当確）」（M9 の追加、T-918。
+      // PM の案を PO が受け入れた値。D-081・D-082 (2)）。engine.scoutOutlook が上から順に見て、指名の確率の目安が
+      // minChance 以上の最初の行。watch の 0.1 は U2「指名の確率の目安が10%未満なら演出を短く」のしきい値も兼ねる
+      outlook: [
+        { id: 'sure', label: '当確', minChance: 0.95 },
+        { id: 'strong', label: '有力', minChance: 0.5 },
+        { id: 'watch', label: '注目', minChance: 0.1 },
+        { id: 'none', label: '圏外', minChance: 0 },
+      ],
     },
 
     // =====================================================================
@@ -232,10 +387,14 @@
     // =====================================================================
     abilities: {
       maxCount: 5,
-      // 通常：〇〇の才（能力ごとに1種、計11種）。その能力の二塁打以上の確率が1.3倍
+      // 通常：〇〇の才（能力ごとに1種、計11種）。その能力の大以上（+4以上）の確率が1.3倍
       talent: {
         scout: 0.5,
         doubleOrBetterMult: 1.3,
+        // 効果の説明（M9 の追加、T-918。企画書 テストプレイの反映 U5、特殊能力 ＞ 一覧の「効果」。view.abilityDescription）。
+        // {stat} は能力の名前（player.statLabels）、{mult} は doubleOrBetterMult。ほかの能力の {…} も同じく
+        // その能力の行の値を view が差し込む（数は config の値と食い違わない）
+        description: '{stat}の大以上が出やすい（{mult}倍）',
         // 名前は企画書にある3つ（長打・快足・剛腕）以外は仮。既存の野球ゲームの能力名を避けた一般語
         names: {
           contact: '巧打の才', // 仮の名前
@@ -252,37 +411,43 @@
         },
       },
       rare: {
-        // 空振りの確率が半分
-        practiceDemon: { label: '練習の鬼', scout: 1, missMult: 0.5 },
+        // 伸びなしの確率が半分
+        practiceDemon: { label: '練習の鬼', scout: 1, missMult: 0.5, description: '伸びなしの確率が半分' },
         // 大会で上位に残りやすい。
         // 仮：地方ベスト8以上の各結果の確率に1.3倍（チームメイトの大会補正と同じかけ方）。
         // 根拠：B評価2人（+6%）の補正 1 + 4 × 0.06 ≒ 1.24 と同程度にし、レア1つで
         // チームメイト2人分くらいの効き目にとどめた
-        bigStage: { label: '大舞台の申し子', scout: 1, tournamentUpperMult: 1.3 },
+        bigStage: { label: '大舞台の申し子', scout: 1, tournamentUpperMult: 1.3, description: '大会でいちばん下より上の結果が出やすい（{tournamentUpperMult}倍）' },
         // スカウト評価がさらに+2（一覧の +1 と合わせて +3）
-        scoutFavorite: { label: 'スカウト注目株', scout: 1, extraScout: 2 },
+        scoutFavorite: { label: 'スカウト注目株', scout: 1, extraScout: 2, description: 'スカウト評価がさらに+{extraScout}' },
         // ドパゾーンに入る確率が2倍
-        zoneBody: { label: 'ゾーン体質', scout: 1, zoneEnterMult: 2 },
+        zoneBody: { label: 'ゾーン体質', scout: 1, zoneEnterMult: 2, description: 'ドパゾーンに入る確率が{zoneEnterMult}倍' },
         // 能力80以上でも伸びが半分にならない（slot.highStatGainMult を使わない）
-        limitless: { label: '伸びしろ無限', scout: 1, highStatGainMult: 1 },
+        limitless: { label: '伸びしろ無限', scout: 1, highStatGainMult: 1, description: '能力{threshold}以上でも伸びが半分にならない' },
         // チームメイトになったとき、成長ボーナスが+2%
-        reliableSenior: { label: '頼れる先輩', scout: 1, teammateBonusAdd: 0.02 },
+        reliableSenior: { label: '頼れる先輩', scout: 1, teammateBonusAdd: 0.02, description: 'チームメイトになると成長ボーナスが+{teammateBonusAdd%}' },
       },
       minus: {
-        // 毎年5%で、その年の全リールが空振り
-        injuryProne: { label: 'ケガがち', scout: -1, yearlyProb: 0.05 },
+        // 毎年5%で、その年の全リールが伸びなし
+        injuryProne: { label: 'ケガがち', scout: -1, yearlyProb: 0.05, description: '毎年{yearlyProb%}で、その年の全リールが伸びなし' },
         // 大会の結果が1段下がることがある。
         // 仮：地方大会で敗退以外の結果が出たとき、25%で1段下げる。
         // 根拠：「ことがある」なので毎回ではなく4回に1回程度。大舞台の申し子（上位の確率1.3倍）と
         // おおむね逆向きで同じくらいの強さ
-        chokes: { label: '本番に弱い', scout: -1, dropProb: 0.25, dropTiers: 1 },
-        // 空振りが増えるが、本塁打以上も少し増える。
-        // 仮：空振りの確率1.5倍、本塁打以上の確率1.3倍（そのあと合計が1になるよう割り戻す）。
+        chokes: { label: '本番に弱い', scout: -1, dropProb: 0.25, dropTiers: 1, description: '大会でいちばん下より上の結果のとき、{dropProb%}で{dropTiers}段下がる' },
+        // 伸びなしが増えるが、超特大以上も少し増える。
+        // 企画書：伸びなしの確率1.5倍、超特大以上の確率1.3倍（そのあと合計が1になるよう割り戻す）。
         // 根拠：「増える」と「少し増える」の差をつけ、1リールの伸びの期待値が約3%下がる
         // （マイナス能力として損になる）ようにした
-        streaky: { label: '波が大きい', scout: -1, missMult: 1.5, homeRunOrBetterMult: 1.3 },
+        streaky: { label: '波が大きい', scout: -1, missMult: 1.5, homeRunOrBetterMult: 1.3, description: '伸びなしが{missMult}倍、超特大以上が{homeRunOrBetterMult}倍出やすい' },
         // 大学以降の成長倍率が−0.1（成長型の倍率から引く）
-        plateau: { label: '伸び悩み', scout: -1, growthMultDelta: -0.1, fromStages: ['university', 'workHigh', 'workUniv'] },
+        plateau: {
+          label: '伸び悩み',
+          scout: -1,
+          growthMultDelta: -0.1,
+          fromStages: ['university', 'workHigh', 'workUniv'],
+          description: '大学と社会人の成長倍率が{growthMultDelta}',
+        },
       },
     },
 
@@ -290,7 +455,7 @@
     // 企画書：特殊能力 ＞ 手に入れ方
     // =====================================================================
     acquisition: {
-      // 本塁打以上が出たリールは、20%でその能力の「〇〇の才」を得る
+      // 超特大以上が出たリールは、20%でその能力の「〇〇の才」を得る
       homeRunTalentProb: 0.20,
       // 「節目」：小6・中3・高3・大学4年の終わり（ひらめき、克服、継承の抽選をする段階の終わり）
       milestoneStages: ['elementary', 'junior', 'high', 'university'],
@@ -311,8 +476,20 @@
       maxCount: 3,
       // 評価ランク → 1人あたりの成長ボーナス。D以下は D の値（E・F・G も +1%）
       bonusByRank: { S: 0.05, A: 0.04, B: 0.03, C: 0.02, D: 0.01, E: 0.01, F: 0.01, G: 0.01 },
-      // 3人合計の上限（頼れる先輩の+2%を足したあとにも上限をかける）
+      // 3人合計の上限（頼れる先輩の+2%を足したあとにも上限をかける。M8：相性の倍率をかけたあとの和にかける）
       bonusCap: 0.15,
+      // 企画書：チームメイト ＞ 成長ボーナス（相性の表。M8、D-068。倍率は PO の仮の値）。
+      // 1人あたりのボーナス（ランクの値 + 頼れる先輩）にかける。判定は src/engine/teammates.js の matchType：
+      //   same       … 守備位置が同じ（投手は 'pitcher' 1つなので速球派・技巧派によらず同じ）
+      //   otherField … 野手どうしで守備位置が違う
+      //   cross      … 投手と野手
+      // label は画面の表示（view.teammateMatchLabel が「label ×倍率」にする）。参照モードでは変えない
+      // （sim と参照シミュレーションはボーナスの合計を直接渡すので効かない）
+      positionMatch: {
+        same: { mult: 1.5, label: '同じポジション' },
+        otherField: { mult: 0.75, label: '守備位置が違う' },
+        cross: { mult: 0.5, label: '投手と野手' },
+      },
       // 大会への効果：地方ベスト8以上の各結果の確率に (1 + perBonus × ボーナス合計) を掛ける。
       // 仮：企画書は「B評価3人（+9%）で約1.4倍、上限（+15%）で約1.6倍」とだけ書く。
       // 式は tools/reference/balance_sim.py の roll_tier（1 + 4 × b）に合わせた（+9%で1.36倍、+15%で1.6倍）
@@ -340,6 +517,11 @@
         workHigh: 3, // 高卒社会人（21歳）
         workUniv: 0, // 大卒社会人（24歳）
       },
+      // 企画書：同じ表の「高卒社会人の22歳は+2、23歳は+1（仮）」（M9、D-075）。入団したときの年齢ごとの値。
+      // ここにない年齢は potentialAdjust[種類]（高卒社会人の21歳は +3）
+      potentialAdjustByAge: {
+        workHigh: { 22: 2, 23: 1 },
+      },
       // 企画書：チームメイト ＞ 接待・超接待で作った選手（D-006）
       // 伸びしろ補正が付くのはこのモードで作った選手だけ（それ以外は補正0）
       potentialAdjustModes: ['normal'],
@@ -353,9 +535,20 @@
       offerCount: 3,
       alwaysOffered: 'public',
       randomOfferTypes: ['elite', 'rising', 'poor'],
+      // 企画書：進学先とレギュラー ＞ レギュラーとベンチ入り（立場の表。M9、D-074）。
+      // 識別子は regular レギュラー / bench ベンチ入り / out ベンチ外（view.roleLabel）
+      roles: {
+        regular: { label: 'レギュラー' },
+        bench: { label: 'ベンチ入り' },
+        out: { label: 'ベンチ外' },
+      },
+      // ベンチ入りの基準の総合 = レギュラーの基準 + benchOffset（全学校共通。企画書「基準−8」、仮）。
+      // レギュラーに外れた年に、同じロジスティックの形で判定する。null ならベンチ入りの判定をしない（参照モード）
+      benchOffset: -8,
       types: {
         // regularOffset：レギュラーの基準の総合への加減（null はレギュラー確定）
-        // growthRegular / growthBench：練習での伸び（レギュラー / 控え・ベンチ外）
+        // growthRegular / growthBench / growthOut：練習での伸び（レギュラー / ベンチ入り / ベンチ外）（M9、D-074。
+        //   企画書 レギュラーとベンチ入り ＞ 学校の表。ベンチ入り・ベンチ外は仮。M8 までの growthBench は「控え・ベンチ外」）
         // scout：スカウト評価の補正
         // tournamentFromYear：公式戦に出られる最初の学年
         public: {
@@ -363,6 +556,7 @@
           regularOffset: -5,
           growthRegular: 1.1,
           growthBench: 1.0,
+          growthOut: 0.8,
           scout: 0,
           tournamentFromYear: 1,
           stars: { regular: 2, growth: 2, tournament: 2, scout: 1 },
@@ -371,7 +565,8 @@
           label: '強豪',
           regularOffset: 10,
           growthRegular: 1.4,
-          growthBench: 0.3, // D-009：本番値は0.3倍。参照モードは0.5倍（configPatches.reference）
+          growthBench: 0.9,
+          growthOut: 0.3, // D-009：本番値は0.3倍。参照モードは0.5倍（configPatches.reference）
           scout: 2,
           tournamentFromYear: 1,
           stars: { regular: 1, growth: 3, tournament: 3, scout: 3 },
@@ -382,6 +577,7 @@
           // T-501：1.2 → 1.3（企画書 バランス設計 ＞ 進学先の選び分け「新設の練習を1.3倍に戻す」。不変条件 I6・I7）
           growthRegular: 1.3,
           growthBench: 1.3,
+          growthOut: 1.3, // 確定なので使わない（growthBench と同じ値）
           scout: 1,
           tournamentFromYear: 3, // 1・2年目は公式戦に出られない。3年目から
           // D-021：3年に満たない段階（大卒社会人の2年）では、その段階の最終年から出られる
@@ -395,18 +591,21 @@
           regularOffset: null, // 1年から確定
           growthRegular: 1.0, // 練習の伸びは毎年 poorLuck の抽選の倍率を使う（yearlyLuck）
           growthBench: 1.0,
+          growthOut: 1.0, // 確定なので使わない
           yearlyLuck: true, // 毎年「当たり年」の抽選をする（schools.poorLuck）
           scout: 0,
           tournamentFromYear: 1,
           inspirationMult: 2, // ひらめき2倍
           stars: { regular: 3, growth: 0, tournament: 1, scout: 1 }, // growth 0 は「毎年抽選」
         },
-        // 小学：地元の少年野球チーム。レギュラー確定、勝ち上がりは「普通」と同じ、大会は小6のみ
+        // 小学：地元の少年野球チーム。勝ち上がりは「普通」と同じ、大会は小6のみ。
+        // M9（D-074）：確定でなくなる。レギュラーの基準は regularBase.elementary（加減0）。参照モードは確定（null）
         kids: {
           label: '少年野球チーム',
-          regularOffset: null,
+          regularOffset: 0,
           growthRegular: 1.0,
           growthBench: 1.0,
+          growthOut: 0.6,
           scout: 0,
           tournamentFromYear: 6,
         },
@@ -441,6 +640,11 @@
           university: ['大学', '学院大学', '学園大学'],
           work: ['製作所', '工業', '電機', '倶楽部'],
         },
+        // 種類と時期ごとの末尾の差し替え（M9 の追加、T-918。企画書 テストプレイの反映 U11「貧乏クラブの名前は『〇〇クラブ』」）。
+        // ここにない組み合わせ（と null）は suffixes[時期]。差し替えても pick は同じ回数だけ引く（乱数の並びと sim の値を変えない）
+        suffixesByType: {
+          poor: { work: ['クラブ'] },
+        },
         kids: {
           prefixes: ['たんぽぽ', 'ひまわり', 'どんぐり', 'つくし', 'かもめ', 'ほたる', 'すずめ', 'こぐま'],
           suffixes: ['少年団', 'ジュニア', 'キッズ', 'ベースボールクラブ'],
@@ -455,6 +659,7 @@
       },
       // レギュラーの表：基準の総合（普通 = 基準 − 5、強豪 = 基準 + 10）
       regularBase: {
+        elementary: 15, // M9（D-074）：小学（少年野球チーム）。企画書の基準の総合の表「小学 15（仮）」
         junior: 30,
         high: 40,
         university: 52,
@@ -465,6 +670,9 @@
       // 企画書：基準ちょうどで50%、5上回ると約85%、5下回ると約15%。
       // 3 で +5 → 84.1%、−5 → 15.9%（参照シミュレーションと同じ）
       regularLogisticScale: 3,
+      // 企画書：テストプレイの反映（M9）U8「レギュラーもベンチ入りも20%未満の進学先を選ぶときは確認を出す」（M9 の追加、T-918。
+      // PM の案を PO が受け入れた値。D-081・D-082 (3)）。view.roleWarning(roleChances)
+      roleWarnBelow: 0.2,
       // 貧乏校の表：毎年の練習の伸び。zone は「さらにドパゾーン突入」
       poorLuck: [
         { id: 'jackpot', label: '大当たり年', prob: 0.15, growthMult: 1.8, zone: true },
@@ -498,20 +706,39 @@
       },
       // 「地方ベスト8以上」の先頭の段（チームメイトと大舞台の申し子の倍率がかかる段）
       upperFromTier: 1,
+      // 企画書：進学先とレギュラー ＞ レギュラーとベンチ入り（M9、D-074）。ベンチ入りは控えとして大会に出て、
+      // その大会の伸び（growthMult）とスカウト点（scoutMult。大会の実績）が半分
+      bench: { growthMult: 0.5, scoutMult: 0.5 },
       // 下剋上：貧乏校は勝ったときのボーナスが2倍（全国優勝なら全能力+14）。
       // growth は企画書どおり。scout の2倍は企画書に明記がなく、参照シミュレーション（tbm を両方に掛ける）に合わせた仮の値
       upset: { schoolType: 'poor', growthMult: 2, scoutMult: 2 },
+      // 企画書：大会 ＞ 結果とボーナス（段階・形式・大会名の表）。
       // 大会名（docs/api.md 16節。D-011：すべて架空。実在の大会名は使わない）。
-      // 段階ごとの { local: 地方大会, national: 全国大会 }。社会人は高卒・大卒で同じ大会
+      // 段階ごとの { format, title, local, national }。format は 'cup' トーナメント / 'league' リーグ戦（M7、D-063）、
+      // title は大会のまとめの名前。トーナメントの local・national は地方（地区）大会と全国大会、
+      // リーグ戦は前半と後半のリーグの名前（D-065）。社会人は高卒・大卒で同じ大会
       names: {
         // D-029：小学・中学は一般的な語（わかば・あおば）をやめ、実在しにくい造語にした（T-108）
-        elementary: { local: 'ドパっ子杯 地区大会', national: 'ドパっ子杯 全国大会' },
-        junior: { local: '翔球旗 地区大会', national: '翔球旗 全国大会' },
-        high: { local: '白陽旗 地方大会', national: '白陽旗 全国大会' },
-        university: { local: '星彩杯 地区リーグ', national: '星彩杯 全国大会' },
-        workHigh: { local: '鋼星杯 地区予選', national: '鋼星杯 全国大会' },
-        workUniv: { local: '鋼星杯 地区予選', national: '鋼星杯 全国大会' },
+        elementary: { format: 'cup', title: 'ドパっ子杯', local: 'ドパっ子杯 地区大会', national: 'ドパっ子杯 全国大会' },
+        junior: { format: 'cup', title: '翔球旗', local: '翔球旗 地区大会', national: '翔球旗 全国大会' },
+        high: { format: 'cup', title: '白陽旗', local: '白陽旗 地方大会', national: '白陽旗 全国大会' },
+        university: { format: 'league', title: '星彩大学リーグ', local: '星彩大学リーグ 春', national: '星彩大学リーグ 秋' },
+        workHigh: { format: 'league', title: '鋼星リーグ', local: '鋼星リーグ 前期', national: '鋼星リーグ 後期' },
+        workUniv: { format: 'league', title: '鋼星リーグ', local: '鋼星リーグ 前期', national: '鋼星リーグ 後期' },
       },
+      // 企画書：大会 ＞ 結果とボーナス（段の名前の表。段階ごと）。M7、D-063・D-065。
+      // tiers と同じ長さ・順。view.tierLabel(tier, stage) が引く。tiers[i].label は段階がわからないときの既定（高校の名前）。
+      // 小学・中学は企画書の「『地方大会』を『地区大会』と読み替えます」に合わせる（D-065 (1)、PO 採用）
+      tierLabels: {
+        elementary: ['地区大会で敗退', '地区大会ベスト8', '地区大会優勝（全国出場）', '全国ベスト8', '全国優勝'],
+        junior: ['地区大会で敗退', '地区大会ベスト8', '地区大会優勝（全国出場）', '全国ベスト8', '全国優勝'],
+        high: ['地方大会で敗退', '地方大会ベスト8', '地方大会優勝（全国出場）', '全国ベスト8', '全国優勝'],
+        university: ['リーグ4位以下', 'リーグ3位', 'リーグ2位', 'リーグ優勝', '春秋連覇'],
+        workHigh: ['リーグ4位以下', 'リーグ3位', 'リーグ2位', 'リーグ優勝', '前後期完全優勝'],
+        workUniv: ['リーグ4位以下', 'リーグ3位', 'リーグ2位', 'リーグ優勝', '前後期完全優勝'],
+      },
+      // view.tierLabel の段がないとき（大会に出ていない）
+      noTierLabel: '出場なし',
     },
 
     // =====================================================================
@@ -523,9 +750,27 @@
       // 指名ライン（スカウト評価）。モードの draftLineShift を足す
       // T-501：企画書の仮の値 71・68・75・79 から引き上げた（全機能で通常・チームメイトなしの指名率を
       // 試算値の約36%に戻す。不変条件 I1・I2。I4〔大学の境目〕と I10〔ルート間の評価〕の釣り合いを見て年齢ごとに決めた）
-      lines: { high: 77, workHigh: 73, university: 81, workUniv: 86 },
-      // 指名時の年齢
+      // T-910（M9、D-078 (6)）：高卒社会人 73 → 75（ドラフトが3回になり、大学に進む境目のすぐ下〔高卒社会人へ進む〕の
+      // 指名率がすぐ上より大きく高くなった〔不変条件 I4〕。22歳・23歳のラインだけでは接待の I4 に届かなかった）
+      lines: { high: 77, workHigh: 75, university: 81, workUniv: 86 },
+      // 企画書：指名ラインの表「社会人（高卒） 21歳・22歳・23歳（3〜5年目の終わり） 75・82・86」（M9、D-075・D-085）。
+      // 年齢ごとのライン。ここにない年齢は lines[種類]（高卒社会人の21歳は lines.workHigh）。
+      // T-910（D-078 (6)）：76・79 → 82・88（不変条件 I4。1年ごとの伸びより速く上げ、残るほど指名されにくくする）
+      // T-916（D-085 の P1 案B）：23歳 88 → 86（年上の大卒社会人24歳の 86 より高くしない。I4 の余裕は2ポイント以上残る）
+      linesByAge: {
+        workHigh: { 22: 82, 23: 86 },
+      },
+      // 指名時の年齢（その段階の最初のドラフト。高卒社会人は 3年目 21歳 → 4年目 22歳 → 5年目 23歳。
+      // 年齢 = ages[種類] + (学年 − timeline.stages[段階].draftYears[0])）
       ages: { high: 18, workHigh: 21, university: 22, workUniv: 24 },
+      // 企画書：進路とドラフト ＞ 戦力外（社会人）（基準の総合の表。M9、D-076。すべて仮）。
+      // thresholds[段階][学年 − 1] がその年の終わりの基準。総合（小数のまま）が基準未満なら戦力外で引退。
+      // 配列にない学年・段階は判定しない（最後の年はドラフトだけ）。乱数は使わない。
+      // modeShift はモードの補正（PO の決定 2026-12-06：指名ラインの補正 −12・−18 の半分。仮）
+      release: {
+        thresholds: { workHigh: [44, 48, 52, 56], workUniv: [60] },
+        modeShift: { normal: 0, easy: -6, veryEasy: -9 },
+      },
       // 高校ドラフトのあとに進む：総合が universityThreshold 以上なら atOrAbove、未満なら below の段階へ（T-105）
       routeByOverall: { high: { atOrAbove: 'university', below: 'workHigh' } },
       // 総合で分かれないドラフトのあとの行き先（指名漏れで進む・指名を拒否して進む。D-054）。大学ドラフトのあとは社会人（大卒）。
@@ -561,11 +806,15 @@
       choices: { drafted: ['join', 'refuse'], undrafted: ['retire', 'continue'] },
       // ルート（入団したドラフトの種類）の表示名。undrafted は引退（結果カード用。docs/api.md 10節 routeLabel、16節）
       routeLabels: { high: '高卒', university: '大卒', workHigh: '高卒社会人', workUniv: '大卒社会人', undrafted: '引退' },
+      // 終わり方の文（view.endingLabel。M9、D-076・D-078）。キーは Ending.reason。
+      // PO の決定（2026-12-06）：戦力外は「戦力外で引退」、やめたときは「引退を選んだ」、最後のドラフトで指名漏れは
+      // 「指名されず引退」。retired は reason のない古い形の引退の既定の文
+      endingLabels: { joined: '入団', quit: '引退を選んだ', lastDraft: '指名されず引退', released: '戦力外で引退', retired: '引退' },
     },
 
     // =====================================================================
     // 企画書：難易度モード（モードの表）
-    // tripleOrBetterMult：三塁打以上の確率の倍率 / zoneEnterProb：ドパゾーンに入る確率 /
+    // tripleOrBetterMult：特大以上の確率の倍率 / zoneEnterProb：ドパゾーンに入る確率 /
     // growthMult：成長の補正（スロット・大会とも） / statCap：能力の上限 / draftLineShift：指名ラインの補正
     // 天才型の行は genius にある
     // =====================================================================
@@ -586,6 +835,9 @@
       storeVersion: 1, // Store.v（保存データ全体の形の版）。違う版は読まない
       playerVersion: 1, // SavedPlayer.v（選手1人の形の版）。違う版の選手は捨てる
       statDecimals: 2, // 保存する能力・総合・スカウト評価は小数第2位に丸める
+      // 企画書：技術方針（前回の設定。M10、T-1001、D-095、PO の決定 P1・P5）。キーは storageKey + '.' + pref
+      // （'dopadama.v1.last'）。version は LastSetup.v（形の版）。違う版は読まない（Dopa.save.parseLastSetup）
+      lastSetup: { pref: 'last', version: 1 },
     },
 
     // =====================================================================
@@ -608,7 +860,7 @@
       // 実在の人物や既存作品の登場人物と重ならない、ゲームの言葉からの造語（8文字以内）
       sampleNames: [
         'ドパ太郎', 'スロ吉', '満塁丸', '快音次郎', 'リール美', 'ゾーン彦',
-        '剛球太', '俊足之介', '当たり姫', '大振り蔵', '二塁打子', '回転寿',
+        '剛球太', '俊足之介', '当たり姫', '大振り蔵', 'ドパ美', '回転寿',
       ],
       // Dopa.sim.overview の行：チームメイトの成長ボーナス 0・0.09・0.15（企画書：難易度モード ＞ 試算の結果）
       overviewTeammateBonuses: [0, 0.09, 0.15],
@@ -677,9 +929,11 @@
 
   // 参照モード（tools/reference/balance_sim.py に合わせる）の数値の差分（docs/dev-plan.md 5節 段階1、T-109）。
   // - D-009：強豪のベンチ外の伸びは参照モードだけ0.5倍
+  // - M9（D-078）：立場はレギュラーとベンチ外の2つ（ベンチ入りの判定なし）、小学は確定、普通のベンチ外は1.0倍、
+  //   高卒社会人は3年でドラフトは3年目だけ、戦力外の判定なし（段階1の結果を M8 と同じに保つ）
   // - D-015：チームメイトの大会補正は参照シミュレーションどおり全体を割り戻す
   // - D-016：大会に一度も出なかった段階では学校のスカウト補正を足さない（参照シミュレーションは -3 だけ）
-  // - 特殊能力を切る：最初から持つ（天才型のレア、通常、マイナス）・本塁打での才の獲得・ひらめき・克服・継承の
+  // - 特殊能力を切る：最初から持つ（天才型のレア、通常、マイナス）・超特大以上での才の獲得・ひらめき・克服・継承の
   //   確率をすべて0にする。特殊能力を1つも持たないので、効果（スロット・ゾーン・大会・スカウト・成長ボーナス）も出ない
   //   （D-028：節目の抽選も切る）
   // - ポジションの初期ボーナスを切る（+5 → 0）
@@ -696,7 +950,15 @@
     startingAbilities: { talentProb: 0, minusProb: 0 },
     acquisition: { homeRunTalentProb: 0, inspirationTalentProb: 0, inspirationRareProb: 0, overcomeProb: 0 },
     schools: {
-      types: { elite: { growthBench: 0.5 }, rising: { growthRegular: 1.2, growthBench: 1.2 } },
+      // M9（D-078）：参照シミュレーションの立場はレギュラーと控えの2つ。ベンチ入りの判定をせず、レギュラーに外れたら
+      // ベンチ外（growthOut）にして、M8 までの控えの倍率（普通1.0、強豪0.5〔D-009〕）を growthOut に置く。小学は確定
+      benchOffset: null,
+      types: {
+        public: { growthOut: 1.0 },
+        elite: { growthOut: 0.5 },
+        rising: { growthRegular: 1.2, growthBench: 1.2, growthOut: 1.2 },
+        kids: { regularOffset: null },
+      },
       // 配列は丸ごと置き換わるので、外れ年だけでなく3行とも書く（外れ年 0.6 以外は既定値と同じ）
       poorLuck: [
         { id: 'jackpot', label: '大当たり年', prob: 0.15, growthMult: 1.8, zone: true },
@@ -706,8 +968,15 @@
       clampTournamentFromYear: false,
     },
     tournament: { dist: { rising: [0.50, 0.32, 0.14, 0.03, 0.01] } },
-    // D-056：入団時の伸びは参照シミュレーションにないので0（段階1は伸びなしで比べる）
-    draft: { lines: { high: 71, workHigh: 68, university: 75, workUniv: 79 }, joinBonusByRank: [0, 0, 0, 0, 0, 0] },
+    // M9（D-078）：高卒社会人は3年で、ドラフトは3年目の終わりだけ（参照シミュレーションと同じ）
+    timeline: { stages: { workHigh: { spins: 3, tournamentYears: [1, 2, 3], draftYears: [3] } } },
+    // D-056：入団時の伸びは参照シミュレーションにないので0（段階1は伸びなしで比べる）。
+    // M9（D-078）：戦力外の判定はしない
+    draft: {
+      lines: { high: 71, workHigh: 68, university: 75, workUniv: 79 },
+      joinBonusByRank: [0, 0, 0, 0, 0, 0],
+      release: { thresholds: { workHigh: [], workUniv: [] } },
+    },
     modes: { easy: { draftLineShift: -10 }, veryEasy: { draftLineShift: -16 } },
     teammates: {
       tournament: { normalize: 'renormalize' },

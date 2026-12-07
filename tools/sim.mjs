@@ -14,12 +14,19 @@
 //   --mode a,b      --overview の行のモード（normal,easy,veryEasy）
 //   --bonus a,b     --overview の行のチームメイトボーナス（例 0,0.09）
 //   --reference     --overview を参照モードで回す
+//   --big-bonus X   段階2で I3・I8・I9 と上位の内訳・全国優勝の回数に使う行のチームメイトボーナスを X にする
+//                   （既定は config.sim.invariants の値〔+9%〕。参考の測定用で、しきい値は変えない。M8、D-071 (3)。
+//                    例：--big-bonus 0.135〔B評価3人が同じポジション〕、--big-bonus 0.15〔上限〕）
 //   --workers K     並列の数（既定は CPU の数。1 なら並列にしない）
 //   --json          表の代わりに結果を JSON で出す
 //
 // エンジンは src/engine/order.json の順に vm で読み込む（ブラウザの ?sim と同じ Dopa.sim を使う）。
 // 人数の多い計算は worker_threads で分ける。どの分け方でも、1人ずつの記録を人の順につないでから集計するので結果は同じ。
 // 段階1の参照シミュレーションは python3 で tools/reference/balance_sim.py の career() を呼ぶ（行ごとに別のプロセス）。
+//
+// M9（D-078）：段階2と --overview の出力に、ルート別の表（指名率・総合・補正後の評価。高卒社会人は年齢別も。
+// 高卒社会人は I10 の外の参考）、終わり方の理由別の人数、戦力外の段階・学年別の人数、段階ごとの立場の割合を足した。
+// 段階2の「高校での全国優勝」はベンチ入りで出た大会も数え、レギュラーだけの数も参考に出す
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -76,7 +83,7 @@ function parseArgs(argv) {
 }
 
 const FLAGS = ['stage1', 'stage2', 'overview', 'reference', 'json', 'help'];
-const VALUES = ['seed', 'scale', 'n', 'n-big', 'n-school', 'n-i9', 'mode', 'bonus', 'workers'];
+const VALUES = ['seed', 'scale', 'n', 'n-big', 'n-school', 'n-i9', 'mode', 'bonus', 'workers', 'big-bonus'];
 
 function num(args, key, def) {
   if (args[key] === undefined) return def;
@@ -91,6 +98,36 @@ function seedArg(args) {
   const v = Number(args.seed);
   if (!Number.isInteger(v) || v < 0) throw usageError('--seed は0以上の整数にしてください: ' + args.seed);
   return v;
+}
+
+// --big-bonus：0〜config.teammates.bonusCap の数。なければ null
+function bigBonusArg(args, C) {
+  if (args['big-bonus'] === undefined) return null;
+  const v = Number(args['big-bonus']);
+  if (args['big-bonus'] === true || !Number.isFinite(v) || v < 0 || v > C.teammates.bonusCap) {
+    throw usageError('--big-bonus は0〜' + C.teammates.bonusCap + 'の数にしてください: ' + args['big-bonus']);
+  }
+  return v;
+}
+
+// --big-bonus のときの config：I3・I8・I9 のボーナスを X にし、概要の行に X を足す（しきい値は変えない）。
+// ゲームの規則の値は変えないので、worker は既定の config のままで同じ結果になる（行のボーナスは spec が持つ）
+function bigBonusConfig(Dopa, x) {
+  const C = Dopa.config;
+  const I = C.sim.invariants;
+  const bonuses = C.sim.overviewTeammateBonuses.slice();
+  if (!bonuses.some((b) => Math.abs(b - x) < 1e-9)) bonuses.push(x);
+  bonuses.sort((a, b) => a - b);
+  return Dopa.createConfig({
+    sim: {
+      overviewTeammateBonuses: bonuses,
+      invariants: {
+        I3: Object.assign({}, I.I3, { bonus: x }),
+        I8: Object.assign({}, I.I8, { bonus: x }),
+        I9: Object.assign({}, I.I9, { bonus: x }),
+      },
+    },
+  });
 }
 
 function list(args, key) {
@@ -294,8 +331,9 @@ function modeLabel(C, m) {
   return C.modes[m].label;
 }
 
+// +9%、+13.5%（小数1桁まで。末尾の0は付けない）
 function bonusLabel(b) {
-  return '+' + Math.round(b * 100) + '%';
+  return '+' + String(Math.round(b * 1000) / 10) + '%';
 }
 
 function bandLabel(b) {
@@ -363,10 +401,85 @@ function topTable(C, r) {
 function winsTable(r) {
   const w = r.extra.hsNationalWins;
   const head = ['回数'].concat(w.byWins.map((_, i) => i + '回'));
-  return table(
-    [head, ['全国優勝の回数'].concat(w.byWins.map(String)), ['最長の連覇'].concat(w.byStreak.map(String))],
-    w.byWins.map((_, i) => i + 1)
-  );
+  const rows = [head, ['全国優勝の回数'].concat(w.byWins.map(String)), ['最長の連覇'].concat(w.byStreak.map(String))];
+  if (w.regularOnly) {
+    rows.push(['（参考）レギュラーだけの回数'].concat(w.regularOnly.byWins.map(String)));
+    rows.push(['（参考）レギュラーだけの連覇'].concat(w.regularOnly.byStreak.map(String)));
+  }
+  return table(rows, w.byWins.map((_, i) => i + 1));
+}
+
+// M9：ルート別の表（1行の SimReport。入団の年齢ごとの行も。年齢が1つのルートはまとめの行だけ）
+function routeAgeTable(C, r) {
+  const head = ['ルート', '入団の年齢', '人数', '指名率', '総合の平均', '補正後の評価の平均'];
+  const body = [];
+  for (const k of ROUTES4) {
+    const x = r.routes[k];
+    body.push([C.draft.routeLabels[k] + (C.sim.invariants.I10.routes.includes(k) ? '' : '（参考）'), '全体', String(x.count), pct(x.rate), x.count ? fx(x.meanOverall, 2) : '-', x.count ? fx(x.meanEval, 2) : '-']);
+    const byAge = (r.extra.routesByAge && r.extra.routesByAge[k]) || {};
+    const ages = Object.keys(byAge).map(Number).sort((a, b) => a - b);
+    if (ages.length <= 1) continue;
+    for (const a of ages) {
+      const y = byAge[a];
+      body.push(['', a + '歳', String(y.count), pct(y.rate, 2), y.count ? fx(y.meanOverall, 2) : '-', y.count ? fx(y.meanEval, 2) : '-']);
+    }
+  }
+  body.push(['引退', '', String(r.routes.undrafted.count), pct(r.routes.undrafted.rate), r.routes.undrafted.count ? fx(r.routes.undrafted.meanOverall, 2) : '-', '-']);
+  return table([head].concat(body), [2, 3, 4, 5]);
+}
+
+// M9：終わり方の理由別の人数
+function endingTable(C, r) {
+  const e = r.extra.endings || {};
+  const keys = Object.keys(e);
+  return table([['終わり方'].concat(keys.map((k) => C.draft.endingLabels[k] || k)), ['人数'].concat(keys.map((k) => String(e[k]))), ['割合'].concat(keys.map((k) => pct(e[k] / r.n, 2)))], keys.map((_, i) => i + 1));
+}
+
+// M9：戦力外の段階・学年別の人数（その段階に入った人数に対する割合と、全体に対する割合）
+function releasedTable(C, r) {
+  const rel = r.extra.released;
+  if (!rel) return '-';
+  const head = ['段階', '入った人数', '年の終わり', '基準', '戦力外', '入った人に対して', '全体に対して'];
+  const body = [];
+  for (const st of Object.keys(rel)) {
+    if (st === 'entered') continue;
+    const entered = rel.entered[st] || 0;
+    const th = C.draft.release.thresholds[st] || [];
+    let sum = 0;
+    rel[st].forEach((cnt, i) => {
+      sum += cnt;
+      body.push([C.timeline.stages[st].label, i === 0 ? String(entered) : '', (i + 1) + '年目', th[i] === undefined ? '-' : String(th[i]), String(cnt), pct(entered ? cnt / entered : null, 2), pct(cnt / r.n, 2)]);
+    });
+    body.push([C.timeline.stages[st].label, rel[st].length === 0 ? String(entered) : '', '計', '', String(sum), pct(entered ? sum / entered : null, 2), pct(sum / r.n, 2)]);
+  }
+  return table([head].concat(body), [1, 3, 4, 5, 6]);
+}
+
+// M9：段階ごとの立場の割合（その段階の全部の年で数える）
+function rolesTable(C, r) {
+  const roles = r.extra.roles;
+  if (!roles) return '-';
+  const keys = ['regular', 'bench', 'out'];
+  const head = ['段階', '年数'].concat(keys.map((k) => C.schools.roles[k].label));
+  const body = Object.keys(roles).map((st) => [C.timeline.stages[st].label, String(roles[st].years)].concat(keys.map((k) => pct(roles[st][k], 2))));
+  return table([head].concat(body), [1, 2, 3, 4]);
+}
+
+// M9：1行の SimReport の追加の表をまとめる
+function m9Tables(C, r, title) {
+  const out = [];
+  out.push('[ルート別]（' + title + '）指名率・総合の平均〔入団時の伸びのあと〕・補正後の評価の平均。高卒社会人は入団の年齢別も（I10 の外の参考）');
+  out.push(routeAgeTable(C, r));
+  out.push('');
+  out.push('[終わり方]（' + title + '）');
+  out.push(endingTable(C, r));
+  out.push('');
+  out.push('[戦力外]（' + title + '）段階・学年別。基準はモードの補正の前');
+  out.push(releasedTable(C, r));
+  out.push('');
+  out.push('[立場の割合]（' + title + '）段階ごと、その段階の全部の年で数える');
+  out.push(rolesTable(C, r));
+  return out.join('\n');
 }
 
 function boundaryTable(C, rows, modes) {
@@ -422,9 +535,10 @@ function invariantValue(C, item) {
 // ---------------------------------------------------------------------------
 
 async function stage2(Dopa, args, workers) {
-  const C = Dopa.config;
+  const bigBonus = bigBonusArg(args, Dopa.config);
+  const C = bigBonus === null ? Dopa.config : bigBonusConfig(Dopa, bigBonus);
   const seed = seedArg(args);
-  const plan = Dopa.sim.stage2Plan({ seed, scale: num(args, 'scale', 1), n: num(args, 'n'), nBig: num(args, 'n-big'), nSchool: num(args, 'n-school'), nI9: num(args, 'n-i9') });
+  const plan = Dopa.sim.stage2Plan({ seed, scale: num(args, 'scale', 1), n: num(args, 'n'), nBig: num(args, 'n-big'), nSchool: num(args, 'n-school'), nI9: num(args, 'n-i9') }, C);
   const jobs = plan.overview.concat(plan.schools).map((spec) => ({ spec, reference: false }));
   const t0 = Date.now();
   const reports = await runSpecs(Dopa, jobs, workers, makeProgress(!args.json && process.stderr.isTTY));
@@ -432,9 +546,9 @@ async function stage2(Dopa, args, workers) {
   const overview = reports.slice(0, plan.overview.length);
   const schools = {};
   plan.schools.forEach((s, i) => (schools[s.forcedSchools.high] = reports[plan.overview.length + i]));
-  const judged = Dopa.sim.stage2({ overview, schools });
+  const judged = Dopa.sim.stage2({ overview, schools }, C);
   if (args.json) {
-    process.stdout.write(JSON.stringify({ stage: 2, seed, workers, seconds, overview, schools, invariants: judged }, null, 1) + '\n');
+    process.stdout.write(JSON.stringify({ stage: 2, seed, workers, seconds, bigBonus, overview, schools, invariants: judged }, null, 1) + '\n');
     return judged.pass ? 0 : 1;
   }
   const I = C.sim.invariants;
@@ -442,6 +556,9 @@ async function stage2(Dopa, args, workers) {
   const i4n = Math.min(...I.I4.modes.map((m) => overview.find((r) => r.mode === m && r.teammateBonus === I.I4.bonus).n));
   const out = [];
   out.push('ドパ球 バランス検証 段階2：全機能での不変条件（docs/dev-plan.md 5節）');
+  if (bigBonus !== null) {
+    out.push('参考の測定（--big-bonus）：I3・I8・I9 と上位の内訳・全国優勝の回数の行のチームメイトボーナスを ' + bonusLabel(bigBonus) + ' にした。しきい値は同じ（条件の文の「+9%」は ' + bonusLabel(bigBonus) + ' と読む）');
+  }
   out.push('seed ' + seed + '・並列 ' + workers + '・人数：概要の各行 ' + Math.min(...plan.overview.map((x) => x.n)) + '人（I4 に使う行は ' + i4n + '人、I3・I8・I9 に使う行〔' + modeLabel(C, big.mode) + ' ' + bonusLabel(big.teammateBonus) + '〕は ' + big.n + '人）、高校の種類の固定は各 ' + plan.schools[0].n + '人');
   out.push('');
   out.push('[概要] モード × チームメイトの成長ボーナス（指名率、ルート別の指名率・最終総合の平均〔入団した人は入団時の伸びのあと。引退も〕・補正後の評価の平均、最終総合の分位）');
@@ -459,6 +576,12 @@ async function stage2(Dopa, args, workers) {
   out.push('[大学に進む境目]（総合' + C.draft.universityThreshold + '。高校ドラフトで指名されなかった人の、高3の総合の帯ごとの最終的な指名率。チームメイトなし）');
   out.push(boundaryTable(C, overview, I.I4.modes));
   out.push('');
+  for (const m of Object.keys(C.modes)) {
+    const r0 = overview.find((r) => r.mode === m && r.teammateBonus === 0);
+    if (!r0) continue;
+    out.push(m9Tables(C, r0, modeLabel(C, m) + '・チームメイトなし、' + r0.n + '人'));
+    out.push('');
+  }
   out.push('[不変条件 I1〜I10]');
   const rows = [['番号', '合否', '人数', '条件', '値']].concat(judged.items.map((x) => [x.id, ok(x.result.pass), String(x.n), x.label, invariantValue(C, x)]));
   out.push(table(rows, [2]));
@@ -540,7 +663,8 @@ async function overviewOnly(Dopa, args, workers) {
     process.stdout.write(JSON.stringify({ reference: !!args.reference, seed, n, seconds, rows }, null, 1) + '\n');
     return 0;
   }
-  process.stdout.write('概要（' + (args.reference ? '参照モード' : '全機能') + '、各 ' + n + '人、seed ' + seed + '）\n' + overviewTable(C, rows) + '\n実行時間 ' + seconds.toFixed(1) + '秒\n');
+  const extra = rows.map((r) => '\n' + m9Tables(C, r, modeLabel(C, r.mode) + '・' + bonusLabel(r.teammateBonus) + '、' + r.n + '人')).join('\n');
+  process.stdout.write('概要（' + (args.reference ? '参照モード' : '全機能') + '、各 ' + n + '人、seed ' + seed + '）\n' + overviewTable(C, rows) + '\n' + extra + '\n実行時間 ' + seconds.toFixed(1) + '秒\n');
   return 0;
 }
 
@@ -565,6 +689,7 @@ async function main() {
   }
   const Dopa = loadEngine();
   const workers = Math.max(1, Math.floor(num(args, 'workers', os.availableParallelism ? os.availableParallelism() : os.cpus().length)));
+  if ((args.stage1 || args.overview) && args['big-bonus'] !== undefined) throw usageError('--big-bonus は段階2（既定）でだけ使えます');
   if (args.stage1) return stage1(Dopa, args, workers);
   if (args.overview) return overviewOnly(Dopa, args, workers);
   return stage2(Dopa, args, workers);

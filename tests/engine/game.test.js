@@ -34,7 +34,7 @@ const STATE_KEYS = ['v', 'seed', 'rng', 'createdAt', 'phase', 'pending', 'mode',
 const EVENT_TYPES = [
   'modeChosen', 'playerCreated', 'geniusRevealed', 'abilityGained', 'abilityMissed', 'abilityLost', 'teammatesJoined', 'stageStarted',
   'yearStarted', 'regularCheck', 'zone', 'poorLuck', 'spin', 'tournamentSkipped', 'tournament', 'milestone', 'growthTypeRevealed',
-  'stageEnded', 'draft', 'draftDecision', 'draftBonus', 'routeDecided', 'gameEnded',
+  'stageEnded', 'draft', 'draftDecision', 'draftBonus', 'routeDecided', 'gameEnded', 'releaseCheck',
 ];
 // 年表どおりの段階の並び（ルートごと）と、そのスピン数
 const STAGE_PATHS = {
@@ -128,7 +128,14 @@ test('選手を作る前の選手ID：state.setup.playerId に置き、createPla
   assert.equal(b.setup.playerId, 'pfixed01');
   const played = playLog({ seed: 77, id: 'pfixed01' });
   assert.equal(played.state.player.id, 'pfixed01');
-  assert.equal(played.state.result.id, 'pfixed01');
+  // 保存データの ID（M9 で seed 77 は引退で終わるようになったので、入団で終わる seed を探して確かめる）
+  let joined = null;
+  for (let seed = 77; seed < 140 && !joined; seed++) {
+    const x = playLog({ seed, id: 'pfixed01' });
+    if (x.state.result) joined = x;
+  }
+  assert.ok(joined, '入団で終わる seed がある');
+  assert.equal(joined.state.result.id, 'pfixed01');
   assert.equal(playLog({ seed: 77 }).state.player.id, a.setup.playerId);
   // 保存データとして読めない ID は受け付けない
   for (const bad of ['x123', 'p', '', 123]) assert.equal(codeOf(() => E.newGame({ seed: 1, id: bad })), 'BAD_ACTION', String(bad));
@@ -147,10 +154,13 @@ test('newGame の teammateBonus（sim 専用）：0〜0.15 に収め、チーム
   assert.equal(firstSpin.before.teammateBonus, 0.09);
   const ev = firstSpin.events.find((e) => e.type === 'spin');
   assert.ok(Math.abs(ev.multParts.teammates - 1.09) < 1e-12);
-  // 指定がなければ選んだチームメイトの合計
+  // 指定がなければ選んだチームメイトの合計（M8：相性をかけたあとの合計。D-068）
   const mates = [makeSaved(C, { id: 'pm1', overall: 80 }), makeSaved(C, { id: 'pm2', overall: 72 })];
   const log2 = playLog({ seed: 1, teammates: mates });
-  assert.ok(Math.abs(log2.state.teammateBonus - E.teammateBonusTotal(mates)) < 1e-12);
+  assert.ok(Math.abs(log2.state.teammateBonus - E.teammateBonusTotalFor(log2.state.player, mates)) < 1e-12);
+  // 固定値があれば相性によらずその値（sim 専用。相性のあとの合計として扱う）
+  const log3 = playLog({ seed: 1, teammates: mates, teammateBonus: 0.09 });
+  assert.equal(log3.state.teammateBonus, 0.09);
 });
 
 // ---------------------------------------------------------------------------
@@ -280,21 +290,28 @@ function checkPlay(log, mode, kind) {
       for (let k = iMile + 1; iMile >= 0 && k < iEnd; k++) {
         assert.ok(['abilityLost', 'abilityGained', 'abilityMissed', 'growthTypeRevealed'].includes(types[k]), label + ' ' + types.join(','));
       }
-      // 段階が終わったら、次はドラフトか進学先
-      assert.ok(['draft', 'school'].includes(x.after.phase));
-      assert.equal(iEnd, types.length - 1, '段階の終わりの後ろにイベントはない');
+      // 段階が終わったら、次はドラフトか進学先。M9：段階の途中で終わる（戦力外・途中のドラフトのあとの引退）ときは gameEnded だけが続く
+      assert.ok(['draft', 'school', 'result'].includes(x.after.phase));
+      if (x.after.phase === 'result') {
+        assert.equal(iEnd, types.length - 2, label + ' 途中で終わる段階の stageEnded の後ろは gameEnded だけ');
+        assert.equal(types[types.length - 1], 'gameEnded');
+        assert.ok(x.after.career.year < C.timeline.stages[x.after.career.stage].spins, label + ' 段階の途中');
+      } else assert.equal(iEnd, types.length - 1, '段階の終わりの後ろにイベントはない');
     }
-    // 大会で止まるのはレギュラーで出られる年だけ
+    // 大会で止まるのはレギュラーかベンチ入りで出られる年だけ（M9）
     if (x.after.phase === 'tournament') {
       const c = x.after.career;
-      assert.equal(c.regular, true);
+      assert.ok(['regular', 'bench'].includes(c.role), label + ' role ' + c.role);
+      assert.equal(c.regular, c.role === 'regular');
       assert.ok(C.timeline.stages[c.stage].tournamentYears.includes(c.year));
       assert.ok(c.year >= Dopa.core.school.tournamentFromYear(c.school.type, c.stage));
-      deq(x.after.pending, Object.assign({ type: 'playTournament', stage: c.stage, year: c.year }, Dopa.core.tournament.names(c.stage)));
+      deq(x.after.pending, Object.assign({ type: 'playTournament', stage: c.stage, year: c.year }, Dopa.core.tournament.names(c.stage), { role: c.role }));
     }
     if (x.after.phase === 'draft') {
-      const st = x.after.career.stage;
-      deq(x.after.pending, { type: 'draft', kind: C.timeline.stages[st].draft, age: C.draft.ages[C.timeline.stages[st].draft] });
+      const c = x.after.career;
+      const sd = C.timeline.stages[c.stage];
+      assert.ok(sd.draftYears.includes(c.year), label + ' ドラフトの年');
+      deq(x.after.pending, { type: 'draft', kind: sd.draft, age: Dopa.core.draft.ageAt(c.stage, c.year), year: c.year, final: c.year === sd.spins });
     }
     if (x.after.phase === 'school') {
       const p = x.after.pending;
@@ -304,25 +321,33 @@ function checkPlay(log, mode, kind) {
     }
   }
   // 年表：段階の並び、スピン数（12〜18）
+  // M9：社会人は段階の途中で終わることがある（3・4年目の入団・引退、戦力外）。並びは最後の段階で決まり、
+  // ending.route は最後に受けたドラフト（社会人の最初のドラフトの前に戦力外なら高校のドラフト）
   const career = final.career;
   const path = career.stages.map((r) => r.stage);
   const ending = final.ending;
   const route = ending.route;
-  deq(path, STAGE_PATHS[route], label + ' 段階の並び ' + path.join('→'));
-  assert.equal(career.spin, spinsOf(path), label);
+  deq(path, STAGE_PATHS[career.stage], label + ' 段階の並び ' + path.join('→'));
+  const lastStage = career.stages[career.stages.length - 1];
+  const lastSpins = C.timeline.stages[career.stage].spins;
+  const midEnd = career.year < lastSpins;
+  if (midEnd) assert.ok(career.stage.startsWith('work'), label + ' 途中で終わるのは社会人だけ');
+  assert.equal(career.spin, spinsOf(path) - lastSpins + career.year, label);
   assert.ok(career.spin >= C.timeline.minSpins && career.spin <= C.timeline.maxSpins);
   const allEvents = log.steps.flatMap((x) => x.events);
   assert.equal(allEvents.filter((e) => e.type === 'spin').length, career.spin, 'スピンの回数');
   assert.equal(allEvents.filter((e) => e.type === 'yearStarted').length, career.spin);
   assert.equal(allEvents.filter((e) => e.type === 'stageStarted').length, path.length);
-  assert.equal(allEvents.filter((e) => e.type === 'stageEnded').length, path.length);
+  // 段階の途中の入団は stageEnded を出さない（docs/api.md 7節）
+  const midJoin = midEnd && ending.type === 'joined';
+  assert.equal(allEvents.filter((e) => e.type === 'stageEnded').length, path.length - (midJoin ? 1 : 0));
   assert.equal(allEvents.filter((e) => e.type === 'gameEnded').length, 1);
   assert.equal(allEvents.filter((e) => e.type === 'growthTypeRevealed').length, 1);
   assert.equal(final.player.growthTypeRevealed, true);
   // 段階の記録：年の数、通算の年、レギュラーの学年、最高成績
   let spin = 0;
   for (const r of career.stages) {
-    const n = C.timeline.stages[r.stage].spins;
+    const n = r === lastStage ? career.year : C.timeline.stages[r.stage].spins;
     assert.equal(r.years.length, n);
     r.years.forEach((y, i) => {
       spin++;
@@ -333,9 +358,15 @@ function checkPlay(log, mode, kind) {
     assert.equal(r.regularYear, firstRegular < 0 ? null : firstRegular + 1, label + ' regularYear');
     const tiers = r.years.map((y) => y.tier).filter((t) => t !== null);
     assert.equal(r.bestTier, tiers.length ? Math.max(...tiers) : -1);
-    for (const y of r.years) if (y.tier !== null) assert.ok(y.regular);
-    assert.equal(r.tournamentScout, Dopa.core.tournament.stageScout({ bestTier: r.bestTier, schoolType: r.school.type }));
-    assert.equal(r.draft === null, !C.timeline.stages[r.stage].draft);
+    for (const y of r.years) {
+      assert.ok(['regular', 'bench', 'out'].includes(y.role), label + ' role');
+      assert.equal(y.regular, y.role === 'regular');
+      if (y.tier !== null) assert.ok(y.role === 'regular' || y.role === 'bench');
+    }
+    if (r === lastStage && midJoin) assert.equal(r.tournamentScout, null, '途中の入団の段階は確定しない');
+    else assert.equal(r.tournamentScout, Dopa.core.tournament.stageScout({ bestTier: r.bestTier, schoolType: r.school.type, years: r.years }));
+    const releasedBeforeDraft = r === lastStage && ending.reason === 'released' && r.draft === null;
+    assert.equal(r.draft === null, !C.timeline.stages[r.stage].draft || releasedBeforeDraft);
     // どのドラフトも選択（decision）が決まっている（M6）
     if (r.draft) assert.ok(['join', 'refuse', 'retire', 'continue'].includes(r.draft.decision), label + ' decision');
   }
@@ -349,17 +380,41 @@ function checkPlay(log, mode, kind) {
       assert.deepEqual(json(x.after.pending.options), d.drafted ? ['join', 'refuse'] : ['retire', 'continue']);
     } else {
       const types = x.events.map((e) => e.type);
-      deq(types, d.drafted ? ['draft', 'draftDecision', 'draftBonus', 'gameEnded'] : ['draft', 'draftDecision', 'gameEnded'], label);
-      assert.equal(x.events[1].auto, true);
-      assert.equal(x.events[1].choice, d.drafted ? 'join' : 'retire');
+      if (d.drafted) deq(types, ['draft', 'draftDecision', 'draftBonus', 'gameEnded'], label);
+      else if (x.before.pending.final) deq(types, ['draft', 'draftDecision', 'gameEnded'], label);
+      else {
+        // M9：途中の指名漏れ → 戦力外の判定。残れば続けるかの選択、戦力外なら自動で引退
+        const rc = x.events[1];
+        assert.equal(rc.type, 'releaseCheck');
+        if (rc.released) deq(types, ['draft', 'releaseCheck', 'draftDecision', 'stageEnded', 'gameEnded'], label);
+        else {
+          deq(types, ['draft', 'releaseCheck'], label);
+          assert.equal(x.after.phase, 'draftChoice');
+          deq(x.after.pending.options, ['retire', 'continue']);
+          assert.equal(x.after.pending.nextRoute, null);
+          continue;
+        }
+      }
+      const dd = x.events.find((e) => e.type === 'draftDecision');
+      assert.equal(dd.auto, true);
+      assert.equal(dd.choice, d.drafted ? 'join' : 'retire');
     }
   }
   for (const x of log.steps.filter((y) => y.action.type === 'decideDraft')) {
     const types = x.events.map((e) => e.type);
     const choice = x.action.choice;
     const expect = { join: ['draftDecision', 'draftBonus', 'gameEnded'], retire: ['draftDecision', 'gameEnded'], refuse: ['draftDecision', 'routeDecided'], continue: ['draftDecision', 'routeDecided'] };
-    deq(types, expect[choice], label + ' ' + choice);
     assert.equal(x.events[0].auto, false);
+    if (x.before.pending.nextRoute === null) {
+      // M9：高卒社会人の3・4年目の指名漏れのあと。続けるなら同じ段階の次の年、やめるなら段階を閉じて引退
+      if (choice === 'continue') {
+        deq(types.slice(0, 2), ['draftDecision', 'yearStarted'], label);
+        assert.equal(x.after.career.year, x.before.career.year + 1);
+        assert.equal(x.after.career.stage, x.before.career.stage);
+      } else deq(types, ['draftDecision', 'stageEnded', 'gameEnded'], label);
+      continue;
+    }
+    deq(types, expect[choice], label + ' ' + choice);
     if (choice === 'refuse' || choice === 'continue') {
       const next = x.events[1];
       assert.equal(next.reason, choice === 'refuse' ? 'refused' : 'undrafted');
@@ -370,18 +425,30 @@ function checkPlay(log, mode, kind) {
     }
   }
   // 結果：入団なら SavedPlayer、引退なら保存しない（D-053）
-  const lastDraft = career.stages[career.stages.length - 1].draft;
+  const lastDraft = career.stages.filter((r) => r.draft).map((r) => r.draft).pop();
   const ended = allEvents.find((e) => e.type === 'gameEnded');
   assert.equal(ending.stage, career.stage);
+  assert.equal(ending.route, lastDraft.kind);
   assert.equal(ending.draftAge, lastDraft.age);
+  assert.equal(ended.reason, ending.reason);
+  deq(ended.release, ending.release);
   assert.ok(Math.abs(ending.overall - Dopa.core.draft.overall(final.player.stats)) < 1e-9);
   deq(ending.refused, career.stages.filter((r) => r.draft && r.draft.decision === 'refuse').map((r) => ({ kind: r.draft.kind, rank: r.draft.rank })));
   if (ending.type === 'retired') {
     assert.equal(final.result, null, label + ' 引退は保存しない');
     assert.equal(E.toSavedPlayer(final), null);
-    assert.equal(lastDraft.drafted, false);
-    assert.equal(lastDraft.decision, 'retire');
-    deq(ended, { type: 'gameEnded', ending: 'retired', saved: false, route, drafted: false, draftRank: null });
+    assert.ok(['quit', 'lastDraft', 'released'].includes(ending.reason), label + ' reason');
+    if (ending.reason === 'released') {
+      assert.equal(ending.release.released, true);
+      assert.ok(ending.release.overall < ending.release.threshold);
+      assert.equal(ending.release.stage, career.stage);
+      assert.equal(ending.release.year, career.year);
+    } else assert.equal(ending.release, null);
+    if (lastStage.draft) {
+      assert.equal(lastDraft.drafted, false);
+      assert.equal(lastDraft.decision, 'retire');
+    }
+    deq(ended, { type: 'gameEnded', ending: 'retired', saved: false, route, drafted: false, draftRank: null, reason: ending.reason, release: ending.release });
     deq([ending.saved, ending.drafted, ending.draftRank, ending.joinBonus], [false, false, null, null]);
     return;
   }
@@ -397,7 +464,7 @@ function checkPlay(log, mode, kind) {
   assert.equal(saved.route, lastDraft.kind);
   assert.equal(saved.draftRank, lastDraft.rank);
   assert.equal(lastDraft.decision, 'join');
-  deq(ended, { type: 'gameEnded', ending: 'joined', saved: true, route: saved.route, drafted: true, draftRank: saved.draftRank });
+  deq(ended, { type: 'gameEnded', ending: 'joined', saved: true, route: saved.route, drafted: true, draftRank: saved.draftRank, reason: 'joined', release: null });
   deq([ending.type, ending.saved, ending.drafted, ending.draftRank, ending.joinBonus], ['joined', true, true, saved.draftRank, C.draft.joinBonusByRank[saved.draftRank - 1]]);
 }
 
@@ -444,7 +511,9 @@ test('1プレイ：チームメイトを連れていくと、継承が起き、�
       assert.equal(t.inherited, g.ability.id);
     }
     if (st.result) deq(st.result.teammates, st.teammates.map((t) => ({ id: t.id, name: t.name, evalRank: t.eval.rank, inherited: t.inherited })));
-    assert.ok(Math.abs(st.teammateBonus - E.teammateBonusTotal(mates)) < 1e-12);
+    // M8（D-068）：相性をかけたあとの合計（遊撃手どうしなので同じポジション。B評価 3% × 1.5 × 3人 = 13.5%）
+    assert.ok(Math.abs(st.teammateBonus - E.teammateBonusTotalFor(st.player, mates)) < 1e-12);
+    assert.ok(Math.abs(st.teammateBonus - 0.135) < 1e-12);
   }
   assert.ok(inherits > 0, '40人のうち誰も受け継がないことはまずない');
 });
@@ -508,13 +577,13 @@ test('行動ごとの events（7節の例）：chooseMode・createPlayer・choos
   let { state } = E.newGame({ seed: 8 });
   let r = E.step(state, { type: 'chooseMode', mode: 'veryEasy' });
   deq(r.events, [{ type: 'modeChosen', mode: 'veryEasy' }]);
-  deq(r.state.pending, { type: 'createPlayer', positions: POSITIONS, nameMaxLength: 8 });
+  deq(r.state.pending, { type: 'createPlayer', positions: POSITIONS, nameMaxLength: 8, canBack: true });
   r = E.step(r.state, { type: 'createPlayer', name: 'ドパ', position: 'catcher' });
   assert.equal(r.events[0].type, 'playerCreated');
   deq(r.events[0].player, r.state.player);
   assert.equal(r.events.filter((e) => e.type === 'geniusRevealed').length, r.state.player.genius ? 1 : 0);
   assert.equal(r.events.filter((e) => e.type === 'abilityGained').length, r.state.player.abilities.length);
-  deq(r.state.pending, { type: 'chooseTeammates', max: 3 });
+  deq(r.state.pending, { type: 'chooseTeammates', max: 3, canBack: true });
   r = E.step(r.state, { type: 'chooseTeammates', teammates: [] });
   deq(r.events[0], { type: 'teammatesJoined', teammates: [], bonusTotal: 0 });
   const ss = r.events[1];
@@ -523,10 +592,14 @@ test('行動ごとの events（7節の例）：chooseMode・createPlayer・choos
   assert.equal(ss.school.type, 'kids');
   assert.equal(ss.school.label, C.schools.types.kids.label);
   deq(r.events[2], { type: 'yearStarted', stage: 'elementary', year: 1, spin: 1, grade: '小1' });
-  // 小学ではレギュラー判定を出さず、最初からレギュラー
-  assert.ok(!r.events.some((e) => e.type === 'regularCheck'));
-  assert.equal(r.state.career.regular, true);
-  assert.equal(r.state.career.stages[0].regularYear, 1);
+  // M9（D-074）：小学の少年野球チームでも立場を判定する（基準 regularBase.elementary、レギュラーは卒業まで外れない）
+  const rc = r.events.find((e) => e.type === 'regularCheck');
+  assert.ok(rc, '小学でも regularCheck を出す');
+  assert.equal(rc.guaranteed, false);
+  assert.ok(['regular', 'bench', 'out'].includes(rc.role));
+  assert.equal(r.state.career.role, rc.role);
+  assert.equal(r.state.career.regular, rc.role === 'regular');
+  assert.equal(r.state.career.stages[0].regularYear, rc.role === 'regular' ? 1 : null);
   assert.equal(r.state.phase, 'spin');
   deq(r.state.career.school, ss.school);
 });
@@ -576,6 +649,11 @@ test('高3・大学4年の節目の抽選はドラフトの前（D-026）：draf
     const log = playLog({ seed: 3000 + i });
     for (const x of log.steps) {
       if (x.after.phase !== 'draft') continue;
+      // M9：高卒社会人の3・4年目のドラフト（final: false）は段階の途中なので、stageEnded も節目もない
+      if (x.after.pending.final === false) {
+        assert.ok(!x.events.some((e) => e.type === 'stageEnded' || e.type === 'milestone'), '途中のドラフト');
+        continue;
+      }
       const types = x.events.map((e) => e.type);
       if (['high', 'university'].includes(x.after.career.stage)) assert.ok(types.includes('milestone'));
       else assert.ok(!types.includes('milestone'), '社会人の終わりは節目ではない');
@@ -650,5 +728,8 @@ test('Dopa.engine の補助関数は core の規則とつながっている', ()
   const s = makeSaved(C);
   deq(E.teammateEval(s), Dopa.core.teammates.evalOf(s));
   assert.equal(E.teammateBonusTotal([s, s, s]), Dopa.core.teammates.bonusTotal([s, s, s]));
+  const me = { kind: 'batter', position: 'short' };
+  deq(E.teammateMatch(me, s), Dopa.core.teammates.matchOf(me, s));
+  assert.equal(E.teammateBonusTotalFor(me, [s]), Dopa.core.teammates.bonusTotalFor(me, [s]));
   assert.equal(E.kind, 'real');
 });

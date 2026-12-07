@@ -7,7 +7,7 @@
 //   長押しの早送りを離したあと）の押下は無視され、ボタンが薄い。2回押しの速すぎる2回目は無視され、時間切れで元の形に戻る。
 //   入団の目安はモード補正後の pending.joinGrowth（なければ joinBonus）
 // - 「名鑑の上限は20人」（タイトルで動く）：上限ちょうどから1人足すと超え、名鑑に帯と「古い順に並べる」が出る
-// - 「球団・育成の文字がない」（全画面）：画面の文字に「球団」「育成」が出ない（D-055・D-057）
+// - 「球団・育成・打球の名前の文字がない」（全画面）：画面の文字に「球団」「育成」と打球の名前（M7、D-062）が出ない（D-055・D-057）
 // どれも終わったら ui.game・名鑑・書き込み先・保存の状態を元に戻し、テストの前の画面を描き直す。
 (function () {
   'use strict';
@@ -102,7 +102,8 @@
         ui.closeStore(null);
         var pick = draftScene(seed, function (ev, r) { return ev.kind === 'high' && ev.drafted && r.state.phase === 'draftChoice'; });
         var miss = draftScene(seed, function (ev, r) { return ev.kind === 'high' && !ev.drafted && r.state.phase === 'draftChoice'; });
-        var work = draftScene(seed, function (ev) { return ev.kind === 'workHigh' || ev.kind === 'workUniv'; });
+        // 社会人の最後のドラフト（M9、D-078：高卒社会人の3・4年目の指名漏れは選択になるので、結果カードへ進む場面だけ）
+        var work = draftScene(seed, function (ev, r) { return (ev.kind === 'workHigh' || ev.kind === 'workUniv') && r.state.phase === 'result'; });
         if (!pick || !miss || !work) return '場面が見つからない（指名 ' + !!pick + '・指名漏れ ' + !!miss + '・社会人 ' + !!work + '）';
 
         // 指名された：ボタンは options の並び、主ボタンは「入団する」（確かめの要らない方）、拒否のボタンに進む先
@@ -174,7 +175,7 @@
           }
         }
 
-        // 社会人のドラフト（最後）：選択のボタンはなく「結果カードへ」
+        // 社会人のドラフト（最後。指名か、最後の年の指名漏れ）：選択のボタンはなく「結果カードへ」
         open(work);
         if (app().querySelector('[data-choice]')) bad.push('社会人：選択のボタンが出た');
         var next = q('[data-primary]');
@@ -423,8 +424,9 @@
     { screen: 'title' },
   );
 
-  ui.registerSelfTest('球団・育成の文字がない', function (ctx) {
+  // M7：打球の名前（D-062）も同じ一覧で見る（ui.selftestBannedWords）
+  ui.registerSelfTest('球団・育成・打球の名前の文字がない', function (ctx) {
     var words = ui.selftestBannedWords(ctx.root);
-    return { ok: words.length === 0, detail: words.length ? '「' + words.join('・') + '」が出ている' : '「球団」「育成」は出ていない（D-055・D-057）' };
+    return { ok: words.length === 0, detail: words.length ? '「' + words.join('・') + '」が出ている' : '「球団」「育成」と打球の名前' + ui.selftestHitWords().length + 'つは出ていない（D-055・D-057・D-062）' };
   });
 })();

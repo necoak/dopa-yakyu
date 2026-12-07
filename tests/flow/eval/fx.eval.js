@@ -73,8 +73,8 @@
     if (rows.some((r) => r.getAttribute('data-fx') !== 'wait')) err(tag + ' 回っているのに伸びの行が wait でない');
     // 演出中のタップは通らない
     const st = ui.game.state;
-    $('.play__board', section).click();
-    $('.play__board', section).click();
+    $('.play__spin', section).click();
+    $('.play__spin', section).click();
     if (ui.game.state !== st || ui.currentScreen() !== 'play') err(tag + ' 演出中のタップが通った');
     stat.maxLevel = Math.max(stat.maxLevel, Math.max.apply(null, reels.map((n) => Number(n.getAttribute('data-fx-level') || 0))));
     return { outcomes, big, section };
@@ -122,7 +122,7 @@
         const offers = $$('[data-offer]', app());
         if (offers.length) offers[g % offers.length].click();
       }
-      const spinBtn = screen === 'play' && $('.play__board[data-action="spin"]', app());
+      const spinBtn = screen === 'play' && $('.play__spin[data-action="spin"]', app());
       if (spinBtn) {
         const tag = 'g' + g + 's' + spinsHere;
         spinsHere++;
@@ -167,7 +167,7 @@
     // 途中（最初のリールが止まる前）でタップ
     await sleep(Math.min(200, tl.reels[0].stopAt / 2));
     const st = ui.game.state;
-    $('.play__board', section).click();
+    $('.play__spin', section).click();
     if (ui.game.state !== st) err(tag + ' 実時間の途中のタップが通った');
     await busy;
     await sleep(60);
@@ -191,7 +191,7 @@
   try {
     const timedCount = { n: 6 };
     for (let g = 0; g < 24; g++) await playGame(g, timedCount);
-    out.push('本物の操作で24プレイ・' + stat.spins + 'スピン（リール数 ' + JSON.stringify(stat.kinds) + '、本塁打以上を含む ' + stat.big + '、ゾーン中 ' + stat.zone + '、溜めの最大段階 ' + stat.maxLevel + '）を検査、早送り ' + stat.skipped + '回、実時間 ' + stat.timed + '回');
+    out.push('本物の操作で24プレイ・' + stat.spins + 'スピン（リール数 ' + JSON.stringify(stat.kinds) + '、超特大以上を含む ' + stat.big + '、ゾーン中 ' + stat.zone + '、溜めの最大段階 ' + stat.maxLevel + '）を検査、早送り ' + stat.skipped + '回、実時間 ' + stat.timed + '回');
     out.push('実時間：' + timed.join(' ／ '));
     if (stat.machineSigs.size !== 1) err('演出中の台の見た目が ' + stat.machineSigs.size + ' 通り（役で変わる）');
     if (stat.reelSigs.size !== 1) err('演出中のリールの見た目が全体で ' + stat.reelSigs.size + ' 通り');
@@ -200,16 +200,16 @@
     ui.show('title');
     press('[data-action="start"]');
     let guard = 0;
-    while (!$('.play__board[data-action="spin"]', app()) && guard++ < 60) {
+    while (!$('.play__spin[data-action="spin"]', app()) && guard++ < 60) {
       const screen = ui.currentScreen();
       if (screen === 'create' && ui.game.state.phase === 'create') { const i = $('#create-name'); i.value = 'd'; i.dispatchEvent(new Event('input')); press('[data-position]'); }
       else if (screen === 'teammates') press('[data-player]');
       else if (screen === 'school') press('[data-offer]');
       if (!press('[data-primary]')) break;
     }
-    if (!$('.play__board[data-action="spin"]', app())) err('D：プレイ画面のスピンに着けない');
+    if (!$('.play__spin[data-action="spin"]', app())) err('D：プレイ画面のスピンに着けない');
     else {
-      $('.play__board[data-action="spin"]', app()).click();
+      $('.play__spin[data-action="spin"]', app()).click();
       checkStart('D1');
       const c = ui.currentContext();
       // 描き直しを重ねても1つだけ動く

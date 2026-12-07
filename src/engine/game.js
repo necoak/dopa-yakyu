@@ -4,29 +4,50 @@
 //         指名されたときの伸び）
 // docs/api.md 4節（State、Ending）、5節（newGame・step）、6節（phase と pending）、7節（1年の流れとイベントの順番）、8節
 // 決定：D-021（新設の公式戦）、D-026（節目の抽選はドラフトの前）、D-030（進む先は総合で決まる）、
-//   D-053（社会人で指名漏れなら引退。保存しない）、D-054（高校・大学のドラフトのあとの選択）、D-056（入団時の伸び）
+//   D-053（社会人で指名漏れなら引退。保存しない）、D-054（高校・大学のドラフトのあとの選択）、D-056（入団時の伸び）、
+//   D-067・D-068（チームメイトの重複の禁止と相性。中身は teammates.js）、D-070・D-071（始めるまでの「戻る」）、
+//   D-074（立場の3段階。中身は school.js・tournament.js）、D-075（高卒社会人は最長5年、3〜5年目に毎年ドラフト）、
+//   D-076（戦力外）、D-078（M9 の実装の形）
+//
+// 社会人の年の終わり（M9。endYear）：
+//   - ドラフトのある学年で最後でない（高卒社会人の3・4年目）：段階を終えずに phase: 'draft'（pending.final: false）。
+//     ドラフトで指名漏れなら戦力外の判定（releaseCheck）→ 戦力外なら引退（stageEnded → gameEnded、reason: 'released'）、
+//     残ったら draftChoice（['retire', 'continue']）。continue は同じ段階の次の年の始め（routeDecided なし）、
+//     retire は stageEnded → gameEnded（reason: 'quit'）
+//   - ドラフトのない年（高卒社会人の1・2年目、大卒社会人の1年目）：戦力外の判定（draft.release.thresholds にある学年だけ）。
+//     戦力外なら stageEnded → gameEnded（reason: 'released'）、残ったら次の年の始め
+//   - 段階の最終年：これまでどおり段階の終わり → phase: 'draft'（final: true）。最後のドラフトの指名漏れは
+//     reason: 'lastDraft' で引退
 //
 // - newGame と step は純粋な関数。step は受け取った state を JSON で写してから、その写しを進める
 //   （例外が出たときは写しを捨てるので、元の state は変わらない）
 // - 乱数は state.rng の1本だけを使い、各規則の関数に順に渡す（関数の中の引き方はそれぞれのファイルの説明）
 // - state.setup はエンジンだけが読む（newGame の opts から決めた値）：
 //     playerId       … 選手を作る前の選手ID（opts.id、なければ乱数で決めたもの）。createPlayer でこの ID を使う
-//     teammateBonus  … sim 専用の成長ボーナスの固定値（opts.teammateBonus、なければ null）
+//     teammateBonus  … sim 専用の成長ボーナスの固定値（opts.teammateBonus、なければ null）。相性のあとの合計として扱う
+//     prev           … back で戻る先の state（M8、D-070・D-071）。chooseMode で直前の state（phase: 'mode'）を、
+//                      createPlayer で直前の state（phase: 'create'。その setup.prev も入ったまま）を丸ごと写して入れる
+//                      （入れ子は最大2段）。newGame の直後と chooseTeammates のあとは null
+//
+// 戻る（back。M8）：pending.canBack が true の局面（create・teammates）だけで受け付け、ほかは BAD_PHASE。
+//   setup.prev を写して新しい state にする（乱数の状態・選手ID・モードを含めて、その局面に最初に来たときの state と
+//   JSON で同じ）。だから戻ってから同じ行動を送れば同じ結果になる。events は wentBack（from・to）
 //
 // 乱数を引く順番（同じシードと同じ行動で同じ結果にするための決まり）：
 //   newGame        … 選手ID（opts.id がないときだけ。core.player.makeId）
 //   chooseMode     … 引かない
+//   back           … 引かない（乱数の状態は戻った先の state のもの）
 //   createPlayer   … 選手の抽選（core.player.create）
 //   chooseTeammates… 地元チームの名前（core.school.kidsSchool）→ 小1の年の始め
-//   年の始め       … レギュラー → ゾーン → 当たり年（core.school.yearStart）
+//   年の始め       … レギュラー →（外れて、ベンチ入りの判定があれば）ベンチ入り → ゾーン → 当たり年（core.school.yearStart）
 //   spin           … core.slot.spin（大会のない年・出られない年は、続けて年の終わりへ）
 //   playTournament … core.tournament.play → 年の終わりへ
-//   年の終わり     … 最終年でなければ次の年の始め。最終年なら 節目（克服 → ひらめき → 継承）→ 次の段階の候補
-//                    （core.school.rollOffers。ドラフトのある段階はドラフトを待つ）
+//   年の終わり     … 最終年でなければ次の年の始め（M9：社会人の戦力外の判定は引かない）。最終年なら
+//                    節目（克服 → ひらめき → 継承）→ 次の段階の候補（core.school.rollOffers。ドラフトのある段階はドラフトを待つ）
 //   chooseSchool   … 引かない → 1年目の年の始め
 //   draft          … core.draft.decide（指名の判定だけ）。社会人のドラフトは続けて自動の選択へ（乱数は引かない）
 //   decideDraft    … refuse・continue なら次の段階の候補（core.school.rollOffers）。join・retire は引かない
-//                    （入団時の伸びは乱数を使わない）
+//                    （入団時の伸びは乱数を使わない）。M9：高卒社会人の continue は候補を引かず、次の年の始め
 (function (Dopa) {
   'use strict';
 
@@ -110,7 +131,7 @@
       career: null,
       result: null,
       ending: null,
-      setup: { playerId, teammateBonus: fixedBonus },
+      setup: { playerId, teammateBonus: fixedBonus, prev: null },
     };
     return { state, events: [] };
   }
@@ -142,6 +163,7 @@
       spin: prev ? prev.spin : 0,
       school: clone(school),
       regular: false,
+      role: 'out', // M9：年の始めの判定で決まる（regular は role === 'regular' と同じ値）
       // ドパゾーンは段階をまたいで続く（参照シミュレーションと同じ）
       zoneYears: prev ? prev.zoneYears : 0,
       luck: null,
@@ -151,17 +173,22 @@
   }
 
   // 年の始め（docs/api.md 7節）：yearStarted → regularCheck → zone → poorLuck（→ zone）。phase: 'spin' で止まる
+  // M9 の追加（T-918、D-081）：regularCheck に prevRole（同じ段階の前の年の立場。段階の最初の年は null）を足す
+  // M9 の追加（T-921、D-084 (3)）：regularCheck に roleChances（判定の前のその年の立場の確率。engine.roleChances に
+  //   スピンの前の総合を渡した値。確定の学校は { regular: 1, bench: 0, out: 0 }）を足す。乱数は引かない
   function startYear(s, events, C) {
     const c = s.career;
+    const prevRole = c.year >= 1 ? c.role : null;
     c.year += 1;
     c.spin += 1;
     events.push({ type: 'yearStarted', stage: c.stage, year: c.year, spin: c.spin, grade: core.view.gradeLabel(c.stage, c.year, C) });
+    const overall = overallOf(s);
     const res = core.school.yearStart(
       {
         schoolType: c.school.type,
         stage: c.stage,
         year: c.year,
-        overall: overallOf(s),
+        overall,
         regular: c.regular,
         zoneYears: c.zoneYears,
         mode: s.mode,
@@ -174,21 +201,81 @@
     const record = lastRecord(s);
     if (!c.regular && res.regular && record.regularYear === null) record.regularYear = c.year;
     c.regular = res.regular;
+    c.role = res.role;
     c.zoneYears = res.zoneYears;
     c.luck = res.luck;
-    record.years.push({ year: c.year, spin: c.spin, regular: c.regular, luck: c.luck, zone: c.zoneYears > 0, injured: false, tier: null });
-    for (const e of res.events) events.push(e);
+    record.years.push({
+      year: c.year,
+      spin: c.spin,
+      regular: c.regular,
+      role: c.role,
+      luck: c.luck,
+      zone: c.zoneYears > 0,
+      injured: false,
+      tier: null,
+      release: null,
+    });
+    for (const e of res.events) {
+      if (e.type !== 'regularCheck') {
+        events.push(e);
+        continue;
+      }
+      const roleChances = core.school.roleChances(overall, c.school.type, c.stage, C);
+      events.push(Object.assign({}, e, { prevRole, roleChances }));
+    }
     setPhase(s, 'spin', { type: 'spin', reels: C.slot.reels[s.player.kind] });
   }
 
-  // 年の終わり：最終年でなければ次の年、最終年なら段階の終わり
+  // ドラフト会議の pending（M9：year・final を足す。age は年齢ごと）
+  function draftPending(kind, stage, year, final, C) {
+    return { type: 'draft', kind, age: core.draft.ageAt(stage, year, C), year, final };
+  }
+
+  // 年の終わり：最終年でなければ次の年、最終年なら段階の終わり。
+  // M9：最終年でない年に、ドラフトがあれば（高卒社会人の3・4年目）段階の途中のドラフトへ。
+  // ドラフトがなければ戦力外の判定（判定する学年だけ）をして、戦力外なら引退
   function endYear(s, events, C) {
     const c = s.career;
-    if (c.year < C.timeline.stages[c.stage].spins) {
+    const st = C.timeline.stages[c.stage];
+    if (c.year < st.spins) {
+      if (st.draft && st.draftYears.includes(c.year)) {
+        setPhase(s, 'draft', draftPending(st.draft, c.stage, c.year, false, C));
+        return;
+      }
+      const rc = checkRelease(s, events, C);
+      if (rc && rc.released) {
+        endReleased(s, rc, events, C);
+        return;
+      }
       startYear(s, events, C);
       return;
     }
     endStage(s, events, C);
+  }
+
+  // 戦力外の判定（M9、D-076）：判定する学年なら releaseCheck を出し、その年の YearRecord.release に入れる。
+  // 戻り値 ReleaseCheck か null（判定しない学年）
+  function checkRelease(s, events, C) {
+    const c = s.career;
+    const rc = core.draft.releaseCheck({ stage: c.stage, year: c.year, overall: overallOf(s), mode: s.mode }, C);
+    if (!rc) return null;
+    events.push(Object.assign({ type: 'releaseCheck' }, rc));
+    lastYear(lastRecord(s)).release = Object.assign({}, rc);
+    return rc;
+  }
+
+  // 段階の途中で終わるとき（戦力外、高卒社会人の3・4年目の指名漏れのあとの「やめる」）：段階の記録を確定して stageEnded
+  function closeStageEarly(s, events, C) {
+    const c = s.career;
+    const ended = core.tournament.endStage(lastRecord(s), C);
+    c.stages[c.stages.length - 1] = ended.record;
+    events.push(ended.event);
+  }
+
+  // 戦力外で引退（ドラフトのない年）：stageEnded → gameEnded（reason: 'released'）
+  function endReleased(s, rc, events, C) {
+    closeStageEarly(s, events, C);
+    endGame(s, false, events, C, 'released', rc);
   }
 
   // 小学 → 中学 → 高校（timeline.commonStages の並び）。ドラフトのない段階の次の段階
@@ -230,7 +317,7 @@
 
     const draftKind = C.timeline.stages[stage].draft;
     if (draftKind) {
-      setPhase(s, 'draft', { type: 'draft', kind: draftKind, age: C.draft.ages[draftKind] });
+      setPhase(s, 'draft', draftPending(draftKind, stage, c.year, true, C));
       return;
     }
     offerSchools(s, nextCommonStage(stage, C), C);
@@ -242,21 +329,31 @@
 
   function chooseMode(s, action, events, C) {
     if (!Object.prototype.hasOwnProperty.call(C.modes, action.mode)) throw badAction('知らないモードです: ' + action.mode);
+    const prev = clone(s); // back で戻る先（M8。この局面に来たときの state）
     s.mode = action.mode;
+    s.setup.prev = prev;
     events.push({ type: 'modeChosen', mode: s.mode });
-    setPhase(s, 'create', { type: 'createPlayer', positions: Object.keys(C.player.positions), nameMaxLength: C.player.nameMaxLength });
+    setPhase(s, 'create', {
+      type: 'createPlayer',
+      positions: Object.keys(C.player.positions),
+      nameMaxLength: C.player.nameMaxLength,
+      canBack: true,
+    });
   }
 
   function createPlayer(s, action, events, C) {
     const r = core.player.create({ name: action.name, position: action.position, mode: s.mode, id: s.setup.playerId }, s.rng, C);
+    const prev = clone(s); // back で戻る先（M8。選手を作る前の state。その setup.prev も入ったまま）
     s.player = r.player;
     s.rng = r.rng;
+    s.setup.prev = prev;
     for (const e of r.events) events.push(e);
-    setPhase(s, 'teammates', { type: 'chooseTeammates', max: C.teammates.maxCount });
+    setPhase(s, 'teammates', { type: 'chooseTeammates', max: C.teammates.maxCount, canBack: true });
   }
 
   function chooseTeammates(s, action, events, C) {
-    const j = core.teammates.join(action.teammates, C);
+    const j = core.teammates.join(action.teammates, s.player, C);
+    s.setup.prev = null; // 1年目が始まったら戻れない（M8、D-070）
     s.teammates = j.teammates;
     s.teammateBonus = s.setup.teammateBonus === null ? j.bonusTotal : s.setup.teammateBonus;
     events.push(j.event);
@@ -274,7 +371,7 @@
 
   function spin(s, action, events, C) {
     const c = s.career;
-    const schoolMult = core.school.practiceMult({ schoolType: c.school.type, regular: c.regular, luck: c.luck }, C);
+    const schoolMult = core.school.practiceMult({ schoolType: c.school.type, role: c.role, luck: c.luck }, C);
     const r = core.slot.spin(
       {
         player: s.player,
@@ -284,6 +381,10 @@
         zone: c.zoneYears > 0,
         schoolMult,
         teammateBonus: s.teammateBonus,
+        // M9 の追加（T-918）：spin イベントの role・multInfo に入れる（乱数は引かない）
+        schoolType: c.school.type,
+        role: c.role,
+        luck: c.luck,
       },
       s.rng,
       C
@@ -293,10 +394,19 @@
     lastYear(lastRecord(s)).injured = r.events[0].injured;
     for (const e of r.events) events.push(e);
 
-    const entry = core.tournament.entry({ schoolType: c.school.type, stage: c.stage, year: c.year, regular: c.regular }, C);
+    const entry = core.tournament.entry({ schoolType: c.school.type, stage: c.stage, year: c.year, role: c.role }, C);
     if (entry.ok) {
       const n = core.tournament.names(c.stage, C);
-      setPhase(s, 'tournament', { type: 'playTournament', stage: c.stage, year: c.year, localName: n.localName, nationalName: n.nationalName });
+      setPhase(s, 'tournament', {
+        type: 'playTournament',
+        stage: c.stage,
+        year: c.year,
+        format: n.format,
+        title: n.title,
+        localName: n.localName,
+        nationalName: n.nationalName,
+        role: c.role,
+      });
       return;
     }
     if (entry.event) events.push(entry.event);
@@ -315,6 +425,7 @@
         schoolType: c.school.type,
         teammateBonus: s.teammateBonus,
         bestTier: record.bestTier,
+        role: c.role,
       },
       s.rng,
       C
@@ -327,9 +438,15 @@
   }
 
   // ドラフト会議（docs/api.md 7節）：draft → 高校・大学は draftChoice で止まる。社会人は選択なしで
-  // 指名なら入団、指名漏れなら引退（draftDecision の auto: true）
+  // 指名なら入団（draftDecision の auto: true）。最後のドラフト（final）の指名漏れは引退（reason: 'lastDraft'）。
+  // M9：高卒社会人の3・4年目（final: false）の指名漏れは戦力外の判定 → 戦力外なら引退（'released'）、残ったら draftChoice
   function draft(s, action, events, C) {
-    const d = core.draft.decide({ kind: s.pending.kind, mode: s.mode, player: s.player, record: lastRecord(s) }, s.rng, C);
+    const p = s.pending;
+    const d = core.draft.decide(
+      { kind: p.kind, mode: s.mode, player: s.player, record: lastRecord(s), year: p.year, age: p.age },
+      s.rng,
+      C
+    );
     s.rng = d.rng;
     s.career.stages[s.career.stages.length - 1] = d.record;
     for (const e of d.events) events.push(e);
@@ -337,7 +454,21 @@
       setPhase(s, 'draftChoice', core.draft.choicePending(d.result, overallOf(s), s.mode, C));
       return;
     }
-    settleDraft(s, core.draft.autoChoice(d.result.drafted, C), true, events, C);
+    if (d.result.drafted) {
+      settleDraft(s, C.draft.choices.drafted[0], true, events, C, null, null);
+      return;
+    }
+    const final = p.final !== false;
+    if (final) {
+      settleDraft(s, C.draft.choices.undrafted[0], true, events, C, 'lastDraft', null);
+      return;
+    }
+    const rc = checkRelease(s, events, C);
+    if (rc && rc.released) {
+      settleDraft(s, C.draft.choices.undrafted[0], true, events, C, 'released', rc);
+      return;
+    }
+    setPhase(s, 'draftChoice', core.draft.continuePending(d.result, overallOf(s), rc, C));
   }
 
   // ドラフトのあとの選択（docs/api.md 5節・7節。D-054）。choice は pending.options のどれか
@@ -346,50 +477,72 @@
     if (typeof action.choice !== 'string' || !options.includes(action.choice)) {
       throw badAction('選べない選択です: ' + action.choice + '（選べるもの: ' + options.join('・') + '）');
     }
-    settleDraft(s, action.choice, false, events, C);
+    settleDraft(s, action.choice, false, events, C, 'quit', null);
   }
 
   // 選択を記録して進める：draftDecision →（join）draftBonus → gameEnded /（retire）gameEnded /
-  // （refuse・continue）routeDecided → 次の段階の進学先
-  function settleDraft(s, choice, auto, events, C) {
+  // （refuse・continue）routeDecided → 次の段階の進学先。
+  // M9：retire の reason（'quit' | 'lastDraft' | 'released'）と release（戦力外の ReleaseCheck）。段階の途中の
+  // retire は gameEnded の前に stageEnded。高卒社会人の段階の途中の continue は次の年の始め（routeDecided なし）
+  function settleDraft(s, choice, auto, events, C, reason, release) {
     const record = lastRecord(s);
     const d = record.draft;
     d.decision = choice;
-    events.push({ type: 'draftDecision', kind: d.kind, choice, drafted: d.drafted, rank: d.drafted ? d.rank : null, auto });
+    if (Array.isArray(record.drafts) && record.drafts.length > 0) record.drafts[record.drafts.length - 1].decision = choice;
+    events.push({ type: 'draftDecision', kind: d.kind, choice, drafted: d.drafted, rank: d.drafted ? d.rank : null, auto, year: d.year });
     const ch = C.draft.choices;
+    const midStage = s.career.year < C.timeline.stages[s.career.stage].spins;
     if (choice === ch.drafted[0]) {
       // 入団（join）：入団時の伸び（D-056）を当てて終わる
       const b = core.draft.applyJoinBonus({ player: s.player, rank: d.rank, mode: s.mode }, C);
       s.player = b.player;
       events.push(b.event);
-      endGame(s, true, events, C);
+      // 段階の途中の入団（高卒社会人の3・4年目）でも stageEnded は出さない（docs/api.md 7節の events の例どおり）
+      endGame(s, true, events, C, 'joined', null);
       return;
     }
     if (choice === ch.undrafted[0]) {
       // やめる・引退（retire）：保存しない（D-053・D-054）
-      endGame(s, false, events, C);
+      if (midStage) closeStageEarly(s, events, C);
+      endGame(s, false, events, C, reason || 'quit', release || null);
+      return;
+    }
+    if (midStage) {
+      // 続ける（M9、高卒社会人の3・4年目）：同じ段階の次の年の始め
+      startYear(s, events, C);
       return;
     }
     // 指名を拒否して進む（refuse）・進む（continue）：進む先は総合で自動に決まる（D-030）。拒否しても伸びない
     const ov = overallOf(s);
     const route = core.draft.nextRoute(d.kind, ov, C);
     if (!route.next) throw new Error('次の段階がないドラフトです: ' + d.kind);
-    const reason = choice === ch.drafted[1] ? 'refused' : 'undrafted';
-    events.push({ type: 'routeDecided', from: d.kind, next: route.next, overall: ov, threshold: route.threshold, reason });
+    const why = choice === ch.drafted[1] ? 'refused' : 'undrafted';
+    events.push({ type: 'routeDecided', from: d.kind, next: route.next, overall: ov, threshold: route.threshold, reason: why });
     offerSchools(s, route.next, C);
   }
 
-  // 1プレイの終わり（docs/api.md 4節 Ending、8節 gameEnded）。joined なら state.result に SavedPlayer を入れる
-  function endGame(s, joined, events, C) {
+  // 最後に受けたドラフト（M9：社会人で最初のドラフトの前に戦力外になったら、前の段階のドラフト）
+  function lastDraftOf(stages) {
+    for (let i = stages.length - 1; i >= 0; i--) if (stages[i].draft) return stages[i].draft;
+    throw new Error('ドラフトをまだ受けていません');
+  }
+
+  // 1プレイの終わり（docs/api.md 4節 Ending、8節 gameEnded）。joined なら state.result に SavedPlayer を入れる。
+  // reason（M9）：'joined' | 'quit' | 'lastDraft' | 'released'、release：戦力外の ReleaseCheck（ほかは null）
+  function endGame(s, joined, events, C, reason, release) {
     const stages = s.career.stages;
-    const d = lastRecord(s).draft;
+    const d = lastDraftOf(stages);
     const refused = [];
     for (const r of stages) {
       if (r.draft && r.draft.decision === C.draft.choices.drafted[1]) refused.push({ kind: r.draft.kind, rank: r.draft.rank });
     }
     const type = joined ? 'joined' : 'retired';
+    const why = joined ? 'joined' : reason || 'quit';
+    const rel = release ? Object.assign({}, release) : null;
     s.ending = {
       type,
+      reason: why,
+      release: rel,
       saved: joined,
       stage: s.career.stage,
       route: d.kind,
@@ -401,12 +554,33 @@
       overall: overallOf(s),
       refused,
     };
-    events.push({ type: 'gameEnded', ending: type, saved: joined, route: d.kind, drafted: joined, draftRank: joined ? d.rank : null });
+    events.push({
+      type: 'gameEnded',
+      ending: type,
+      saved: joined,
+      route: d.kind,
+      drafted: joined,
+      draftRank: joined ? d.rank : null,
+      reason: why,
+      release: rel ? Object.assign({}, rel) : null,
+    });
     setPhase(s, 'result', null);
     s.result = joined ? core.save.toSavedPlayer(s, C) : null;
   }
 
+  // 1つ前の局面に戻る（M8、D-070・D-071）。s をその場で setup.prev の写しに置き換える（キーの並びも prev のまま）
+  function back(s, action, events) {
+    const prev = s.setup && s.setup.prev;
+    if (!prev || typeof prev !== 'object') throw badPhase('戻る先がありません（phase: ' + s.phase + '）');
+    const from = s.phase;
+    const next = clone(prev);
+    for (const k of Object.keys(s)) delete s[k];
+    Object.assign(s, next);
+    events.push({ type: 'wentBack', from, to: s.phase });
+  }
+
   const HANDLERS = { chooseMode, createPlayer, chooseTeammates, chooseSchool, spin, playTournament, draft, decideDraft };
+  const BACK = 'back'; // 戻る行動の type（M8。pending.type とは別に、pending.canBack が true の局面で受け付ける）
 
   // 写した state を、その場で1回の行動ぶん進める（step の中身。sim は写しを1回だけ作ってこれを繰り返す）。
   // 戻り値は events
@@ -416,6 +590,12 @@
       throw badPhase('いまは行動を受け付けません（phase: ' + (s && s.phase) + '）');
     }
     if (!action || typeof action !== 'object' || typeof action.type !== 'string') throw badAction('行動の形が正しくありません');
+    if (action.type === BACK) {
+      if (s.pending.canBack !== true) throw badPhase('いまは戻れません（phase: ' + s.phase + '）');
+      const backEvents = [];
+      back(s, action, backEvents);
+      return backEvents;
+    }
     if (action.type !== s.pending.type) {
       throw badPhase('いまは ' + s.pending.type + ' を待っています（受け取った行動: ' + action.type + '）');
     }

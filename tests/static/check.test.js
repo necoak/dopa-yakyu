@@ -189,8 +189,8 @@ test('サイズの上限：ちょうどは合格、1バイト超えは不合格�
   assertFails(run({ html: head + 'a'.repeat(fill + 1) + tail, extraArgs: ['--max-kb', '4'] }), 'バイト');
 });
 
-test('既定の上限は500KB：500KB ちょうどは合格、超えると不合格', () => {
-  const limit = 500 * 1024;
+test('既定の上限は700KB：700KB ちょうどは合格、超えると不合格', () => {
+  const limit = 700 * 1024;
   const head = GOOD_HTML.replace('</body>', '<!--');
   const tail = '-->\n</body>' + GOOD_HTML.split('</body>')[1];
   const fill = limit - Buffer.byteLength(head + tail, 'utf8');
@@ -254,7 +254,7 @@ for (const [label, text] of MUST_FAIL) {
 const MUST_PASS = [
   '大チャンス', 'チャンスが来た', '楽天的な選手', 'キレイな当たり', 'ノビノビ育つ', '広島', '中日', '阪急', '大会', '全国大会', '地方大会', '強豪私立高', '新設私立高', '貧乏私立中',
   '長打の才', '快足の才', '剛腕の才', '練習の鬼', '大舞台の申し子', 'スカウト注目株', 'ゾーン体質', '伸びしろ無限', '頼れる先輩', 'ケガがち', '本番に弱い', '波が大きい', '伸び悩み',
-  'ドラフト会議', '指名', 'ドパゾーン', '満塁弾', '架空の学園', 'チーム', 'ミート', 'パワー', '走力', '肩力', '守備', '選球眼', '球速', '制球', 'スタミナ', '変化球', '球威',
+  'ドラフト会議', '指名', 'ドパゾーン', 'ドパ級', '超特大', '架空の学園', 'チーム', 'ミート', 'パワー', '走力', '肩力', '守備', '選球眼', '球速', '制球', 'スタミナ', '変化球', '球威',
 ];
 
 test('禁止語の誤検知がない：ゲーム内の語と、日常語は合格する', () => {
@@ -306,4 +306,49 @@ test('現在の dist/index.html に外部URLをわざと足すと失敗する（
   assertPasses(run({ html: real, src: null }));
   assertFails(run({ html: real.replace('</body>', '<script src="https://example.com/x.js"></script>\n</body>'), src: null }), 'https://example.com/x.js');
   assertFails(run({ html: real.replace('</title>', '甲子園</title>'), src: null }), '甲子園');
+});
+
+// ---- 打球の名前（M7、D-062・D-065） ----
+
+for (const name of ['空振り', 'ゴロ', 'ヒット', '二塁打', '三塁打', '本塁打', '満塁弾']) {
+  test(`打球の名前：画面の文字の「${name}」は失敗する`, () => {
+    assertFails(run({ html: withBody(`<p>${name}</p>`) }), '不合格: 打球の名前がない');
+    assertFails(run({ html: withScript(`var label = '${name}';`) }), `「${name}」`);
+  });
+}
+
+test('打球の名前：行番号つきで出る。全角・半角の揺れ（NFKC）に関係なく、カタカナの語は見つける', () => {
+  const r = run({ html: withBody('<p>ok</p>\n<p>ヒット！</p>') });
+  assertFails(r, '不合格: 打球の名前がない');
+  assert.match(r.out, /dist\/index\.html:\d+ +「ヒット」/);
+  // 半角カナ（ﾋｯﾄ）は NFKC で全角になって見つかる
+  assertFails(run({ html: withBody('<p>ﾋｯﾄ</p>') }), '「ヒット」');
+});
+
+test('打球の名前：内部の識別子（homeRun・grandSlam など）、役の格は合格する', () => {
+  assertPasses(run({ html: withScript("var o = { id: 'homeRun', label: '超特大' }; var g = 'grandSlam'; var m = 'miss'; var d = 'ドパ級';") }));
+});
+
+test('打球の名前：自己テストの禁止語の一覧のように、文字コード（\\u）で持てば合格する', () => {
+  // 「ヒット」= ヒット（minify のあとも、文字のまま出ないので dist に残らない）
+  assertPasses(run({ html: withScript("var BANNED = ['\\u30d2\\u30c3\\u30c8', '\\u672c\\u5841\\u6253'];") }));
+});
+
+test('打球の名前は dist だけの検査（src/ のコメントや内部の語には出ない）', () => {
+  const r = run({
+    src: {
+      'index.html': '<!doctype html>\n<meta name="viewport" content="width=device-width">\n',
+      'engine/a.js': '// 内部の識別子 homeRun（本塁打）はコメントに残してよい\nglobalThis.Dopa = {};\n',
+    },
+  });
+  assertPasses(r);
+  assert.ok(r.out.includes('打球の名前がない'), r.out);
+});
+
+test('現在の dist/index.html に打球の名前をわざと足すと失敗する（実演）', { skip: !fs.existsSync(REAL_DIST) }, () => {
+  const real = fs.readFileSync(REAL_DIST, 'utf8');
+  assertPasses(run({ html: real, src: null }));
+  for (const name of ['空振り', 'ゴロ', 'ヒット', '二塁打', '三塁打', '本塁打', '満塁弾']) {
+    assertFails(run({ html: real.replace('</title>', name + '</title>'), src: null }), `「${name}」`);
+  }
 });

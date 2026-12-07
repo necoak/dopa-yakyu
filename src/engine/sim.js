@@ -15,7 +15,7 @@
 //     smart：総合 − その段階のレギュラーの基準 で config.sim.schoolChoice のしきい値と好みの順に選ぶ（参照シミュレーションの choose）
 //     random：候補から等確率（乱数は state.seed と state.rng から作った別の乱数。state の乱数は進めない）
 //   - decideDraft（M6、D-054）：smart は指名なら join、指名漏れなら continue（指名率などの不変条件の測り方を
-//     M5 までと同じにする）。random は pending.options から等確率で1つ（乱数の取り方は random の進学先選びと同じ）
+//     M5 までと同じにする。M9：高卒社会人の3・4年目の指名漏れも continue＝続ける）。random は pending.options から等確率で1つ（乱数の取り方は random の進学先選びと同じ）
 //   - そのほか：{ type: pending.type }
 //
 // playOne(opts, config)：newGame から autoAction で最後まで進める。
@@ -31,7 +31,12 @@
 //     overall（最終総合。入団した人は入団時の伸び〔D-056〕のあと。小数のまま）、
 //     evalScore（補正後の評価 = 最終総合 + 伸びしろ補正。引退は null〔保存しないので評価はない〕）、genius、eliteYear1（高校の強豪で1年からレギュラー）、
 //     hsWins（高校での全国優勝の回数）、hsStreak（高校での全国優勝の最長連続）、
-//     hIn（高校の進学先を選ぶときの総合 = 高校入学時の総合）、h3（高校ドラフトのときの総合）
+//     hIn（高校の進学先を選ぶときの総合 = 高校入学時の総合）、h3（高校ドラフトのときの総合）。
+//     M9（D-078）：hsWins・hsStreak はベンチ入りで出た大会も数える（チームとして勝った大会）。
+//     hsWinsReg・hsStreakReg はレギュラーで出た大会だけ（参考）。endReason（ENDINGS の番号）、draftAge（最後に受けた
+//     ドラフトの年齢）、workStage（入った社会人の段階 WORK_STAGES の番号、入っていなければ −1）、relStage・relYear
+//     （戦力外になった段階の WORK_STAGES の番号と学年。戦力外でなければ −1 と 0）、roleCode（段階ごとの立場の年数を
+//     7進数で詰めた数。段階 i・立場 j の年数が 7^(i×3+j) の桁。1段階は最長6年なので桁があふれない）
 (function (Dopa) {
   'use strict';
 
@@ -40,7 +45,16 @@
   const MAX_STEPS = 500;
   const ROUTE_KEYS = ['high', 'university', 'workHigh', 'workUniv', 'undrafted'];
   const UNDRAFTED = ROUTE_KEYS.indexOf('undrafted');
-  const COLUMNS = ['route', 'overall', 'evalScore', 'genius', 'eliteYear1', 'hsWins', 'hsStreak', 'hIn', 'h3'];
+  const COLUMNS = [
+    'route', 'overall', 'evalScore', 'genius', 'eliteYear1', 'hsWins', 'hsStreak', 'hIn', 'h3',
+    // M9（D-078）
+    'hsWinsReg', 'hsStreakReg', 'endReason', 'draftAge', 'workStage', 'relStage', 'relYear', 'roleCode',
+  ];
+  // 終わり方の理由（docs/api.md 4節 Ending.reason。M9）と、社会人の段階、立場の並び（集計の番号）
+  const ENDINGS = ['joined', 'quit', 'lastDraft', 'released'];
+  const WORK_STAGES = ['workHigh', 'workUniv'];
+  const ROLES = ['regular', 'bench', 'out'];
+  const ROLE_BASE = 7;
   // 高校の段階と、強豪の種類の識別子（config の識別子。docs/api.md 3節）
   const HIGH = 'high';
   const ELITE = 'elite';
@@ -163,6 +177,38 @@
     return i;
   }
 
+  // 高校の全国優勝の回数と最長の連続。onlyRegular なら レギュラーで出た年だけを勝ちに数える
+  function winsOf(years, win, onlyRegular) {
+    let wins = 0;
+    let streak = 0;
+    let run = 0;
+    for (const y of years) {
+      if (y.tier === win && (!onlyRegular || y.role === undefined || y.role === 'regular')) {
+        wins++;
+        run++;
+        if (run > streak) streak = run;
+      } else {
+        run = 0;
+      }
+    }
+    return { wins, streak };
+  }
+
+  // 段階ごとの立場の年数を7進数で詰めた数（上の説明）
+  function roleCodeOf(stages, C) {
+    const keys = Object.keys(C.timeline.stages);
+    let code = 0;
+    for (const r of stages) {
+      const si = keys.indexOf(r.stage);
+      for (const y of r.years) {
+        const ri = ROLES.indexOf(y.role);
+        if (si < 0 || ri < 0) continue;
+        code += Math.pow(ROLE_BASE, si * ROLES.length + ri);
+      }
+    }
+    return code;
+  }
+
   // 最後まで進めた state から PlayerRecord を作る
   function recordOf(s, hIn, C) {
     const ending = s.ending;
@@ -172,28 +218,29 @@
     const evalScore = joined ? overall + core.teammates.potentialAdjustOf(s.result, C) : null;
     const high = s.career.stages.find((r) => r.stage === HIGH);
     const win = tierIndex(NATIONAL_WIN, C);
-    let hsWins = 0;
-    let hsStreak = 0;
-    let run = 0;
-    for (const y of high.years) {
-      if (y.tier === win) {
-        hsWins++;
-        run++;
-        if (run > hsStreak) hsStreak = run;
-      } else {
-        run = 0;
-      }
-    }
+    const all = winsOf(high.years, win, false);
+    const reg = winsOf(high.years, win, true);
+    const work = s.career.stages.find((r) => WORK_STAGES.includes(r.stage));
+    const rel = ending.release;
+    const reasonKey = ending.reason || (joined ? 'joined' : 'quit');
     return {
       route,
       overall,
       evalScore,
       genius: s.player.genius ? 1 : 0,
       eliteYear1: high.school.type === ELITE && high.regularYear === 1 ? 1 : 0,
-      hsWins,
-      hsStreak,
+      hsWins: all.wins,
+      hsStreak: all.streak,
       hIn,
       h3: high.draft.scout.average,
+      hsWinsReg: reg.wins,
+      hsStreakReg: reg.streak,
+      endReason: ENDINGS.indexOf(reasonKey),
+      draftAge: ending.draftAge,
+      workStage: work ? WORK_STAGES.indexOf(work.stage) : -1,
+      relStage: rel ? WORK_STAGES.indexOf(rel.stage) : -1,
+      relYear: rel ? rel.year : 0,
+      roleCode: roleCodeOf(s.career.stages, C),
     };
   }
 
@@ -310,6 +357,8 @@
     const maxSpins = C.timeline.stages[HIGH].spins;
     const byWins = new Array(maxSpins + 1).fill(0);
     const byStreak = new Array(maxSpins + 1).fill(0);
+    const regWins = new Array(maxSpins + 1).fill(0);
+    const regStreak = new Array(maxSpins + 1).fill(0);
     for (let i = 0; i < n; i++) {
       const r = routes[ROUTE_KEYS[acc.route[i]]];
       r.count++;
@@ -323,6 +372,8 @@
       hsWin += acc.hsWins[i] > 0 ? 1 : 0;
       byWins[acc.hsWins[i]]++;
       byStreak[acc.hsStreak[i]]++;
+      regWins[acc.hsWinsReg[i]]++;
+      regStreak[acc.hsStreakReg[i]]++;
     }
     for (const k of ROUTE_KEYS) {
       const r = routes[k];
@@ -390,6 +441,8 @@
       }
     });
 
+    const m9 = m9Extra(acc, n, C);
+
     return {
       n,
       mode: spec.mode,
@@ -415,12 +468,83 @@
           hsNationalWin: rateOf(hsWin, n),
         },
         top,
-        hsNationalWins: { byWins, byStreak },
+        hsNationalWins: { byWins, byStreak, regularOnly: { byWins: regWins, byStreak: regStreak } },
         boundary: { threshold, below, above },
         entryBase: base,
         entryBands,
+        routesByAge: m9.routesByAge,
+        endings: m9.endings,
+        released: m9.released,
+        roles: m9.roles,
       },
     };
+  }
+
+  // M9（docs/api.md 14節 SimReport.extra の routesByAge・endings・released・roles。D-078）
+  function m9Extra(acc, n, C) {
+    // ルートごと・入団の年齢ごと（年齢は段階の draftYears から。高卒社会人は 21・22・23）
+    const routesByAge = {};
+    for (const k of ROUTE_KEYS) {
+      if (k === 'undrafted') continue;
+      routesByAge[k] = {};
+      const stage = Object.keys(C.timeline.stages).find((x) => C.timeline.stages[x].draft === k);
+      for (const y of C.timeline.stages[stage].draftYears) {
+        routesByAge[k][core.draft.ageAt(stage, y, C)] = { count: 0, rate: 0, meanOverall: 0, meanEval: 0 };
+      }
+    }
+    const endings = {};
+    for (const k of ENDINGS) endings[k] = 0;
+    const released = { entered: {} };
+    for (const st of WORK_STAGES) {
+      const th = C.draft.release.thresholds[st] || [];
+      released[st] = new Array(th.length).fill(0);
+      released.entered[st] = 0;
+    }
+    const keys = Object.keys(C.timeline.stages);
+    const roleCount = keys.map(() => ROLES.map(() => 0));
+    for (let i = 0; i < n; i++) {
+      if (acc.route[i] !== UNDRAFTED) {
+        const byAge = routesByAge[ROUTE_KEYS[acc.route[i]]];
+        let row = byAge[acc.draftAge[i]];
+        if (!row) row = byAge[acc.draftAge[i]] = { count: 0, rate: 0, meanOverall: 0, meanEval: 0 };
+        row.count++;
+        row.meanOverall += acc.overall[i];
+        row.meanEval += acc.evalScore[i];
+      }
+      if (acc.endReason[i] >= 0) endings[ENDINGS[acc.endReason[i]]]++;
+      if (acc.workStage[i] >= 0) released.entered[WORK_STAGES[acc.workStage[i]]]++;
+      if (acc.relStage[i] >= 0) {
+        const list = released[WORK_STAGES[acc.relStage[i]]];
+        const j = acc.relYear[i] - 1;
+        while (list.length <= j) list.push(0);
+        list[j]++;
+      }
+      let code = acc.roleCode[i];
+      for (let si = 0; si < keys.length; si++) {
+        for (let ri = 0; ri < ROLES.length; ri++) {
+          roleCount[si][ri] += code % ROLE_BASE;
+          code = Math.floor(code / ROLE_BASE);
+        }
+      }
+    }
+    for (const k of Object.keys(routesByAge)) {
+      for (const a of Object.keys(routesByAge[k])) {
+        const r = routesByAge[k][a];
+        if (r.count > 0) {
+          r.meanOverall /= r.count;
+          r.meanEval /= r.count;
+        }
+        r.rate = n > 0 ? r.count / n : 0;
+      }
+    }
+    const roles = {};
+    keys.forEach((st, si) => {
+      const total = roleCount[si].reduce((a, b) => a + b, 0);
+      roles[st] = {};
+      ROLES.forEach((r, ri) => (roles[st][r] = total > 0 ? roleCount[si][ri] / total : null));
+      roles[st].years = total;
+    });
+    return { routesByAge, endings, released, roles };
   }
 
   // ---------------------------------------------------------------------------
@@ -805,6 +929,8 @@
   core.sim = {
     ROUTE_KEYS,
     COLUMNS,
+    ENDINGS,
+    WORK_STAGES,
     autoAction,
     playOne,
     playTracked,

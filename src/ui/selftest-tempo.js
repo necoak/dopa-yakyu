@@ -1,0 +1,442 @@
+// 自己テスト：テストプレイの反映のテンポ（M9 の U1・U2・U3・U8、T-917。D-080〜D-082、docs/api.md 13節「テストプレイの反映」）。
+// ?selftest のときだけ動く。場面はエンジンの1プレイを自動で進めて探し（ui.findScene・Dopa.sim.autoAction）、その state と events を
+// 描いた画面を、ボタンを押して調べる。規則は持たない（画面の出し方・押した結果がエンジンの値と合うかを見るだけ）。
+// 終わったら元の状態に戻す。
+(function () {
+  'use strict';
+  var Dopa = globalThis.Dopa;
+  var ui = Dopa.ui;
+
+  var ELITE = { policy: 'smart', mode: 'normal', forcedSchools: { junior: 'elite', high: 'elite', university: 'elite', workHigh: 'elite', workUniv: 'elite' } };
+  var POOR = { policy: 'smart', mode: 'normal', forcedSchools: { junior: 'poor', high: 'poor', university: 'poor', workHigh: 'poor', workUniv: 'poor' } };
+  var RISING = { policy: 'smart', mode: 'normal', forcedSchools: { junior: 'rising', high: 'rising', university: 'rising', workHigh: 'rising', workUniv: 'rising' } };
+
+  function app() {
+    return document.getElementById('app');
+  }
+
+  function q(sel) {
+    return app().querySelector(sel);
+  }
+
+  function seedOf(ctx) {
+    var s = ctx.params && ctx.params.seed;
+    return s === null || s === undefined ? 1 : s;
+  }
+
+  function wait(ms) {
+    return new Promise(function (r) { setTimeout(r, ms); });
+  }
+
+  function snapshot() {
+    return { game: ui.game, store: ui.store, backend: ui.saveBackend, status: ui.saveStatus, ctx: ui.currentContext() };
+  }
+
+  function restore(saved, ctx) {
+    ui.game = saved.game;
+    ui.store = saved.store;
+    ui.saveBackend = saved.backend;
+    ui.saveStatus = saved.status;
+    ui.show(ctx.screen || 'title', saved.ctx || undefined);
+    ui.beats.skip();
+    ui.playFx.skip();
+  }
+
+  function shown(n) {
+    if (!n || n.closest('[hidden]') || !n.getClientRects().length) return false;
+    var cs = getComputedStyle(n);
+    return cs.display !== 'none' && cs.visibility !== 'hidden' && Number(cs.opacity) > 0;
+  }
+
+  // ---- U1：年の始めの発表の出し方 ----
+  // エンジンの1プレイを何人分も進め、regularCheck のある年の始めで画面（ui.screenFor）が regular になるかを、
+  // api.md 13節の条件（段階の最初の年で確定でない・立場が変わった・貧乏校の大当たり年と外れ年）と比べる
+  var U1_SEEDS = 12;
+  var U1_STEPS = 200;
+
+  ui.registerSelfTest(
+    'U1：確定の学校の1年目と立場が同じ年は年の始めの発表を出さない',
+    function (ctx) {
+      var bad = [];
+      var n = { sureFirst: 0, same: 0, changed: 0, first: 0, luck: 0 };
+      var seed = seedOf(ctx);
+      [{ policy: 'smart', mode: 'normal' }, ELITE, POOR, RISING].forEach(function (play) {
+        for (var i = 0; i < U1_SEEDS; i++) {
+          var opts = {};
+          Object.keys(play).forEach(function (k) { opts[k] = play[k]; });
+          opts.name = 'しらべ';
+          var state = Dopa.engine.newGame({ seed: seed + i, now: 0 }).state;
+          for (var g = 0; g < U1_STEPS && state.phase !== 'result'; g++) {
+            var r = Dopa.engine.step(state, Dopa.sim.autoAction(state, opts));
+            state = r.state;
+            if (state.phase !== 'spin') continue;
+            var rc = ui.findEvent(r.events, 'regularCheck');
+            var luck = r.events.some(function (e) { return e && e.type === 'poorLuck' && (e.luck === 'jackpot' || e.luck === 'bust'); });
+            if (!rc) continue;
+            var kind = rc.prevRole === null ? (rc.guaranteed ? 'sureFirst' : 'first') : rc.role === rc.prevRole ? 'same' : 'changed';
+            var want = kind === 'first' || kind === 'changed' || luck;
+            var got = ui.screenFor(state, r.events) === 'regular';
+            n[kind]++;
+            if (luck) n.luck++;
+            if (got !== want && bad.length < 6) bad.push(Dopa.view.gradeLabel(state.career.stage, state.career.year) + ' ' + kind + (luck ? '+運' : '') + ' で発表 ' + (got ? 'あり' : 'なし'));
+          }
+        }
+      });
+      ['sureFirst', 'same', 'changed', 'first'].forEach(function (k) { if (!n[k]) bad.push(k + ' の年が1つも通らない'); });
+      return {
+        ok: bad.length === 0,
+        detail: bad.length ? bad.join(' / ') : '確定の1年目 ' + n.sureFirst + '・同じ立場 ' + n.same + ' は出さず、最初の年 ' + n.first + '・変わった年 ' + n.changed + ' は出す（貧乏校の当たり外れ ' + n.luck + '）',
+      };
+    },
+    { screen: 'title' },
+  );
+
+  // ---- U1：大会の年は主ボタン1回で結果まで ----
+  ui.registerSelfTest(
+    'U1：大会の年はスピンのあとの主ボタン1回で大会の結果まで進む',
+    function (ctx) {
+      var saved = snapshot();
+      var bad = [];
+      var done = [];
+      var seed = seedOf(ctx);
+      try {
+        [['トーナメント', null, function (st) { return st.career.stage === 'high'; }], ['リーグ戦', null, function (st) { return st.career.stage === 'university'; }]].forEach(function (c) {
+          var scene = ui.findScene({ seed: seed }, {
+            play: c[1],
+            match: function (prev, r, a) {
+              return a.type === 'spin' && r.state.phase === 'tournament' && c[2](r.state);
+            },
+          });
+          if (!scene) return bad.push(c[0] + 'の大会の年が見つからない');
+          ui.game = { state: scene.state, events: scene.events };
+          var pc = scene.prev.career;
+          ui.show('play', ui.context({ fresh: true, spinGrade: Dopa.view.gradeLabel(pc.stage, pc.year) }));
+          ui.playFx.skip();
+          var btn = q('[data-primary]');
+          if (!btn || btn.getAttribute('data-action') !== 'next' || btn.textContent.indexOf('大会へ') < 0) return bad.push(c[0] + '：スピンのあとの主ボタンが「大会へ」でない（' + (btn && btn.textContent) + '）');
+          btn.click();
+          ui.beats.skip();
+          var ev = ui.findEvent(ui.game.events, 'tournament');
+          if (ui.currentScreen() !== 'tournament' || !ev || !q('section.tour[data-done="1"]')) bad.push(c[0] + '：1回押して大会の結果まで進まない（' + ui.currentScreen() + '）');
+          else if (ui.game.state.phase === 'tournament') bad.push(c[0] + '：大会が終わっていない');
+          else done.push(c[0] + '（' + ui.tierLabel(ev.tier, ev.stage) + '）');
+          if (app().textContent.indexOf('大会に挑む') >= 0) bad.push(c[0] + '：「大会に挑む」が残っている');
+        });
+      } finally {
+        restore(saved, ctx);
+      }
+      return { ok: bad.length === 0, detail: bad.length ? bad.join(' / ') : done.join('・') + 'とも「大会へ」1回で結果まで' };
+    },
+    { screen: 'title' },
+  );
+
+  // ---- U2：注目度が圏外のドラフトの短い演出、指名漏れの選択は出た拍から押せる ----
+  function missScene(seed, none) {
+    return ui.findScene({ seed: seed }, {
+      match: function (prev, r, a) {
+        if (a.type !== 'draft' || r.state.phase !== 'draftChoice') return false;
+        var ev = ui.findEvent(r.events, 'draft');
+        return !!ev && !ev.drafted && (ui.draftLevelOf(prev) === 'none') === none;
+      },
+    });
+  }
+
+  ui.registerSelfTest(
+    'U2：注目度が圏外のドラフトは短い演出、指名漏れは進むボタンが結果の拍から押せる',
+    function (ctx) {
+      var saved = snapshot();
+      var bad = [];
+      var done = [];
+      var seed = seedOf(ctx);
+      try {
+        [true, false].forEach(function (none) {
+          var tag = none ? '圏外' : '圏外でない';
+          var scene = missScene(seed, none);
+          if (!scene) return bad.push(tag + 'の指名漏れの場面が見つからない');
+          var level = ui.draftLevelOf(scene.prev);
+          var outlook = Dopa.engine.scoutOutlook(scene.prev);
+          if (!outlook || outlook.level !== level) bad.push(tag + '：注目度が scoutOutlook と違う');
+          function render(extra) {
+            ui.game = { state: scene.state, events: scene.events };
+            var x = { draftLevel: level };
+            if (extra) Object.keys(extra).forEach(function (k) { x[k] = extra[k]; });
+            ui.show('draft', ui.context(x));
+            return q('section.dr');
+          }
+          // 演出の始め：短い印、結果を先に見せない（主ボタンは「早送り」、ほかの選択は隠す）
+          var sec = render(null);
+          if ((sec.getAttribute('data-short') === '1') !== none) bad.push(tag + '：data-short が ' + sec.getAttribute('data-short'));
+          var main = q('[data-primary]');
+          var sub = q('[data-choice]:not([data-primary])');
+          if (!ui.beats.running()) bad.push(tag + '：演出が動かない');
+          else {
+            if (!main || main.textContent !== '早送り') bad.push(tag + '：演出の始めの主ボタン「' + (main && main.textContent) + '」');
+            if (sub && shown(sub)) bad.push(tag + '：演出の始めにやめるのボタンが見える');
+          }
+          ui.beats.skip();
+          // 指名漏れが出た拍で止めた形：選択のボタンが全部見えて、早送りにならない
+          sec = render({ fxFreeze: 'miss' });
+          main = q('[data-primary]');
+          sub = q('[data-choice]:not([data-primary])');
+          if (!main || main.getAttribute('data-fx-pass') !== 'on' || main.textContent === '早送り') bad.push(tag + '：指名漏れの拍で主ボタンが押せる形でない（' + (main && main.textContent) + '）');
+          if (!sub || !shown(sub) || sub.getAttribute('data-fx-pass') !== 'on') bad.push(tag + '：指名漏れの拍でやめるのボタンが出ない');
+          // 演出を終えた直後：受け付け待ちなしで押せる（2回押しは残る）
+          render(null);
+          ui.beats.skip();
+          if (ui.choiceGuard.locked()) bad.push(tag + '：終わった直後に受け付け待ち');
+          var retire = q('[data-choice="retire"]');
+          var game = ui.game;
+          if (retire) {
+            retire.click();
+            if (ui.game !== game) bad.push(tag + '：やめるを1回押しただけで進んだ');
+          }
+          main = q('[data-primary]');
+          main.click();
+          if (ui.game === game) bad.push(tag + '：終わった直後の主ボタンで進まない');
+          done.push(tag + '（' + Dopa.view.routeLabel(ui.findEvent(scene.events, 'draft').kind, true) + '）');
+        });
+      } finally {
+        restore(saved, ctx);
+      }
+      return { ok: bad.length === 0, detail: bad.length ? bad.slice(0, 6).join(' / ') : done.join('・') + '：結果の拍から進む・やめるが押せ、やめるは2回押し' };
+    },
+    { screen: 'title' },
+  );
+
+  // ドラフト画面の見本：data-short は注目度（ctx.draftLevel）が圏外のときだけ
+  ui.registerSelfTest(
+    'U2：ドラフトの短い演出の印が注目度と合う',
+    function (ctx) {
+      var sec = ctx.root.querySelector('section.dr');
+      var c = ui.currentContext() || {};
+      if (!sec || !sec.hasAttribute('data-drafted')) return { ok: true, detail: '指名のあとの画面ではない' };
+      var want = c.draftLevel === 'none';
+      if ((sec.getAttribute('data-short') === '1') !== want) return '注目度 ' + c.draftLevel + ' で data-short=' + sec.getAttribute('data-short');
+      return { ok: true, detail: '注目度 ' + (c.draftLevel || 'なし') + '、短い演出 ' + (want ? 'あり' : 'なし') };
+    },
+    { screen: 'draft' },
+  );
+
+  // ---- U3：押しっぱなし ----
+  // スピンのボタンに作りものの pointer イベントを送る。待ち時間は短くして試す（ui.playAuto.AUTO・ui.hold.HOLD）
+  var POINTER_ID = 31;
+  var TEST_AUTO = { dwellMs: 40, reduceDwellMs: 40, skipMs: 15 };
+  var POLL_MS = 15;
+  var STILL_MS = 320; // これだけ何も変わらなければ止まったとみなす
+  var HOLD_LIMIT_MS = 6000;
+
+  function pointer(target, type) {
+    var r = target.getBoundingClientRect();
+    var init = { bubbles: true, cancelable: true, pointerId: POINTER_ID, isPrimary: true, button: 0, pointerType: 'touch', clientX: r.left + r.width / 2, clientY: r.top + r.height / 2 };
+    target.dispatchEvent(typeof PointerEvent === 'function' ? new PointerEvent(type, init) : new MouseEvent(type, init));
+  }
+
+  ui.registerSelfTest(
+    'U3：押しっぱなしで続けて回り、大会・発表・節目で止まる。離すと止まる',
+    function (ctx) {
+      var saved = snapshot();
+      var bad = [];
+      var seed = seedOf(ctx);
+      var savedAuto = {};
+      Object.keys(TEST_AUTO).forEach(function (k) { savedAuto[k] = ui.playAuto.AUTO[k]; ui.playAuto.AUTO[k] = TEST_AUTO[k]; });
+      var savedHold = ui.hold.HOLD.ms;
+      ui.hold.HOLD.ms = 20;
+      var log = { holds: 0, best: 0, stops: [], autoSeen: false, leak: 0 };
+      var scene = ui.findScene({ seed: seed }, {
+        match: function (prev, r) {
+          return r.state.phase === 'spin' && r.state.career.stage === 'elementary' && r.state.career.year === 1;
+        },
+      });
+      if (!scene) {
+        restoreAll();
+        return '小学1年の場面が見つからない';
+      }
+      ui.game = { state: scene.state, events: [] };
+      ui.show('play');
+
+      function restoreAll() {
+        Object.keys(savedAuto).forEach(function (k) { ui.playAuto.AUTO[k] = savedAuto[k]; });
+        ui.hold.HOLD.ms = savedHold;
+        if (ui.playAuto.reset) ui.playAuto.reset();
+      }
+
+      // 押して、止まるまで（STILL_MS 変わらない）見る。戻り値は押している間に回した年の数
+      function holdOnce() {
+        var btn = q('[data-primary]');
+        if (!btn || btn.getAttribute('data-action') !== 'spin') return Promise.resolve(-1);
+        var spin0 = ui.game.state.career.spin;
+        var last = spin0;
+        var still = 0;
+        var t = 0;
+        log.holds++;
+        pointer(btn, 'pointerdown');
+        function poll() {
+          return wait(POLL_MS).then(function () {
+            t += POLL_MS;
+            var sec = q('.play');
+            if (sec && sec.getAttribute('data-auto') === '1') log.autoSeen = true;
+            // 回っている間に結果を見せない（次の画面の名前・倍率・出来事）
+            if (sec && sec.getAttribute('data-fx') === 'spin') {
+              ['.play__hint', '.pcap__mult', '.pnews'].forEach(function (s) { var n = q(s); if (n && shown(n)) log.leak++; });
+            }
+            var now = ui.game.state.career.spin;
+            if (now !== last) {
+              last = now;
+              still = 0;
+            } else if (!ui.playFx.running()) {
+              still += POLL_MS;
+            }
+            if (still >= STILL_MS || t >= HOLD_LIMIT_MS || ui.currentScreen() !== 'play') return last - spin0;
+            return poll();
+          });
+        }
+        return poll();
+      }
+
+      // 止まった理由（いまの画面の主ボタンが次の画面か、スピンした年に節目があったか）。止まってはいけない年なら null
+      function stopReason() {
+        var c = ui.currentContext();
+        var btn = q('[data-primary]');
+        var next = btn && btn.getAttribute('data-action') === 'next' ? ui.screenFor(c.state, c.events) : null;
+        if (next && next !== 'play') return next;
+        if (!ui.playAuto.canContinue(c.state, c.events, null)) return '節目';
+        return null;
+      }
+
+      // 離す：続けて回らず、離したあとの click も次へ進めない
+      function releaseCheck(tag) {
+        var btn = q('[data-primary]');
+        pointer(btn || app(), 'pointerup');
+        var spin = ui.game.state.career.spin;
+        var game = ui.game;
+        var b2 = q('[data-primary]');
+        if (b2) b2.click();
+        if (ui.game !== game || ui.currentScreen() !== 'play') bad.push(tag + '：離したあとの click で進んだ');
+        return wait(TEST_AUTO.dwellMs * 4).then(function () {
+          if (ui.game.state.career.spin !== spin) bad.push(tag + '：離したあとも回った');
+          if (q('.play[data-auto]')) bad.push(tag + '：離しても data-auto が残る');
+        });
+      }
+
+      // 発表（regular）で止まったら、主ボタンで年の始めを越えてプレイ画面へ戻る
+      function advance() {
+        var guard = 0;
+        while (guard++ < 6) {
+          ui.playFx.skip();
+          ui.beats.skip();
+          var b = q('[data-primary]');
+          if (!b || (ui.currentScreen() === 'play' && b.getAttribute('data-action') === 'spin')) break;
+          b.click();
+        }
+        ui.playFx.skip();
+        ui.beats.skip();
+      }
+
+      var tournamentStop = false;
+      var round = 0;
+      function loop() {
+        if (round++ >= 6 || tournamentStop) return Promise.resolve();
+        return holdOnce().then(function (n) {
+          if (n < 0) {
+            advance();
+            return loop();
+          }
+          if (n > log.best) log.best = n;
+          var why = stopReason();
+          log.stops.push(n + '年→' + (why || '理由なし'));
+          if (!why) bad.push('止まる所でないのに止まった（' + n + '年回したあと）');
+          if (why === 'tournament') {
+            tournamentStop = true;
+            // 押したまま大会で止まっている：大会は始まらない
+            if (ui.game.state.phase !== 'tournament') bad.push('大会の年に押したままで大会が始まった');
+          }
+          return releaseCheck(n + '年回したあと').then(function () {
+            if (why === 'tournament') return null;
+            advance();
+            return loop();
+          });
+        });
+      }
+
+      return loop()
+        .then(
+          function () { return null; },
+          function (e) { bad.push('例外 ' + (e && e.message)); },
+        )
+        .then(function () {
+          restoreAll();
+          if (log.best < 2) bad.push('押したまま続けて回ったのが ' + log.best + '年（2年以上のはず）');
+          if (!log.autoSeen) bad.push('続けて回している印（data-auto）が出ない');
+          if (log.leak) bad.push('回っている間に次の画面・倍率・出来事が見えた（' + log.leak + '回）');
+          if (!tournamentStop) bad.push('大会（小6）で止まるのを確かめられない（' + log.stops.join('、') + '）');
+          restore(saved, ctx);
+          return { ok: bad.length === 0, detail: bad.length ? bad.slice(0, 6).join(' / ') : log.holds + '回押して最大 ' + log.best + '年続けて回り、止まった所 ' + log.stops.join('、') + '。離すと止まり、離したあとの click は捨てる' };
+        });
+    },
+    { screen: 'title' },
+  );
+
+  // ---- U8：進学先の確認 ----
+  function warned(offer) {
+    return !!offer.roleChances && Dopa.view.roleWarning(offer.roleChances) === true;
+  }
+
+  ui.registerSelfTest(
+    'U8：レギュラーもベンチ入りも20%未満の進学先は確認が出て、1回では決まらない',
+    function (ctx) {
+      var saved = snapshot();
+      var bad = [];
+      var seed = seedOf(ctx);
+      var detail = '';
+      try {
+        var scene = ui.findScene({ seed: seed }, {
+          match: function (prev, r) {
+            return r.state.phase === 'school' && r.state.pending.offers.some(warned) && r.state.pending.offers.some(function (o) { return !warned(o); });
+          },
+        });
+        if (!scene) return '確認の出る進学先と出ない進学先が並ぶ場面が見つからない';
+        var offers = scene.state.pending.offers;
+        var bad1 = offers.filter(warned)[0];
+        var good = offers.filter(function (o) { return !warned(o); })[0];
+        function open() {
+          ui.game = { state: scene.state, events: scene.events };
+          ui.show('school', ui.context({ summarySeen: true }));
+        }
+        open();
+        var card = q('[data-offer="' + bad1.index + '"]');
+        card.click();
+        var warn = q('.school__warn[data-confirm]');
+        var submit = q('[data-primary]');
+        var rc = bad1.roleChances;
+        if (!warn || !shown(warn)) bad.push('確認の知らせが出ない');
+        else if (warn.textContent.indexOf(ui.pct(rc.regular)) < 0 || warn.textContent.indexOf(ui.pct(rc.regular + rc.bench)) < 0) bad.push('確認の文に確率がない「' + warn.textContent + '」');
+        if (!submit.hasAttribute('data-confirm')) bad.push('決めるボタンに data-confirm がない');
+        var game = ui.game;
+        submit.click();
+        if (ui.game !== game) bad.push('1回押しただけで決まった');
+        if (!q('[data-primary][data-armed]')) bad.push('1回押しても確かめの形にならない');
+        q('[data-primary]').click();
+        if (ui.game !== game) bad.push('間を置かない2回目で決まった');
+        // 同じカードをもう一度押しても確かめは残る。別のカードに替えると消える
+        card.click();
+        if (!q('[data-primary][data-armed]')) bad.push('同じカードを押し直したら確かめが消えた');
+        ui.schoolConfirm.release();
+        q('[data-primary]').click();
+        if (ui.game === game || ui.game.state.phase === 'school') bad.push('確かめのあとの2回目で決まらない');
+        else if (ui.game.state.career.school.name !== bad1.school.name) bad.push('決めた学校が違う');
+        // 確認の出ない進学先は、カードのあと1回で決まる（今までどおり）
+        open();
+        q('[data-offer="' + good.index + '"]').click();
+        if (shown(q('.school__warn'))) bad.push(good.school.label + 'で確認が出た');
+        game = ui.game;
+        q('[data-primary]').click();
+        if (ui.game === game) bad.push(good.school.label + 'がカードのあと1回で決まらない');
+        detail = bad1.school.label + '（レギュラー ' + ui.pct(rc.regular) + '・ベンチ入り ' + ui.pct(rc.bench) + '）は確認と2回押し、' + good.school.label + 'は1回';
+      } finally {
+        restore(saved, ctx);
+      }
+      return { ok: bad.length === 0, detail: bad.length ? bad.join(' / ') : detail };
+    },
+    { screen: 'title' },
+  );
+})();

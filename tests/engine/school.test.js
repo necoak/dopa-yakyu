@@ -70,7 +70,8 @@ test('候補：進学先を選ばない段階（小学）では作れない', ()
 });
 
 test('SchoolOffer の形と値（docs/api.md 6節）', () => {
-  const keys = ['index', 'school', 'regularBase', 'regularChance', 'growthRegular', 'growthBench', 'scout', 'tournamentFromYear', 'tournamentDist', 'stars'];
+  // M9（D-078）：growthOut・benchBase・roleChances を足した
+  const keys = ['index', 'school', 'regularBase', 'regularChance', 'growthRegular', 'growthBench', 'growthOut', 'benchBase', 'roleChances', 'scout', 'tournamentFromYear', 'tournamentDist', 'stars'];
   let rng = R.create(3);
   const seen = new Set();
   for (let i = 0; i < 400; i++) {
@@ -100,10 +101,15 @@ test('SchoolOffer の形と値（docs/api.md 6節）', () => {
       if (type === 'poor') {
         assert.equal(o.growthRegular, null, '貧乏校は毎年抽選');
         assert.equal(o.growthBench, null);
+        assert.equal(o.growthOut, null);
       } else {
         assert.equal(o.growthRegular, T.growthRegular);
         assert.equal(o.growthBench, T.growthBench);
+        assert.equal(o.growthOut, T.growthOut);
       }
+      assert.equal(o.benchBase, SC.benchBase(type, stage));
+      assert.deepEqual(o.roleChances, json(SC.roleChances(overall, type, stage)));
+      assert.ok(Math.abs(o.roleChances.regular - o.regularChance) < EPS);
     }
   }
   assert.deepEqual([...seen].sort(), ['elite', 'poor', 'public', 'rising']);
@@ -147,8 +153,9 @@ test('学校の名前：namePool の部品から作り、同じ候補の3校は�
     const stage = CHOOSE_STAGES[i % CHOOSE_STAGES.length];
     const res = SC.rollOffers({ stage, overall: 40 }, rng);
     rng = res.rng;
-    const suffixes = pool.suffixes[C.timeline.growthPeriodOfStage[stage]];
     const heads = res.offers.map((o) => {
+      // M9 の追加（T-918、U11）：貧乏の社会人は suffixesByType（「〇〇クラブ」）
+      const suffixes = SC.suffixesOf(o.school.type, C.timeline.growthPeriodOfStage[stage], C);
       const head = pool.prefixes.find((p) => o.school.name.startsWith(p) && suffixes.includes(o.school.name.slice(p.length)));
       assert.ok(head, '部品の組み合わせになっている: ' + o.school.name);
       return head;
@@ -163,6 +170,9 @@ test('学校の名前：実在の大会名・球団名などの禁止語を含�
   const pool = C.schools.namePool;
   const names = [];
   for (const p of pool.prefixes) for (const per of Object.keys(pool.suffixes)) for (const s of pool.suffixes[per]) names.push(p + s);
+  for (const t of Object.keys(pool.suffixesByType)) {
+    for (const per of Object.keys(pool.suffixesByType[t])) for (const p of pool.prefixes) for (const s of pool.suffixesByType[t][per]) names.push(p + s);
+  }
   for (const p of pool.kids.prefixes) for (const s of pool.kids.suffixes) names.push(p + s);
   for (const n of names) assert.ok(!banned.test(n), n);
   assert.ok(new Set(pool.prefixes).size === pool.prefixes.length, '頭の部品に重複がない');
@@ -189,7 +199,7 @@ test('小学：地元チーム（kids）で選択なし。名前は kids の部�
 test('段階の始まり：StageRecord の初期値と stageStarted イベント', () => {
   const school = SC.makeSchool('elite', 'high', '翠嶺学園');
   const { record, event } = SC.startStage('high', school);
-  assert.deepEqual(json(record), { stage: 'high', school: json(school), regularYear: null, years: [], bestTier: -1, tournamentScout: null, draft: null });
+  assert.deepEqual(json(record), { stage: 'high', school: json(school), regularYear: null, years: [], bestTier: -1, tournamentScout: null, draft: null, drafts: [] });
   assert.deepEqual(json(event), { type: 'stageStarted', stage: 'high', school: json(school) });
   assert.equal(school.label, '強豪私立高');
   assert.equal(SC.makeSchool('poor', 'workHigh', 'x').label, '貧乏クラブチーム');
@@ -220,7 +230,7 @@ test('レギュラーの確率：基準ちょうどで50%、+5で約85%、−5�
   assert.equal(SC.regularBase('elite', 'workUniv'), 70);
 });
 
-test('レギュラーの確率：新設・貧乏・小学は確定（1）、基準は null', () => {
+test('レギュラーの確率：新設・貧乏は確定（1）、基準は null。小学は M9 から確定でない（基準15）', () => {
   for (const type of ['rising', 'poor']) {
     for (const stage of CHOOSE_STAGES) {
       assert.equal(SC.regularBase(type, stage), null);
@@ -228,7 +238,10 @@ test('レギュラーの確率：新設・貧乏・小学は確定（1）、基�
       assert.equal(SC.isGuaranteed(type), true);
     }
   }
-  assert.equal(SC.regularChance(0, 'kids', 'elementary'), 1);
+  // M9（D-074）：小学の少年野球チームも判定する（基準 15、ちょうどで50%）
+  assert.equal(SC.isGuaranteed('kids'), false);
+  assert.equal(SC.regularBase('kids', 'elementary'), 15);
+  assert.ok(Math.abs(SC.regularChance(15, 'kids', 'elementary') - 0.5) < EPS);
   assert.equal(SC.isGuaranteed('public'), false);
   assert.equal(SC.isGuaranteed('elite'), false);
 });
@@ -243,7 +256,7 @@ test('レギュラー判定：まだでなければ毎年判定し、成功率�
       const res = SC.rollRegular({ schoolType: type, stage: 'high', year: 2, overall, regular: false }, rng);
       rng = res.rng;
       const e = json(res.event);
-      assert.deepEqual(Object.keys(e), ['type', 'chance', 'success', 'guaranteed']);
+      assert.deepEqual(Object.keys(e), ['type', 'chance', 'success', 'guaranteed', 'role', 'benchChance', 'benchSuccess']);
       assert.equal(e.type, 'regularCheck');
       assert.equal(e.guaranteed, false);
       assert.equal(e.success, res.regular);
@@ -262,38 +275,52 @@ test('レギュラー判定：一度取れば卒業まで（判定もイベン�
   assert.deepEqual(json(res.rng), json(rng));
 });
 
-test('レギュラー判定：新設・貧乏は1年目だけ guaranteed のイベント、小学はイベントなし（7節）', () => {
+test('レギュラー判定：新設・貧乏は1年目だけ guaranteed のイベント（7節）。小学は M9 から判定する', () => {
   const rng = R.create(12);
   for (const type of ['rising', 'poor']) {
     const y1 = SC.rollRegular({ schoolType: type, stage: 'high', year: 1, overall: 0, regular: false }, rng);
     assert.equal(y1.regular, true);
-    assert.deepEqual(json(y1.event), { type: 'regularCheck', chance: 1, success: true, guaranteed: true });
+    assert.deepEqual(json(y1.event), { type: 'regularCheck', chance: 1, success: true, guaranteed: true, role: 'regular', benchChance: null, benchSuccess: null });
     assert.deepEqual(json(y1.rng), json(rng), '乱数を引かない');
     const y2 = SC.rollRegular({ schoolType: type, stage: 'high', year: 2, overall: 0, regular: true }, rng);
     assert.equal(y2.regular, true);
     assert.equal(y2.event, null);
   }
+  // M9（D-074）：小学（kids）も毎年判定する（レギュラーになるまで。乱数を引く）
   for (let year = 1; year <= 6; year++) {
     const k = SC.rollRegular({ schoolType: 'kids', stage: 'elementary', year, overall: 0, regular: false }, rng);
-    assert.equal(k.regular, true);
-    assert.equal(k.event, null);
-    assert.deepEqual(json(k.rng), json(rng));
+    assert.equal(k.event.type, 'regularCheck');
+    assert.equal(k.event.guaranteed, false);
+    assert.notDeepEqual(json(k.rng), json(rng));
   }
+  // 参照モードは M8 までと同じく小学は確定（1年目だけ guaranteed のイベント、乱数を引かない）
+  const ref = Dopa.createConfig(Dopa.configPatches.reference);
+  const k1 = SC.rollRegular({ schoolType: 'kids', stage: 'elementary', year: 1, overall: 0, regular: false }, rng, ref);
+  assert.equal(k1.regular, true);
+  assert.equal(k1.event.guaranteed, true);
+  assert.deepEqual(json(k1.rng), json(rng));
 });
 
 // ---------------------------------------------------------------------------
 // 練習の倍率
 // ---------------------------------------------------------------------------
 
-test('練習の倍率：普通 1.1/1.0、強豪 1.4/0.3、新設 1.3、小学 1.0（企画書の種類ごとの違い。新設は T-501、D-045）', () => {
-  const pm = (schoolType, regular) => SC.practiceMult({ schoolType, regular, luck: null });
-  assert.equal(pm('public', true), 1.1);
-  assert.equal(pm('public', false), 1.0);
-  assert.equal(pm('elite', true), 1.4);
-  assert.equal(pm('elite', false), 0.3);
-  assert.equal(pm('rising', true), 1.3);
-  assert.equal(pm('rising', false), 1.3);
-  assert.equal(pm('kids', true), 1.0);
+test('練習の倍率：普通 1.1/1.0/0.8、強豪 1.4/0.9/0.3、新設 1.3、小学 1.0/1.0/0.6（M9、D-074。新設は T-501、D-045）', () => {
+  const pm = (schoolType, role) => SC.practiceMult({ schoolType, role, luck: null });
+  assert.equal(pm('public', 'regular'), 1.1);
+  assert.equal(pm('public', 'bench'), 1.0);
+  assert.equal(pm('public', 'out'), 0.8);
+  assert.equal(pm('elite', 'regular'), 1.4);
+  assert.equal(pm('elite', 'bench'), 0.9);
+  assert.equal(pm('elite', 'out'), 0.3);
+  assert.equal(pm('rising', 'regular'), 1.3);
+  assert.equal(pm('kids', 'regular'), 1.0);
+  assert.equal(pm('kids', 'bench'), 1.0);
+  assert.equal(pm('kids', 'out'), 0.6);
+  // role がない古い呼び方：regular が true ならレギュラー、false ならベンチ外
+  assert.equal(SC.practiceMult({ schoolType: 'elite', regular: true, luck: null }), 1.4);
+  assert.equal(SC.practiceMult({ schoolType: 'elite', regular: false, luck: null }), 0.3);
+  assert.throws(() => pm('public', 'coach'), /立場/);
 });
 
 test('練習の倍率：参照モードでは強豪のベンチ外が0.5倍（D-009）', () => {
@@ -422,7 +449,8 @@ test('年の始め：練習の倍率（schoolMult）はレギュラー判定の�
     const type = ['public', 'elite', 'rising', 'poor'][i % 4];
     const res = SC.yearStart(yearInput({ schoolType: type, overall: 30 + (i % 30) }), rng);
     rng = res.rng;
-    assert.equal(res.schoolMult, SC.practiceMult({ schoolType: type, regular: res.regular, luck: res.luck }));
+    assert.equal(res.schoolMult, SC.practiceMult({ schoolType: type, role: res.role, luck: res.luck }));
+    assert.equal(res.regular, res.role === 'regular');
     if (type === 'rising' || type === 'poor') assert.equal(res.regular, true);
   }
 });

@@ -42,16 +42,16 @@
     return p ? p.label : String(pos);
   };
 
-  ui.tierLabel = function (tier) {
-    if (tier === null || tier === undefined || tier < 0) return '出場なし';
-    var t = cfg().tournament.tiers[tier];
-    return t ? t.label : String(tier);
+  // 大会の段の名前（M7、D-063）。段の名前は段階ごとに変わる（小学・中学は地区大会、大学・社会人はリーグ戦の順位）ので、
+  // 画面では必ず段階を渡す（省くと高校の名前）。段がない（null・負）なら「出場なし」
+  ui.tierLabel = function (tier, stage) {
+    return Dopa.view.tierLabel(tier, stage);
   };
 
   // 大会成績の文字。「地方大会優勝（全国出場）」のような長い名前は、狭い幅でも括弧の前でだけ折れるよう、
-  // 括弧の前とうしろを1行の塊（data-nowrap）に分けて入れる。cls は外側の span の class
-  ui.tierText = function (tier, cls) {
-    var label = ui.tierLabel(tier);
+  // 括弧の前とうしろを1行の塊（data-nowrap）に分けて入れる。cls は外側の span の class、stage は段階（M7）
+  ui.tierText = function (tier, cls, stage) {
+    var label = ui.tierLabel(tier, stage);
     var cut = label.indexOf('（');
     var parts = cut > 0 ? [label.slice(0, cut), label.slice(cut)] : [label];
     return el(
@@ -68,7 +68,27 @@
     return m ? m.label : String(mode);
   };
 
-  // 見出し。back を渡すと左に戻るボタンを置く
+  // 選手の名前の要素（M10、T-1002。docs/api.md 13節「名前の折れ」）。[data-name] を付けて1行で出す（折り返さない）。
+  // mode：'clip'（既定。小さな枠。入らない分は「…」で省き、全文は title と読み上げで分かる）、
+  // 'fit'（大きな見出し。入れ物の幅に合わせて字を小さくし、全部を見せる。--name-len は文字数で、半角は半分に数える）、
+  // 'inline'（文の中の名前。名前の途中で折れない）
+  ui.nameEl = function (tag, cls, name, mode) {
+    mode = mode || 'clip';
+    var node = el(tag, { class: cls, 'data-name': mode, title: mode === 'clip' ? name : null, text: name });
+    if (mode === 'fit') {
+      var n = 0;
+      Array.from(name).forEach(function (ch) { n += ch.charCodeAt(0) < 0x2000 || (ch >= '\uff61' && ch <= '\uff9f') ? 0.5 : 1; });
+      node.style.setProperty('--name-len', String(Math.max(n, 1)));
+    }
+    return node;
+  };
+
+  // 段階を終えたときの見出しの副題：名前と総合
+  ui.nameSub = function (player) {
+    return [ui.nameEl('span', null, player.name, 'inline'), '　総合 ' + Dopa.view.statValue(Dopa.view.overall(player.stats))];
+  };
+
+  // 見出し。back を渡すと左に戻るボタンを置く。title・sub は文字列か、要素と文字列の配列（名前の要素を入れるとき）
   ui.head = function (title, sub, opts) {
     var children = [];
     if (opts && opts.back) {
@@ -76,8 +96,8 @@
     }
     children.push(
       el('div', { class: 'head__text' }, [
-        el('h2', { class: 'head__title', text: title }),
-        sub ? el('p', { class: 'head__sub', text: sub }) : null,
+        el('h2', { class: 'head__title' }, [].concat(title)),
+        sub ? el('p', { class: 'head__sub' }, [].concat(sub)) : null,
       ]),
     );
     return el('header', { class: 'head' }, children);
@@ -135,15 +155,28 @@
     return el('ul', { class: 'stats' + (opts.compact ? ' stats--compact' : '') }, items);
   };
 
-  // 特殊能力の札。ids は識別子か AbilityEntry の配列
+  // 特殊能力の札。ids は識別子か AbilityEntry の配列。
+  // M9 の U5（T-919）：札があれば、一覧の箱全体が押せる所（[data-abilities]）になり、押すと効果の説明を出す（tip.js）。
+  // opts.inButton：カード（ボタン）の中に置く。ボタンの中にボタンを入れないよう role と tabindex を付けない
+  // （押すとカードの代わりに説明を出すのは同じ）。opts.className・opts.fresh（{ id: true } 新しく得た札に chip--new）
   ui.abilityChips = function (list, opts) {
+    opts = opts || {};
+    var ids = [];
     var items = (list || []).map(function (a) {
       var id = typeof a === 'string' ? a : a.id;
       var kind = Dopa.view.abilityKind(id) || 'talent';
-      return el('li', { class: 'chip chip--' + kind, text: Dopa.view.abilityLabel(id) });
+      ids.push(id);
+      return el('li', { class: 'chip chip--' + kind + (opts.fresh && opts.fresh[id] ? ' chip--new' : ''), 'data-ability': id, text: Dopa.view.abilityLabel(id) });
     });
-    if (items.length === 0 && opts && opts.emptyText) items.push(el('li', { class: 'chip chip--none', text: opts.emptyText }));
-    return el('ul', { class: 'chips' }, items);
+    if (items.length === 0 && opts.emptyText) items.push(el('li', { class: 'chip chip--none', text: opts.emptyText }));
+    var tappable = ids.length > 0;
+    return el('ul', {
+      class: 'chips' + (opts.className ? ' ' + opts.className : '') + (tappable ? ' chips--tap' : ''),
+      'data-abilities': tappable ? ids.join(' ') : null,
+      role: tappable && !opts.inButton ? 'button' : null,
+      tabindex: tappable && !opts.inButton ? '0' : null,
+      'aria-label': tappable ? '特殊能力の効果を見る（' + ids.map(function (id) { return Dopa.view.abilityLabel(id); }).join('、') + '）' : null,
+    }, items);
   };
 
   // ★の表示。0 は「毎年抽選」
@@ -155,16 +188,32 @@
     return el('span', { class: 'stars', 'aria-label': '星' + n + 'つ', text: s });
   };
 
-  // 上の帯：学年・所属・レギュラーかどうか
+  // 立場（M9、D-074）：'regular' | 'bench' | 'out'。古い state で role がなければ regular から決める（見せ方だけ）
+  ui.roleOf = function (career) {
+    if (!career) return null;
+    if (typeof career.role === 'string') return career.role;
+    return career.regular ? 'regular' : 'out';
+  };
+
+  // 立場の札（上の帯・年の初めの発表など）。文字は Dopa.view.roleLabel、[data-role] に識別子。
+  // cls は札の class の頭（'badge' など）。レギュラーは cls--on、ベンチ入りは cls--bench
+  ui.roleBadge = function (role, cls) {
+    cls = cls || 'badge';
+    var mod = role === 'regular' ? ' ' + cls + '--on' : role === 'bench' ? ' ' + cls + '--bench' : ' ' + cls + '--out';
+    return el('span', { class: cls + mod, 'data-role': role, 'data-nowrap': true, text: Dopa.view.roleLabel(role) });
+  };
+
+  // 上の帯：学年・所属・立場（M9：レギュラー・ベンチ入り・ベンチ外）
   ui.statusBar = function (state) {
     var career = state.career;
     if (!career) return el('div', { class: 'status' });
-    var grade = Dopa.view.gradeLabel(career.stage, career.year);
+    // M9 の U11：上の帯の学年は短い形（社会人は「社1」）。長い形は読み上げに
+    var grade = Dopa.view.gradeShortLabel(career.stage, career.year);
     var badges = [];
-    badges.push(el('span', { class: 'badge' + (career.regular ? ' badge--on' : ''), text: career.regular ? 'レギュラー' : '控え' }));
+    badges.push(ui.roleBadge(ui.roleOf(career), 'badge'));
     if (career.zoneYears > 0) badges.push(el('span', { class: 'badge badge--zone', text: 'ドパゾーン' }));
     return el('div', { class: 'status' }, [
-      el('div', { class: 'status__grade', text: grade }),
+      el('div', { class: 'status__grade', 'aria-label': Dopa.view.gradeLabel(career.stage, career.year), text: grade }),
       el('div', { class: 'status__school' }, [
         el('span', { class: 'status__name', text: career.school.name }),
         el('span', { class: 'status__label', text: career.school.label }),
@@ -202,13 +251,20 @@
         return '今年は' + poorLuckLabel(ev.luck);
       case 'regularCheck':
         if (ev.guaranteed) return 'レギュラー確定';
-        return ev.success ? 'レギュラー獲得！' : 'レギュラーならず';
+        if (ev.success || ev.role === 'regular') return 'レギュラー獲得！';
+        return ev.role === 'bench' ? 'ベンチ入り' : 'ベンチ外';
       case 'tournamentSkipped':
-        return ev.reason === 'notYet' ? '新設のため、公式戦にはまだ出られない' : 'レギュラーではないので大会には出られない';
+        // M9：notRegular は「ベンチ外で出られない」の意味（id は変えない。D-078）
+        return ev.reason === 'notYet' ? '新設のため、公式戦にはまだ出られない' : 'ベンチ外なので大会には出られない';
+      case 'releaseCheck':
+        // M9（D-076）：社会人の年の終わりの戦力外の判定。残ったら「契約更新」
+        return ev.released
+          ? '戦力外通告（総合 ' + Dopa.view.statValue(ev.overall) + '・基準 ' + ev.threshold + '）'
+          : '契約更新（総合 ' + Dopa.view.statValue(ev.overall) + '・基準 ' + ev.threshold + '）';
       case 'growthTypeRevealed':
         return '成長型が判明：' + (cfg().growthTypes[ev.growthType] || {}).label;
       case 'stageEnded':
-        return ui.stageLabel(ev.stage) + 'の最高成績：' + ui.tierLabel(ev.bestTier);
+        return ui.stageLabel(ev.stage) + 'の最高成績：' + ui.tierLabel(ev.bestTier, ev.stage);
       case 'routeDecided':
         return '進路：' + ui.stageLabel(ev.next) + 'へ';
       case 'stageStarted':
@@ -265,7 +321,7 @@
     var span = el('span', { class: 'ball' + (extraClass ? ' ' + extraClass : ''), 'aria-hidden': label ? null : 'true' });
     span.innerHTML =
       '<svg viewBox="0 0 100 100"' + (label ? ' role="img" aria-label="' + label + '"' : '') + '>' +
-      '<circle cx="50" cy="50" r="46" fill="#fbfbf7" stroke="#d9d6cc" stroke-width="3"/>' +
+      '<circle cx="50" cy="50" r="46" fill="#fbfbf7" stroke="#c2bdae" stroke-width="3"/>' +
       '<path d="M22 16 C38 34 38 66 22 84" fill="none" stroke="#e0464b" stroke-width="4" stroke-dasharray="6 5"/>' +
       '<path d="M78 16 C62 34 62 66 78 84" fill="none" stroke="#e0464b" stroke-width="4" stroke-dasharray="6 5"/>' +
       '</svg>';
@@ -303,7 +359,7 @@
     rows.push(
       el('div', { class: 'sum__row' }, [
         el('span', { class: 'sum__key' }, [ui.icon('trophy'), el('span', { text: '大会の最高成績' })]),
-        ui.tierText(ended.bestTier, 'sum__val' + (ended.bestTier > 0 ? ' sum__val--gold' : '')),
+        ui.tierText(ended.bestTier, 'sum__val' + (ended.bestTier > 0 ? ' sum__val--gold' : ''), ended.stage),
       ]),
     );
     var reveal = ui.findEvent(events, 'growthTypeRevealed');
@@ -341,7 +397,7 @@
       }, [
         m.who ? ui.face(m.who) : el('span', { class: 'sum__badge', 'data-nowrap': true, text: m.tag }),
         m.who
-          ? el('span', { class: 'sum__text' }, [el('b', { class: 'sum__who', text: m.who }), m.text])
+          ? el('span', { class: 'sum__text' }, [ui.nameEl('b', 'sum__who', m.who, 'inline'), m.text])
           : el('span', { class: 'sum__text', text: m.text }),
       ]);
     });

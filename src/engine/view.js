@@ -2,7 +2,13 @@
 //
 // docs/api.md 10節。規則は持たず、数値の見せ方だけを決める。
 // - 能力・総合は切り捨てて見せ、ランクも切り捨てた値で決める（D-022。79.9 は A）
-// - 名前（学年・特殊能力・ルート・指名順位）は config から読む
+// - 名前（学年・特殊能力・ルート・指名順位・役の格・大会の段）は config から読む
+// - M7（D-061〜D-065）：versionLabel・outcomeLabel・reelLine・tierLabel・tournamentFormat
+// - M8（D-068・D-071）：teammateMatchLabel・bonusText
+// - M9（D-074・D-076・D-078）：roleLabel・endingLabel
+// - M9 の追加（T-918、D-081。企画書 テストプレイの反映 U4・U5・U7・U8・U10・U11）：growthBreakdown・gainNote・
+//   abilityDescription・gradeShortLabel・stageWords・schoolTypeLabel・roleWarning、reelLine の role と球速の「最速更新」
+// - M10（T-1001、D-095）：reelLine の stage（段階ごとの物差し。config.slot.reelStats.byStage）
 (function (Dopa) {
   'use strict';
 
@@ -44,6 +50,36 @@
     return g.prefix + year + g.suffix;
   }
 
+  // 短い学年の呼び名（M9 の追加、T-918。U11）：gradeLabels[stage].short があれば short.prefix + 学年 + short.suffix
+  // （社会人は '社1'〜）、なければ gradeLabel と同じ
+  function gradeShortLabel(stage, year, config) {
+    const C = cfg(config);
+    const g = C.timeline.gradeLabels[stage];
+    if (!g) throw new Error('知らない段階です: ' + stage);
+    if (!g.short) return gradeLabel(stage, year, C);
+    return g.short.prefix + year + g.short.suffix;
+  }
+
+  // 段階ごとのことば（M9 の追加、T-918。U11）：{ join, choose, place }（config.timeline.stageWords の写し）
+  function stageWords(stage, config) {
+    const W = cfg(config).timeline.stageWords;
+    const w = Object.prototype.hasOwnProperty.call(W, stage) ? W[stage] : null;
+    if (!w) throw new Error('知らない段階です: ' + stage);
+    return { join: w.join, choose: w.choose, place: w.place };
+  }
+
+  // 学校の種類の段階ごとの呼び名（M9 の追加、T-918。U11）。School の label と同じ値（core.school.schoolLabel）
+  function schoolTypeLabel(type, stage, config) {
+    return core.school.schoolLabel(type, stage, cfg(config));
+  }
+
+  // 進学先を選ぶときに確認を出すか（M9 の追加、T-918。U8）：レギュラーもベンチ入りも schools.roleWarnBelow 未満なら true
+  function roleWarning(roleChances, config) {
+    const w = cfg(config).schools.roleWarnBelow;
+    const rc = roleChances || {};
+    return rc.regular < w && rc.bench < w;
+  }
+
   // 特殊能力の名前（'talent:power' → '長打の才'）。知らない識別子はそのまま返す
   function abilityLabel(id, config) {
     const C = cfg(config);
@@ -58,6 +94,229 @@
   // 'talent' | 'rare' | 'minus'（知らない識別子は null）
   function abilityKind(id, config) {
     return core.abilities.kindOf(id, cfg(config));
+  }
+
+  // 'ver 0.1'（config.meta.versionPrefix + version。M7、D-061）
+  function versionLabel(config) {
+    const m = cfg(config).meta;
+    return m.versionPrefix + m.version;
+  }
+
+  // 役の格の名前（config.slot.outcomes の label。M7、D-062）。知らない id はそのまま文字にする
+  function outcomeLabel(id, config) {
+    const o = cfg(config).slot.outcomes.find((x) => x.id === id);
+    return o ? o.label : String(id);
+  }
+
+  // リールの「今年の成績」（M7、D-062・D-065。docs/api.md 10節）。reelLine(reel, position, role?, config?)。
+  // reel は spin イベントのリール（stat・outcome・gain・before・after を読む）、position は state.player.position。
+  // 戻り値 { stat, outcome, grade, metric, value, mark, text }。成績は config.slot.reelStats の表を
+  // 役の並びの番号で引く（能力の値やランクとは関係しない）。肩力は捕手なら byPosition.catcher.arm。
+  // 球速だけは value が伸びたあとの km/h。metric は km/h の表示が上がったとき（velocityKmh(after) > velocityKmh(before)）
+  // だけ metric（最速更新）、そうでなければ metricNoGain（最速）（M9 の追加、U10。before がなければ M7 のとおり gain > 0）。
+  // M9 の追加（T-918、U7）：role（spin イベントの role）が 'out'（ベンチ外）なら、どの能力も metric は
+  // reelStats.practiceMetric（練習）、value は役の格の名前（試合の成績は出さない）。
+  // 3番目の引数が object なら config として読む（M7 の呼び方 reelLine(reel, position, config)）
+  // M10（T-1001、D-095）：reelLine(reel, position, role?, stage?, config?)。stage（spin イベントの stage）があれば、
+  // 数を数える指標の成績を reelStats.byStage[stage][stat] から引く。表の引き方は 守備位置の表 → 段階の表 → byStat。
+  // stage を省く・null・知らない段階なら byStat（高校の物差し）。3番目か4番目の引数が object なら config として読む
+  function reelLine(reel, position, role, stage, config) {
+    if (role !== null && typeof role === 'object') {
+      config = role;
+      role = null;
+      stage = null;
+    } else if (stage !== null && typeof stage === 'object') {
+      config = stage;
+      stage = null;
+    }
+    const C = cfg(config);
+    const outcomes = C.slot.outcomes;
+    const index = outcomes.findIndex((x) => x.id === reel.outcome);
+    if (index < 0) throw new Error('知らない役です: ' + reel.outcome);
+    const o = outcomes[index];
+    const R = C.slot.reelStats;
+    const has = (obj, key) => typeof key === 'string' && Object.prototype.hasOwnProperty.call(obj, key);
+    const byPos = (has(R.byPosition, position) && R.byPosition[position]) || null;
+    const posRow = (byPos && has(byPos, reel.stat) && byPos[reel.stat]) || null;
+    const row = posRow || (has(R.byStat, reel.stat) ? R.byStat[reel.stat] : null);
+    if (!row) throw new Error('成績の表がない能力です: ' + reel.stat);
+    const byStage = (!posRow && R.byStage && has(R.byStage, stage) && R.byStage[stage]) || null;
+    const stageValues = (byStage && has(byStage, reel.stat) && byStage[reel.stat]) || null;
+    let metric;
+    let value;
+    if (role === 'out') {
+      metric = R.practiceMetric;
+      value = o.label;
+    } else if (stageValues) {
+      metric = row.metric;
+      value = stageValues[index];
+    } else if (row.values === null) {
+      // 球速（伸びたあとの km/h）
+      const up = typeof reel.before === 'number' ? velocityKmh(reel.after, C) > velocityKmh(reel.before, C) : reel.gain > 0;
+      metric = up ? row.metric : row.metricNoGain;
+      value = velocityKmh(reel.after, C) + 'km/h';
+    } else {
+      metric = row.metric;
+      value = row.values[index];
+    }
+    const mark = o.mark;
+    return { stat: reel.stat, outcome: o.id, grade: o.label, metric, value, mark, text: metric + ' ' + value + mark };
+  }
+
+  // 大会の段の名前（M7、D-063）。config.tournament.tierLabels[stage][tier]。
+  // stage がないか知らなければ tournament.tiers[tier].label（高校の名前）。tier が null・undefined・負なら noTierLabel
+  function tierLabel(tier, stage, config) {
+    const T = cfg(config).tournament;
+    if (tier === null || tier === undefined || tier < 0) return T.noTierLabel;
+    const labels = stage !== undefined && stage !== null && Object.prototype.hasOwnProperty.call(T.tierLabels, stage)
+      ? T.tierLabels[stage]
+      : null;
+    if (labels) return labels[tier];
+    return T.tiers[tier].label;
+  }
+
+  // 'cup' か 'league'（config.tournament.names[stage].format。知らない段階は 'cup'。M7）
+  function tournamentFormat(stage, config) {
+    const N = cfg(config).tournament.names;
+    const n = Object.prototype.hasOwnProperty.call(N, stage) ? N[stage] : null;
+    return n ? n.format : 'cup';
+  }
+
+  // チームメイトの相性と倍率の文字（M8、D-068）：config.teammates.positionMatch[type].label + ' ×' + mult。
+  // 倍率は数の文字にそのまま（1.5 → '1.5'、0.75 → '0.75'。末尾の0は付かない）。知らない type はそのまま文字にする
+  function teammateMatchLabel(type, config) {
+    const P = cfg(config).teammates.positionMatch;
+    const row = Object.prototype.hasOwnProperty.call(P, type) ? P[type] : null;
+    if (!row) return String(type);
+    return row.label + ' ×' + String(row.mult);
+  }
+
+  // 成長ボーナスの百分率の文字（M8、D-071）：'+' + 百分率を小数2桁で四捨五入し、末尾の0と小数点を省いた数 + '%'。
+  // 0.045 → '+4.5%'、0.0075 → '+0.75%'、0.09 → '+9%'、0.13499999999999998 → '+13.5%'、0 → '+0%'
+  function bonusText(x) {
+    const v = Math.round(x * 10000) / 100;
+    return '+' + String(v === 0 ? 0 : v) + '%';
+  }
+
+  // {name} と {name%} を vars の値で埋める（M9 の追加、T-918）。数は小数2桁まで（末尾の0は付けない）、
+  // {name%} は百分率（0.05 → '5%'）。負の数は '−'（全角のマイナス）で書く。vars にない名前はそのまま残す
+  function numText(v) {
+    const r = Math.round(v * 100) / 100;
+    const t = String(r === 0 ? 0 : Math.abs(r));
+    return r < 0 ? '\u2212' + t : t;
+  }
+
+  function fillText(template, vars) {
+    return String(template).replace(/\{([A-Za-z0-9_]+)(%?)\}/g, (m, name, pct) => {
+      if (!Object.prototype.hasOwnProperty.call(vars, name)) return m;
+      const v = vars[name];
+      if (typeof v !== 'number') return String(v);
+      return pct ? numText(v * 100) + '%' : numText(v);
+    });
+  }
+
+  // 倍率の文字（M9 の追加、T-918）：'×' + 小数2桁まで（末尾の0は付けない）。1.0999999 → '×1.1'
+  function multText(mult, C) {
+    return C.slot.breakdownLabels.multPrefix + numText(mult);
+  }
+
+  // 伸びの倍率の内訳（docs/api.md 10節 growthBreakdown。M9 の追加、T-918。U4）。
+  // 戻り値 { mult, rows: [{ id, label, mult, text, note, hidden }] }。行は school（学校と立場）・growthType（成長型）・
+  // mode（モード）・teammates（チームメイト）、ゾーン中なら zone（倍率ではない。mult: null）。
+  // mult が数の行の積は spinEvent.mult と同じ（multParts の4つ）。multInfo のない古いイベントは multParts から作れる行だけ
+  // M9 の追加（T-921、D-084 (1)）：各行に hidden。成長型の行は multInfo.growthTypeRevealed === false（成長型がまだ
+  //   分かっていない年）のとき true、ほかの行と、multInfo や growthTypeRevealed のない古いイベントは false。
+  //   hidden の行も mult・text・note は内部の値のまま（数を伏せて「？」にするのは画面）
+  function growthBreakdown(spinEvent, config) {
+    const C = cfg(config);
+    const L = C.slot.breakdownLabels;
+    const e = spinEvent || {};
+    const parts = e.multParts || {};
+    const info = e.multInfo || null;
+    const growthTypeHidden = !!info && info.growthTypeRevealed === false;
+    const rows = [];
+    const row = (id, label, mult, note, hidden) => {
+      rows.push({ id, label, mult, text: typeof mult === 'number' ? multText(mult, C) : null, note: note || null, hidden: !!hidden });
+    };
+
+    let schoolLabelText = L.school;
+    if (info && info.schoolType && e.stage) {
+      const head = core.school.schoolLabel(info.schoolType, e.stage, C);
+      let tail = null;
+      if (info.poorLuck) {
+        const l = C.schools.poorLuck.find((x) => x.id === info.poorLuck);
+        tail = l ? l.label : String(info.poorLuck);
+      } else if (info.role) {
+        tail = roleLabel(info.role, C);
+      }
+      schoolLabelText = tail ? head + L.separator + tail : head;
+    }
+    row('school', schoolLabelText, parts.school);
+
+    const plateauNote = info && info.plateau ? fillText(L.plateauNote, { delta: info.plateau }) : null;
+    row('growthType', L.growthType, parts.growthType, plateauNote, growthTypeHidden);
+
+    const modeId = info ? info.mode : null;
+    const modeLabel = modeId && C.modes[modeId] ? fillText(L.mode, { mode: C.modes[modeId].label }) : L.modeUnknown;
+    row('mode', modeLabel, parts.mode);
+
+    const tLabel = info && typeof info.teammateBonus === 'number' ? fillText(L.teammates, { bonus: bonusText(info.teammateBonus) }) : L.teammatesUnknown;
+    row('teammates', tLabel, parts.teammates);
+
+    const zone = info ? info.zone : e.zone;
+    if (zone) rows.push({ id: 'zone', label: L.zone, mult: null, text: fillText(L.zoneText, { mult: C.zone.tripleOrBetterMult }), note: null, hidden: false });
+
+    return { mult: e.mult, rows: rows.filter((r) => r.id === 'zone' || typeof r.mult === 'number') };
+  }
+
+  // 「半減」「上限」の札の意味（M9 の追加、T-918。U4）。kind：'halved' | 'capped'。知らない kind は空文字
+  function gainNote(kind, mode, config) {
+    const C = cfg(config);
+    const N = C.slot.gainNotes;
+    if (kind === 'halved') return fillText(N.halved, { threshold: C.slot.highStatThreshold });
+    if (kind === 'capped') {
+      const m = C.modes[mode];
+      if (!m) throw new Error('知らないモードです: ' + mode);
+      return fillText(N.capped, { cap: m.statCap });
+    }
+    return '';
+  }
+
+  // 特殊能力の効果の説明（M9 の追加、T-918。U5）。config の description の {…} に、その能力の行の値を差し込む。
+  // 〇〇の才は {stat}（能力の名前）と {mult}（doubleOrBetterMult）。{threshold} は slot.highStatThreshold。知らない id は空文字
+  function abilityDescription(id, config) {
+    const C = cfg(config);
+    const A = core.abilities;
+    const kind = A.kindOf(id, C);
+    const common = { threshold: C.slot.highStatThreshold };
+    if (kind === 'talent') {
+      const T = C.abilities.talent;
+      const stat = A.talentStat(id);
+      return fillText(T.description, Object.assign(common, { stat: C.player.statLabels[stat], mult: T.doubleOrBetterMult }));
+    }
+    if (kind === 'rare' || kind === 'minus') {
+      const row = C.abilities[kind][id];
+      return fillText(row.description, Object.assign(common, row));
+    }
+    return '';
+  }
+
+  // 立場の名前（M9、D-074）：config.schools.roles[role].label。知らない値はそのまま文字にする
+  function roleLabel(role, config) {
+    const R = cfg(config).schools.roles;
+    const row = typeof role === 'string' && Object.prototype.hasOwnProperty.call(R, role) ? R[role] : null;
+    return row ? row.label : String(role);
+  }
+
+  // 終わり方の文（M9、D-076・D-078）：config.draft.endingLabels[ending.reason]。
+  // reason がない古い形は type から（joined → endingLabels.joined、retired → endingLabels.retired）。
+  // 知らない reason・type はそのまま文字にする
+  function endingLabel(ending, config) {
+    const L = cfg(config).draft.endingLabels;
+    const e = ending || {};
+    const key = typeof e.reason === 'string' ? e.reason : e.type;
+    if (typeof key === 'string' && Object.prototype.hasOwnProperty.call(L, key)) return L[key];
+    return String(key);
   }
 
   // '高卒'、'大卒'、'高卒社会人'、'大卒社会人'。drafted が false なら '引退'
@@ -102,8 +361,24 @@
     overallRank,
     velocityKmh,
     gradeLabel,
+    gradeShortLabel,
+    stageWords,
+    schoolTypeLabel,
+    roleWarning,
     abilityLabel,
     abilityKind,
+    versionLabel,
+    outcomeLabel,
+    reelLine,
+    tierLabel,
+    tournamentFormat,
+    teammateMatchLabel,
+    bonusText,
+    roleLabel,
+    endingLabel,
+    growthBreakdown,
+    gainNote,
+    abilityDescription,
     routeLabel,
     draftRankLabel,
     sortPlayers,

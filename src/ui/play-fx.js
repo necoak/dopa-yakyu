@@ -2,11 +2,11 @@
 //
 // 見た目だけの演出で、規則は持たない。結果（役・伸び）はエンジンのイベントで決まっていて、画面はすでに描き終えている。
 // ここでは描いたリールの上に回る絵柄を重ね、左上から順に外していく。止める時刻は描いたリールの役（[data-outcome]）と
-// 役の並び（config.slot.outcomes の順と、本塁打以上の先頭 homeRunOrBetterFrom）から決める。上位の役ほど止まる前に溜める。
+// 役の並び（config.slot.outcomes の順と、超特大以上の先頭 homeRunOrBetterFrom）から決める。上位の役ほど止まる前に溜める。
 //
 // 時刻の数値は見た目の値なので、ここの FX_TIMING にまとめる（normal と、動きを減らす設定の reduce）。
 // - リール i が止まる時刻：stop[0] = firstStop + 溜め(0)、stop[i] = stop[i-1] + step + 溜め(i)
-// - 溜め(i)：役が本塁打以上の先頭より HOLD_FROM_BELOW 個手前（三塁打）から上を段階 1, 2, 3…にして hold[段階] ミリ秒
+// - 溜め(i)：役が超特大以上の先頭より HOLD_FROM_BELOW 個手前（特大）から上を段階 1, 2, 3…にして hold[段階] ミリ秒
 // - 溜めている間（stop[i] - 溜め(i) から stop[i] まで）はそのリールが光って回りが遅くなり、台の残りが少し暗くなる
 // - 全部止まってから land ミリ秒（止まる瞬間の動き）で終わる
 //
@@ -27,14 +27,14 @@
 //
 // T-402 で足したもの（光・振動・音は src/ui/fx.js の ui.fx と ui.sound）：
 // - 止まった瞬間の効果：同じフレームで止まったリールのうち一番上の役で決める（ui.playFx.landingEffect）。
-//   本塁打以上なら画面全体の光・振動・音（ui.fx.celebrate。満塁弾はより強い）、三塁打は高い音、ほかは止まる音
+//   超特大以上なら画面全体の光・振動・音（ui.fx.celebrate。ドパ級はより強い）、特大は高い音、ほかは止まる音
 // - 回っている間は回る音（溜めている間は高さが上がる音）。スピンがドパゾーン中（spin.zone）なら音を変える
 // - ドパゾーン：.play[data-zone-status]（play.js。その step の zone イベントの enter | continue | end）。
 //   回っている間は .play[data-zone-fx="on" | "off"] で、背景と台をスピンした年のゾーンの見た目にする（突入の年は止まるまで
 //   ゾーンにしない、終わる年は止まるまでゾーンのまま）。止まりきったら外し、背景は新しい年の見た目へ移る（CSS の transition）。
 //   続けて台の上に .zone-banner[data-zone-banner=状態]（突入・継続 N年目・終了）を短く出し、ゾーンの音を鳴らす
 // - 効果はフレームの処理のあとに回し（setTimeout 0）、画面がもう外れていたら（離れたとき）何もしない。早送りでは出す
-// - 見本：info.freeze が 'flash' なら一番上の本塁打以上が止まった直後で止め、光を止めたまま出す。'zone' なら止まりきった
+// - 見本：info.freeze が 'flash' なら一番上の超特大以上が止まった直後で止め、光を止めたまま出す。'zone' なら止まりきった
 //   時刻でゾーンの帯を止めたまま出す。ほかの見本と自己テストでは、光・振動・音を出さない
 (function () {
   'use strict';
@@ -50,7 +50,7 @@
     reduce: { firstStop: 60, step: 40, hold: [0, 50, 100, 150], land: 0 },
   };
   ui.playFx.TIMING = FX_TIMING;
-  // 溜めを始める役：本塁打以上の先頭（config.slot.homeRunOrBetterFrom）からこの数だけ手前の役（三塁打）
+  // 溜めを始める役：超特大以上の先頭（config.slot.homeRunOrBetterFrom）からこの数だけ手前の役（特大）
   var HOLD_FROM_BELOW = 1;
   // 回る絵柄の帯をずらす間隔（秒。リールごとに帯の位置をずらし、そろって見えないようにする）
   var ROLL_OFFSET_S = 0.07;
@@ -63,7 +63,7 @@
   var FLASH_SHOT_MS = 90;
   var ZONE_BANNER_MS = { normal: { enter: 1700, continue: 1200, end: 1200 }, reduce: { enter: 1000, continue: 800, end: 800 } };
   ui.playFx.ZONE_BANNER_MS = ZONE_BANNER_MS;
-  // 本塁打以上の先頭から上へ、光の名前（ui.fx.BIG）。これより上の役は最後の名前
+  // 超特大以上の先頭から上へ、光の名前（ui.fx.BIG）。これより上の役は最後の名前
   var BIG_FLASH = ['homeRun', 'grandSlam'];
   var ZONE_SOUND = { enter: 'zoneEnter', continue: 'zoneContinue', end: 'zoneEnd' };
 
@@ -92,8 +92,8 @@
     return outcomeIds().indexOf(id);
   }
 
-  // 止まった役の効果（見せ方の区別。役の並び順と本塁打以上の先頭だけで決める）。
-  // { flash: 光の名前（本塁打以上だけ）| null, sound: 音の名前 }
+  // 止まった役の効果（見せ方の区別。役の並び順と超特大以上の先頭だけで決める）。
+  // { flash: 光の名前（超特大以上だけ）| null, sound: 音の名前 }
   ui.playFx.landingEffect = function (id) {
     var i = outcomeRank(id);
     var from = outcomeRank(Dopa.config.slot.homeRunOrBetterFrom);
@@ -156,7 +156,7 @@
     }
     if (name === 'landed' || name === 'zone') return tl.end;
     if (name === 'flash') {
-      // 一番上の本塁打以上（同じ役なら左上）が止まった直後
+      // 一番上の超特大以上（同じ役なら左上）が止まった直後
       var top = null;
       r.forEach(function (x) {
         if (ui.playFx.landingEffect(x.outcome).flash && (!top || outcomeRank(x.outcome) > outcomeRank(top.outcome))) top = x;
@@ -189,8 +189,14 @@
     var before = {};
     Object.keys(stats).forEach(function (k) { before[k] = stats[k]; });
     info.spin.reels.forEach(function (x) { if (typeof x.before === 'number') before[x.stat] = x.before; });
-    return { value: value, rank: rank, before: Dopa.view.overall(before), saved: null };
+    // M9 の U9：スカウトの注目度と大学進学の目安の行も、回っている間は伸びる前の能力で描いた行にする
+    var scout = root.querySelector('.phud__scout');
+    var scoutBefore = scout && ui.playHud ? ui.playHud.scoutRow(ui.playHud.beforeState(info.state, info.spin)) : null;
+    return { value: value, rank: rank, before: Dopa.view.overall(before), saved: null, scout: scout, scoutBefore: scoutBefore };
   }
+
+  // 見本で止めた光（画面全体で1つだけ。前の描画の光が後片付けされずに残っても、新しい光を出すときに消す）
+  var heldFlash = null;
 
   // 描いたプレイ画面に演出を重ねる。終わったら（中断されたら）解決する Promise を返す
   function run(root, info) {
@@ -243,8 +249,12 @@
       if (!live && !(eff.flash && info.freeze === 'flash')) return;
       later(function () {
         if (!live) {
+          // 中断（画面を離れる・描き直す・早送り）のあとに止まったリールの光は出さない（止めた光が残って2つにならないように）
+          if (signal && signal.aborted) return;
           if (held) held.remove();
+          if (heldFlash) heldFlash.remove();
           held = ui.fx.flash(eff.flash, { hold: true });
+          heldFlash = held;
         } else if (eff.flash) {
           ui.fx.celebrate(eff.flash, { zone: spinZone });
         } else {
@@ -279,6 +289,7 @@
 
     function dropHeld() {
       if (held) held.remove();
+      if (heldFlash === held) heldFlash = null;
       held = null;
     }
 
@@ -312,11 +323,13 @@
         overall.saved = { text: overall.value.textContent, rank: overall.rank, rankNow: ui.rankBadge(Dopa.view.rank(overall.before)) };
         overall.value.textContent = String(Dopa.view.statValue(overall.before));
         overall.rank.replaceWith(overall.saved.rankNow);
+        if (overall.scout && overall.scoutBefore && overall.scout.parentNode) overall.scout.replaceWith(overall.scoutBefore);
       } else if (!spinning && overall.saved) {
         var s = overall.saved;
         overall.saved = null;
         overall.value.textContent = s.text;
         if (s.rankNow.parentNode) s.rankNow.replaceWith(s.rank);
+        if (overall.scout && overall.scoutBefore && overall.scoutBefore.parentNode) overall.scoutBefore.replaceWith(overall.scout);
       }
     }
 
@@ -493,7 +506,7 @@
         if (row.querySelector('.pstat__value').textContent !== String(Dopa.view.statValue(r.before)) || row.querySelector('.rank').textContent !== Dopa.view.rank(r.before)) bad.push(stat + ' が伸びる前の値でない');
       });
     });
-    // 台の色：役の印（data-best・data-big）を外した見た目と同じ（本塁打以上の色を止まるまで出さない）
+    // 台の色：役の印（data-best・data-big）を外した見た目と同じ（超特大以上の色を止まるまで出さない）
     var m = section.querySelector('.play__machine');
     var got = look(m);
     var keep = ['data-best', 'data-big'].map(function (a) { return [a, section.getAttribute(a)]; });
@@ -600,7 +613,7 @@
           var plain = {};
           Object.keys(c).forEach(function (k) { if (k !== 'fxFreeze') plain[k] = c[k]; });
           ui.show('play', plain);
-          var board = root.querySelector('.play__board');
+          var board = root.querySelector('[data-primary]');
           if (!ui.playFx.running() || !root.querySelector('.reel__roll')) bad.push('描き直しても演出が始まらない');
           bad.push.apply(bad, hiddenProblems(root, ui.findEvent(c.events, 'spin')).map(function (x) { return '始まり：' + x; }));
           bad.push.apply(bad, overallProblems(root, c.state, ui.findEvent(c.events, 'spin')).map(function (x) { return '始まり：' + x; }));
@@ -638,20 +651,20 @@
   );
 })();
 
-// ---- 自己テスト（?screen=play&selftest）：光は本塁打以上だけ、ドパゾーンの目印（T-402）。上の項目のあとに走る ----
+// ---- 自己テスト（?screen=play&selftest）：光は超特大以上だけ、ドパゾーンの目印（T-402）。上の項目のあとに走る ----
 (function () {
   'use strict';
   var Dopa = globalThis.Dopa;
   var ui = Dopa.ui;
 
   ui.registerSelfTest(
-    '光は本塁打以上だけ・ドパゾーンの目印（T-402）',
+    '光は超特大以上だけ・ドパゾーンの目印（T-402）',
     function (ctx) {
       var bad = [];
       var slot = Dopa.config.slot;
       var ids = slot.outcomes.map(function (o) { return o.id; });
       var from = ids.indexOf(slot.homeRunOrBetterFrom);
-      // 役ごとの効果：光は本塁打以上だけで、上の役ほど強い（光の名前の並び）。光らない役は止まる音
+      // 役ごとの効果：光は超特大以上だけで、上の役ほど強い（光の名前の並び）。光らない役は止まる音
       var big = Object.keys(ui.fx.BIG);
       ids.forEach(function (id, i) {
         var e = ui.playFx.landingEffect(id);

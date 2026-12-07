@@ -40,7 +40,7 @@
     }, { action: 'delete' });
     root.appendChild(
       el('section', { class: 'screen roster', 'data-step': 'detail' }, [
-        ui.head(player.name, '選手名鑑', { back: function () { ui.show('roster', ui.context({ sortBy: ctx.sortBy })); } }),
+        ui.head(ui.nameEl('span', null, player.name, 'fit'), '選手名鑑', { back: function () { ui.show('roster', ui.context({ sortBy: ctx.sortBy })); } }),
         el('div', { class: 'body' }, [ui.scrollBox([ui.resultCard(player)], { allowScroll: true })]),
         ui.foot([del]),
       ]),
@@ -84,12 +84,12 @@
         el('span', { class: 'pcard__rank' }, [ui.rankBadge(ev.rank, 'rank--big'), el('span', { class: 'pcard__rank-label', 'data-nowrap': true, text: '評価' })]),
         el('span', { class: 'pcard__main' }, [
           el('span', { class: 'pcard__top' }, [
-            el('span', { class: 'pcard__name', text: p.name }),
+            ui.nameEl('span', 'pcard__name', p.name),
             ui.modeMark(p.mode, { always: true }),
             p.genius ? el('span', { class: 'mini-tag mini-tag--gold', 'data-nowrap': true, text: '天才型' }) : null,
           ]),
           el('span', { class: 'pcard__meta', text: ui.positionLabel(p.position) + '・総合 ' + Dopa.view.statValue(p.overall) + '・' + outcomeText(p) }),
-          ui.abilityChips(p.abilities),
+          ui.abilityChips(p.abilities, { inButton: true }),
         ]),
       ]);
       var del = el('button', {
@@ -160,6 +160,8 @@
       el('section', { class: 'screen roster', 'data-step': 'list' }, [
         ui.head('選手名鑑', null, { back: function () { ui.show('title'); } }),
         el('div', { class: 'roster__bar' }, [countText, el('span', { class: 'roster__hint', text: 'カードを押すと詳しく見られます' })]),
+        // M9 の U11：評価のランクの決め方（数値は書かない）
+        el('p', { class: 'roster__eval-note', 'data-eval-note': true, text: '評価＝総合＋伸びしろ（チームメイトにしたときの効き目）' }),
         ui.saveNote(),
         el('div', { class: 'seg', role: 'group', 'aria-label': '並べ替え' }, sortButtons),
         warnBox,
@@ -188,7 +190,13 @@
   // 上限（20人。D-058）を超えた名鑑。見本の選手を上限+1人ぶん作る
   ui.registerPreset('roster', 'full', function (params) {
     var seed = params.seed === null || params.seed === undefined ? 1 : params.seed;
-    ui.setPlayers(Dopa.fixtures.samplePlayers(seed, maxPlayers() + 1));
+    ui.setPlayers(ui.fixtures.samplePlayers(seed, maxPlayers() + 1));
+    return null;
+  });
+
+  // M10（T-1002）：名前が8文字の選手が並ぶ名鑑
+  ui.registerPreset('roster', 'long-name', function (params) {
+    ui.useLongNames('roster', params);
     return null;
   });
 
