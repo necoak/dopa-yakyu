@@ -86,7 +86,7 @@ const CHECK_U7 = true;
   };
   // 画面が段階ごとの物差し（reelLine の stage）を使うようになるのは T-1004（M10 の画面）。それまでは画面は高校の物差しのまま出す。
   // T-1004 のあと（T-1005 の検証）で true にして、全段階の画面の数が STAGE_VALUES のとおりかを確かめる
-  const UI_USES_STAGE = false;
+  const UI_USES_STAGE = true;
   // 表の行 [指標, 伸びなし … ドパ級]。段階（spin.stage）の物差しを使うのは、数を数える指標で画面が段階に対応しているときだけ
   const rowFor = (key, stage) => {
     const st = UI_USES_STAGE && STAGE_VALUES[stage] && STAGE_VALUES[stage][key];
@@ -94,7 +94,7 @@ const CHECK_U7 = true;
   };
   const LABELS = Dopa.config.player.statLabels;
   const visible = (n) => n.getClientRects().length > 0 && getComputedStyle(n).visibility !== 'hidden';
-  const stat = { games: 0, spins: 0, reels: 0, byGrade: [0, 0, 0, 0, 0, 0, 0], catcherArm: 0, otherArm: 0, veloUp: 0, veloSame: 0, tags: 0, noTag: 0, injured: 0, overflow: 0, wraps: 0 };
+  const stat = { games: 0, spins: 0, reels: 0, byGrade: [0, 0, 0, 0, 0, 0, 0], catcherArm: 0, otherArm: 0, veloUp: 0, veloSame: 0, tags: 0, noTag: 0, injured: 0, overflow: 0, wraps: 0, byStage: {}, kidsEyeMax: 0 };
 
   function checkSpinning(tag, section) {
     $$('.reel', section).forEach((n) => {
@@ -136,6 +136,8 @@ const CHECK_U7 = true;
         const key = r.stat === 'arm' && position === 'catcher' ? 'armCatcher' : r.stat;
         const row = rowFor(key, spin.stage);
         if (!row) return err(tag + ' 表にない能力 ' + r.stat);
+        // M10（T-1005）：段階ごとの物差しを使う（数を数える指標）リールを、段階ごとに数える
+        if (STAGE_VALUES.elementary[key]) { stat.byStage[spin.stage] = (stat.byStage[spin.stage] || 0) + 1; if (r.stat === 'eye' && i > 0 && spin.stage.indexOf('elementary') === 0) stat.kidsEyeMax = Math.max(stat.kidsEyeMax, parseInt(row[1 + i], 10)); }
         wantMetric = row[0];
         wantValue = row[1 + i] + MARK[i];
         if (r.stat === 'arm') { if (position === 'catcher') stat.catcherArm++; else stat.otherArm++; }
@@ -218,7 +220,7 @@ const CHECK_U7 = true;
         else if (screen === 'school') { const o = $$('[data-offer]', app()); if (o.length) o[g % o.length].click(); }
         if (screen === 'play') {
           position = st.player.position;
-          if (spinsHere < 12) {
+          if (spinsHere < 30) {
             if (await oneSpin('g' + g + 's' + spinsHere + '(' + position + ')', position)) { spinsHere++; clicks++; continue; }
           }
           if (ui.playFx && ui.playFx.running()) ui.playFx.skip();
@@ -235,6 +237,8 @@ const CHECK_U7 = true;
     }
     out.push('プレイ ' + stat.games + '回・スピン ' + stat.spins + '回・リール ' + stat.reels + '本（格ごと ' + GRADES.map((g, i) => g + ':' + stat.byGrade[i]).join(' ') + '）');
     out.push('捕手の肩力 ' + stat.catcherArm + '本・捕手以外の肩力 ' + stat.otherArm + '本、球速 最速更新 ' + stat.veloUp + '本・最速 ' + stat.veloSame + '本、ベンチ外の年の行（U7 の確認は ' + (CHECK_U7 ? 'あり' : 'T-919 のあとから') + '） ' + (stat.practice || 0) + '本、目立つ当たりのタグ ' + stat.tags + '回（なし ' + stat.noTag + '回）、ケガの年 ' + stat.injured + '回、折れ ' + stat.wraps + '・はみ出し ' + stat.overflow);
+    out.push('段階ごとの物差しで確かめたリール（数を数える指標。spin.stage 別）：' + Object.keys(stat.byStage).sort().map((k) => k + ':' + stat.byStage[k]).join(' ') + '、小学の四球の最大 ' + stat.kidsEyeMax + '個');
+    if (stat.kidsEyeMax > 20) err('小学の四球が20個を超える ' + stat.kidsEyeMax);
     if (stat.catcherArm < 3) err('捕手の肩力の確認が少ない（' + stat.catcherArm + '）');
     if (stat.otherArm < 3) err('捕手以外の肩力の確認が少ない（' + stat.otherArm + '）');
     if (stat.veloUp < 3 || stat.veloSame < 1) err('球速の確認が少ない（最速更新 ' + stat.veloUp + '・最速 ' + stat.veloSame + '）');
