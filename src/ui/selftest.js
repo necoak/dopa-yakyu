@@ -5,12 +5,8 @@
 // - pre#selftest-result（hidden 属性付き。なければ body の最後に作る）に JSON を書く:
 //   { screen, viewport: {width, height}, passed, failed, results: [{ name, ok, detail }] }
 //
-// 項目の足し方
-//   Dopa.ui.registerSelfTest('名前', function (ctx) { ... }, { screen: '画面名' })
-//   - ctx は { screen: いまの画面名, root: #app, params: ui.params }
-//   - 戻り値: true / false、文字列（不合格の理由）、{ ok, detail } のどれか。Promise でもよい
-//   - 例外を投げたら不合格（detail に例外のメッセージ）
-//   - opts.screen を付けるとその画面のときだけ動く。付けなければ全画面で動く
+// 項目の足し方は src/ui/testapi.js（登録口 ui.registerSelfTest。本番の1枚にも入る）。
+// このファイルは検査用の1枚（dist/index.test.html）にだけ入り、登録された項目（ui.selfTests）を走らせる（T-1101、D-108）。
 //
 // 画面側の目印
 //   data-allow-overflow : この要素とその子孫は「はみ出し」の検査から外す（意図した飾りなど）
@@ -24,12 +20,8 @@
   var Dopa = (globalThis.Dopa = globalThis.Dopa || {});
   var ui = (Dopa.ui = Dopa.ui || {});
 
-  var tests = [];
-
-  ui.registerSelfTest = function (name, fn, opts) {
-    if (!name || typeof fn !== 'function') throw new Error('registerSelfTest: 名前と関数が要ります: ' + name);
-    tests.push({ name: String(name), fn: fn, screen: opts && opts.screen ? String(opts.screen) : null });
-  };
+  // 登録された項目（src/ui/testapi.js の ui.registerSelfTest が溜める）
+  var tests = (ui.selfTests = ui.selfTests || []);
 
   // 誤差の許し（サブピクセルの丸め）
   var EPSILON_PX = 1;

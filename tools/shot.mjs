@@ -1,5 +1,6 @@
 #!/usr/bin/env node
-// 画面のスクリーンショットと自己テスト。dist/index.html をヘッドレスChromeで file:// として開き、
+// 画面のスクリーンショットと自己テスト。dist/index.test.html（自己テスト入りの検査用の1枚。D-108）を
+// ヘッドレスChromeで file:// として開き、
 // ?screen= ごとに決まったサイズで撮って docs/qa/shots/<画面>-<幅>x<高さ>.png に保存する。
 // UI が登録した見本（Dopa.ui.listPresets、?screen=X&preset=名前）も撮り、<画面>-<見本>-<幅>x<高さ>.png に保存する。
 // あわせて横スクロール、起動エラー、コンソールのエラー、外部への通信、?selftest の結果を読んで表にする。
@@ -23,8 +24,10 @@
 //   --eval FILE         撮ったあと、各ページで FILE の JavaScript（式）を評価し、結果を出す（多数の seed を通しで回す検査など）。
 //                       結果が { ok: false, ... } なら問題として数える。文字列ならそのまま出す
 //   --no-extra          画面ごとの追加サイズ（EXTRA_SIZES。play の 360x560 など）を撮らない
-//   --dist PATH         撮る HTML を指定する（既定 dist/index.html）。一時コピーに不具合を入れて、自己テストが気づくかを
-//                       確かめるときに使う。Chrome の起動と通信止めの設定は既定と同じ。指定したときはビルドしない
+//   --dist PATH         撮る HTML を指定する（既定 dist/index.test.html）。一時コピーに不具合を入れて、自己テストが気づくかを
+//                       確かめるときに使う。Chrome の起動と通信止めの設定は既定と同じ。指定したときはビルドしない。
+//                       自己テストの入っていない1枚（本番の dist/index.html）を指定したときは、
+//                       画像と起動のエラー（横スクロール・例外・外部通信・localStorage も）だけを見る（D-108）
 //   --out DIR           画像の保存先（既定 docs/qa/shots。--dist を指定したときの既定は、その HTML と同じ場所の shots/）
 //   --help
 //
@@ -38,7 +41,8 @@ import { dirname, join, relative, resolve, sep } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
-const DEFAULT_DIST = join(ROOT, 'dist', 'index.html');
+// 既定は自己テスト入りの検査用の1枚（本番の dist/index.html には自己テストが入らない。D-108）
+const DEFAULT_DIST = join(ROOT, 'dist', 'index.test.html');
 const DEFAULT_OUT_DIR = join(ROOT, 'docs', 'qa', 'shots');
 // 撮る HTML と画像の保存先（--dist / --out で変わる。main の最初に決める）
 let DIST = DEFAULT_DIST;
@@ -73,6 +77,7 @@ function usage() {
       '  画面名を省くと、UI に登録された全画面と全部の見本を撮ります。',
       '  出力: docs/qa/shots/<画面>-<幅>x<高さ>.png、見本は docs/qa/shots/<画面>-<見本>-<幅>x<高さ>.png',
       '  --dist PATH で別の HTML（一時コピーなど）を撮ります（ビルドはしません）。画像はその HTML と同じ場所の shots/ に保存します（--out で変更）。',
+      '  自己テストの入っていない1枚（本番の dist/index.html）を撮るときは、画像と起動のエラーだけを見ます。',
       `  既定のサイズ ${DEFAULT_SIZES} に、画面ごとの追加 ${Object.entries(EXTRA_SIZES).map(([k, v]) => `${k}=${v.join('/')}`).join(', ')} を足します（--sizes か --no-extra で足さない）。`,
     ].join('\n'),
   );
@@ -499,6 +504,7 @@ async function main() {
   process.on('exit', () => browser.killNow());
 
   const rows = [];
+  let hasSelfTest = true;
   const problems = [];
   const details = [];
   const evalOutputs = [];
@@ -524,6 +530,15 @@ async function main() {
       page,
       `(globalThis.Dopa && Dopa.ui && typeof Dopa.ui.listPresets === 'function') ? Dopa.ui.listPresets() : []`,
     );
+    // 自己テストの入っている1枚か（本番の dist/index.html には入らない。D-108）。
+    // 入っていなければ、画像と起動のエラーだけを見る（?selftest の結果は待たない）
+    hasSelfTest = await evaluate(
+      page,
+      `!!(globalThis.Dopa && Dopa.ui && typeof Dopa.ui.runSelfTest === 'function')`,
+    );
+    if (!hasSelfTest) {
+      console.log(`${rel(DIST)} には自己テストが入っていません（画像と起動のエラーだけを見ます）。`);
+    }
     const knownPresets = Array.isArray(presetList) ? presetList.map((p) => `${p.screen}:${p.preset}`) : [];
     // 撮るもの: { screen, preset, name }（name はファイル名と表に使う）
     const targets = [];
@@ -555,14 +570,16 @@ async function main() {
 
         await setViewport(page, size, opts.motion);
         const url = buildUrl(screen, opts.seed, preset, opts.name);
-        const loaded = await load(page, url, true);
+        const loaded = await load(page, url, hasSelfTest);
         const m = await evaluate(page, MEASURE);
         const shot = await page('Page.captureScreenshot', { format: 'png', captureBeyondViewport: false });
         const file = join(OUT_DIR, `${name}${opts.name ? `-name${opts.name}` : ''}-${size.width}x${size.height}.png`);
         writeFileSync(file, Buffer.from(shot.data, 'base64'));
 
         const issues = [];
-        if (loaded.timedOut) issues.push(`${PAGE_TIMEOUT_MS}ms 待っても自己テストの結果が出ませんでした`);
+        if (loaded.timedOut) {
+          issues.push(`${PAGE_TIMEOUT_MS}ms 待っても${hasSelfTest ? '自己テストの結果が出ませんでした' : '起動が終わりませんでした'}`);
+        }
         if (m.innerWidth !== size.width || m.innerHeight !== size.height) {
           issues.push(`表示領域が指定と違います: ${m.innerWidth}x${m.innerHeight}`);
         }
@@ -582,7 +599,10 @@ async function main() {
 
         let selftestCell;
         const st = m.selftest;
-        if (m.selftestState === 'pass' && st && st.failed === 0) {
+        if (!hasSelfTest) {
+          // 自己テストの入っていない1枚（本番）：画像と起動のエラーだけを見る
+          selftestCell = '入っていない';
+        } else if (m.selftestState === 'pass' && st && st.failed === 0) {
           selftestCell = `合格 ${st.passed}/${st.passed}`;
         } else if (st && Array.isArray(st.results)) {
           selftestCell = `不合格 ${st.passed}/${st.passed + st.failed}`;
@@ -648,6 +668,7 @@ async function main() {
   }
   const secs = ((Date.now() - started) / 1000).toFixed(1);
   if (DIST !== DEFAULT_DIST) console.log(`\n撮った HTML: ${rel(DIST)}（画像: ${rel(OUT_DIR)}）`);
+  if (!hasSelfTest) console.log('この1枚には自己テストが入っていないため、見たのは画像と起動のエラーだけです（自己テストは走っていません）。');
   console.log(`\n${rows.length}枚を撮影（${secs}秒、動きを減らす設定: ${opts.motion}${opts.seed !== null ? `、seed=${opts.seed}` : ''}${opts.name ? `、name=${opts.name}` : ''}）`);
   console.log(problems.length === 0 ? '結果: すべて合格' : `結果: 問題あり（${problems.length}件）`);
   return problems.length === 0 ? 0 : 1;
