@@ -999,12 +999,12 @@ M10 で dev-ui が足す見本（T-1002・T-1004。名前はこのとおり。�
 | `teammates:long-name` | 上の枠に3人を選んだ形で、選手の名前がどれも8文字（下の「見本の名前」）。幅 320px でも名前が1行 | T-1002 |
 | `result:long-name` | 自分の名前が8文字の結果カード（チームメイトの欄も8文字の名前があればなおよい） | T-1002 |
 | `roster:long-name` | 名前が8文字の選手が並ぶ名鑑 | T-1002 |
-| `create:omakase` | 「おまかせ」を押して名前が入った選手作成の入力 | T-1004 |
-| `title:last` | 前回の設定があるタイトル（「前回と同じ設定で」と中身の1行） | T-1004 |
-| `create:last` | タイトルの「前回と同じ設定で」から進んだ抽選の結果（演出のあとの止まった形） | T-1004 |
-| `teammates:last` | 前回のチームメイトのうち名鑑にいる選手が最初から選ばれ、いない選手の知らせが出た形 | T-1004 |
-| `play:kids-stats` | 小学の年のリール（数を数える指標が小学の物差し。四球かホームランのリールに大以上があればなおよい） | T-1004 |
-| `play:work-stats` | 社会人の年のリール | T-1004 |
+| `create:omakase` | 「おまかせ」を押して名前が入った選手作成の入力（名前は `ui.nameSeed()` から。見本では `?seed` で決まる） | T-1004 |
+| `title:last` | 前回の設定があるタイトル（「前回と同じ設定で」と中身の1行）。前回の設定は `ui.lastPreset`：接待・見本の名前・遊撃手、チームメイトは見本の選手の先頭3人で、2人目は名鑑から消してある | T-1004 |
+| `create:last` | タイトルの「前回と同じ設定で」から進んだ抽選の結果（演出のあとの止まった形。前回の設定は `title:last` と同じ。`ui.lastGame` で進め、`ui.lastRun` を置く） | T-1004 |
+| `teammates:last` | 前回のチームメイトのうち名鑑にいる選手が最初から選ばれ、いない選手の知らせが出た形（前回の設定は `title:last` と同じ。名鑑にいる2人が選ばれ、`.tm__last-note[data-missing="1"]`） | T-1004 |
+| `play:kids-stats` | 小学の年のリール（数を数える指標が小学の物差し）。一塁手で遊び、物差しの表のある指標のリールに大以上が出た小学のスピンの直後 | T-1004 |
+| `play:work-stats` | 社会人の年のリール（社会人の物差し。高卒・大卒で同じ表）。一塁手・通常モードで遊び、物差しの表のある指標のリールに大以上が出た社会人のスピンの直後 | T-1004 |
 
 見本の名前（M10、T-1002）：
 
@@ -1277,19 +1277,30 @@ M10 で dev-ui が足す見本（T-1002・T-1004。名前はこのとおり。�
 
 ### 名前のおまかせ・前回と同じ設定・成績の物差し・名前の折れ（M10、T-1002・T-1004。PM 承認、D-095）
 
-企画書「選手作成 ＞ プレイヤーが決めるもの」「リールの見せ方」と、付録：T-1000（`docs/decisions.md`）の K10。規則は持たず、エンジンの値（`randomName`、`Dopa.save` の LastSetup、`reelLine` の段階）を描く。PO の決定 P1・P2・P5・P7 が推奨と違えば PM が書き直す。
+企画書「選手作成 ＞ プレイヤーが決めるもの」「リールの見せ方」と、付録：T-1000（`docs/decisions.md`）の K10。規則は持たず、エンジンの値（`randomName`、`Dopa.save` の LastSetup、`reelLine` の段階）を描く。PO の決定 P1〜P7 は D-096 ですべて推奨どおり。T-1004 の実装に合わせて T-1006 で直した（D-100）。
 
 - **名前のおまかせ**（T-1004）：選手作成の入力の名前の欄の横に `button[data-action="omakase"]`（文字は「おまかせ」）。押すと `Dopa.engine.randomName(ui.nameSeed(), いまの入力欄の値)` を入力欄に入れ、文字数の表示と決定ボタンの状態も更新する（入れたあとに書き直せる）。`step` は呼ばない（押してもエンジンの state は変わらない）。`ui.nameSeed()`：確認用の URL・見本・自己テスト（`?seed=N`、`?screen=`）では N から決まる値（N + その画面で押した回数）、ふつうは乱数の種（`ui.startNewGame` の seed と同じ選び方。規則ではない）。抽選の結果から「‹」で戻ったとき、入力欄にはおまかせで入れた名前が残る（M8 のまま）
 - **前回の設定を書く**（T-1004。P5 の推奨）：`chooseTeammates` が通って1年目が始まった直後に、`Dopa.save.serializeLastSetup(Dopa.save.lastSetupOf(state))` を `ui.writePref('last', …)` で書く。書けなくても遊びは止めない。結果カードまで待たない
-- **タイトル**（T-1004。P2 の推奨）：`ui.readLastSetup()`（`ui.readPref('last')` を `parseLastSetup` に渡した `setup`、読めなければ null）が null でなければ、「はじめる」（主ボタンのまま）の下に `button[data-action="last"]`（文字は「前回と同じ設定で」）と中身の1行 `[data-last-summary]`（モードの名前・名前・ポジションの名前。P1 で含めるならチームメイトの人数）を出す。null ならボタンも知らせも出さない
+- **タイトル**（T-1004。P2 の推奨）：`ui.readLastSetup()`（`ui.readPref('last')` を `parseLastSetup` に渡した `setup`、読めなければ null）が null でなければ、「はじめる」（主ボタンのまま）の下に `button[data-action="last"]`（文字は「前回と同じ設定で」）と中身の1行 `[data-last-summary]`（モードの名前・名前・ポジションの名前。P1 で含めるならチームメイトの人数）を出す。null ならボタンも知らせも出さない。中身の1行はボタンの中に置き、「モードの名前・名前・ポジションの名前・チームメイトN人」の形（例「接待・ゼンカイ球児・遊撃手・チームメイト2人」。名前は `ui.nameEl(…, 'inline')`）。チームメイトが0人なら最後を「ひとり」にする。**壊れた `teammates`**（文字列・数・欠けなど）は `parseLastSetup` が `[]` として読む（D-097）ので、ボタンは「…・ひとり」で出て、そのまま遊べる（D-100。遊んだあとは読める設定に上書きされる。開いただけでは書き換えない）。`mode`・`name`・`position`・`v` が壊れているとき、JSON でないときはボタンを出さない
 - **前回と同じ設定で始める**（T-1004）：`ui.startWithLast(setup)` は、`ui.startNewGame(ui.nextStartSeed())` のあと `step(chooseMode, setup.mode)`・`step(createPlayer, setup.name, setup.position)` を送り、選手作成の抽選の結果を演出ありで出す。途中の `step` が例外を投げたら、ふつうのモード選択から始める。チームメイト選択は、`Dopa.save.lastTeammates(ui.store, setup)` の選手を最初から選んだ形で出す（P1 の推奨。選び直せる。`[data-picked]`・`aria-pressed` は M9 のまま、`chooseTeammates` に同じ id を送らない）。前回のチームメイトのうち名鑑にいない人がいれば `.tm__last-note[data-missing="N"]` で「前回のチームメイトのうち N人は名鑑にいません」の形で知らせる。P1 で「含めない」なら最初から選んでおく形も知らせも出さない
 - **戻る**（D-070 のまま）：前回と同じ設定で進んだ抽選の結果の「‹」は選手作成の入力へ（`step(state, { type: 'back' })`。入力欄に前回の名前と守備位置を入れておく）、入力の「‹」はモード選択へ、モード選択の「‹」はタイトルへ。チームメイト選択の「‹」は抽選の結果へ（同じ選手）。抽選の結果から再びチームメイト選択に来たときも、前回のチームメイトを選んだ形で出す。1年目が始まったあとの画面に「‹」がない（M8 のまま）
 - **リールの成績の物差し**（T-1004）：リールの成績と、上の帯で目立つ当たりを知らせる文は `Dopa.view.reelLine(reel, position, spin.role, spin.stage)`（UI は数を決めない）。遊び方の役の表は `stage` を `'high'` にして出し、「段階によって数の大きさが変わる」ことを1行で添える（数値の細部は書かない。D-045 の方針）
 - **名前の折れ**（T-1002。P7 の推奨）：選手の名前を出す要素（チームメイトの上の枠 `.slot__name`、カード `.pcard__name`、抽選の結果 `.reveal__name`、結果カード `.rcard__name`・`.mate__name`、名鑑、見出しの副題の名前など。T-1002 の調査で見つけた所すべて）に `[data-name]` を付け、1行で出す（`white-space: nowrap`）。要素は `Dopa.ui.nameEl(tag, cls, name, mode)`（`src/ui/parts.js`）で作り、`data-name` の値は `mode`：`'clip'`（既定。小さな枠。入らない分は「…」で省き、`title` に全文）、`'fit'`（大きな見出し。`--name-len`〔文字数。半角は半分に数える〕と CSS のコンテナクエリで字を小さくして全部を見せる。下限 12px）、`'inline'`（文の中の名前。名前の途中で折れない）。小さな枠は並びを変えて名前の幅を広げ、それでも入らない分は末尾を省く（`text-overflow: ellipsis`。全文は `title` と読み上げで分かる）。大きな見出しは字を少し小さくして全部を1行で見せる。幅 320px で8文字の名前（12節の見本の名前）でも枠からはみ出さない。字の大きさは U6 の決まり（幅 360px で 12px 以上。D-090）を下回らない
 - **自己テストの口**（dev-ui が足す。本物の操作の流れは変えない）：
     - `Dopa.ui.nameFitProblems(root)`（T-1002）：`[data-name]` の要素（見えているもの）のうち、2行以上になっているもの・親の枠からはみ出しているもの・中身が要素の幅に収まっていないもの（省略記号で省いたものは除く）を文の配列で返す（`src/ui/selftest.js`。自己テスト「名前が1行で枠に収まる（M10）」）（なければ空）。全画面・全見本、すべての大きさ（320x568 を含む）の自己テストで回す
-    - `Dopa.ui.nameSeed()`、`Dopa.ui.readLastSetup(storage?)`、`Dopa.ui.writeLastSetup(state, storage?)`（書けたら true）、`Dopa.ui.startWithLast(setup)`（T-1004。`storage` を渡すとそれを使う。自己テストは `ui.memoryStorage` を渡す）
-- **自己テストの項目**（T-1004、`src/ui/selftest-m10.js`）：「おまかせで入る名前が `validateName` を通り、2回押すと別の名前になり、押してもエンジンの state が JSON で同じ」「1年目が始まると前回の設定が書かれ、タイトルにボタンと中身の1行が出る。押すとモード・名前・守備位置が同じで seed が違う抽選の結果になる」「抽選の結果 → 入力（前回の名前と守備位置が入っている）→ モード選択 → タイトルと戻れ、1年目が始まったあとは戻れない」「チームメイトは名鑑にいる選手だけが選ばれ、いない人の知らせが出て、`chooseTeammates` に同じ id を送らない」「読めない・書けない storage、壊れた前回の設定（JSON でない、`v: 2`、知らないモード、9文字の名前、`teammates` が文字列）ではボタンが出ず、ふつうに遊べる」「確認用の `?seed=` では読み書きしない」「リールの成績が `reelLine(…, spin.role, spin.stage)` と同じで、小学の年は小学の物差し」「`nameFitProblems` が全画面で空」。既存の自己テスト（`selftestPlay`、M8 の戻る、テンポ）が新しいボタンで崩れないこと
+    - 前回の設定と名前のおまかせの口（T-1004。`src/ui/storage.js`・`src/ui/app.js`・`src/ui/screens/create.js`。規則は持たない）：
+
+| 口 | 戻り値 | 中身 |
+| --- | --- | --- |
+| `Dopa.ui.readLastSetup(storage?)` | LastSetup か null | `ui.readPref('last', storage)` を `Dopa.save.parseLastSetup` に渡し、`ok` なら `setup`、読めない・壊れている・版違いなら null。例外を投げない |
+| `Dopa.ui.writeLastSetup(state, storage?)` | 書けたら true | `Dopa.save.lastSetupOf(state)` を `serializeLastSetup` して `ui.writePref('last', …, storage)` で書く。`lastSetupOf` が null（1年目が始まる前など）・書けない・確認用の URL なら false（遊びは止めない） |
+| `Dopa.ui.startWithLast(setup)` | `ui.show` の戻り値 | タイトルの「前回と同じ設定で」。`ui.startNewGame(ui.nextStartSeed())` のあと `ui.lastGame` で抽選の結果まで進め、`ui.lastRun = { setup }` を置いて `create`（抽選の結果、演出あり）を出す。途中で例外ならふつうのモード選択（`ui.proceed()`。エラー表示なし） |
+| `Dopa.ui.lastGame(state, setup)` | `{ state, events }` | モード選択の state に `chooseMode`（`setup.mode`）・`createPlayer`（`setup.name`・`setup.position`）を送った結果。例外はそのまま投げる（`startWithLast` と見本が使う） |
+| `Dopa.ui.lastRun` | `{ setup }` か null | チームメイト選択で前回のチームメイトを選んだ形にする印。`startWithLast` と見本が置き、`ui.startNewGame`（タイトルの「はじめる」）と1年目の開始（`chooseTeammates` が通った直後）で null に戻す。抽選の結果から「‹」で入力・モード選択に戻っても残る（D-102 (a)。M11 以降に直す候補） |
+| `Dopa.ui.nameSeed()` | number | おまかせの名前の seed。ふつうに開いたときは乱数の種、確認用の URL・見本・自己テストでは N（`?seed`、なければ1）+ その画面で押した回数 |
+| `Dopa.ui.lastStorage` | storage か undefined | `readLastSetup`・`writeLastSetup` で `storage` を省いたときに使う入れ物。ふつうは undefined（`ui.prefStorage` の決まり：ふつうに開いたときだけ localStorage）。見本と自己テストは `ui.memoryStorage(…)` を置く（localStorage に触らない）。見本の前回の設定は `ui.lastPreset(params)`（`src/ui/screens/teammates.js`）が書き込みを受け付けない memoryStorage に置く |
+
+- **自己テストの項目**（T-1004、`src/ui/selftest-m10.js`）：「おまかせで入る名前が `validateName` を通り、2回押すと別の名前になり、押してもエンジンの state が JSON で同じ」「1年目が始まると前回の設定が書かれ、タイトルにボタンと中身の1行が出る。押すとモード・名前・守備位置が同じで seed が違う抽選の結果になる」「抽選の結果 → 入力（前回の名前と守備位置が入っている）→ モード選択 → タイトルと戻れ、1年目が始まったあとは戻れない」「チームメイトは名鑑にいる選手だけが選ばれ、いない人の知らせが出て、`chooseTeammates` に同じ id を送らない」「読めない・書けない storage、壊れた前回の設定（JSON でない、`v: 2`、知らないモード、9文字の名前）ではボタンが出ず、ふつうに遊べる。`teammates` が文字列ならボタンは「…・ひとり」で出て、ふつうに遊べる（D-100）」「確認用の `?seed=` では読み書きしない」「リールの成績が `reelLine(…, spin.role, spin.stage)` と同じで、小学の年は小学の物差し」「`nameFitProblems` が全画面で空」。既存の自己テスト（`selftestPlay`、M8 の戻る、テンポ）が新しいボタンで崩れないこと。実装（T-1004）は4項目：「おまかせで名前が入り、エンジンの state は変わらない（M10）」「前回と同じ設定で始められ、戻れて、チームメイトは名鑑にいる選手だけ（M10）」「読めない・壊れた前回の設定でもふつうに遊べ、確認用の URL では読み書きしない（M10）」「リールの数を数える指標がその年の段階の物差し（M10）」（`nameFitProblems` は T-1002 の「名前が1行で枠に収まる（M10）」）。前回の設定は `ui.lastStorage` の memoryStorage に置き、終わったら `ui.game`・名鑑・保存の状態・画面を元に戻す。見本では回さない。`src/ui/order.json` で `selftest-text.js` のあと、`boot.js` の前に読む
 - **`tools/shot.mjs`**（T-1002）：`--name long` で全画面・全見本の URL に `&name=long` を付けて撮る（`--sizes 320x568` などと組み合わせる）
 
 ### 保存（`localStorage`、T-302・T-303）
@@ -1546,3 +1557,4 @@ M1 の各タスクで dev-engine が足す。名前はこのとおりにする�
 | 2026-12-06 | M9 の仕上げ（T-915。T-914 の QA 合格と PO の決定 D-088〜D-093 の反映。PM）。8節・9節・10節：T-918・T-921 のエンジンの追加（`spin` の `stage`・`year`・`grade`・`role`・`multInfo`〔`growthTypeRevealed` を含む〕、`regularCheck` の `prevRole`・`roleChances`、`scoutOutlook`、`growthBreakdown` の `hidden`・`gainNote`・`abilityDescription`・`gradeShortLabel`・`stageWords`・`schoolTypeLabel`・`roleWarning`・`reelLine` の `role`）が実装と一致することを確かめた（足すものなし。T-914 の QA も一致を確認）。12節：M9 の追加で dev-ui が足した `Dopa.ui` の口（`tip`・`textSizeProblems`・`textLabelSelector`・`playAuto`・`schoolConfirm`・`draftLevelOf`・`regularChances`・`hasYearAnnouncement`・`announcedCheck`・`playHud`・`waitAnimations`）と使う見本。13節：U4 の内訳の注は成長型を伏せた年だけ（D-092）、U6 の項目名は 12px 以上で可（D-090）、U10 の動きを減らす設定の帯の位置とケガの札との重なりの受け入れ（D-088・D-089）、`tools/shot.mjs` の全体の上限 1800秒（D-091） | PM |
 | 2026-12-06 | M10「入力の手間を減らす」（T-1000、D-095。PM 承認）。9節：`randomName(seed, avoid?, config?)`（おまかせの名前。自分専用の乱数で、state と `state.rng` に触らない）。10節：`reelLine(reel, position, role?, stage?, config?)`（段階ごとの物差し。数を数える指標だけ `byStage` から引く。段階のないときの `byStat` は高校の物差し）。11節：前回の設定 LastSetup（キー `dopadama.v1.last`、`v: 1`）と `lastSetupOf`・`parseLastSetup`・`serializeLastSetup`・`lastTeammates`。12節：M10 の見本9個と見本の名前（8文字、`?name=long`）。13節：おまかせ・前回と同じ設定・物差し・名前の折れ（`[data-name]`、`nameFitProblems`・`nameSeed`・`readLastSetup`・`writeLastSetup`・`startWithLast`、`tools/shot.mjs --name long`）と自己テストの項目。16節：`player.namePool`・`slot.reelStats.byStage`・`byStat` の値の変更・`save.lastSetup`。PO の決定（付録：T-1000 の P1〜P7）が推奨と違えば、PM が決定のあとで直す | PM |
 | 2026-12-06 | M10 の T-1001・T-1002 の実装との照合（T-1003 の QA 合格のあと。PM）。9節：`randomName` の乱数を引く順（姓 → 名）、avoid は前後の空白を除いて比べ、文字列でない値は無視する、`randomName(1)`〜`(5)` の例。11節：`parseLastSetup` は文字列でない値を `'shape'`、判定の順は「文字列か → JSON → object か → `v` → 中身」、チームメイトの id は `makeId` の形だけ、`lastSetupOf` は往復できないとき null。12節：おまかせの名前の例を9節へ。13節：`Dopa.ui.nameEl` と `data-name` の値（`clip`・`fit`・`inline`）、`nameFitProblems` の調べる中身。16節：社会人の表は `workHigh` と `workUniv` で同じ値。どれも PO が受け入れた細部（D-097） | PM |
+| 2026-12-07 | M10 の仕上げ（T-1006。T-1004 の実装と T-1005 の QA 合格、PO の決定 D-100〜D-104 の反映。PM）。12節：M10 の見本6つ（`create:omakase`・`title:last`・`create:last`・`teammates:last`・`play:kids-stats`・`play:work-stats`）の中身を実装に合わせた。13節：タイトルの中身の1行の形（チームメイト0人は「ひとり」）、壊れた `teammates` は `[]` として読んでボタンを「…・ひとり」で出す（「ボタンが出ない」を直した。D-100）、UI の口 `ui.readLastSetup`・`writeLastSetup`・`startWithLast`・`lastGame`・`lastRun`・`nameSeed`・`lastStorage` の表、自己テスト `selftest-m10.js` の4項目 | PM |
