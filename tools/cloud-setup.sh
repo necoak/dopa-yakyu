@@ -12,7 +12,9 @@ set -u
 
 E2E_WEB_VERSION=0.17.2 # package.json の @e2e-dev/web と同じ版にする
 export E2E_TELEMETRY_DISABLED=1 DO_NOT_TRACK=1 NO_UPDATE_NOTIFIER=1
-export PLAYWRIGHT_BROWSERS_PATH="${PLAYWRIGHT_BROWSERS_PATH:-/opt/ms-playwright}"
+# ブラウザの置き場は /opt/ms-playwright に固定する（PO の決定、2026-12-07）。環境にすでにある値は使わない。
+# tools/e2e.mjs と docs/dev-plan.md 9節の環境変数も、この場所を見る
+export PLAYWRIGHT_BROWSERS_PATH=/opt/ms-playwright
 
 log() { echo "[dopa-setup] $*"; }
 problems=()
@@ -41,9 +43,8 @@ log "リポジトリ：${repo:-見つからない}"
 deps=""
 if [ "$(id -u 2>/dev/null)" = "0" ]; then deps="--with-deps"; fi
 if ! mkdir -p "$PLAYWRIGHT_BROWSERS_PATH" 2>/dev/null || [ ! -w "$PLAYWRIGHT_BROWSERS_PATH" ]; then
-  # /opt に書けない（root でない）ときは、Playwright の既定の置き場に入れる
-  export PLAYWRIGHT_BROWSERS_PATH="${HOME:-/tmp}/.cache/ms-playwright"
-  mkdir -p "$PLAYWRIGHT_BROWSERS_PATH" 2>/dev/null
+  # ほかの場所には逃がさない（tools/e2e.mjs が見つけられなくなるため）。書けないことを結果の行に出す
+  problems+=("ブラウザの置き場（$PLAYWRIGHT_BROWSERS_PATH）に書けない")
 fi
 chmod a+rwx "$PLAYWRIGHT_BROWSERS_PATH" 2>/dev/null
 
