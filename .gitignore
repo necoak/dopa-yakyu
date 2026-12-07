@@ -1,6 +1,12 @@
 # 個人のローカル設定（リポジトリに入れない）
 .claude/settings.local.json
 
-# 念のため（外部パッケージは使わない方針）
+# 外部パッケージは e2e のテスト専用だけ（D-105）。入れるのはクラウドのセットアップスクリプト
 node_modules/
 __pycache__/
+
+# e2e の実行の記録（差の画像、trace.md、report.json）
+.e2e/
+# e2e の基準画像は Linux（-linux.png）を正にする。ほかの OS で作った基準画像は入れない（D-105）
+tests/e2e/**/*-win32.png
+tests/e2e/**/*-darwin.png
