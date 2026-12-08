@@ -3,6 +3,9 @@
 //   node tools/sim.mjs                 段階2：全機能での不変条件 I1〜I10（値と合否の表。全部合格で終了コード0、1つでも不合格で1）
 //   node tools/sim.mjs --stage1        段階1：参照モードで回し、tools/reference/balance_sim.py と比べる（3基準の合否）
 //   node tools/sim.mjs --overview      概要の表だけ（--mode・--bonus で行を絞れる。--reference で参照モード）
+//   node tools/sim.mjs --refuse        V8 の「指名を拒否して進んだときの見込み」を測る（M11、T-1106、D-110 (1)）。
+//                                      高校・大学のドラフトで指名された人に拒否させ、最後までに入団する割合を数える。
+//                                      測った値を src/engine/config.js の draft.refuseOutlook に写す
 //
 // 引数（--name value でも --name=value でもよい）
 //   --seed N        先頭のシード（i 人目は seed + i。既定 1）。同じシードなら同じ結果（並列の数によらない）
@@ -82,7 +85,7 @@ function parseArgs(argv) {
   return out;
 }
 
-const FLAGS = ['stage1', 'stage2', 'overview', 'reference', 'json', 'help'];
+const FLAGS = ['stage1', 'stage2', 'overview', 'reference', 'json', 'help', 'refuse'];
 const VALUES = ['seed', 'scale', 'n', 'n-big', 'n-school', 'n-i9', 'mode', 'bonus', 'workers', 'big-bonus'];
 
 function num(args, key, def) {
@@ -158,55 +161,92 @@ async function simulateAll(Dopa, jobs, workers, progress) {
       progress(done, total);
     }
   } else {
-    await new Promise((resolve, reject) => {
-      let next = 0;
-      let running = 0;
-      let failed = false;
-      const pool = [];
-      const feed = (w) => {
-        if (failed) return;
-        if (next >= tasks.length) {
-          if (running === 0) {
-            for (const x of pool) x.terminate();
-            resolve();
-          }
-          return;
-        }
-        const t = tasks[next++];
-        running++;
-        w.postMessage({ id: t.id, reference: t.reference, spec: t.spec, from: t.from, to: t.to });
-      };
-      const count = Math.min(workers, tasks.length);
-      for (let i = 0; i < count; i++) {
-        const w = new Worker(fileURLToPath(import.meta.url));
-        pool.push(w);
-        w.on('message', (msg) => {
-          running--;
-          if (msg.error) {
-            failed = true;
-            for (const x of pool) x.terminate();
-            reject(new Error(msg.error));
-            return;
-          }
-          results[msg.id] = msg.acc;
-          const t = tasks[msg.id];
-          done += t.to - t.from;
-          progress(done, total);
-          feed(w);
-        });
-        w.on('error', (err) => {
-          failed = true;
-          for (const x of pool) x.terminate();
-          reject(err);
-        });
-      }
-      if (count === 0) resolve();
-      for (const w of pool) feed(w);
+    await runTasksInWorkers(tasks, workers, results, (n) => {
+      done += n;
+      progress(done, total);
     });
   }
   const accs = jobs.map(() => Dopa.core.sim.emptyAcc());
   for (const t of tasks) Dopa.core.sim.mergeAcc(accs[t.job], results[t.id]);
   return accs;
+}
+
+// V8 の見込みの測定（M11、T-1106。D-110 (1)）：specs は RefuseSpec の配列。戻り値は各 spec の測定の結果。
+// 足し算だけの集計なので、分け方によらず同じ seed なら同じ結果になる
+async function refuseAll(Dopa, specs, workers, progress) {
+  const S = Dopa.core.sim;
+  const tasks = [];
+  specs.forEach((spec, j) => {
+    for (let from = 0; from < spec.n; from += TASK_SIZE) {
+      tasks.push({ id: tasks.length, job: j, refuse: true, spec, from, to: Math.min(spec.n, from + TASK_SIZE) });
+    }
+  });
+  const total = specs.reduce((a, s) => a + s.n, 0);
+  const results = new Array(tasks.length);
+  let done = 0;
+  if (workers <= 1) {
+    for (const t of tasks) {
+      results[t.id] = S.refuseSimulate(t.spec, t.from, t.to, Dopa.config);
+      done += t.to - t.from;
+      progress(done, total);
+    }
+  } else {
+    await runTasksInWorkers(tasks, workers, results, (n) => {
+      done += n;
+      progress(done, total);
+    });
+  }
+  const accs = specs.map(() => S.emptyRefuseAcc());
+  for (const t of tasks) S.mergeRefuseAcc(accs[t.job], results[t.id]);
+  return specs.map((spec, j) => S.finishRefuse(spec, accs[j]));
+}
+
+// worker に tasks を配る（結果は results[task.id] に入れる）。simulateAll と refuseAll の共通部分
+function runTasksInWorkers(tasks, workers, results, onDone) {
+  return new Promise((resolve, reject) => {
+    let next = 0;
+    let running = 0;
+    let failed = false;
+    const pool = [];
+    const feed = (w) => {
+      if (failed) return;
+      if (next >= tasks.length) {
+        if (running === 0) {
+          for (const x of pool) x.terminate();
+          resolve();
+        }
+        return;
+      }
+      const t = tasks[next++];
+      running++;
+      w.postMessage({ id: t.id, reference: t.reference, refuse: t.refuse, spec: t.spec, from: t.from, to: t.to });
+    };
+    const count = Math.min(workers, tasks.length);
+    for (let i = 0; i < count; i++) {
+      const w = new Worker(fileURLToPath(import.meta.url));
+      pool.push(w);
+      w.on('message', (msg) => {
+        running--;
+        if (msg.error) {
+          failed = true;
+          for (const x of pool) x.terminate();
+          reject(new Error(msg.error));
+          return;
+        }
+        results[msg.id] = msg.acc;
+        const t = tasks[msg.id];
+        onDone(t.to - t.from);
+        feed(w);
+      });
+      w.on('error', (err) => {
+        failed = true;
+        for (const x of pool) x.terminate();
+        reject(err);
+      });
+    }
+    if (count === 0) resolve();
+    for (const w of pool) feed(w);
+  });
 }
 
 async function runSpecs(Dopa, jobs, workers, progress) {
@@ -668,6 +708,57 @@ async function overviewOnly(Dopa, args, workers) {
   return 0;
 }
 
+// V8（M11、T-1106。D-110 (1)）：指名を拒否して進んだときの見込みを測る。
+// 高校・大学のドラフトで指名された人に、その場面だけ「拒否して進む」を選ばせ（ほかの選択はふだんの自動プレイと同じ）、
+// 最後までにどこかのドラフトで指名されて入団する割合を数える。測った値を config.draft.refuseOutlook に写す
+async function refuseMeasure(Dopa, args, workers) {
+  const C = Dopa.config;
+  const seed = seedArg(args);
+  const n = Math.max(1, Math.round(num(args, 'n', C.sim.cli.stage2.n) * num(args, 'scale', 1)));
+  // 既定は全モード（config.draft.refuseOutlook はモード別。PO の決定 2026-12-08）
+  const modes = list(args, 'mode') || Object.keys(C.modes);
+  for (const m of modes) if (!C.modes[m]) throw usageError('知らないモードです: ' + m);
+  // 拒否できるドラフト（次の段階があるもの）＝ 高校・大学
+  const kinds = Object.keys(C.draft.lines).filter((k) => Dopa.core.draft.hasChoice(k, C));
+  const specs = [];
+  for (const mode of modes) for (const kind of kinds) specs.push(Dopa.core.sim.refuseSpecOf({ n, seed, mode, kind }, C));
+  const t0 = Date.now();
+  const rows = await refuseAll(Dopa, specs, workers, makeProgress(!args.json && process.stderr.isTTY));
+  const seconds = (Date.now() - t0) / 1000;
+  const out = rows.map((r, i) => Object.assign({ mode: specs[i].mode }, r));
+  if (args.json) {
+    process.stdout.write(JSON.stringify({ refuse: true, seed, n, workers, seconds, rows: out }, null, 1) + '\n');
+    return 0;
+  }
+  const head = ['モード', 'ドラフト', '回した人数', '指名された人数', '拒否して最後に入団', '見込み', 'config の値'];
+  const body = out.map((r) => {
+    const row = Dopa.core.draft.refuseOutlookRow(r.kind, r.mode, C);
+    return [
+      modeLabel(C, r.mode),
+      C.draft.routeLabels[r.kind],
+      String(r.n),
+      String(r.reached),
+      String(r.joined),
+      pct(r.chance, 1),
+      row ? pct(row.chance, 1) + '（' + row.n + '人で測定）' : '-',
+    ];
+  });
+  const text = [
+    'ドパ球 V8 の見込みの測定（M11、T-1106、D-110 (1)）：指名を拒否して進んだとき、最後までに入団する割合',
+    'seed ' + seed + '・並列 ' + workers + '・各 ' + n + '人を回し、そのドラフトで指名された人だけを数える',
+    '',
+    table([head].concat(body), [2, 3, 4, 5, 6]),
+    '',
+    '測り方：ふだんの自動プレイ（smart。進学先は総合で選び、指名されたら入団、指名漏れなら進む）と同じ道を進み、',
+    'その種類のドラフトで初めて指名された場面だけ「拒否して進む」を選ぶ。そのあとの選択は smart のまま。',
+    '「見込み」を config.draft.refuseOutlook[種類][モード].chance に、「指名された人数」を n に写す',
+    '（調整の対象の値は変えない。表示だけの目安）',
+    '実行時間 ' + seconds.toFixed(1) + '秒',
+  ].join('\n');
+  process.stdout.write(text + '\n');
+  return 0;
+}
+
 // --help の文：ファイルの先頭のコメントのかたまり（最初の // でない行まで）
 function helpText() {
   const lines = fs.readFileSync(fileURLToPath(import.meta.url), 'utf8').split('\n');
@@ -689,8 +780,9 @@ async function main() {
   }
   const Dopa = loadEngine();
   const workers = Math.max(1, Math.floor(num(args, 'workers', os.availableParallelism ? os.availableParallelism() : os.cpus().length)));
-  if ((args.stage1 || args.overview) && args['big-bonus'] !== undefined) throw usageError('--big-bonus は段階2（既定）でだけ使えます');
+  if ((args.stage1 || args.overview || args.refuse) && args['big-bonus'] !== undefined) throw usageError('--big-bonus は段階2（既定）でだけ使えます');
   if (args.stage1) return stage1(Dopa, args, workers);
+  if (args.refuse) return refuseMeasure(Dopa, args, workers);
   if (args.overview) return overviewOnly(Dopa, args, workers);
   return stage2(Dopa, args, workers);
 }
@@ -704,7 +796,10 @@ if (!isMainThread) {
   const configs = { false: Dopa.config, true: Dopa.createConfig(Dopa.configPatches.reference) };
   parentPort.on('message', (task) => {
     try {
-      const acc = Dopa.core.sim.simulate(task.spec, task.from, task.to, configs[!!task.reference]);
+      // refuse（M11、T-1106）は V8 の見込みの測定（spec は RefuseSpec）。ほかはふだんの集計
+      const acc = task.refuse
+        ? Dopa.core.sim.refuseSimulate(task.spec, task.from, task.to, Dopa.config)
+        : Dopa.core.sim.simulate(task.spec, task.from, task.to, configs[!!task.reference]);
       parentPort.postMessage({ id: task.id, acc });
     } catch (err) {
       parentPort.postMessage({ id: task.id, error: String((err && err.stack) || err) });

@@ -25,6 +25,9 @@
     draftChance: core.draft.chance,
     toSavedPlayer: core.save.toSavedPlayer,
     randomName: core.player.randomName, // M10（T-1001、D-095）。randomName(seed, avoid?, config?)
+    // M11（T-1106、V8・D-110）：ドラフトのあとの選択に出す見込み（表示だけの目安。乱数を引かない）
+    refuseOutlook: core.draft.refuseOutlook,
+    continueOutlook: core.draft.continueOutlook,
   });
 
   Dopa.view = Object.freeze(Object.assign({}, core.view));
@@ -38,6 +41,7 @@
     findPlayer: core.save.findPlayer,
     careerRoles: core.save.careerRoles, // M9：経歴の年ごとの立場（古いデータは null）
     careerDrafts: core.save.careerDrafts, // M9：経歴のドラフトの全部（古いデータは [draft] か []）
+    rosterRecords: core.save.rosterRecords, // M11（T-1106、V9・D-109）：名鑑の記録（保存のキーは増やさない）
     // M10（T-1001、D-095）：前回の設定（LastSetup。キー dopadama.v1.last）。読み書きは UI
     lastSetupOf: core.save.lastSetupOf,
     parseLastSetup: core.save.parseLastSetup,
