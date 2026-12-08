@@ -123,7 +123,7 @@
     var section = root.appendChild(
       el('section', { class: 'screen dr', 'data-step': 'summary' }, [
         ui.head(ui.stageLabel(ended.stage) + 'を終えて', ui.nameSub(state.player)),
-        el('div', { class: 'body body--center' }, [ui.stageEndSummary(ctx.events), ui.stageEndStats(state.player)]),
+        el('div', { class: 'body body--center' }, [ui.stageEndSummary(ctx.events), ui.stageEndStats(state.player, ended.stage)]),
         ui.foot([
           ui.button(title + 'へ', function () {
             ui.show('draft', ui.context({ summarySeen: true }));
@@ -144,8 +144,9 @@
   // 社会人のドラフトの一言（M9、D-075）：最後のドラフトか、まだ次の年があるか（pending.final を見せるだけ）
   function workNote(pending) {
     if (pending.kind !== 'workHigh' && pending.kind !== 'workUniv') return null;
+    // M11（V7、D-111）：チームを離れることの言い方は config（退団）から読む
     var text = pending.final === false
-      ? '指名されなくても、戦力外でなければ来年もドラフトがある'
+      ? '指名されなくても、' + ui.releaseLabel('released') + 'にならなければ来年もドラフトがある'
       : '最後のドラフト。指名されなければ引退';
     return el('p', { class: 'dr__work-note', 'data-final': pending.final === false ? '0' : '1', text: text });
   }
@@ -214,7 +215,8 @@
     // M9（D-075）：高卒社会人の3・4年目の指名漏れは、同じ段階の次の年へ「続ける」（nextRoute は null、nextYear に学年）
     var stay = pending.nextRoute === null && typeof pending.nextYear === 'number';
     var next = stay ? Dopa.view.gradeLabel(pending.kind, pending.nextYear) : ui.stageLabel(pending.nextRoute);
-    var kept = stay && pending.release ? '戦力外の判定は残留（' + releaseText(pending.release) + '）' : null;
+    // M11（V7、D-111）：チームの判定の言い方は config（残留・退団）から読む
+    var kept = stay && pending.release ? 'チームの判定は' + ui.releaseLabel('kept') + '（' + releaseText(pending.release) + '）' : null;
     return {
       join: { button: '入団する', label: '入団する', value: '全能力 +' + joinEstimate(pending) + '（目安）', note: '入団で伸びて、名鑑に残る' },
       refuse: { button: '指名を拒否して' + next + 'へ進む', label: '拒否する', value: next + 'へ', note: '伸びはなし。' + routeWhy(pending.overall, pending.threshold), confirm: 'もう一度押すと指名を拒否します' },
@@ -453,7 +455,7 @@
       } else if (ended && ended.reason === 'released' && released) {
         // M9（D-076）：高卒社会人の3・4年目の指名漏れのあと、戦力外の判定に届かず引退
         info = el('div', { class: 'card dr__next dr__next--end dr__next--released', 'data-reason': 'released' }, [
-          el('p', { class: 'dr__next-label', text: '戦力外通告' }),
+          el('p', { class: 'dr__next-label', text: ui.releaseLabel('released') }),
           el('p', { class: 'dr__next-value', 'data-nowrap': true, text: Dopa.view.endingLabel({ reason: 'released' }) }),
           el('p', { class: 'dr__next-why', text: releaseText(released) + 'に届かず。この選手は名鑑に残らない' }),
         ]);
@@ -528,7 +530,8 @@
       if (!ev && state.phase === 'draftChoice') ev = lastDraft(state);
       var kind = ev ? ev.kind : state.pending && state.pending.type === 'draft' ? state.pending.kind : null;
       if (!kind) return ui.show('title');
-      var title = Dopa.view.routeLabel(kind, true) + 'ドラフト会議';
+      // M11（V7、T-1109）：見出しは種類を付けずに config の言い方（「高卒ドラフト会議」とは言わない）
+      var title = ui.draftMeetingLabel();
       if (ev) return renderAfter(root, ctx, title, ev);
       // V3（M11、T-1104）：見せる中身のないまとめ（ui.stageEndHasContent）は出さず、そのまま指名の前の画面へ送る
       if (!ctx.summarySeen && ui.findEvent(ctx.events, 'stageEnded') && ui.stageEndHasContent(ctx.events)) return renderSummary(root, ctx, title);

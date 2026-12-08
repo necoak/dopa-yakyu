@@ -132,7 +132,7 @@
     var section = root.appendChild(
       el('section', { class: 'screen school', 'data-step': 'summary' }, [
         ui.head(ui.stageLabel(ended.stage) + 'を終えて', ui.nameSub(state.player)),
-        el('div', { class: 'body body--center' }, [ui.stageEndSummary(ctx.events), ui.stageEndStats(state.player)]),
+        el('div', { class: 'body body--center' }, [ui.stageEndSummary(ctx.events), ui.stageEndStats(state.player, ended.stage)]),
         ui.foot([
           ui.button(chooseTitle(state.pending.stage), function () {
             ui.show('school', ui.context({ summarySeen: true }));

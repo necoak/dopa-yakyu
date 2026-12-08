@@ -50,7 +50,8 @@
   var DECISION_TEXT = { join: '・入団', refuse: '・拒否' };
   function draftText(d) {
     if (!d) return null;
-    var head = Dopa.view.routeLabel(d.kind, true) + 'ドラフト' + (typeof d.age === 'number' ? '（' + d.age + '歳）' : '') + '：';
+    // M11（V7、T-1109）：「高卒ドラフト」のように種類を付けず、config の言い方を使う（左の段に段階が出ている）
+    var head = ui.draftMeetingLabel() + (typeof d.age === 'number' ? '（' + d.age + '歳）' : '') + '：';
     if (!d.drafted) return head + '指名漏れ';
     return head + Dopa.view.draftRankLabel(d.rank) + '指名' + (DECISION_TEXT[d.decision] || '');
   }
@@ -138,9 +139,10 @@
         el('p', { class: 'rcard__outcome-main' }, [el('span', { class: 'rcard__rank', 'data-nowrap': true, text: Dopa.view.endingLabel(ending) })]),
         el('p', {
           class: 'rcard__route',
+          // M11（V7）：会議の名前に種類を付けず、選手の区分（高卒・大卒）は入団の行と同じ形で先に出す
           text: released
             ? releaseLine(ending.release)
-            : Dopa.view.routeLabel(ending.route, true) + 'ドラフトで指名漏れ・' + ending.draftAge + '歳',
+            : Dopa.view.routeLabel(ending.route, true) + '・' + ending.draftAge + '歳で指名漏れ',
         }),
       ]);
     }
@@ -293,7 +295,8 @@
   function releaseBanner(rc) {
     return el('div', { class: 'rrelease', role: 'status', 'data-reason': 'released' }, [
       ui.beats.until('release', 'rrelease__drum', [el('span', { 'data-nowrap': true, text: 'チームからの知らせ…' })]),
-      ui.beats.mark(el('p', { class: 'rrelease__big', 'data-nowrap': true, text: '戦力外通告' }), 'release', 'fx-gone fx-droop'),
+      // M11（V7、D-111）：「戦力外通告」とは言わない。言い方は config（退団）から読む
+      ui.beats.mark(el('p', { class: 'rrelease__big', 'data-nowrap': true, text: ui.releaseLabel('released') }), 'release', 'fx-gone fx-droop'),
       ui.beats.mark(el('p', { class: 'rrelease__sub', text: releaseLine(rc) + 'に届かず' }), 'release', 'fx-gone fx-fade'),
     ]);
   }
@@ -432,6 +435,19 @@
   ui.registerPreset('result', 'again-last', function (params) {
     ui.lastPreset(params);
     return resultScene(params, '入団', joined);
+  });
+
+  // V7（M11、T-1109）：ことばの見本。経歴の学校が無名（poor）ばかりで、各段階のドラフトの行も出た結果カード
+  // （学校の呼び名と「ドラフト会議（N歳）」が config の言い方で出ているかを画像で見る）
+  var POOR_ALL = { policy: 'smart', mode: 'normal', forcedSchools: { junior: 'poor', high: 'poor', university: 'poor', workHigh: 'poor', workUniv: 'poor' } };
+  function poorCount(career) {
+    return (career || []).filter(function (c) { return c.school.type === 'poor'; }).length;
+  }
+  ui.registerPreset('result', 'poor-career', function (params) {
+    var r = resultScene(params, '無名の学校が3つ以上の経歴', function (st) {
+      return joined(st) && poorCount(st.result.career) >= 3;
+    }, POOR_ALL);
+    return r ? resultScene(params, '無名の学校の経歴', joined, POOR_ALL) : null;
   });
 
   // 超接待の天才型（モードの印と天才型の印）

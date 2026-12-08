@@ -7,7 +7,9 @@
 //   タイトルから1年目までの主ボタンの押下の数を detail に書く
 // - 読めない・書けない入れ物、壊れた前回の設定ではボタンが出ず（teammates が文字列なら parseLastSetup が [] として読むので
 //   チームメイトなしで出る）、ふつうに遊べる。確認用の URL（このページ）では localStorage を読み書きしない（タイトル）
-// - リールの数を数える指標が、その年の段階の物差し（config.slot.reelStats.byStage）の数（プレイ）
+// - リールの成績が Dopa.view.reelLine の答えどおり（プレイ）：段階の物差し（M10）、能力ランクでのずらし・
+//   ベンチ入りの年の半分・公式戦に出られない年の「練習」（M11 の V4・V6）。画面は数を決めず、
+//   reelLine に渡す役の値（ui.reelRole・spin イベントの stage）だけを決める（T-1109）
 // 前回の設定は memoryStorage（ui.lastStorage）に置き、終わったら ui.game・名鑑・保存の状態・画面を元に戻す。見本では回さない
 (function () {
   'use strict';
@@ -196,26 +198,45 @@
     { screen: 'title' },
   );
 
+  // 答えはエンジンの Dopa.view.reelLine だけから取る（config の表から自分で数を組み立てない。api.md 13節 V4：
+  // 「画面は reelLine を呼ぶだけで数を決めない」）。渡すのは画面が渡すのと同じ役の値（ui.reelRole・spin.stage）。
+  // どの決まりが効いたかは、引数を1つだけ外した答えと比べて数える（段階の物差し＝stage なし、
+  // ベンチ入りの半分＝レギュラー、ランクずらし＝スピンの前の能力なし）
+  function reelRules(r, pos, role, stage, line) {
+    var out = [];
+    if (role === 'out' || role === 'none') return ['練習'];
+    if (Dopa.view.reelLine(r, pos, role, null).value !== line.value) out.push('段階');
+    if (role === 'bench' && Dopa.view.reelLine(r, pos, 'regular', stage).value !== line.value) out.push('半分');
+    var plain = { stat: r.stat, outcome: r.outcome, gain: r.gain, after: r.after };
+    if (Dopa.view.reelLine(plain, pos, role, stage).value !== line.value) out.push('ずらし');
+    return out;
+  }
+
   ui.registerSelfTest(
-    'リールの数を数える指標がその年の段階の物差し（M10）',
+    'リールの成績が reelLine の答えどおり（段階の物差し・ランクずらし・ベンチ入りの半分・練習。M10・M11）',
     function () {
       var c = ui.currentContext();
       var spin = ui.findEvent(c.events, 'spin');
       if (!spin) return { ok: true, detail: 'スピンの前' };
-      var C = Dopa.config;
-      var table = C.slot.reelStats.byStage[spin.stage] || null;
-      var byPos = C.slot.reelStats.byPosition[c.state.player.position] || {};
+      var pos = c.state.player.position;
+      var role = ui.reelRole(spin);
+      var stage = spin.stage || null;
       var bad = [];
+      var rules = {};
       var n = 0;
       spin.reels.forEach(function (r) {
-        var node = q('.reel[data-stat="' + r.stat + '"] .reel__value');
-        var i = C.slot.outcomes.findIndex(function (o) { return o.id === r.outcome; });
-        if (!table || !table[r.stat] || byPos[r.stat] || spin.role === 'out' || !node) return;
+        var reel = q('.reel[data-stat="' + r.stat + '"]');
+        var value = reel && reel.querySelector('.reel__value');
+        var metric = reel && reel.querySelector('.reel__metric');
+        if (!value) return; // まだ回していないリールは成績を出さない
+        var line = Dopa.view.reelLine(r, pos, role, stage);
         n++;
-        var want = table[r.stat][i] + C.slot.outcomes[i].mark;
-        if (node.textContent !== want) bad.push(r.stat + '：' + node.textContent + '（' + want + '）');
+        if (value.textContent !== line.value + line.mark) bad.push(r.stat + ' の成績：' + value.textContent + '（' + line.value + line.mark + '）');
+        else if (!metric || metric.textContent !== line.metric) bad.push(r.stat + ' の指標：' + (metric && metric.textContent) + '（' + line.metric + '）');
+        else reelRules(r, pos, role, stage, line).forEach(function (k) { rules[k] = (rules[k] || 0) + 1; });
       });
-      return done(bad, ui.stageLabel(spin.stage) + 'の物差しの指標 ' + n + '本が表どおり' + (table ? '' : '（表のない段階は高校の物差し）'));
+      var kinds = Object.keys(rules).map(function (k) { return k + ' ' + rules[k] + '本'; });
+      return done(bad, ui.stageLabel(stage) + '・立場 ' + role + ' の ' + n + '本が reelLine どおり（効いた決まり：' + (kinds.join('・') || 'なし') + '）');
     },
     { screen: 'play' },
   );

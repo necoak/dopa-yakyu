@@ -253,6 +253,8 @@
   var UNIT_RE = /^([0-9.]+)([a-z/%]+)$/i;
   // M9 の U7：その年の立場（spin イベントの role）を渡す。ベンチ外の年は「練習 ＜格＞」（試合の成績を出さない）
   // M10（T-1004）：段階（spin イベントの stage）も渡し、数を数える指標は段階ごとの物差しで出す（数はエンジンが決める）
+  // M11（T-1109。V4・V5・V6）：ランクずらし・段階ごとの球速・公式戦に出られない年の「練習」・ベンチ入りの年の半分は
+  // すべて Dopa.view.reelLine の中で決まる。画面は role（ui.reelRole）と stage を渡して、返り値をそのまま描くだけ
   function reelFace(r, position, role, stage) {
     if (!r) return el('span', { class: 'reel__face', text: '—' });
     var line = Dopa.view.reelLine(r, position, role || null, stage || null);
@@ -316,7 +318,7 @@
       'div',
       { class: 'reels reels--' + keys.length },
       keys.map(function (key, i) {
-        return reel(key, byStat[key] || null, i, talents[key] || null, state.player.position, spinEvent ? spinEvent.role : null, spinEvent ? spinEvent.stage : null);
+        return reel(key, byStat[key] || null, i, talents[key] || null, state.player.position, ui.reelRole(spinEvent), spinEvent ? spinEvent.stage : null);
       }),
     );
   }
@@ -345,7 +347,7 @@
 
   // 上の帯の目立つ当たりのタグ（M7、D-062）。いちばん上の役のリール（同じ役なら左上）の能力名と成績。
   // 形は「パワー ホームラン20本！！」（高校の超特大。能力名のあとに空白1つ、指標と成績は続けて、印を付ける。PO の決定）。
-  // 数は段階ごとの物差し（M10、spin イベントの stage）
+  // 数は段階ごとの物差し（M10、spin イベントの stage）。M11（V6）：公式戦に出られない年はリールと同じ「練習 ＜格＞」
   ui.reelTagText = function (spinEvent, position, kind) {
     var keys = cfg().player.stats[kind];
     var top = null;
@@ -355,7 +357,7 @@
       });
     });
     if (!top) return null;
-    var line = Dopa.view.reelLine(top, position, spinEvent.role || null, spinEvent.stage || null);
+    var line = Dopa.view.reelLine(top, position, ui.reelRole(spinEvent), spinEvent.stage || null);
     return ui.statLabel(top.stat) + ' ' + line.metric + line.value + line.mark;
   };
 
@@ -464,7 +466,9 @@
   function statList(state, spinEvent) {
     var kind = state.player.kind;
     var keys = cfg().player.stats[kind];
-    var velocityKey = cfg().stats.velocityDisplay.stat;
+    var velocityKey = ui.velocityStat();
+    // M11（V5）：球速の km/h は段階ごとの式。スピンの結果を見せている間はその年の段階（上の帯の学年と同じ決め方）
+    var stage = ui.velocityStage(state, spinEvent);
     var byStat = {};
     if (spinEvent) spinEvent.reels.forEach(function (r) { byStat[r.stat] = r; });
     var items = keys.map(function (key) {
@@ -475,7 +479,7 @@
       var isVelocity = key === velocityKey;
       return el('li', { class: 'pstat' + (isVelocity ? ' pstat--wide' : ''), 'data-stat': key }, [
         el('span', { class: 'pstat__label', text: ui.statLabel(key) }),
-        isVelocity ? el('span', { class: 'pstat__kmh', text: Dopa.view.velocityKmh(v) + 'km/h' }) : null,
+        isVelocity ? el('span', { class: 'pstat__kmh', text: Dopa.view.velocityKmh(v, stage) + 'km/h' }) : null,
         up ? el('span', { class: 'pstat__up', text: 'UP' }) : null,
         ui.rankBadge(rank),
         el('span', { class: 'pstat__value', text: String(Dopa.view.statValue(v)) }),
@@ -941,7 +945,7 @@
 
   // 投手のスピンで、球速のリールが伸びなし（指標が「最速」）。ほかのリールに大以上（「！」）があるものを選ぶ（M7）
   ui.registerPreset('play', 'velocity-miss', function (params) {
-    var key = cfg().stats.velocityDisplay.stat;
+    var key = ui.velocityStat();
     var bang = outcomeIndex(cfg().slot.doubleOrBetterFrom);
     return findScene(params, {
       position: 'pitcher',
@@ -1054,7 +1058,7 @@
 
   // 能力が高い投手（S ランク、球速 150km/h 以上）。いちばん球速の高い場面を採る
   ui.registerPreset('play', 'high', function (params) {
-    var key = cfg().stats.velocityDisplay.stat;
+    var key = ui.velocityStat();
     return findScene(params, {
       position: 'pitcher',
       score: function (prev, r, a) {
@@ -1338,7 +1342,7 @@
         if (a.type !== 'spin' || !sp || !sp.zone || !status || ui.screenFor(r.state, r.events) !== 'play') return null;
         var longest = 0;
         sp.reels.forEach(function (x) {
-          var l = Dopa.view.reelLine(x, r.state.player.position, sp.role || null, sp.stage || null);
+          var l = Dopa.view.reelLine(x, r.state.player.position, ui.reelRole(sp), sp.stage || null);
           longest = Math.max(longest, Array.from(l.metric).length + Array.from(l.value + l.mark).length);
         });
         return longest * 10 + (status === 'continue' ? 5 : status === 'enter' ? 3 : 0);
@@ -1369,6 +1373,118 @@
   ui.registerPreset('play', 'kids-stats', stageStats('elementary', 'first'));
   // 社会人の年（社会人の物差し。高卒・大卒で同じ表）
   ui.registerPreset('play', 'work-stats', stageStats('work', 'first', { policy: 'smart', mode: 'normal', forcedSchools: { workHigh: 'elite', workUniv: 'elite' } }));
+
+  // ---- M11 の追加の見本（T-1109。V4・V5・V6） ----
+
+  // V4：成績の段が能力ランクでずれたリールの数（ずらしを外した答えと比べる。数はエンジンが決める）。
+  // dir が 1 なら上へずれる年（能力が高い）、−1 なら下へずれる年（能力が低い）
+  function shiftedCount(r, sp, dir) {
+    var S = cfg().slot.reelStats.rankShift;
+    var pos = r.state.player.position;
+    var role = ui.reelRole(sp);
+    var n = 0;
+    sp.reels.forEach(function (x) {
+      if (typeof x.before !== 'number') return;
+      if (dir > 0 ? x.before < S.upFrom : x.before > S.downTo) return;
+      var line = Dopa.view.reelLine(x, pos, role, sp.stage);
+      var plain = Dopa.view.reelLine({ stat: x.stat, outcome: x.outcome, gain: x.gain, after: x.after }, pos, role, sp.stage);
+      if (line.value !== plain.value) n++;
+    });
+    return n;
+  }
+
+  // V4：ずらしが効いた年（上＝能力が高い年、下＝能力が低い年）。ずれたリールがいちばん多い場面を採る
+  function shiftScene(dir, position, play) {
+    return function (params) {
+      var extra = findScene(params, {
+        position: position,
+        seeds: 60,
+        play: play,
+        // 能力が高い年は大会のある段階ばかりなので、次の画面がプレイ画面であることは求めない（少しだけ点を足す）
+        score: function (prev, r, a) {
+          var sp = spinOf(r);
+          if (a.type !== 'spin' || !sp) return null;
+          if (ui.reelRole(sp) === 'out' || ui.reelRole(sp) === 'none') return null;
+          var n = shiftedCount(r, sp, dir);
+          if (n === 0) return null;
+          return n * 10 + (sp.reels.some(function (x) { return isBig(x.outcome); }) ? 2 : 0) + (ui.screenFor(r.state, r.events) === 'play' ? 1 : 0);
+        },
+      });
+      return extra || { presetMissing: '成績の段がずれた年が見つかりませんでした（ふつうの状態を表示）' };
+    };
+  }
+  // 能力が高い年（A 以上のリールが1段上の成績）
+  ui.registerPreset('play', 'rank-up', shiftScene(1, 'third'));
+  // 能力が低い年（E 以下のリールが1段下の成績）
+  ui.registerPreset('play', 'rank-down', shiftScene(-1, 'short'));
+
+  // V5：段階ごとの球速の式（小学・中学）。投手で、球速のリールが伸びた（「最速更新」）年を採る
+  function velocityScene(stage, position) {
+    return function (params) {
+      var key = ui.velocityStat();
+      var extra = findScene(params, {
+        position: position,
+        seeds: 40,
+        score: function (prev, r, a) {
+          var sp = spinOf(r);
+          if (a.type !== 'spin' || !sp || sp.stage !== stage) return null;
+          // 「練習」の年はリールに km/h が出ないので外す（V6）
+          if (ui.reelRole(sp) === 'out' || ui.reelRole(sp) === 'none') return null;
+          var v = null;
+          sp.reels.forEach(function (x) { if (x.stat === key) v = x; });
+          if (!v) return null;
+          // 中学は毎年大会があるので、次の画面がプレイ画面であることは求めない（少しだけ点を足す）
+          return (v.gain > 0 ? 100 : 0) + outcomeIndex(v.outcome) * 10 + sp.year + (ui.screenFor(r.state, r.events) === 'play' ? 1 : 0);
+        },
+      });
+      return extra || { presetMissing: ui.stageLabel(stage) + 'の投手の年が見つかりませんでした（ふつうの状態を表示）' };
+    };
+  }
+  ui.registerPreset('play', 'velocity-kids', velocityScene('elementary', 'pitcher'));
+  ui.registerPreset('play', 'velocity-junior', velocityScene('junior', 'pitcher'));
+
+  // V6：公式戦に出られない年（急成長新設の1・2年目。spin の playsGames が false）。全リールが「練習 ＜役＞」
+  var RISING_ALL = { policy: 'smart', mode: 'normal', forcedSchools: { junior: 'rising', high: 'rising', university: 'rising', workHigh: 'rising', workUniv: 'rising' } };
+  ui.registerPreset('play', 'nogames', function (params) {
+    var extra = findScene(params, {
+      position: 'first',
+      seeds: 40,
+      play: RISING_ALL,
+      score: function (prev, r, a) {
+        var sp = spinOf(r);
+        if (a.type !== 'spin' || !sp || sp.playsGames !== false || sp.role === 'out' || ui.screenFor(r.state, r.events) !== 'play') return null;
+        // 大きな役があるほど「練習 特大！」の形が分かりやすい
+        var best = 0;
+        sp.reels.forEach(function (x) { best = Math.max(best, outcomeIndex(x.outcome)); });
+        return best;
+      },
+    });
+    return extra || { presetMissing: '公式戦に出られない年が見つかりませんでした（ふつうの状態を表示）' };
+  });
+
+  // V6：ベンチ入りの年（数を数える成績が半分）。半分になったリールがいちばん多い場面を採る
+  ui.registerPreset('play', 'bench-half', function (params) {
+    var extra = findScene(params, {
+      position: 'first',
+      seeds: 60,
+      play: ELITE_ALL,
+      score: function (prev, r, a) {
+        var sp = spinOf(r);
+        // ベンチ入りの年は大会のある年ばかりなので、次の画面がプレイ画面であることは求めない（既存の bench の見本と同じ）
+        if (a.type !== 'spin' || !sp || sp.role !== 'bench') return null;
+        var pos = r.state.player.position;
+        var n = 0;
+        var best = 0;
+        sp.reels.forEach(function (x) {
+          if (Dopa.view.reelLine(x, pos, 'bench', sp.stage).value !== Dopa.view.reelLine(x, pos, 'regular', sp.stage).value) n++;
+          best = Math.max(best, outcomeIndex(x.outcome));
+        });
+        // 数が大きいほど半分が分かりやすいので、まず小学より上の段階、次に半分になった本数と大きな役
+        return n > 0 ? (sp.stage === 'elementary' ? 0 : 1000) + n * 10 + best : null;
+      },
+    });
+    return extra || { presetMissing: 'ベンチ入りの年が見つかりませんでした（ふつうの状態を表示）' };
+  });
 
   // 社会人（学年の表示が長い）。2年目以降
   ui.registerPreset('play', 'works', function (params) {
@@ -1500,6 +1616,7 @@
       }
       var stats = root.querySelectorAll('.pstat');
       if (stats.length !== keys.length) bad.push('能力一覧が ' + stats.length + ' 行');
+      var kmhStage = ui.velocityStage(state, spin);
       keys.forEach(function (key) {
         var row = root.querySelector('.pstat[data-stat="' + key + '"]');
         if (!row) return;
@@ -1510,7 +1627,10 @@
         }
         if (row.querySelector('.pstat__value').textContent !== String(Dopa.view.statValue(v))) bad.push(key + ' の数値');
         if (row.querySelector('.rank').textContent !== Dopa.view.rank(v)) bad.push(key + ' のランク');
-        if (key === Dopa.config.stats.velocityDisplay.stat && row.querySelector('.pstat__kmh').textContent !== Dopa.view.velocityKmh(v) + 'km/h') bad.push('球速の km/h');
+        // M11（V5）：球速の km/h は段階ごとの式（spin を見せている間はその年の段階。ui.velocityStage）
+        if (key === ui.velocityStat() && row.querySelector('.pstat__kmh').textContent !== Dopa.view.velocityKmh(v, kmhStage) + 'km/h') {
+          bad.push('球速の km/h（' + row.querySelector('.pstat__kmh').textContent + '／' + Dopa.view.velocityKmh(v, kmhStage) + 'km/h・' + kmhStage + '）');
+        }
       });
       // 帯の総合（D-049）：回っている（溜めている）リールがあれば伸びる前の総合（spin の r.before）、全部止まったら state の総合
       var spinningNow = !!(spin && root.querySelector('.reel[data-reel][data-fx="spin"], .reel[data-reel][data-fx="hold"]'));

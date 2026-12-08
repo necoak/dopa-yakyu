@@ -202,7 +202,8 @@
         champion = ev.tier === tiers().length - 1;
         title = t.league ? t.title : ev.localName;
         sub = [Dopa.view.gradeLabel(ev.stage, ev.year) + '　', ui.nameEl('span', null, state.player.name, 'inline')];
-        var gains = ev.growth > 0 ? ui.beats.mark(ui.statList(state.player.stats, state.player.kind, { compact: true, gains: ev.gains }), 'result', 'fx-gone') : null;
+        // M11（V5）：球速の km/h はその大会の年の段階の式
+        var gains = ev.growth > 0 ? ui.beats.mark(ui.statList(state.player.stats, state.player.kind, { compact: true, gains: ev.gains, stage: ev.stage }), 'result', 'fx-gone') : null;
         var reel = ui.beats.reel(reelLabels(t), reelStop(ev), 'tour__reel');
         body = [
           path(t, ev),

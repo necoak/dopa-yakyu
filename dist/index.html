@@ -931,6 +931,103 @@ endingLabels: { joined: '入団', quit: '引退を選んだ', lastDraft: '指名
 
 
 meetingLabel: 'ドラフト会議',
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+refuseOutlook: {
+high: {
+normal: { chance: 0.91, n: 16991 },
+easy: { chance: 0.95, n: 47626 },
+veryEasy: { chance: 0.98, n: 89067 },
+},
+university: {
+normal: { chance: 0.54, n: 36229 },
+easy: { chance: 0.69, n: 43149 },
+veryEasy: { chance: 0.79, n: 20190 },
+},
+},
+
+
+
+outlookSilentBelow: 0.05,
+outlookSilentLabel: 'もう声はかからない',
+},
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+result: {
+
+recordLabels: { count: '入団人数', bestOverall: '最高総合', bestRank: '最高順位', championships: '大会制覇' },
+
+updateLabels: { bestOverall: '最高総合更新！', bestRank: '最高順位更新！', championship: '大会制覇更新！' },
+titles: [
+{ id: 'draft1', label: 'ドラ1', note: '1位指名で入団', joined: true, draftRankAtMost: 1 },
+{ id: 'highJoin', label: '高卒入団', note: '高校からそのまま入団', joined: true, routes: ['high'] },
+{ id: 'threePeat', label: '3連覇', note: '同じ段階で大会のいちばん上を3年続けた', topTierStreak: 3 },
+{ id: 'champion', label: '大会制覇', note: '大会でいちばん上の成績を残した', topTierCount: 1, hiddenBy: ['threePeat'] },
+
+
+
+{ id: 'nationalStage', label: '全国出場', note: '全国大会の舞台に立った', tierAtLeast: { tier: 2, stages: ['junior', 'high'] }, hiddenBy: ['threePeat', 'champion'] },
+{ id: 'monster', label: '怪物', note: '能力が90以上', anyStatAtLeast: 90 },
+{ id: 'allRound', label: 'オールラウンド', note: '全能力が60以上', allStatsAtLeast: 60 },
+{ id: 'lateBloom', label: '遅咲き', note: '社会人から入団', joined: true, routes: ['workHigh', 'workUniv'] },
+{ id: 'fromNoName', label: '無名校から', note: '無名の高校から入団', joined: true, schoolTypes: { stage: 'high', types: ['poor'] } },
+{ id: 'talented', label: '才能の塊', note: '特殊能力を5つ持った', minAbilities: 5 },
+{ id: 'genius', label: '天才型', note: '天才型として生まれた', genius: true },
+
+
+
+
+
+{ id: 'unbroken', label: '不屈', note: '指名漏れをはね返し、最後のドラフトまで挑み続けた', endingReasons: ['lastDraft'], minDrafts: 4 },
+],
 },
 
 
@@ -2849,6 +2946,10 @@ endStage,
 
 
 
+
+
+
+
 (function (Dopa) {
 'use strict';
 
@@ -2979,6 +3080,73 @@ const threshold = C.draft.universityThreshold;
 university = { threshold, overall: ov, reached: ov >= threshold };
 }
 return { stage, draftKind: kind, year, age, chance: p0, level: row.id, label: row.label, university };
+}
+
+
+
+
+
+
+
+
+
+
+function choicePendingOf(state) {
+if (state === null || typeof state !== 'object') throw new Error('状態がありません');
+const p = state.pending;
+if (state.phase !== 'draftChoice' || !p || p.type !== 'decideDraft' || !Array.isArray(p.options)) return null;
+return p;
+}
+
+
+
+function refuseOutlookRow(kind, mode, C) {
+const table = C.draft.refuseOutlook || {};
+const byMode = Object.prototype.hasOwnProperty.call(table, kind) ? table[kind] : null;
+if (!byMode || !Object.prototype.hasOwnProperty.call(byMode, mode)) return null;
+return byMode[mode];
+}
+
+
+
+
+function refuseOutlook(state, config) {
+const C = cfg(config);
+const p = choicePendingOf(state);
+if (!p) return null;
+const refuse = C.draft.choices.drafted[1];
+if (!p.options.includes(refuse)) return null;
+const row = refuseOutlookRow(p.kind, state.mode, C);
+return {
+kind: p.kind,
+mode: state.mode,
+nextRoute: p.nextRoute === undefined ? null : p.nextRoute,
+chance: row ? row.chance : null,
+measuredN: row ? row.n : null,
+};
+}
+
+
+
+
+
+
+function continueOutlook(state, config) {
+const C = cfg(config);
+const p = choicePendingOf(state);
+if (!p) return null;
+const cont = C.draft.choices.undrafted[1];
+if (!p.options.includes(cont) || typeof p.nextYear !== 'number') return null;
+const career = state.career;
+if (!career || !career.stage) return null;
+const stage = career.stage;
+const total = scoutBreakdownOfState(state, C).total;
+const nowAge = ageAt(stage, p.nextYear - 1, C);
+const age = ageAt(stage, p.nextYear, C);
+const nowChance = chance(total, p.kind, state.mode, nowAge, C);
+const next = chance(total, p.kind, state.mode, age, C);
+const below = C.draft.outlookSilentBelow;
+return { year: p.nextYear, age, nowChance, chance: next, silent: nowChance < below && next < below };
 }
 
 
@@ -3286,6 +3454,9 @@ topAverage,
 scoutBreakdown,
 scoutBreakdownOfState,
 scoutOutlook,
+refuseOutlook,
+refuseOutlookRow,
+continueOutlook,
 ageAt,
 line,
 chanceOfMargin,
@@ -3959,6 +4130,51 @@ return playersOf(store).find((x) => x.id === id) || null;
 
 
 
+
+
+
+
+
+
+
+
+function topTier(C) {
+return C.tournament.tiers.length - 1;
+}
+
+
+function topTierYears(player, C) {
+const top = topTier(C);
+let count = 0;
+if (!isObject(player) || !Array.isArray(player.career)) return 0;
+for (const e of player.career) {
+if (!isObject(e) || !Array.isArray(e.tiers)) continue;
+for (const t of e.tiers) if (t === top) count++;
+}
+return count;
+}
+
+
+function rosterRecords(players, config) {
+const C = cfg(config);
+const list = Array.isArray(players) ? players : [];
+let bestOverall = null;
+let bestRank = null;
+let championships = 0;
+for (const p of list) {
+if (!isObject(p)) continue;
+if (isFiniteNumber(p.overall) && (bestOverall === null || p.overall > bestOverall)) bestOverall = p.overall;
+if (Number.isInteger(p.draftRank) && (bestRank === null || p.draftRank < bestRank)) bestRank = p.draftRank;
+championships += topTierYears(p, C);
+}
+return { count: list.length, bestOverall, bestRank, championships };
+}
+
+
+
+
+
+
 function stageDraftOf(d, C) {
 if (!d) return null;
 const out = { kind: d.kind };
@@ -4154,12 +4370,15 @@ toSavedPlayer,
 round,
 careerRoles,
 careerDrafts,
+rosterRecords,
+topTierYears,
 };
 })(globalThis.Dopa);
 //# sourceURL=src/engine/save.js
 </script>
 <script>
 /* ---- src/engine/view.js ---- */
+
 
 
 
@@ -4552,6 +4771,133 @@ return rank + D.rankSuffix;
 
 
 
+
+
+
+
+
+
+function resultFacts(state, C) {
+const player = state.player || null;
+const ending = state.ending || null;
+const stages = state.career && Array.isArray(state.career.stages) ? state.career.stages : [];
+const top = C.tournament.tiers.length - 1;
+let topCount = 0;
+let topStreak = 0;
+const schoolTypes = {};
+const bestTiers = {};
+let draftCount = 0;
+for (const r of stages) {
+if (!r) continue;
+draftCount += core.save.careerDrafts(r).length;
+if (r.school && typeof r.stage === 'string') schoolTypes[r.stage] = r.school.type;
+let run = 0;
+let best = -1;
+for (const y of Array.isArray(r.years) ? r.years : []) {
+if (y && typeof y.tier === 'number' && y.tier > best) best = y.tier;
+if (y && y.tier === top) {
+topCount++;
+run++;
+if (run > topStreak) topStreak = run;
+} else {
+run = 0;
+}
+}
+if (typeof r.stage === 'string') bestTiers[r.stage] = best;
+}
+const values = player && player.stats ? Object.keys(player.stats).map((k) => player.stats[k]) : [];
+return {
+joined: !!ending && ending.type === 'joined',
+route: ending ? ending.route : null,
+draftRank: ending ? ending.draftRank : null,
+endingReason: ending ? (typeof ending.reason === 'string' ? ending.reason : ending.type) : null,
+topCount,
+topStreak,
+bestTiers,
+draftCount,
+maxStat: values.length ? Math.max.apply(null, values) : null,
+minStat: values.length ? Math.min.apply(null, values) : null,
+schoolTypes,
+abilityCount: player && Array.isArray(player.abilities) ? player.abilities.length : 0,
+genius: !!(player && player.genius),
+};
+}
+
+
+
+
+function reachedTier(f, cond) {
+const keys = Array.isArray(cond.stages) ? cond.stages : Object.keys(f.bestTiers);
+return keys.some((st) => typeof f.bestTiers[st] === 'number' && f.bestTiers[st] >= cond.tier);
+}
+
+
+function titleMatches(row, f) {
+if (row.joined === true && !f.joined) return false;
+if (Array.isArray(row.routes) && !row.routes.includes(f.route)) return false;
+if (typeof row.draftRankAtMost === 'number' && !(Number.isInteger(f.draftRank) && f.draftRank <= row.draftRankAtMost)) return false;
+if (typeof row.topTierCount === 'number' && f.topCount < row.topTierCount) return false;
+if (typeof row.topTierStreak === 'number' && f.topStreak < row.topTierStreak) return false;
+if (row.tierAtLeast && !reachedTier(f, row.tierAtLeast)) return false;
+if (Array.isArray(row.endingReasons) && !row.endingReasons.includes(f.endingReason)) return false;
+if (typeof row.minDrafts === 'number' && f.draftCount < row.minDrafts) return false;
+if (typeof row.anyStatAtLeast === 'number' && !(f.maxStat !== null && f.maxStat >= row.anyStatAtLeast)) return false;
+if (typeof row.allStatsAtLeast === 'number' && !(f.minStat !== null && f.minStat >= row.allStatsAtLeast)) return false;
+if (row.schoolTypes && !row.schoolTypes.types.includes(f.schoolTypes[row.schoolTypes.stage])) return false;
+if (typeof row.minAbilities === 'number' && f.abilityCount < row.minAbilities) return false;
+if (row.genius === true && !f.genius) return false;
+return true;
+}
+
+
+
+function titles(state, config) {
+const C = cfg(config);
+if (state === null || typeof state !== 'object') throw new Error('状態がありません');
+if (state.phase !== 'result') return [];
+const rows = C.result.titles;
+const f = resultFacts(state, C);
+const met = {};
+for (const row of rows) met[row.id] = titleMatches(row, f);
+const out = [];
+for (const row of rows) {
+if (!met[row.id]) continue;
+if (Array.isArray(row.hiddenBy) && row.hiddenBy.some((id) => met[id])) continue;
+out.push({ id: row.id, label: row.label, note: row.note });
+}
+return out;
+}
+
+
+function resultOverall(state, C) {
+if (state.result && typeof state.result.overall === 'number') return state.result.overall;
+if (!state.player || !state.player.stats) return null;
+return core.save.round(overall(state.player.stats), C);
+}
+
+
+
+function recordUpdates(state, records, config) {
+const C = cfg(config);
+if (state === null || typeof state !== 'object') throw new Error('状態がありません');
+const none = { bestOverall: false, bestRank: false, championship: false };
+if (state.phase !== 'result') return none;
+const r = records && typeof records === 'object' ? records : {};
+const f = resultFacts(state, C);
+const ov = resultOverall(state, C);
+const best = typeof r.bestOverall === 'number' ? r.bestOverall : null;
+const rank = typeof r.bestRank === 'number' ? r.bestRank : null;
+const champs = typeof r.championships === 'number' ? r.championships : 0;
+return {
+bestOverall: typeof ov === 'number' && (best === null || ov > best),
+bestRank: Number.isInteger(f.draftRank) && (rank === null || f.draftRank < rank),
+championship: f.topCount > 0 && f.topCount > champs,
+};
+}
+
+
+
+
 function sortPlayers(players, by, config) {
 const C = cfg(config);
 const list = (players || []).map((p, i) => ({ p, i }));
@@ -4599,6 +4945,8 @@ gainNote,
 abilityDescription,
 routeLabel,
 draftRankLabel,
+titles,
+recordUpdates,
 sortPlayers,
 };
 })(globalThis.Dopa);
@@ -5532,6 +5880,83 @@ return out;
 
 
 
+
+
+
+
+
+
+
+
+
+
+
+function playRefuse(o, kind, C) {
+const g = core.game;
+const refuse = C.draft.choices.drafted[1];
+const s = g.newGame({ seed: o.seed, now: o.now || 0, id: o.id, teammateBonus: o.teammateBonus }, C).state;
+let reached = false;
+for (let i = 0; s.phase !== 'result'; i++) {
+if (i >= MAX_STEPS) throw new Error('自動プレイが終わりません（seed ' + o.seed + '）');
+const p = s.pending;
+let action;
+if (!reached && p.type === 'decideDraft' && p.drafted && p.kind === kind && p.options.includes(refuse)) {
+reached = true;
+action = { type: 'decideDraft', choice: refuse };
+} else {
+action = autoAction(s, o, C);
+}
+g.apply(s, action, C);
+}
+return { reached, joined: s.ending.type === 'joined' };
+}
+
+
+function refuseSpecOf(opts, C) {
+const o = opts || {};
+const spec = specOf(o, C);
+return { n: spec.n, seed: spec.seed, mode: spec.mode, teammateBonus: spec.teammateBonus, kind: o.kind };
+}
+
+function emptyRefuseAcc() {
+return { reached: 0, joined: 0 };
+}
+
+
+function refuseSimulate(spec, from, to, config, acc) {
+const C = cfg(config);
+const out = acc || emptyRefuseAcc();
+for (let i = from; i < to; i++) {
+const r = playRefuse({ seed: spec.seed + i, mode: spec.mode, teammateBonus: spec.teammateBonus, policy: 'smart' }, spec.kind, C);
+if (!r.reached) continue;
+out.reached++;
+if (r.joined) out.joined++;
+}
+return out;
+}
+
+function mergeRefuseAcc(a, b) {
+a.reached += b.reached;
+a.joined += b.joined;
+return a;
+}
+
+
+function finishRefuse(spec, acc) {
+return {
+kind: spec.kind,
+n: spec.n,
+reached: acc.reached,
+joined: acc.joined,
+chance: acc.reached > 0 ? acc.joined / acc.reached : null,
+};
+}
+
+
+
+
+
+
 function quantile(sorted, q) {
 if (sorted.length === 0) return 0;
 return sorted[Math.min(sorted.length - 1, Math.floor(q * sorted.length))];
@@ -6169,6 +6594,13 @@ emptyAcc,
 mergeAcc,
 specOf,
 simulate,
+
+playRefuse,
+refuseSpecOf,
+emptyRefuseAcc,
+refuseSimulate,
+mergeRefuseAcc,
+finishRefuse,
 finish,
 quantile,
 runJob,
@@ -6334,6 +6766,9 @@ scoutOutlook: core.draft.scoutOutlook,
 draftChance: core.draft.chance,
 toSavedPlayer: core.save.toSavedPlayer,
 randomName: core.player.randomName,
+
+refuseOutlook: core.draft.refuseOutlook,
+continueOutlook: core.draft.continueOutlook,
 });
 
 Dopa.view = Object.freeze(Object.assign({}, core.view));
@@ -6347,6 +6782,7 @@ removePlayer: core.save.removePlayer,
 findPlayer: core.save.findPlayer,
 careerRoles: core.save.careerRoles,
 careerDrafts: core.save.careerDrafts,
+rosterRecords: core.save.rosterRecords,
 
 lastSetupOf: core.save.lastSetupOf,
 parseLastSetup: core.save.parseLastSetup,
@@ -7135,6 +7571,46 @@ for (var i = list.length - 1; i >= 0; i--) if (list[i] && list[i].type === type)
 return null;
 };
 
+
+
+
+
+ui.velocityStat = function () {
+var V = cfg().player.velocity;
+if (V && typeof V.stat === 'string') return V.stat;
+var byStat = cfg().slot.reelStats.byStat;
+var keys = Object.keys(byStat);
+for (var i = 0; i < keys.length; i++) if (byStat[keys[i]].values === null) return keys[i];
+return null;
+};
+
+
+
+ui.velocityStage = function (state, spinEvent) {
+if (spinEvent && typeof spinEvent.stage === 'string') return spinEvent.stage;
+return state && state.career ? state.career.stage : null;
+};
+
+
+
+ui.reelRole = function (spinEvent) {
+if (!spinEvent) return null;
+var role = typeof spinEvent.role === 'string' ? spinEvent.role : null;
+if (role === 'out') return 'out';
+return spinEvent.playsGames === false ? 'none' : role;
+};
+
+
+
+ui.releaseLabel = function (key) {
+return cfg().draft.release.labels[key];
+};
+
+
+ui.draftMeetingLabel = function () {
+return cfg().draft.meetingLabel;
+};
+
 ui.statLabel = function (key) {
 return cfg().player.statLabels[key] || key;
 };
@@ -7241,15 +7717,17 @@ return el('span', { class: 'rank rank--' + rank + (extraClass ? ' ' + extraClass
 
 
 
+
 ui.statList = function (stats, kind, opts) {
 opts = opts || {};
 var keys = cfg().player.stats[kind] || Object.keys(stats);
-var velocityKey = cfg().stats.velocityDisplay.stat;
+var velocityKey = ui.velocityStat();
+var stage = opts.stage || null;
 var items = keys.map(function (key) {
 var v = stats[key];
 var value = Dopa.view.statValue(v);
 var wide = key === velocityKey;
-var extra = wide ? el('span', { class: 'stat__kmh', 'data-nowrap': true, text: Dopa.view.velocityKmh(v) + 'km/h' }) : null;
+var extra = wide ? el('span', { class: 'stat__kmh', 'data-nowrap': true, text: Dopa.view.velocityKmh(v, stage) + 'km/h' }) : null;
 var gain = opts.gains && opts.gains[key] ? el('span', { class: 'stat__gain', text: '+' + Math.round(opts.gains[key] * 10) / 10 }) : null;
 return el('li', { class: 'stat' + (wide ? ' stat--wide' : ''), 'data-stat': key }, [
 el('span', { class: 'stat__label', 'data-nowrap': true, text: ui.statLabel(key) }),
@@ -7365,9 +7843,8 @@ case 'tournamentSkipped':
 return ev.reason === 'notYet' ? '新設のため、公式戦にはまだ出られない' : 'ベンチ外なので大会には出られない';
 case 'releaseCheck':
 
-return ev.released
-? '戦力外通告（総合 ' + Dopa.view.statValue(ev.overall) + '・基準 ' + ev.threshold + '）'
-: '契約更新（総合 ' + Dopa.view.statValue(ev.overall) + '・基準 ' + ev.threshold + '）';
+return ui.releaseLabel(ev.released ? 'released' : 'kept') +
+'（総合 ' + Dopa.view.statValue(ev.overall) + '・基準 ' + ev.threshold + '）';
 case 'growthTypeRevealed':
 return '成長型が判明：' + (cfg().growthTypes[ev.growthType] || {}).label;
 case 'stageEnded':
@@ -7537,11 +8014,11 @@ list.length
 };
 
 
-ui.stageEndStats = function (player) {
+ui.stageEndStats = function (player, stage) {
 if (!player) return null;
 return el('div', { class: 'card sum__stats' }, [
 el('p', { class: 'sum__stats-label', text: 'いまの能力' }),
-ui.statList(player.stats, player.kind, { compact: true }),
+ui.statList(player.stats, player.kind, { compact: true, stage: stage || null }),
 ]);
 };
 
@@ -8803,6 +9280,11 @@ var p = Dopa.config.player.positions[pos];
 return p ? p.kind : null;
 }
 
+
+function firstStage() {
+return Object.keys(Dopa.config.timeline.stages)[0];
+}
+
 function canBack(ctx) {
 return !!(ctx.state && ctx.state.pending && ctx.state.pending.canBack === true);
 }
@@ -9031,7 +9513,8 @@ el('span', { class: 'reveal__overall-label', text: '総合' }),
 ui.rankBadge(Dopa.view.rank(overall), 'rank--big'),
 el('span', { class: 'reveal__overall-value', text: String(Dopa.view.statValue(overall)) }),
 ]), 'stats'),
-mark(ui.statList(p.stats, p.kind), 'stats'),
+
+mark(ui.statList(p.stats, p.kind, { stage: firstStage() }), 'stats'),
 mark(el('div', { class: 'reveal__abilities' }, [
 el('p', { class: 'field__label', text: '最初から持つ特殊能力' }),
 ui.abilityChips(p.abilities, { emptyText: 'なし' }),
@@ -9729,7 +10212,7 @@ var ended = ui.findEvent(ctx.events, 'stageEnded');
 var section = root.appendChild(
 el('section', { class: 'screen school', 'data-step': 'summary' }, [
 ui.head(ui.stageLabel(ended.stage) + 'を終えて', ui.nameSub(state.player)),
-el('div', { class: 'body body--center' }, [ui.stageEndSummary(ctx.events), ui.stageEndStats(state.player)]),
+el('div', { class: 'body body--center' }, [ui.stageEndSummary(ctx.events), ui.stageEndStats(state.player, ended.stage)]),
 ui.foot([
 ui.button(chooseTitle(state.pending.stage), function () {
 ui.show('school', ui.context({ summarySeen: true }));
@@ -10593,6 +11076,8 @@ return out;
 var UNIT_RE = /^([0-9.]+)([a-z/%]+)$/i;
 
 
+
+
 function reelFace(r, position, role, stage) {
 if (!r) return el('span', { class: 'reel__face', text: '—' });
 var line = Dopa.view.reelLine(r, position, role || null, stage || null);
@@ -10656,7 +11141,7 @@ return el(
 'div',
 { class: 'reels reels--' + keys.length },
 keys.map(function (key, i) {
-return reel(key, byStat[key] || null, i, talents[key] || null, state.player.position, spinEvent ? spinEvent.role : null, spinEvent ? spinEvent.stage : null);
+return reel(key, byStat[key] || null, i, talents[key] || null, state.player.position, ui.reelRole(spinEvent), spinEvent ? spinEvent.stage : null);
 }),
 );
 }
@@ -10695,7 +11180,7 @@ if (r.stat === key && (!top || outcomeIndex(r.outcome) > outcomeIndex(top.outcom
 });
 });
 if (!top) return null;
-var line = Dopa.view.reelLine(top, position, spinEvent.role || null, spinEvent.stage || null);
+var line = Dopa.view.reelLine(top, position, ui.reelRole(spinEvent), spinEvent.stage || null);
 return ui.statLabel(top.stat) + ' ' + line.metric + line.value + line.mark;
 };
 
@@ -10804,7 +11289,9 @@ return el('li', { class: 'pnews__item pnews__item--' + x.type + (x.hot ? ' pnews
 function statList(state, spinEvent) {
 var kind = state.player.kind;
 var keys = cfg().player.stats[kind];
-var velocityKey = cfg().stats.velocityDisplay.stat;
+var velocityKey = ui.velocityStat();
+
+var stage = ui.velocityStage(state, spinEvent);
 var byStat = {};
 if (spinEvent) spinEvent.reels.forEach(function (r) { byStat[r.stat] = r; });
 var items = keys.map(function (key) {
@@ -10815,7 +11302,7 @@ var up = r && Dopa.view.rank(r.before) !== Dopa.view.rank(r.after);
 var isVelocity = key === velocityKey;
 return el('li', { class: 'pstat' + (isVelocity ? ' pstat--wide' : ''), 'data-stat': key }, [
 el('span', { class: 'pstat__label', text: ui.statLabel(key) }),
-isVelocity ? el('span', { class: 'pstat__kmh', text: Dopa.view.velocityKmh(v) + 'km/h' }) : null,
+isVelocity ? el('span', { class: 'pstat__kmh', text: Dopa.view.velocityKmh(v, stage) + 'km/h' }) : null,
 up ? el('span', { class: 'pstat__up', text: 'UP' }) : null,
 ui.rankBadge(rank),
 el('span', { class: 'pstat__value', text: String(Dopa.view.statValue(v)) }),
@@ -11281,7 +11768,7 @@ return a.type === 'spin' && r.state.phase === 'spin' && r.state.career.spin >= 4
 
 
 ui.registerPreset('play', 'velocity-miss', function (params) {
-var key = cfg().stats.velocityDisplay.stat;
+var key = ui.velocityStat();
 var bang = outcomeIndex(cfg().slot.doubleOrBetterFrom);
 return findScene(params, {
 position: 'pitcher',
@@ -11394,7 +11881,7 @@ return extra;
 
 
 ui.registerPreset('play', 'high', function (params) {
-var key = cfg().stats.velocityDisplay.stat;
+var key = ui.velocityStat();
 return findScene(params, {
 position: 'pitcher',
 score: function (prev, r, a) {
@@ -11678,7 +12165,7 @@ var status = zoneStatus(r.events);
 if (a.type !== 'spin' || !sp || !sp.zone || !status || ui.screenFor(r.state, r.events) !== 'play') return null;
 var longest = 0;
 sp.reels.forEach(function (x) {
-var l = Dopa.view.reelLine(x, r.state.player.position, sp.role || null, sp.stage || null);
+var l = Dopa.view.reelLine(x, r.state.player.position, ui.reelRole(sp), sp.stage || null);
 longest = Math.max(longest, Array.from(l.metric).length + Array.from(l.value + l.mark).length);
 });
 return longest * 10 + (status === 'continue' ? 5 : status === 'enter' ? 3 : 0);
@@ -11709,6 +12196,118 @@ sp.reels.some(function (x) { return table[x.stat] && outcomeIndex(x.outcome) >= 
 ui.registerPreset('play', 'kids-stats', stageStats('elementary', 'first'));
 
 ui.registerPreset('play', 'work-stats', stageStats('work', 'first', { policy: 'smart', mode: 'normal', forcedSchools: { workHigh: 'elite', workUniv: 'elite' } }));
+
+
+
+
+
+function shiftedCount(r, sp, dir) {
+var S = cfg().slot.reelStats.rankShift;
+var pos = r.state.player.position;
+var role = ui.reelRole(sp);
+var n = 0;
+sp.reels.forEach(function (x) {
+if (typeof x.before !== 'number') return;
+if (dir > 0 ? x.before < S.upFrom : x.before > S.downTo) return;
+var line = Dopa.view.reelLine(x, pos, role, sp.stage);
+var plain = Dopa.view.reelLine({ stat: x.stat, outcome: x.outcome, gain: x.gain, after: x.after }, pos, role, sp.stage);
+if (line.value !== plain.value) n++;
+});
+return n;
+}
+
+
+function shiftScene(dir, position, play) {
+return function (params) {
+var extra = findScene(params, {
+position: position,
+seeds: 60,
+play: play,
+
+score: function (prev, r, a) {
+var sp = spinOf(r);
+if (a.type !== 'spin' || !sp) return null;
+if (ui.reelRole(sp) === 'out' || ui.reelRole(sp) === 'none') return null;
+var n = shiftedCount(r, sp, dir);
+if (n === 0) return null;
+return n * 10 + (sp.reels.some(function (x) { return isBig(x.outcome); }) ? 2 : 0) + (ui.screenFor(r.state, r.events) === 'play' ? 1 : 0);
+},
+});
+return extra || { presetMissing: '成績の段がずれた年が見つかりませんでした（ふつうの状態を表示）' };
+};
+}
+
+ui.registerPreset('play', 'rank-up', shiftScene(1, 'third'));
+
+ui.registerPreset('play', 'rank-down', shiftScene(-1, 'short'));
+
+
+function velocityScene(stage, position) {
+return function (params) {
+var key = ui.velocityStat();
+var extra = findScene(params, {
+position: position,
+seeds: 40,
+score: function (prev, r, a) {
+var sp = spinOf(r);
+if (a.type !== 'spin' || !sp || sp.stage !== stage) return null;
+
+if (ui.reelRole(sp) === 'out' || ui.reelRole(sp) === 'none') return null;
+var v = null;
+sp.reels.forEach(function (x) { if (x.stat === key) v = x; });
+if (!v) return null;
+
+return (v.gain > 0 ? 100 : 0) + outcomeIndex(v.outcome) * 10 + sp.year + (ui.screenFor(r.state, r.events) === 'play' ? 1 : 0);
+},
+});
+return extra || { presetMissing: ui.stageLabel(stage) + 'の投手の年が見つかりませんでした（ふつうの状態を表示）' };
+};
+}
+ui.registerPreset('play', 'velocity-kids', velocityScene('elementary', 'pitcher'));
+ui.registerPreset('play', 'velocity-junior', velocityScene('junior', 'pitcher'));
+
+
+var RISING_ALL = { policy: 'smart', mode: 'normal', forcedSchools: { junior: 'rising', high: 'rising', university: 'rising', workHigh: 'rising', workUniv: 'rising' } };
+ui.registerPreset('play', 'nogames', function (params) {
+var extra = findScene(params, {
+position: 'first',
+seeds: 40,
+play: RISING_ALL,
+score: function (prev, r, a) {
+var sp = spinOf(r);
+if (a.type !== 'spin' || !sp || sp.playsGames !== false || sp.role === 'out' || ui.screenFor(r.state, r.events) !== 'play') return null;
+
+var best = 0;
+sp.reels.forEach(function (x) { best = Math.max(best, outcomeIndex(x.outcome)); });
+return best;
+},
+});
+return extra || { presetMissing: '公式戦に出られない年が見つかりませんでした（ふつうの状態を表示）' };
+});
+
+
+ui.registerPreset('play', 'bench-half', function (params) {
+var extra = findScene(params, {
+position: 'first',
+seeds: 60,
+play: ELITE_ALL,
+score: function (prev, r, a) {
+var sp = spinOf(r);
+
+if (a.type !== 'spin' || !sp || sp.role !== 'bench') return null;
+var pos = r.state.player.position;
+var n = 0;
+var best = 0;
+sp.reels.forEach(function (x) {
+if (Dopa.view.reelLine(x, pos, 'bench', sp.stage).value !== Dopa.view.reelLine(x, pos, 'regular', sp.stage).value) n++;
+best = Math.max(best, outcomeIndex(x.outcome));
+});
+
+return n > 0 ? (sp.stage === 'elementary' ? 0 : 1000) + n * 10 + best : null;
+},
+});
+return extra || { presetMissing: 'ベンチ入りの年が見つかりませんでした（ふつうの状態を表示）' };
+});
 
 
 ui.registerPreset('play', 'works', function (params) {
@@ -11840,6 +12439,7 @@ if (root.querySelectorAll('.reel__talent').length !== marks.talent) bad.push('�
 }
 var stats = root.querySelectorAll('.pstat');
 if (stats.length !== keys.length) bad.push('能力一覧が ' + stats.length + ' 行');
+var kmhStage = ui.velocityStage(state, spin);
 keys.forEach(function (key) {
 var row = root.querySelector('.pstat[data-stat="' + key + '"]');
 if (!row) return;
@@ -11850,7 +12450,10 @@ spin.reels.forEach(function (r) { if (r.stat === key) v = r.before; });
 }
 if (row.querySelector('.pstat__value').textContent !== String(Dopa.view.statValue(v))) bad.push(key + ' の数値');
 if (row.querySelector('.rank').textContent !== Dopa.view.rank(v)) bad.push(key + ' のランク');
-if (key === Dopa.config.stats.velocityDisplay.stat && row.querySelector('.pstat__kmh').textContent !== Dopa.view.velocityKmh(v) + 'km/h') bad.push('球速の km/h');
+
+if (key === ui.velocityStat() && row.querySelector('.pstat__kmh').textContent !== Dopa.view.velocityKmh(v, kmhStage) + 'km/h') {
+bad.push('球速の km/h（' + row.querySelector('.pstat__kmh').textContent + '／' + Dopa.view.velocityKmh(v, kmhStage) + 'km/h・' + kmhStage + '）');
+}
 });
 
 var spinningNow = !!(spin && root.querySelector('.reel[data-reel][data-fx="spin"], .reel[data-reel][data-fx="hold"]'));
@@ -12174,6 +12777,8 @@ var stat = node.getAttribute('data-stat');
 return { node: node, row: stat ? root.querySelector('.pstat[data-stat="' + stat + '"]') : null, roll: null, phase: null, before: before[stat], saved: null };
 });
 var overall = overallHud(root, info);
+
+var kmhStage = ui.velocityStage(info && info.state, info && info.spin);
 var signal = info && info.signal;
 var frozenAt = info && info.freeze ? ui.playFx.freezeTime(tl, info.freeze) : null;
 
@@ -12256,7 +12861,7 @@ held = null;
 function showBefore(r) {
 if (!r.row || r.saved || typeof r.before !== 'number') return;
 var q = function (sel) { return r.row.querySelector(sel); };
-var parts = [[q('.pstat__value'), String(Dopa.view.statValue(r.before))], [q('.pstat__kmh'), Dopa.view.velocityKmh(r.before) + 'km/h']];
+var parts = [[q('.pstat__value'), String(Dopa.view.statValue(r.before))], [q('.pstat__kmh'), Dopa.view.velocityKmh(r.before, kmhStage) + 'km/h']];
 var rank = q('.rank');
 r.saved = { texts: [], rank: rank, rankNow: rank && ui.rankBadge(Dopa.view.rank(r.before)) };
 parts.forEach(function (p) {
@@ -13111,7 +13716,8 @@ t = info(ev);
 champion = ev.tier === tiers().length - 1;
 title = t.league ? t.title : ev.localName;
 sub = [Dopa.view.gradeLabel(ev.stage, ev.year) + '　', ui.nameEl('span', null, state.player.name, 'inline')];
-var gains = ev.growth > 0 ? ui.beats.mark(ui.statList(state.player.stats, state.player.kind, { compact: true, gains: ev.gains }), 'result', 'fx-gone') : null;
+
+var gains = ev.growth > 0 ? ui.beats.mark(ui.statList(state.player.stats, state.player.kind, { compact: true, gains: ev.gains, stage: ev.stage }), 'result', 'fx-gone') : null;
 var reel = ui.beats.reel(reelLabels(t), reelStop(ev), 'tour__reel');
 body = [
 path(t, ev),
@@ -13380,7 +13986,7 @@ var ended = ui.findEvent(ctx.events, 'stageEnded');
 var section = root.appendChild(
 el('section', { class: 'screen dr', 'data-step': 'summary' }, [
 ui.head(ui.stageLabel(ended.stage) + 'を終えて', ui.nameSub(state.player)),
-el('div', { class: 'body body--center' }, [ui.stageEndSummary(ctx.events), ui.stageEndStats(state.player)]),
+el('div', { class: 'body body--center' }, [ui.stageEndSummary(ctx.events), ui.stageEndStats(state.player, ended.stage)]),
 ui.foot([
 ui.button(title + 'へ', function () {
 ui.show('draft', ui.context({ summarySeen: true }));
@@ -13401,8 +14007,9 @@ return [ui.nameEl('span', null, state.player.name, 'inline'), '（' + grade + ag
 
 function workNote(pending) {
 if (pending.kind !== 'workHigh' && pending.kind !== 'workUniv') return null;
+
 var text = pending.final === false
-? '指名されなくても、戦力外でなければ来年もドラフトがある'
+? '指名されなくても、' + ui.releaseLabel('released') + 'にならなければ来年もドラフトがある'
 : '最後のドラフト。指名されなければ引退';
 return el('p', { class: 'dr__work-note', 'data-final': pending.final === false ? '0' : '1', text: text });
 }
@@ -13471,7 +14078,8 @@ function choiceTexts(pending) {
 
 var stay = pending.nextRoute === null && typeof pending.nextYear === 'number';
 var next = stay ? Dopa.view.gradeLabel(pending.kind, pending.nextYear) : ui.stageLabel(pending.nextRoute);
-var kept = stay && pending.release ? '戦力外の判定は残留（' + releaseText(pending.release) + '）' : null;
+
+var kept = stay && pending.release ? 'チームの判定は' + ui.releaseLabel('kept') + '（' + releaseText(pending.release) + '）' : null;
 return {
 join: { button: '入団する', label: '入団する', value: '全能力 +' + joinEstimate(pending) + '（目安）', note: '入団で伸びて、名鑑に残る' },
 refuse: { button: '指名を拒否して' + next + 'へ進む', label: '拒否する', value: next + 'へ', note: '伸びはなし。' + routeWhy(pending.overall, pending.threshold), confirm: 'もう一度押すと指名を拒否します' },
@@ -13710,7 +14318,7 @@ info = ui.beats.mark(info, 'miss', 'fx-gone fx-fade');
 } else if (ended && ended.reason === 'released' && released) {
 
 info = el('div', { class: 'card dr__next dr__next--end dr__next--released', 'data-reason': 'released' }, [
-el('p', { class: 'dr__next-label', text: '戦力外通告' }),
+el('p', { class: 'dr__next-label', text: ui.releaseLabel('released') }),
 el('p', { class: 'dr__next-value', 'data-nowrap': true, text: Dopa.view.endingLabel({ reason: 'released' }) }),
 el('p', { class: 'dr__next-why', text: releaseText(released) + 'に届かず。この選手は名鑑に残らない' }),
 ]);
@@ -13785,7 +14393,8 @@ var ev = ui.findEvent(ctx.events, 'draft');
 if (!ev && state.phase === 'draftChoice') ev = lastDraft(state);
 var kind = ev ? ev.kind : state.pending && state.pending.type === 'draft' ? state.pending.kind : null;
 if (!kind) return ui.show('title');
-var title = Dopa.view.routeLabel(kind, true) + 'ドラフト会議';
+
+var title = ui.draftMeetingLabel();
 if (ev) return renderAfter(root, ctx, title, ev);
 
 if (!ctx.summarySeen && ui.findEvent(ctx.events, 'stageEnded') && ui.stageEndHasContent(ctx.events)) return renderSummary(root, ctx, title);
@@ -13978,7 +14587,8 @@ title: i + 1 + '年目：' + ui.tierLabel(has ? t : null, stage) + (role ? '（'
 var DECISION_TEXT = { join: '・入団', refuse: '・拒否' };
 function draftText(d) {
 if (!d) return null;
-var head = Dopa.view.routeLabel(d.kind, true) + 'ドラフト' + (typeof d.age === 'number' ? '（' + d.age + '歳）' : '') + '：';
+
+var head = ui.draftMeetingLabel() + (typeof d.age === 'number' ? '（' + d.age + '歳）' : '') + '：';
 if (!d.drafted) return head + '指名漏れ';
 return head + Dopa.view.draftRankLabel(d.rank) + '指名' + (DECISION_TEXT[d.decision] || '');
 }
@@ -14066,9 +14676,10 @@ return el('div', { class: 'rcard__outcome rcard__outcome--retired', 'data-reason
 el('p', { class: 'rcard__outcome-main' }, [el('span', { class: 'rcard__rank', 'data-nowrap': true, text: Dopa.view.endingLabel(ending) })]),
 el('p', {
 class: 'rcard__route',
+
 text: released
 ? releaseLine(ending.release)
-: Dopa.view.routeLabel(ending.route, true) + 'ドラフトで指名漏れ・' + ending.draftAge + '歳',
+: Dopa.view.routeLabel(ending.route, true) + '・' + ending.draftAge + '歳で指名漏れ',
 }),
 ]);
 }
@@ -14221,7 +14832,8 @@ var RELEASE_DRUM = [0, 400];
 function releaseBanner(rc) {
 return el('div', { class: 'rrelease', role: 'status', 'data-reason': 'released' }, [
 ui.beats.until('release', 'rrelease__drum', [el('span', { 'data-nowrap': true, text: 'チームからの知らせ…' })]),
-ui.beats.mark(el('p', { class: 'rrelease__big', 'data-nowrap': true, text: '戦力外通告' }), 'release', 'fx-gone fx-droop'),
+
+ui.beats.mark(el('p', { class: 'rrelease__big', 'data-nowrap': true, text: ui.releaseLabel('released') }), 'release', 'fx-gone fx-droop'),
 ui.beats.mark(el('p', { class: 'rrelease__sub', text: releaseLine(rc) + 'に届かず' }), 'release', 'fx-gone fx-fade'),
 ]);
 }
@@ -14360,6 +14972,19 @@ return university(params);
 ui.registerPreset('result', 'again-last', function (params) {
 ui.lastPreset(params);
 return resultScene(params, '入団', joined);
+});
+
+
+
+var POOR_ALL = { policy: 'smart', mode: 'normal', forcedSchools: { junior: 'poor', high: 'poor', university: 'poor', workHigh: 'poor', workUniv: 'poor' } };
+function poorCount(career) {
+return (career || []).filter(function (c) { return c.school.type === 'poor'; }).length;
+}
+ui.registerPreset('result', 'poor-career', function (params) {
+var r = resultScene(params, '無名の学校が3つ以上の経歴', function (st) {
+return joined(st) && poorCount(st.result.career) >= 3;
+}, POOR_ALL);
+return r ? resultScene(params, '無名の学校の経歴', joined, POOR_ALL) : null;
 });
 
 
@@ -14695,9 +15320,29 @@ return o ? o.label + '以上（+' + o.min + '以上）' : String(id);
 
 
 
+
 function reelExample(stat, id) {
 var line = Dopa.view.reelLine({ stat: stat, outcome: id, gain: 0, after: 0 }, null, null, 'high');
 return ui.statLabel(stat) + 'の' + Dopa.view.outcomeLabel(id) + 'なら「' + line.metric + line.value + line.mark + '」';
+}
+
+
+function rankShiftWords() {
+var S = cfg().slot.reelStats.rankShift;
+return '同じ役でも、成績はその年の能力で変わります。スピンの前の能力が' + Dopa.view.rank(S.upFrom) + 'ランク以上なら1段上、' +
+Dopa.view.rank(S.downTo) + 'ランク以下なら1段下の成績になります（伸びの量と「！」は役のままです）。';
+}
+
+
+function velocityWords() {
+var stages = ['elementary', 'junior', 'high'].map(ui.stageLabel).join('・');
+return '球速だけは、伸びたあとの球速（km/h）をそのまま出します。同じ数値でも' + stages + 'で表示の式が違うので、段階が上がると球速も上がります。';
+}
+
+function practiceWords() {
+var P = cfg().slot.reelStats.practiceMetric;
+return '公式戦に出られない年と' + roleName('out') + 'の年は、試合の成績の代わりに「' + P + ' ＜役の名前＞」が出ます。' +
+roleName('bench') + 'の年は、数を数える成績が半分になります（打率などの率と球速はそのままです）。';
 }
 
 
@@ -14872,6 +15517,9 @@ section('spark', '役とドパゾーン', [
 p('役は伸びの大きさで' + cfg().slot.outcomes.length + '種類の格があり、後ろの格ほど大きく伸びます。' + gradeFrom(cfg().slot.homeRunOrBetterFrom) + 'が出ると、その能力の「〇〇の才」が手に入ることがあります。'),
 outcomeList(),
 p('止まったリールには、その能力の「今年の成績」が出ます（' + ui.stageLabel('high') + 'の年に' + reelExample('power', cfg().slot.homeRunOrBetterFrom) + '）。数の大きさは' + ['elementary', 'junior', 'high'].map(ui.stageLabel).join('・') + 'などの段階によって変わります。格が上がるほど成績が良くなり、' + gradeFrom(cfg().slot.doubleOrBetterFrom) + 'には「！」、' + Dopa.view.outcomeLabel(cfg().slot.homeRunOrBetterFrom) + '以上には「！！」が付きます。'),
+p(rankShiftWords()),
+p(velocityWords()),
+p(practiceWords()),
 p('ときどき「ドパゾーン」に入ります。ゾーン中は大きな役が出やすく、背景の色と音が変わります。最長' + cfg().zone.maxYears + '年続きます。'),
 ]),
 section('up', '伸びの倍率', [p(multWords()), p(capWords())]),
@@ -14882,7 +15530,8 @@ schoolList(),
 section('uniform', '立場（' + roleWords() + '）', [
 p('小学の少年野球チームから社会人まで、毎年の春に立場の発表があります。総合が学校の基準より高いほどレギュラーを取りやすく、一度取れば卒業までレギュラーです。'),
 p('レギュラーに届かなくても、' + roleName('bench') + 'なら大会にベンチから出られます。そのときの大会の伸びとスカウトの評価は半分です。' + roleName('out') + 'は大会に出られず、練習の伸びも小さくなります。' + roleName('bench') + 'と' + roleName('out') + 'は毎年決め直すので、次の年にレギュラーを狙えます。'),
-p('急成長新設と貧乏の学校は、1年目からレギュラーが決まっています。'),
+
+p(cfg().schools.types.rising.label + 'と' + cfg().schools.types.poor.label + 'の学校は、1年目からレギュラーが決まっています。'),
 ]),
 section('trophy', '大会', [
 p('レギュラーと' + roleName('bench') + 'の選手は大会に出ます。成績は' + tiers.length + '段階で、上の段ほど全能力が伸び、スカウトの目にも留まります。'),
@@ -14890,19 +15539,23 @@ p(elementaryTournamentWords() + '小学・中学・高校はトーナメント�
 tierList(),
 ]),
 section('eye', 'ドラフトとルート', [
-p('高校・大学・社会人でドラフト会議があります。能力、大会の実績、学校、特殊能力でスカウトの評価が決まります。指名は1位から' + lastRank() + '位までです。'),
+
+p('高校・大学・社会人で' + ui.draftMeetingLabel() + 'があります。能力、大会の実績、学校、特殊能力でスカウトの評価が決まります。指名は1位から' + lastRank() + '位までです。'),
 p('高校と大学のドラフトのあとは自分で選びます。指名されたら「入団する」か「指名を拒否して次の進路へ進む」。指名されなかったら「次の進路へ進む」か「やめる（引退）」。拒否とやめるは、押し間違えないよう2回押しで決まります。'),
 p('次の進路は能力で自動に決まります。高校のあとは総合' + cfg().draft.universityThreshold + '以上なら大学、未満なら社会人。大学のあとは社会人です。'),
 p('社会人は、高卒なら最長' + stageYears('workHigh') + '年で、' + firstDraftYear('workHigh') + '年目から毎年ドラフトがあります。大卒は' + stageYears('workUniv') + '年で、最後の年の終わりに1回です。社会人で指名されたら入団します。最後のドラフトで指名されなければ引退です。高卒の途中の年で指名されなかったときは、「続ける（次の年へ）」か「やめる（引退）」を選べます。'),
 ]),
-section('info', '戦力外（社会人）', [
-p('社会人のチームは、年齢に見合った力がない選手を残しません。年の終わり（ドラフトがある年はそのあと）に総合が足りないと戦力外になり、引退します。戦力外で引退した選手は名鑑に残りません。'),
+
+section('info', ui.releaseLabel('released') + '（社会人）', [
+p('社会人のチームは、年齢に見合った力がない選手を残しません。年の終わり（ドラフトがある年はそのあと）に総合が足りないと' +
+ui.releaseLabel('released') + 'になり、引退します（足りていれば' + ui.releaseLabel('kept') + 'です）。' +
+ui.releaseLabel('released') + 'で引退した選手は名鑑に残りません。'),
 ]),
 section('up', '入団すると伸びる', [
 p('入団すると、指名順位に応じて全能力が少し伸びます（上位ほど大きい）。指名を拒否したときは伸びません。'),
 ]),
 section('team', 'チームメイトと継承', [
-p('入団した選手は選手名鑑に残り、次から' + cfg().teammates.maxCount + '人までチームメイトにできます。評価が高い選手ほど成長を後押しし、大会でも勝ち上がりやすくなります。自分と同じポジションの選手ほどよく効き、投手と野手の組み合わせは効きが小さくなります。同じ選手は1つの枠にだけ入れられます。指名されずに引退した選手、途中でやめた選手、戦力外になった選手は名鑑に残りません。'),
+p('入団した選手は選手名鑑に残り、次から' + cfg().teammates.maxCount + '人までチームメイトにできます。評価が高い選手ほど成長を後押しし、大会でも勝ち上がりやすくなります。自分と同じポジションの選手ほどよく効き、投手と野手の組み合わせは効きが小さくなります。同じ選手は1つの枠にだけ入れられます。指名されずに引退した選手、途中でやめた選手、' + ui.releaseLabel('released') + 'になった選手は名鑑に残りません。'),
 p('小学・中学・高校・大学の終わりに、チームメイトから特殊能力を受け継ぐことがあります。'),
 ]),
 section('crown', '特殊能力', [

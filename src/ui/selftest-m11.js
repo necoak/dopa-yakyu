@@ -7,7 +7,9 @@
 // - 「拒否のボタンをいちばん下にすると気づく（M11）」（タイトルで動く。V1）：ドラフトで指名された画面の
 //   いちばん下のボタンを、2回押しの「指名を拒否して〇〇へ進む」と入れ替えると、ui.bottomActionProblems が
 //   それを見つける（全画面で回っている「いちばん下のボタンが主ボタン（M11）」が本当に効いていることの確かめ）
-// どちらも終わったら ui.game とテストの前の画面を元に戻す。見本では回さない。
+// - 「V7 の古い言い方が出ない（M11）」（全画面・全見本で動く。V7、T-1109）：直す前の言い方が、画面の文字と
+//   読み上げの文字（title・aria-label）のどこにも出ていないこと。新しい言い方は config から読む
+// 上の2つは終わったら ui.game とテストの前の画面を元に戻す。見本では回さない。
 (function () {
   'use strict';
   var Dopa = globalThis.Dopa;
@@ -127,4 +129,36 @@
     },
     { screen: 'title' },
   );
+
+  // V7（M11、T-1109）：直す前の言い方の一覧。新しい言い方はすべて config にあり、画面は config から読む
+  // （下の「新しい言い方」は、この一覧が古くなっていないかを detail に出すためだけに引く）。
+  // ・バックホーム刺殺 → slot.reelStats.byStat.arm.metric（本塁補殺）
+  // ・戦力外通告／契約更新 → draft.release.labels の released／kept（退団・残留）
+  // ・高卒ドラフト会議／大卒ドラフト会議 → draft.meetingLabel（ドラフト会議。種類を付けない）
+  // ・倶楽部 → schools.namePool.suffixesByType（企業チームに使わない）
+  // ・貧乏〜 → schools.names.poor と schools.types.poor.label（無名〜。内部の識別子 poor はそのまま）
+  var OLD_WORDS = ['バックホーム刺殺', '戦力外通告', '契約更新', '高卒ドラフト', '大卒ドラフト', '倶楽部', '貧乏'];
+
+  // 画面の文字と、読み上げのための文字（title・aria-label）を1つにつなげる
+  function allText(root) {
+    var text = root.textContent;
+    ['title', 'aria-label'].forEach(function (attr) {
+      Array.prototype.forEach.call(root.querySelectorAll('[' + attr + ']'), function (n) {
+        text += '\n' + n.getAttribute(attr);
+      });
+    });
+    return text;
+  }
+
+  ui.registerSelfTest('V7 の古い言い方が出ない（M11）', function (ctx) {
+    if (!ctx.root) return '#app がない';
+    var text = allText(ctx.root);
+    var found = OLD_WORDS.filter(function (w) { return text.indexOf(w) >= 0; });
+    var C = Dopa.config;
+    var now = [C.slot.reelStats.byStat.arm.metric, C.draft.release.labels.released, C.draft.release.labels.kept, C.draft.meetingLabel, C.schools.types.poor.label].join('・');
+    return {
+      ok: found.length === 0,
+      detail: found.length ? '「' + found.join('・') + '」が出ている' : OLD_WORDS.length + '語なし（いまの言い方は ' + now + '）',
+    };
+  });
 })();
