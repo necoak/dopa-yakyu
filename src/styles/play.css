@@ -815,6 +815,12 @@
   outline-offset: 2px;
 }
 
+/* V2（T-1107）：大会へ自動で入るのを待っている間（文字は「早送り」。押すと待たずに入る）は控えめに。
+   ほかの画面の演出中の主ボタン（beats.css の .btn[data-fx-skip]）と同じ見せ方 */
+.play__spin[data-fx-skip] {
+  filter: saturate(0.25) brightness(0.8);
+}
+
 .play__hint {
   display: flex;
   flex-direction: column;

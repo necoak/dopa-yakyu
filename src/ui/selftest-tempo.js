@@ -144,6 +144,108 @@
     { screen: 'title' },
   );
 
+  // ---- V2（M11、T-1107）：結果を見逃さない仕掛けと、指を離しても大会へ入ること ----
+  // (1) 勝ち上がった年（いちばん下の段より上）は、次の年のプレイ画面の出来事に1行残る。回す前の画面だけでなく、
+  //     回したあとの画面（押しっぱなしで流しているときに目に入るのはこちら）にも出る
+  // (2) スピンを押しっぱなしにしてから、結果を読む間に指を離しても「大会へ」のタップは戻らない（自動で大会へ入る）
+  ui.registerSelfTest(
+    'V2：勝ち上がった大会は次の年の出来事に残り、指を離しても大会へ入る（M11）',
+    function (ctx) {
+      var saved = snapshot();
+      var bad = [];
+      var done = [];
+      var seed = seedOf(ctx);
+      var savedDwell = { dwellMs: ui.playAuto.AUTO.dwellMs, reduceDwellMs: ui.playAuto.AUTO.reduceDwellMs };
+      // 出来事の行があるか。背の低い画面は1行しか入らないので、先に出す読みどころ（超特大の才・ゾーン突入・大当たり）が
+      // あると大会の行は「ほか N件」に押し出される。その年の結果は大会の画面で見せているので、そのときは押し出しを認める
+      function newsHas(label, want) {
+        var list = q('.pnews');
+        var text = list ? list.textContent : '';
+        if (text.indexOf(want) >= 0) return true;
+        if (list && list.querySelector('.pnews__item--hot') && text.indexOf('ほか') >= 0) {
+          done.push(label + 'は読みどころに譲って「ほか」に入った（' + text + '）');
+          return true;
+        }
+        bad.push(label + 'に「' + want + '」がない（' + text + '）');
+        return false;
+      }
+      return Promise.resolve()
+        .then(function () {
+          // (1) 勝ち上がった大会（tier が1以上）のあと、次がプレイ画面になる場面（強豪校なら早く見つかる）
+          var scene = ui.findScene({ seed: seed }, {
+            play: ELITE,
+            seeds: 40,
+            match: function (prev, r, a) {
+              if (a.type !== 'playTournament') return false;
+              var ev = ui.findEvent(r.events, 'tournament');
+              return !!ev && ev.tier > 0 && ui.screenFor(r.state, r.events) === 'play';
+            },
+          });
+          if (!scene) return bad.push('勝ち上がった大会のあとにプレイ画面になる場面が見つからない');
+          ui.game = { state: scene.state, events: scene.events };
+          var ev = ui.findEvent(scene.events, 'tournament');
+          var want = Dopa.view.gradeLabel(ev.stage, ev.year) + 'の大会：' + ui.tierLabel(ev.tier, ev.stage);
+          // 回す前の画面（大会の結果から「つぎの年へ」で来たところ）
+          ui.show('play', ui.context());
+          ui.playFx.skip();
+          var before = newsHas('大会のあとのプレイ画面', want);
+          // 回したあとの画面（持ち越し。押しっぱなしで流していると目に入るのはこちら）
+          var btn = q('[data-primary]');
+          if (!btn || btn.getAttribute('data-action') !== 'spin') return bad.push('大会のあとのプレイ画面にスピンのボタンがない');
+          btn.click();
+          ui.playFx.skip();
+          if (newsHas('回したあとの画面', want) && before) done.push('「' + want + '」が回す前と回したあとの画面に出る');
+          // さらに次の年には持ち越さない（1年だけ）
+          var btn2 = q('[data-primary]');
+          if (btn2 && btn2.getAttribute('data-action') === 'spin') {
+            btn2.click();
+            ui.playFx.skip();
+            var news3 = q('.pnews');
+            if (news3 && news3.textContent.indexOf(want) >= 0) bad.push('2年あとの画面にも「' + want + '」が残る（持ち越しは1年だけ）');
+          }
+          return null;
+        })
+        .then(function () {
+          // (2) 押しっぱなし → 結果を読む間に離す → それでも大会へ入る（タップなし）
+          var scene = ui.findScene({ seed: seed }, {
+            seeds: 10,
+            match: function (prev, r, a) {
+              return a.type === 'spin' && r.state.phase === 'tournament';
+            },
+          });
+          if (!scene) return bad.push('大会の年が見つからない');
+          ui.game = { state: scene.prev, events: [] };
+          ui.playAuto.AUTO.dwellMs = ui.playAuto.AUTO.reduceDwellMs = 60;
+          ui.show('play', ui.context());
+          var btn = q('[data-primary]');
+          if (!btn || btn.getAttribute('data-action') !== 'spin') return bad.push('大会の年のプレイ画面にスピンのボタンがない');
+          pointer(btn, 'pointerdown'); // 押しっぱなしでスピン（早送り）
+          ui.playFx.skip();
+          if (ui.currentScreen() !== 'play') return bad.push('スピンの結果を見せる間がない');
+          // 結果を読む間に離す（描き直したあとのボタンに送る。離れたボタンのイベントは window に届かない）
+          pointer(q('[data-primary]') || app(), 'pointerup');
+          var game = ui.game;
+          return wait(ui.playAuto.AUTO.dwellMs * 4).then(function () {
+            if (ui.currentScreen() !== 'tournament' || ui.game === game) bad.push('離したら大会へ入らなくなった（' + ui.currentScreen() + '）。「大会へ」のタップが戻ってしまう');
+            else done.push('結果を読む間に離しても大会へ入る');
+            ui.beats.skip();
+          });
+        })
+        .then(
+          function () { return null; },
+          function (e) { bad.push('例外 ' + (e && e.message)); },
+        )
+        .then(function () {
+          ui.playAuto.AUTO.dwellMs = savedDwell.dwellMs;
+          ui.playAuto.AUTO.reduceDwellMs = savedDwell.reduceDwellMs;
+          if (ui.playAuto.reset) ui.playAuto.reset();
+          restore(saved, ctx);
+          return { ok: bad.length === 0, detail: bad.length ? bad.slice(0, 5).join(' / ') : done.join('。') };
+        });
+    },
+    { screen: 'title' },
+  );
+
   // ---- U2：注目度が圏外のドラフトの短い演出、指名漏れの選択は出た拍から押せる ----
   function missScene(seed, none) {
     return ui.findScene({ seed: seed }, {
@@ -236,8 +338,12 @@
   var POINTER_ID = 31;
   var TEST_AUTO = { dwellMs: 40, reduceDwellMs: 40, skipMs: 15, tourSkipMs: 15, tourWinSkipMs: 15 };
   var POLL_MS = 15;
-  var STILL_MS = 320; // これだけ何も変わらなければ止まったとみなす
+  var STILL_MS = 240; // これだけ何も変わらなければ止まったとみなす（演出が動いている間は数えない）
   var HOLD_LIMIT_MS = 9000;
+  // 何回押して試すか。ドラフトまで来たら押しっぱなしで見ることはもうない（この自己テストの時間を抑える。
+  // tools/shot.mjs の1画面の上限 PAGE_TIMEOUT_MS に収めるため）
+  var HOLD_ROUNDS = 6;
+  var HOLD_END_SCREENS = ['draft', 'result'];
 
   function pointer(target, type) {
     var r = target.getBoundingClientRect();
@@ -378,7 +484,7 @@
 
       var round = 0;
       function loop() {
-        if (round++ >= 8 || ui.currentScreen() === 'result') return Promise.resolve();
+        if (round++ >= HOLD_ROUNDS || HOLD_END_SCREENS.indexOf(ui.currentScreen()) >= 0) return Promise.resolve();
         return holdOnce().then(function (n) {
           if (n < 0) {
             advance();
