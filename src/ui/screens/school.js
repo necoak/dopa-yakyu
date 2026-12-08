@@ -269,7 +269,8 @@
     render: function (root, ctx) {
       var state = ctx.state;
       if (!state || !state.pending || state.pending.type !== 'chooseSchool') return ui.show('title');
-      if (!ctx.summarySeen && ui.findEvent(ctx.events, 'stageEnded')) return renderSummary(root, ctx);
+      // V3（M11、T-1104）：見せる中身のないまとめ（ui.stageEndHasContent）は出さず、そのまま学校カードへ送る
+      if (!ctx.summarySeen && ui.findEvent(ctx.events, 'stageEnded') && ui.stageEndHasContent(ctx.events)) return renderSummary(root, ctx);
       return renderOffers(root, ctx);
     },
   });
@@ -291,6 +292,15 @@
   // 学校カード（まとめを見たあと）
   ui.registerPreset('school', 'offers', function () {
     return { summarySeen: true };
+  });
+
+  // V3（M11、T-1104）：まとめに見せる中身のない段階。summarySeen を立てずに描いても、まとめを飛ばして学校カードが出る
+  ui.registerPreset('school', 'skip-summary', function (params) {
+    return schoolScene(params, {
+      match: function (prev, r) {
+        return r.state.phase === 'school' && !!ui.findEvent(r.events, 'stageEnded') && !ui.stageEndHasContent(r.events);
+      },
+    }, '中身のないまとめの段階');
   });
 
   // 高校の進学先：新設と貧乏が候補にある（公式戦の始まる学年、毎年の抽選の表示）

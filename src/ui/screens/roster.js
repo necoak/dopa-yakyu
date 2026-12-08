@@ -1,6 +1,7 @@
 // 選手名鑑（T-205、T-303）。保存データ（ui.store、storage.js）を見せる。
 // 保存した選手の一覧（評価ランク、名前、作成モードの印は通常も含めて付ける D-032、ポジション、ルートと指名順位、総合、特殊能力）、
 // 並べ替え（Dopa.view.sortPlayers）、削除（押すと確かめてから消す）、カードを押すと結果カードで詳しく見る。
+// V1（M11、T-1104）：詳しい表示のいちばん下は「名鑑へもどる」（主ボタン）で、2回押しの削除はその上に置く。
 // 上限（config.save.maxPlayers＝20、D-058）を超えたら、古い順に削除を促す帯を出す。
 // M6：名鑑に残るのは入団した選手だけ（D-053）。順位は「〇位」だけ（育成・球団は出さない。D-055・D-057）。
 // 保存できない状態・読めなかった選手がいるときは、その知らせ（ui.saveNote）を出す。削除はその場で保存する（ui.removePlayer）。
@@ -28,6 +29,9 @@
 
   function renderDetail(root, ctx, player) {
     var confirm = false;
+    function back() {
+      ui.show('roster', ui.context({ sortBy: ctx.sortBy }));
+    }
     var del = ui.button('この選手を削除', function () {
       if (!confirm) {
         confirm = true;
@@ -36,13 +40,16 @@
         return;
       }
       ui.removePlayer(player.id);
-      ui.show('roster', ui.context({ sortBy: ctx.sortBy }));
+      back();
     }, { action: 'delete' });
+    // V1（M11、T-1104）：2回押しのボタンには data-confirm を付け、いちばん下には置かない。
+    // 下にあるのは確かめの要らない「名鑑へもどる」（左上の「‹」と同じ道。操作は増やさない）
+    del.setAttribute('data-confirm', '');
     root.appendChild(
       el('section', { class: 'screen roster', 'data-step': 'detail' }, [
-        ui.head(ui.nameEl('span', null, player.name, 'fit'), '選手名鑑', { back: function () { ui.show('roster', ui.context({ sortBy: ctx.sortBy })); } }),
+        ui.head(ui.nameEl('span', null, player.name, 'fit'), '選手名鑑', { back: back }),
         el('div', { class: 'body' }, [ui.scrollBox([ui.resultCard(player)], { allowScroll: true })]),
-        ui.foot([del]),
+        ui.foot([del, ui.button('名鑑へもどる', back, { primary: true, action: 'back-list' })]),
       ]),
     );
   }

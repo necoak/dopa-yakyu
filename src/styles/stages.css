@@ -1885,6 +1885,13 @@
     height: 32px;
   }
 
+  /* V10（M11、T-1104）：低い画面では3枚の学校カードが1画面に入らず、3枚目が「ここに決める」の下に隠れて
+     選択肢に気づけなかった。立場ごとの伸びを畳み、押して選んだカード（aria-pressed="true"）だけで開く。
+     決めるには必ず1枚押すので、操作は増えない */
+  .scard[aria-pressed="false"] .scard__growth {
+    display: none;
+  }
+
   .yr__regular {
     padding: 12px;
   }
@@ -1907,5 +1914,14 @@
 
   .sum {
     padding: 12px;
+  }
+}
+
+/* V10（M11、T-1104）：さらに低い画面（320×568・360×560）では、立場ごとの伸びを畳んでも3枚が入らないので、
+   ★の行も畳む。どのカードも「レギュラー◯%・ベンチ入り以上◯%」と注記は畳まない（選び分けの要）。
+   押して選んだカードだけが★と倍率を開く */
+@media (max-height: 620px) {
+  .scard[aria-pressed="false"] .scard__stars {
+    display: none;
   }
 }

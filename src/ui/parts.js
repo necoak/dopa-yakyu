@@ -350,6 +350,37 @@
     return el('span', { class: 'face' + (extraClass ? ' ' + extraClass : ''), 'aria-hidden': 'true', text: first });
   };
 
+  // まとめに出す「出来事」（克服・ひらめき・継承・満杯）。stageEndSummary と stageEndHasContent が同じ並びを使う
+  function stageMoments(events) {
+    var moments = [];
+    (events || []).forEach(function (ev) {
+      if (!ev) return;
+      if (ev.type === 'abilityLost' && ev.reason === 'overcome') {
+        moments.push({ cls: 'overcome', tag: '克服', id: ev.abilityId, text: '「' + Dopa.view.abilityLabel(ev.abilityId) + '」を克服した' });
+      } else if (ev.type === 'abilityGained' && ev.source === 'inspiration') {
+        moments.push({ cls: 'inspiration', tag: 'ひらめき', id: ev.ability.id, text: '「' + Dopa.view.abilityLabel(ev.ability.id) + '」をひらめいた' });
+      } else if (ev.type === 'abilityGained' && ev.source === 'inherit') {
+        var who = ev.from ? ev.from.name : 'チームメイト';
+        moments.push({ cls: 'inherit', tag: '継承', id: ev.ability.id, who: who, text: 'から「' + Dopa.view.abilityLabel(ev.ability.id) + '」を受け継いだ' });
+      } else if (ev.type === 'abilityMissed' && ev.source !== 'homeRun') {
+        moments.push({ cls: 'missed', tag: '満杯', id: ev.abilityId, text: '特殊能力がいっぱいで「' + Dopa.view.abilityLabel(ev.abilityId) + '」を得られなかった' });
+      }
+    });
+    return moments;
+  }
+
+  // V3（M11、T-1104。docs/api.md 13節）：段階のまとめに見せる中身があるか。
+  // 中身＝成長型の判明・ひらめき・克服・継承（満杯の知らせも中身）・その段階の大会の最高成績（段が 0 より上。
+  // 「地方大会で敗退」（段 0）と「出場なし」（段 -1）は知らせることがない）。
+  // 1つもなければ「〇〇を終えて」の全画面は出さず、次へ送る（規則は持たない。イベントの値を見るだけ）
+  ui.stageEndHasContent = function (events) {
+    var ended = ui.findEvent(events, 'stageEnded');
+    if (!ended) return false;
+    if (typeof ended.bestTier === 'number' && ended.bestTier > 0) return true;
+    if (ui.findEvent(events, 'growthTypeRevealed')) return true;
+    return stageMoments(events).length > 0;
+  };
+
   // 段階の終わりのまとめ（stageEnded と、節目の出来事：成長型の判明・克服・ひらめき・継承）。
   // 進学先選択とドラフト会議の最初に出す。stageEnded がなければ null
   ui.stageEndSummary = function (events) {
@@ -372,20 +403,7 @@
         ]),
       );
     }
-    var moments = [];
-    (events || []).forEach(function (ev) {
-      if (!ev) return;
-      if (ev.type === 'abilityLost' && ev.reason === 'overcome') {
-        moments.push({ cls: 'overcome', tag: '克服', id: ev.abilityId, text: '「' + Dopa.view.abilityLabel(ev.abilityId) + '」を克服した' });
-      } else if (ev.type === 'abilityGained' && ev.source === 'inspiration') {
-        moments.push({ cls: 'inspiration', tag: 'ひらめき', id: ev.ability.id, text: '「' + Dopa.view.abilityLabel(ev.ability.id) + '」をひらめいた' });
-      } else if (ev.type === 'abilityGained' && ev.source === 'inherit') {
-        var who = ev.from ? ev.from.name : 'チームメイト';
-        moments.push({ cls: 'inherit', tag: '継承', id: ev.ability.id, who: who, text: 'から「' + Dopa.view.abilityLabel(ev.ability.id) + '」を受け継いだ' });
-      } else if (ev.type === 'abilityMissed' && ev.source !== 'homeRun') {
-        moments.push({ cls: 'missed', tag: '満杯', id: ev.abilityId, text: '特殊能力がいっぱいで「' + Dopa.view.abilityLabel(ev.abilityId) + '」を得られなかった' });
-      }
-    });
+    var moments = stageMoments(events);
     // 演出（T-403、beats.js）：成長型の判明と出来事を1つずつ出す。継承はチームメイトの顔と名前を大きく出す
     var list = moments.map(function (m, i) {
       var kind = Dopa.view.abilityKind(m.id) || 'talent';

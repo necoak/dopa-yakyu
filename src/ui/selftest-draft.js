@@ -106,11 +106,12 @@
         var work = draftScene(seed, function (ev, r) { return (ev.kind === 'workHigh' || ev.kind === 'workUniv') && r.state.phase === 'result'; });
         if (!pick || !miss || !work) return '場面が見つからない（指名 ' + !!pick + '・指名漏れ ' + !!miss + '・社会人 ' + !!work + '）';
 
-        // 指名された：ボタンは options の並び、主ボタンは「入団する」（確かめの要らない方）、拒否のボタンに進む先
+        // 指名された：ボタンは options と同じ顔ぶれで、主ボタン（入団する）がいちばん下（V1、M11）。拒否のボタンに進む先
         open(pick);
         var opts = pick.state.pending.options;
         var shown = Array.prototype.map.call(app().querySelectorAll('[data-choice]'), function (b) { return b.getAttribute('data-choice'); });
-        if (shown.join(',') !== opts.join(',')) bad.push('指名：ボタン ' + shown.join(',') + '（options は ' + opts.join(',') + '）');
+        if (shown.slice().sort().join(',') !== opts.slice().sort().join(',')) bad.push('指名：ボタン ' + shown.join(',') + '（options は ' + opts.join(',') + '）');
+        if (shown[shown.length - 1] !== 'join') bad.push('指名：いちばん下が「' + shown[shown.length - 1] + '」（主ボタンでない）');
         var primary = q('[data-primary]');
         if (!primary || primary.getAttribute('data-choice') !== 'join' || primary.textContent !== '入団する') bad.push('指名：主ボタンが「' + (primary ? primary.textContent : '') + '」');
         var refuseBtn = choiceButton('refuse');
@@ -142,10 +143,11 @@
           notes.push('入団→名鑑' + ui.players().length + '人');
         }
 
-        // 指名漏れ：ボタンは options の並び（やめる・進む）。主ボタンは「〇〇へ進む」、もう1つは「やめる（引退）」
+        // 指名漏れ：ボタンは options と同じ顔ぶれ（やめる・進む）で、主ボタン「〇〇へ進む」がいちばん下（V1、M11）
         open(miss);
         var missShown = Array.prototype.map.call(app().querySelectorAll('[data-choice]'), function (b) { return b.getAttribute('data-choice'); });
-        if (missShown.join(',') !== miss.state.pending.options.join(',')) bad.push('指名漏れ：ボタン ' + missShown.join(','));
+        if (missShown.slice().sort().join(',') !== miss.state.pending.options.slice().sort().join(',')) bad.push('指名漏れ：ボタン ' + missShown.join(','));
+        if (missShown[missShown.length - 1] !== 'continue') bad.push('指名漏れ：いちばん下が「' + missShown[missShown.length - 1] + '」（主ボタンでない）');
         primary = q('[data-primary]');
         var missNext = ui.stageLabel(miss.state.pending.nextRoute);
         if (!primary || primary.getAttribute('data-choice') !== 'continue' || primary.textContent.indexOf(missNext) < 0) bad.push('指名漏れ：主ボタンが「' + (primary ? primary.textContent : '') + '」');

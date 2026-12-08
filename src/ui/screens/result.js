@@ -1,6 +1,8 @@
 // 結果カード（T-205、M6 の T-602）。選手名鑑の詳しい表示でも同じカードを使う。
 // 名前、ポジション、総合、全能力、特殊能力、成長型、天才型、作成モードの印（通常も含めて付ける。D-005、D-032）、
 // 進学先と大会成績の経歴（各ドラフトの「〇位指名・入団／拒否」「指名漏れ」）、ルート、指名順位、チームメイトと受け継いだ特殊能力。
+// M11（T-1104。V1・V10）：経歴は能力より上（幅320pxでも最初の画面に入る）。画面の下のボタンは
+// 「選手名鑑・タイトルへ」→「同じ設定でもう一度」→「もう一度遊ぶ」の順で、いちばん下は主ボタン。
 // - 入団（state.ending.type 'joined'）：state.result（SavedPlayer、docs/api.md 11節）を描く。直前の events に draftBonus が
 //   あれば、入団したときの伸び（D-056）を小さく見せる（帯と、能力の一覧の +値。光は控えめ）
 // - 引退（'retired'。D-053・D-054）：state.result は null。state.player・state.career・state.ending から同じ形の
@@ -173,9 +175,10 @@
         ]),
       ]),
       outcomeBox(r),
+      // V10（M11、T-1104）：経歴をいちばんの読みどころとして能力より上に置く（幅320pxでも最初の画面に入る）
+      el('div', { class: 'rcard__career' }, [el('p', { class: 'rcard__section', text: '経歴' }), careerList(r)]),
       ui.statList(r.stats, r.kind, { compact: true, gains: opts.gains || null }),
       ui.abilityChips(r.abilities, { emptyText: '特殊能力なし' }),
-      el('div', { class: 'rcard__career' }, [el('p', { class: 'rcard__section', text: '経歴' }), careerList(r)]),
       teammateList(r),
     ]);
   };
@@ -235,13 +238,20 @@
     ]);
   }
 
+  // 画面の下のボタン（V1、M11、T-1104）。
+  // 並びは上から「選手名鑑・タイトルへ」→「同じ設定でもう一度」→「もう一度遊ぶ」。
+  // いちばん下は確かめの要らない主ボタン（もう一度遊ぶ）にして、片手で下を連打してもタイトルへ飛ばないようにする。
+  // 「同じ設定でもう一度」はタイトルの「前回と同じ設定で」と同じ道（ui.startWithLast）。保存した前回の設定
+  // （ui.readLastSetup）が読めるときだけ出す（読めなければボタンを出さないだけで、ふつうに遊べる）
   function footButtons() {
+    var setup = ui.readLastSetup();
     return el('footer', { class: 'foot' }, [
-      ui.button('もう一度遊ぶ', function () { ui.startNewGame(); }, { primary: true, action: 'again' }),
       el('div', { class: 'foot__row' }, [
         ui.button('選手名鑑', function () { ui.show('roster'); }, { action: 'roster' }),
         ui.button('タイトルへ', function () { ui.show('title'); }, { action: 'title' }),
       ]),
+      setup ? ui.button('同じ設定でもう一度', function () { ui.startWithLast(setup); }, { action: 'again-last' }) : null,
+      ui.button('もう一度遊ぶ', function () { ui.startNewGame(); }, { primary: true, action: 'again' }),
     ]);
   }
 
@@ -415,6 +425,13 @@
   ui.registerPreset('result', 'long-name', function (params) {
     ui.useLongNames('result', params);
     return university(params);
+  });
+
+  // V1（M11、T-1104）：前回の設定が読めるときの結果カード（「同じ設定でもう一度」のボタンが出た形）。
+  // 前回の設定は見本の中の memoryStorage に置く（localStorage には触らない。ui.lastPreset）
+  ui.registerPreset('result', 'again-last', function (params) {
+    ui.lastPreset(params);
+    return resultScene(params, '入団', joined);
   });
 
   // 超接待の天才型（モードの印と天才型の印）

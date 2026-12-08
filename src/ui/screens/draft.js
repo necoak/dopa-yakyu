@@ -4,6 +4,7 @@
 // 3) 指名のあと（draft イベント）：指名なら「〇位指名」（球団名は出さない。D-057）、指名漏れなら「指名漏れ」
 // 4) 高校・大学（phase: 'draftChoice'、pending.type 'decideDraft'。D-054）：演出のあとに pending.options の選択のボタンを出す。
 //    指名：「入団する」（主ボタン）と「指名を拒否して〇〇へ進む」、指名漏れ：「〇〇へ進む」（主ボタン）と「やめる（引退）」。
+//    V1（M11、T-1104）：画面の並びは「確かめの要るものが上、主ボタンがいちばん下」。下を連打しても拒否・引退にならない。
 //    〇〇は pending.nextRoute の段階名。入団したときの伸びの目安（pending.joinGrowth：モード補正後。なければ joinBonus）を小さく添える。
 //    押し間違いを防ぐため、拒否とやめるは2回押し（1回目でボタンが赤くなり「もう一度押すと…」に変わる。2回目で送る）。
 //    押し間違い対策（D-059。時間は GUARD）：選択のボタンが押せるようになってから（演出が終わったとき・早送りしたとき・
@@ -231,7 +232,8 @@
   // いまの画面の選択のボタンの見張り（ui.choiceGuard から使う）
   var activeGuard = null;
 
-  // 選択のボタン。並びは pending.options のとおり（api.md 6節）。確かめの要るもの（拒否・やめる。choiceTexts の confirm）は
+  // 選択のボタン。作る順は pending.options のとおり（api.md 6節）で、画面に置く並びは guard.order
+  // （確かめの要るものが上、主ボタンがいちばん下。V1、M11）。確かめの要るもの（拒否・やめる。choiceTexts の confirm）は
   // 2回押しで、主ボタンにはしない（主ボタンは確かめの要らない方：入団する・進む）。
   // ctx.armChoice（見本）を渡すと、その選択を1回押した形で描く（撮る絵が変わらないよう、見本は時間切れにしない）。
   // 押し間違い対策（D-059、GUARD）：
@@ -336,8 +338,16 @@
       if (ctx.armChoice && b.getAttribute('data-choice') === ctx.armChoice && b.hasAttribute('data-confirm')) arm(b, true);
     });
 
+    // V1（M11、T-1104。docs/api.md 13節）：画面の縦の並びは「確かめの要るもの（拒否・やめる）が上、主ボタンが下」。
+    // 片手でスマホの下を連打しても、いちばん下は必ず「入団する」「〇〇へ進む」になる（拒否が確定しない）。
+    // pending.options の並び（['join','refuse']）と送る行動は変えない。buttons は options の並びのままで、
+    // 画面に置く並びだけを order で入れ替える
+    var order = buttons.filter(function (b) { return !b.hasAttribute('data-primary'); })
+      .concat(buttons.filter(function (b) { return b.hasAttribute('data-primary'); }));
+
     var guard = {
       buttons: buttons,
+      order: order,
       // 選択のボタンが出る拍：主ボタン以外は薄い形で出す（主ボタンはまだ「早送り」）。
       // 指名漏れの選択（U2）は、全部のボタンをその場で押せる形にし、主ボタンの文字を戻す（演出の残りの間も早送りにしない）
       onChoiceBeat: function () {
@@ -464,7 +474,8 @@
       guard = choiceButtons(pending, ctx, missChoice);
       // 主ボタンは演出の間「早送り」として見せ、ほかの選択は最後の拍（指名漏れは指名漏れが出た拍）で出す（結果を先に見せない）
       var at = missChoice ? 'miss' : 'choice';
-      foot = ui.foot(guard.buttons.map(function (b) { return b.hasAttribute('data-primary') ? b : ui.beats.mark(b, at, 'fx-gone fx-fade'); }));
+      // 並びは guard.order（主ボタンがいちばん下。V1）。送る行動と pending.options の並びは変わらない
+      foot = ui.foot(guard.order.map(function (b) { return b.hasAttribute('data-primary') ? b : ui.beats.mark(b, at, 'fx-gone fx-fade'); }));
     } else {
       var to = ui.screenFor(state, ctx.events);
       var label = to === 'result' ? '結果カードへ' : to === 'school' ? '進学先選びへ' : 'つぎへ';
@@ -519,7 +530,8 @@
       if (!kind) return ui.show('title');
       var title = Dopa.view.routeLabel(kind, true) + 'ドラフト会議';
       if (ev) return renderAfter(root, ctx, title, ev);
-      if (!ctx.summarySeen && ui.findEvent(ctx.events, 'stageEnded')) return renderSummary(root, ctx, title);
+      // V3（M11、T-1104）：見せる中身のないまとめ（ui.stageEndHasContent）は出さず、そのまま指名の前の画面へ送る
+      if (!ctx.summarySeen && ui.findEvent(ctx.events, 'stageEnded') && ui.stageEndHasContent(ctx.events)) return renderSummary(root, ctx, title);
       renderBefore(root, ctx, title);
     },
   });
