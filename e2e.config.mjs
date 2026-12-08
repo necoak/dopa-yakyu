@@ -3,8 +3,10 @@
 import { web } from '@e2e-dev/web';
 import { pathToFileURL } from 'node:url';
 
-// dist の1枚をサーバーなしで直接開く。開けるのはこのファイルのフォルダの中だけ（dist には index.html しか置かない）
-const app = { url: pathToFileURL('dist/index.html').href };
+// dist の1枚をサーバーなしで直接開く。開けるのはこのファイルのフォルダの中だけ。
+// 開くのは自己テスト入りの dist/index.test.html（M11・D-108。本番の dist/index.html からは自己テストを外した）。
+// どちらもビルド（node tools/build.mjs）で作る。index.test.html は git に入れない
+const app = { url: pathToFileURL('dist/index.test.html').href };
 
 // スマホの縦画面として撮る。e2e はタッチを模擬しない（中身はパソコンのブラウザ）。サイズ・密度・設定だけを合わせる
 const phone = { deviceScaleFactor: 1, reducedMotion: 'reduce', locale: 'ja-JP', timezoneId: 'Asia/Tokyo' };

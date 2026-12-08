@@ -25,6 +25,19 @@
     return -1;
   }
 
+  // 球速の表示がいちばん大きくなる能力の値（段階ごとの式の中で、上限に届くのに必要な値の最大）。
+  // M11（V5、T-1109）で段階ごとの式が config.player.velocity.byStage に移ったので、古いキー
+  // （stats.velocityDisplay）は読まない。いちばん長い「○○km/h」の文字でリールの幅を測るために使う
+  function velocityMaxAfter() {
+    var rows = cfg().player.velocity.byStage;
+    var max = 0;
+    Object.keys(rows).forEach(function (k) {
+      var r = rows[k];
+      max = Math.max(max, (r.cap - r.base) / r.per);
+    });
+    return max;
+  }
+
   function visible(n) {
     if (!n || !n.getClientRects().length) return false;
     var cs = getComputedStyle(n);
@@ -73,7 +86,7 @@
         var r = null;
         if (spin) spin.reels.forEach(function (x) { if (x.stat === stat) r = x; });
         if (!r) return bad.push(stat + '：spin のリールがない');
-        var line = Dopa.view.reelLine(r, pos, spin.role || null, spin.stage || null);
+        var line = Dopa.view.reelLine(r, pos, ui.reelRole(spin), spin.stage || null);
         shown++;
         if (node.getAttribute('data-grade') !== String(outcomeIndex(id))) bad.push(stat + '：data-grade ' + node.getAttribute('data-grade'));
         if (!metric || metric.textContent !== line.metric) bad.push(stat + '：指標 ' + (metric && metric.textContent) + '（' + line.metric + '）');
@@ -93,7 +106,7 @@
       }
       var wantTag = null;
       if (top && outcomeIndex(top.outcome) >= from) {
-        var tl = Dopa.view.reelLine(top, pos, spin.role || null, spin.stage || null);
+        var tl = Dopa.view.reelLine(top, pos, ui.reelRole(spin), spin.stage || null);
         wantTag = ui.statLabel(top.stat) + ' ' + tl.metric + tl.value + tl.mark;
       }
       if (!wantTag !== !tag) bad.push('目立つ当たりのタグ ' + (tag ? 'がある' : 'がない'));
@@ -108,8 +121,7 @@
         C.player.stats[pl[0]].forEach(function (key) {
           outcomes.forEach(function (o, i) {
             if (i < from) return;
-            var Vd = C.stats.velocityDisplay;
-            var l = Dopa.view.reelLine({ stat: key, outcome: o.id, gain: 1, after: (Vd.max - Vd.base) / Vd.perPoint }, pl[1]);
+            var l = Dopa.view.reelLine({ stat: key, outcome: o.id, gain: 1, after: velocityMaxAfter() }, pl[1]);
             var t = ui.statLabel(key) + ' ' + l.metric + l.value + l.mark;
             if (Array.from(t).length > Array.from(longest).length) longest = t;
           });
@@ -150,8 +162,8 @@
       // 3. 全能力×全役を、この画面の幅のリールで描いて測る（野手・捕手・投手、球速は伸びたときと伸びなし）
       var grid = root.querySelector('.reels');
       if (!grid) return 'リールがない';
-      var V = C.stats.velocityDisplay;
-      var maxAfter = (V.max - V.base) / V.perPoint;
+      var velocityKey = ui.velocityStat();
+      var maxAfter = velocityMaxAfter();
       var cases = [];
       var players = [
         { kind: 'batter', position: 'short' },
@@ -161,10 +173,10 @@
       players.forEach(function (pl) {
         C.player.stats[pl.kind].forEach(function (key) {
           outcomes.forEach(function (o, i) {
-            var gains = key === V.stat ? [0, o.max || 1] : [o.min];
+            var gains = key === velocityKey ? [0, o.max || 1] : [o.min];
             gains.forEach(function (g) {
               // 球速の伸びなしは前後の値を同じにする（M9 の追加、U10：km/h の表示が上がったときだけ「最速更新」）
-              cases.push({ position: pl.position, r: { stat: key, outcome: o.id, gain: g, after: key === V.stat && g > 0 ? maxAfter : 50, before: 50 }, grade: i });
+              cases.push({ position: pl.position, r: { stat: key, outcome: o.id, gain: g, after: key === velocityKey && g > 0 ? maxAfter : 50, before: 50 }, grade: i });
             });
           });
         });
@@ -193,7 +205,7 @@
           if (node.getAttribute('data-grade') !== String(cs.grade)) bad.push(tag2 + '：data-grade');
           marks[cs.grade] = line.mark;
           if (cs.r.stat === 'arm' && cs.position === 'catcher') catcherArm = line.metric;
-          if (cs.r.stat === V.stat) velo[cs.r.gain > 0 ? 'up' : 'same'] = line.metric;
+          if (cs.r.stat === velocityKey) velo[cs.r.gain > 0 ? 'up' : 'same'] = line.metric;
           holder.removeChild(node);
         });
       } finally {

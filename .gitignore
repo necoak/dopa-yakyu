@@ -5,6 +5,10 @@
 node_modules/
 __pycache__/
 
+# 自己テスト入りの検査用の1枚（M11・D-108）。ビルドで作り直せるのでリポジトリには入れない。
+# 本番の成果物は dist/index.html だけ
+dist/index.test.html
+
 # e2e の実行の記録（差の画像、trace.md、report.json）
 .e2e/
 # e2e の基準画像は Linux（-linux.png）を正にする。ほかの OS で作った基準画像は入れない（D-105）

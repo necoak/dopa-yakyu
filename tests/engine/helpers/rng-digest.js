@@ -2,9 +2,10 @@
 // T-921：乱数を引かない追加で、state と乱数の並びが変わらないことを確かめるための要約（sha256）。
 // 決まった通しプレイ（seed・モード・成長ボーナス・学校の選び方・ポジションを変えた PLAYS 人）を最後まで進め、
 // 各 step の events と、そのあとの state.rng、最後の state を順に JSON にして sha256 に通す。
-// T-921 で足した項目（spin の multInfo.growthTypeRevealed、regularCheck の roleChances）は除いてから要約するので、
-// T-918 のコミット（1e7f071）のエンジンで同じ関数を回した値と比べられる。
+// T-921 で足した項目（spin の multInfo.growthTypeRevealed、regularCheck の roleChances）と、M11 の T-1103 で
+// 足した項目（spin の playsGames。V6）は除いてから要約するので、前のコミットのエンジンで同じ関数を回した値と比べられる。
 // config は呼ぶ側が渡す（T-916 で config の値が変わっても比べられるよう、比べるときの config を固定するため）。
+// M11（T-1103、V7）で変わった学校の名前と進学先の呼び名は、withM10Names で M10 の値に戻してから比べる。
 const crypto = require('node:crypto');
 
 const PLAYS = 160;
@@ -21,13 +22,34 @@ function playOptions(i) {
   };
 }
 
-// T-921 で足した項目を除いた写し（入力は変えない）
+// T-921 と M11（T-1103）で足した項目を除いた写し（入力は変えない）
 function stripT921(events) {
   return JSON.parse(JSON.stringify(events)).map((e) => {
     if (e.type === 'spin' && e.multInfo) delete e.multInfo.growthTypeRevealed;
     if (e.type === 'regularCheck') delete e.roleChances;
+    if (e.type === 'spin') delete e.playsGames; // M11（T-1103、V6）
     return e;
   });
+}
+
+// M11（T-1103、V7）で変わった学校の名前の材料と進学先の呼び名を、M10 の値に戻した config の写し（入力は変えない）。
+// 名前の末尾を引く回数（pick）は M10 と同じなので、乱数の並びは変わらず、選ばれる文字だけが変わる。
+// 要約には events と state の学校名・呼び名が入るので、M10 までのエンジンと比べるにはここで戻す
+const M10_SUFFIXES = {
+  junior: ['中学校', '学園中等部', '学院中学'],
+  high: ['高校', '学園', '学院', '学園高校'],
+  university: ['大学', '学院大学', '学園大学'],
+  work: ['製作所', '工業', '電機', '倶楽部'],
+};
+const M10_POOR_NAMES = { junior: '貧乏私立中', high: '貧乏私立高', university: '貧乏私大', work: '貧乏クラブチーム' };
+
+function withM10Names(config) {
+  const c = JSON.parse(JSON.stringify(config));
+  c.schools.namePool.suffixes = JSON.parse(JSON.stringify(M10_SUFFIXES));
+  delete c.schools.namePool.suffixesByType.public;
+  c.schools.names.poor = Object.assign({}, M10_POOR_NAMES);
+  c.schools.types.poor.label = '貧乏';
+  return c;
 }
 
 // 戻り値 { hash, steps, plays }
@@ -53,4 +75,4 @@ function rngDigest(Dopa, config) {
   return { hash: h.digest('hex'), steps, plays: PLAYS };
 }
 
-module.exports = { rngDigest, stripT921, playOptions, PLAYS };
+module.exports = { rngDigest, stripT921, withM10Names, playOptions, PLAYS };

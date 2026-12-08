@@ -42,12 +42,14 @@ function tmpDir() {
 }
 
 // html を dist/index.html として書き、必要なら src/ のファイルも書いて、check を走らせる
-function run({ html = GOOD_HTML, src = null, extraArgs = [], extraDistFiles = {} } = {}) {
+function run({ html = GOOD_HTML, testHtml = null, src = null, extraArgs = [], extraDistFiles = {} } = {}) {
   const dir = tmpDir();
   try {
     const dist = path.join(dir, 'dist');
     fs.mkdirSync(dist);
     if (html !== null) fs.writeFileSync(path.join(dist, 'index.html'), html);
+    // 検査用の1枚（M11・D-108）。null のときは置かない
+    if (testHtml !== null) fs.writeFileSync(path.join(dist, 'index.test.html'), testHtml);
     for (const [name, text] of Object.entries(extraDistFiles)) fs.writeFileSync(path.join(dist, name), text);
     const args = [CHECK, '--dist', path.join(dist, 'index.html')];
     if (src === null) args.push('--no-src');
@@ -167,8 +169,70 @@ test('meta refresh は失敗する', () => {
   assertFails(run({ html: withHead('<meta http-equiv="refresh" content="0;url=other.html">') }), 'refresh');
 });
 
-test('dist/ に index.html 以外のファイルがあると失敗する', () => {
-  assertFails(run({ extraDistFiles: { 'extra.js': '1' } }), 'index.html 以外のファイル');
+test('dist/ に index.html と index.test.html 以外のファイルがあると失敗する', () => {
+  assertFails(run({ extraDistFiles: { 'extra.js': '1' } }), 'index.html と index.test.html 以外のファイル');
+  assertFails(run({ testHtml: GOOD_HTML, extraDistFiles: { 'extra.js': '1' } }), 'extra.js');
+  assertFails(run({ extraDistFiles: { 'index.test.js': '1' } }), 'index.test.js');
+  assertFails(run({ extraDistFiles: { 'index.min.html': GOOD_HTML } }), 'index.min.html');
+});
+
+// ---- 検査用の1枚（dist/index.test.html。M11・D-108） ----
+
+test('検査用の1枚（index.test.html）が dist/ にあっても合格する。ないときも合格する', () => {
+  const r = run({ testHtml: GOOD_HTML });
+  assertPasses(r);
+  assert.ok(r.out.includes('dist/index.test.html'), r.out);
+  assertPasses(run({ testHtml: null }));
+});
+
+test('検査用の1枚にも、外部URL・通信API・別ファイル参照・viewport・禁止語・打球の名前の検査を当てる', () => {
+  assertFails(run({ testHtml: withBody('<script src="https://cdn.example.com/lib.js"></script>') }), 'https://cdn.example.com/lib.js');
+  assertFails(run({ testHtml: withScript("var u = 'http://example.com/';") }), 'http://example.com/');
+  assertFails(run({ testHtml: withScript("fetch('a.json');") }), 'fetch(');
+  assertFails(run({ testHtml: withBody('<img src="a.png">') }), '不合格: 別ファイルを参照しない');
+  assertFails(run({ testHtml: GOOD_HTML.replace(/<meta name="viewport"[^>]*>/, '') }), '<meta name="viewport"> がありません');
+  assertFails(run({ testHtml: withBody('<p>夏の甲子園</p>') }), '甲子園');
+  assertFails(run({ testHtml: withBody('<p>ヒット</p>') }), '「ヒット」');
+  // 失敗は検査用の1枚の行に出る（本番の1枚ではない）
+  const r = run({ testHtml: withBody('<p>夏の甲子園</p>') });
+  assert.match(r.out, /禁止語がない +\| \S*dist\/index\.test\.html +\| 不合格/);
+  assert.match(r.out, /禁止語がない +\| \S*dist\/index\.html +\| 合格/);
+});
+
+test('本番の1枚だけに禁止語があると、本番の行が不合格になる（検査用がきれいでも）', () => {
+  const r = run({ html: withBody('<p>夏の甲子園</p>'), testHtml: GOOD_HTML });
+  assert.match(r.out, /禁止語がない +\| \S*dist\/index\.html +\| 不合格/);
+  assert.match(r.out, /禁止語がない +\| \S*dist\/index\.test\.html +\| 合格/);
+  assert.equal(r.status, 1);
+});
+
+test('700KB の上限は本番の1枚だけに当てる：検査用が700KBを超えても合格、本番が超えると不合格', () => {
+  const limit = 700 * 1024;
+  const head = GOOD_HTML.replace('</body>', '<!--');
+  const tail = '-->\n</body>' + GOOD_HTML.split('</body>')[1];
+  const fill = limit - Buffer.byteLength(head + tail, 'utf8');
+  const exact = head + 'a'.repeat(fill) + tail;
+  const over = head + 'a'.repeat(fill + 1) + tail;
+  // 検査用が 700KB ちょうど・超えでも、本番が小さければ合格
+  assertPasses(run({ testHtml: exact }));
+  assertPasses(run({ testHtml: over }));
+  // 本番が 700KB を超えれば、検査用が小さくても不合格
+  assertFails(run({ html: over, testHtml: GOOD_HTML }), '本番のサイズが');
+  assertPasses(run({ html: exact, testHtml: GOOD_HTML }));
+});
+
+test('検査用の1枚の見張り：既定の1024KB ちょうどは合格、1バイト超えは不合格（--max-test-kb で変えられる）', () => {
+  const head = GOOD_HTML.replace('</body>', '<!--');
+  const tail = '-->\n</body>' + GOOD_HTML.split('</body>')[1];
+  const fillFor = (bytes) => bytes - Buffer.byteLength(head + tail, 'utf8');
+  const at = (bytes) => head + 'a'.repeat(fillFor(bytes)) + tail;
+  assertPasses(run({ testHtml: at(1024 * 1024) }));
+  const r = run({ testHtml: at(1024 * 1024 + 1) });
+  assertFails(r, '検査用のサイズが見張りの 1024KB 以下');
+  assert.match(r.out, /不合格: 検査用のサイズ/);
+  assertPasses(run({ testHtml: at(4 * 1024), extraArgs: ['--max-test-kb', '4'] }));
+  assertFails(run({ testHtml: at(4 * 1024 + 1), extraArgs: ['--max-test-kb', '4'] }), '検査用のサイズが見張りの 4KB 以下');
+  assert.equal(run({ extraArgs: ['--max-test-kb', '0'] }).status, 2);
 });
 
 test('通信API（fetch、XMLHttpRequest、WebSocket、import()）は失敗する', () => {
@@ -299,6 +363,21 @@ test('現在のリポジトリの src/ は、外部URLと禁止語がない', { 
   const srcRows = r.stdout.split('\n').filter((l) => l.includes('| src/'));
   assert.equal(srcRows.length, 3, r.stdout);
   for (const row of srcRows) assert.ok(row.includes('合格') && !row.includes('不合格'), row);
+});
+
+// 本番の1枚と検査用の1枚が、いまのリポジトリのビルドで両方そろっているとき：どちらも全項目に合格する
+test('現在の dist/（本番と検査用の2枚）は全項目に合格する', { skip: !(fs.existsSync(REAL_DIST) && fs.existsSync(path.join(ROOT, 'dist', 'index.test.html'))) }, () => {
+  const r = spawnSync(process.execPath, [CHECK], { encoding: 'utf8' });
+  assert.equal(r.status, 0, r.stdout + r.stderr);
+  assert.ok(r.stdout.includes('dist/index.html') && r.stdout.includes('dist/index.test.html'), r.stdout);
+});
+
+test('現在の dist/index.test.html に外部URL・禁止語・打球の名前をわざと足すと失敗する（実演）', { skip: !fs.existsSync(path.join(ROOT, 'dist', 'index.test.html')) }, () => {
+  const real = fs.readFileSync(path.join(ROOT, 'dist', 'index.test.html'), 'utf8');
+  assertPasses(run({ html: GOOD_HTML, testHtml: real }));
+  assertFails(run({ testHtml: real.replace('</body>', '<script src="https://example.com/x.js"></script>\n</body>') }), 'https://example.com/x.js');
+  assertFails(run({ testHtml: real.replace('</title>', '甲子園</title>') }), '甲子園');
+  assertFails(run({ testHtml: real.replace('</title>', '満塁弾</title>') }), '「満塁弾」');
 });
 
 test('現在の dist/index.html に外部URLをわざと足すと失敗する（実演）', { skip: !fs.existsSync(REAL_DIST) }, () => {

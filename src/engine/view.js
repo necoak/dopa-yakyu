@@ -9,6 +9,9 @@
 // - M9 の追加（T-918、D-081。企画書 テストプレイの反映 U4・U5・U7・U8・U10・U11）：growthBreakdown・gainNote・
 //   abilityDescription・gradeShortLabel・stageWords・schoolTypeLabel・roleWarning、reelLine の role と球速の「最速更新」
 // - M10（T-1001、D-095）：reelLine の stage（段階ごとの物差し。config.slot.reelStats.byStage）
+// - M11（T-1103、D-107。企画書 テストプレイの反映 V4・V5・V6）：velocityKmh の stage（段階ごとの球速の式）、
+//   reelLine の能力ランクでのずらし・公式戦に出られない年（role 'none'）・ベンチ入りの年の半分
+// - M11（T-1106、D-109。企画書 テストプレイの反映 V9）：titles（結果カードの称号）・recordUpdates（名鑑の記録の更新）
 (function (Dopa) {
   'use strict';
 
@@ -37,10 +40,29 @@
     return rank(overall(stats), config);
   }
 
-  // 球速の表示（km/h、整数）：min(max, floor(base + v × perPoint))
-  function velocityKmh(v, config) {
-    const d = cfg(config).stats.velocityDisplay;
-    return Math.min(d.max, Math.floor(d.base + v * d.perPoint));
+  // 自分のキーか（プロトタイプの名前〔toString など〕を表の引き当てに使わない）
+  function has(obj, key) {
+    return !!obj && typeof key === 'string' && Object.prototype.hasOwnProperty.call(obj, key);
+  }
+
+  // 球速の表示（km/h、整数）：min(cap, floor(base + v × per))。
+  // M11（T-1103、V5）：段階ごとの式（config.player.velocity.byStage。企画書「能力項目」の表）。
+  // 小学 70 + v × 0.8（上限115）／中学 90 + v × 0.7（上限140）／高校・大学・社会人 110 + v × 0.5（上限160）。
+  // stage を省く・null・知らない段階なら byStage[config.player.velocity.defaultStage]（高校の行＝高校以降と
+  // 同じ式。M10 までと同じ見え方）。M11（T-1110、PO の決定）で旧キー stats.velocityDisplay は消したので、
+  // 既定もこの表から読む。
+  // 2番目の引数が object なら config として読む（M10 までの呼び方 velocityKmh(v, config) も動く）
+  function velocityKmh(v, stage, config) {
+    if (stage !== null && typeof stage === 'object') {
+      config = stage;
+      stage = null;
+    }
+    const C = cfg(config);
+    const vel = C.player.velocity;
+    const byStage = vel ? vel.byStage : null;
+    const row = (has(byStage, stage) ? byStage[stage] : null) || (vel && has(byStage, vel.defaultStage) ? byStage[vel.defaultStage] : null);
+    if (!row) throw new Error('球速の表示の式がありません（config.player.velocity.byStage）');
+    return Math.min(row.cap, Math.floor(row.base + v * row.per));
   }
 
   // '小1'〜'小6'、'中1'〜、'高1'〜、'大1'〜、'社会人1年目'〜（config.timeline.gradeLabels）
@@ -120,6 +142,17 @@
   // M10（T-1001、D-095）：reelLine(reel, position, role?, stage?, config?)。stage（spin イベントの stage）があれば、
   // 数を数える指標の成績を reelStats.byStage[stage][stat] から引く。表の引き方は 守備位置の表 → 段階の表 → byStat。
   // stage を省く・null・知らない段階なら byStat（高校の物差し）。3番目か4番目の引数が object なら config として読む
+  // M11（T-1103。V4・V5・V6。企画書「リールの見せ方」）。どれも表示だけの変更で、伸びの量・確率・乱数には関係しない：
+  // - V4：成績を引く段を reel.before（スピンの前の能力）のランクで1段ずらす（reelStats.rankShift）。
+  //   upFrom（70。A 以上）以上なら1段上、downTo（39。E 以下）以下なら1段下、その間（B〜D）はその段のまま。
+  //   表の両端は超えない。grade（格の名前）と mark（！・！！）はずらさない。before がない古いイベントはずらさない。
+  //   球速と「練習」の年にはかけない
+  // - V6：role に 'none'（その年は公式戦に出られない。spin イベントの playsGames が false）を渡せる。'out' と同じ
+  //   「練習 ＜格＞」の出し方（ずらしもしない）
+  // - V6：role が 'bench'（ベンチ入り）なら、数を数える指標（reelStats.countedStats）の数を半分にして切り捨てる
+  //   （reelStats.benchHalf）。率の指標と球速、捕手の肩力（byPosition が先に当たる）はそのまま。
+  //   順は「表を引く（守備位置 → 段階 → byStat）→ V4 のずらし → 半分」
+  // - V5：球速は段階ごとの式（velocityKmh(値, stage)）。「最速更新」の比較も同じ段階の式で行う
   function reelLine(reel, position, role, stage, config) {
     if (role !== null && typeof role === 'object') {
       config = role;
@@ -135,32 +168,56 @@
     if (index < 0) throw new Error('知らない役です: ' + reel.outcome);
     const o = outcomes[index];
     const R = C.slot.reelStats;
-    const has = (obj, key) => typeof key === 'string' && Object.prototype.hasOwnProperty.call(obj, key);
     const byPos = (has(R.byPosition, position) && R.byPosition[position]) || null;
     const posRow = (byPos && has(byPos, reel.stat) && byPos[reel.stat]) || null;
     const row = posRow || (has(R.byStat, reel.stat) ? R.byStat[reel.stat] : null);
     if (!row) throw new Error('成績の表がない能力です: ' + reel.stat);
     const byStage = (!posRow && R.byStage && has(R.byStage, stage) && R.byStage[stage]) || null;
     const stageValues = (byStage && has(byStage, reel.stat) && byStage[reel.stat]) || null;
+    const values = stageValues || row.values;
+    // 試合の成績を出さない年（ベンチ外 'out'、公式戦に出られない年 'none'）
+    const practice = role === 'out' || role === 'none';
     let metric;
     let value;
-    if (role === 'out') {
+    if (practice) {
       metric = R.practiceMetric;
       value = o.label;
-    } else if (stageValues) {
-      metric = row.metric;
-      value = stageValues[index];
-    } else if (row.values === null) {
-      // 球速（伸びたあとの km/h）
-      const up = typeof reel.before === 'number' ? velocityKmh(reel.after, C) > velocityKmh(reel.before, C) : reel.gain > 0;
+    } else if (values === null) {
+      // 球速（伸びたあとの km/h。段階ごとの式。V5）
+      const up = typeof reel.before === 'number'
+        ? velocityKmh(reel.after, stage, C) > velocityKmh(reel.before, stage, C)
+        : reel.gain > 0;
       metric = up ? row.metric : row.metricNoGain;
-      value = velocityKmh(reel.after, C) + 'km/h';
+      value = velocityKmh(reel.after, stage, C) + 'km/h';
     } else {
       metric = row.metric;
-      value = row.values[index];
+      value = values[shiftIndex(index, reel.before, values.length, R)];
+      if (role === 'bench' && R.benchHalf && !posRow && isCounted(reel.stat, R)) value = halfCount(value);
     }
     const mark = o.mark;
     return { stat: reel.stat, outcome: o.id, grade: o.label, metric, value, mark, text: metric + ' ' + value + mark };
+  }
+
+  // V4（M11、T-1103）：成績を引く段をスピンの前の能力のランクで1段ずらした番号（表の両端は超えない）。
+  // before が数でない（古いイベント）か rankShift がなければ、そのままの番号
+  function shiftIndex(index, before, length, R) {
+    const S = R.rankShift;
+    if (!S || typeof before !== 'number') return index;
+    let i = index;
+    if (before >= S.upFrom) i += 1;
+    else if (before <= S.downTo) i -= 1;
+    return Math.max(0, Math.min(length - 1, i));
+  }
+
+  // V6（M11、T-1103）：数を数える指標か（reelStats.countedStats）
+  function isCounted(stat, R) {
+    const list = R.countedStats;
+    return !!list && list.indexOf(stat) >= 0;
+  }
+
+  // V6（M11、T-1103）：数を半分にして切り捨てる（単位はそのまま。'7本' → '3本'）。数で始まらない成績はそのまま
+  function halfCount(text) {
+    return String(text).replace(/^\d+/, (n) => String(Math.floor(Number(n) / 2)));
   }
 
   // 大会の段の名前（M7、D-063）。config.tournament.tierLabels[stage][tier]。
@@ -331,6 +388,133 @@
     return rank + D.rankSuffix;
   }
 
+  // ---------------------------------------------------------------------------
+  // V9 の称号と記録の更新（M11、T-1106。docs/api.md 10節 titles・recordUpdates。D-109）
+  //
+  // 企画書 テストプレイの反映（M11）V9「結果カードに、条件を満たしたときだけ称号の小札」「指名漏れでも
+  // 『最高総合更新！』は出す」。バランスには一切触らない（乱数を引かず、state も config の調整の対象の値も見ない）。
+  // 条件は config.result.titles の表だけで決める（16節）
+  // ---------------------------------------------------------------------------
+
+  // 結果の state から、称号の条件を見るのに要る値を集める（phase: 'result' の state）
+  function resultFacts(state, C) {
+    const player = state.player || null;
+    const ending = state.ending || null;
+    const stages = state.career && Array.isArray(state.career.stages) ? state.career.stages : [];
+    const top = C.tournament.tiers.length - 1;
+    let topCount = 0;
+    let topStreak = 0;
+    const schoolTypes = {};
+    const bestTiers = {};
+    let draftCount = 0;
+    for (const r of stages) {
+      if (!r) continue;
+      draftCount += core.save.careerDrafts(r).length;
+      if (r.school && typeof r.stage === 'string') schoolTypes[r.stage] = r.school.type;
+      let run = 0;
+      let best = -1;
+      for (const y of Array.isArray(r.years) ? r.years : []) {
+        if (y && typeof y.tier === 'number' && y.tier > best) best = y.tier;
+        if (y && y.tier === top) {
+          topCount++;
+          run++;
+          if (run > topStreak) topStreak = run;
+        } else {
+          run = 0;
+        }
+      }
+      if (typeof r.stage === 'string') bestTiers[r.stage] = best;
+    }
+    const values = player && player.stats ? Object.keys(player.stats).map((k) => player.stats[k]) : [];
+    return {
+      joined: !!ending && ending.type === 'joined',
+      route: ending ? ending.route : null,
+      draftRank: ending ? ending.draftRank : null,
+      endingReason: ending ? (typeof ending.reason === 'string' ? ending.reason : ending.type) : null,
+      topCount,
+      topStreak,
+      bestTiers,
+      draftCount,
+      maxStat: values.length ? Math.max.apply(null, values) : null,
+      minStat: values.length ? Math.min.apply(null, values) : null,
+      schoolTypes,
+      abilityCount: player && Array.isArray(player.abilities) ? player.abilities.length : 0,
+      genius: !!(player && player.genius),
+    };
+  }
+
+  // tierAtLeast（{ tier, stages? }）：stages のどれかの段階で、大会の段が tier 以上に届いたか。
+  // stages を省いたら全段階。段の意味は段階で違うので（高校の段2は「地方優勝＝全国出場」、大学の段2は「リーグ2位」）、
+  // 段階をしぼれるようにしてある
+  function reachedTier(f, cond) {
+    const keys = Array.isArray(cond.stages) ? cond.stages : Object.keys(f.bestTiers);
+    return keys.some((st) => typeof f.bestTiers[st] === 'number' && f.bestTiers[st] >= cond.tier);
+  }
+
+  // 称号1つの条件を満たすか（config.result.titles の行。書いてある条件だけを見る）
+  function titleMatches(row, f) {
+    if (row.joined === true && !f.joined) return false;
+    if (Array.isArray(row.routes) && !row.routes.includes(f.route)) return false;
+    if (typeof row.draftRankAtMost === 'number' && !(Number.isInteger(f.draftRank) && f.draftRank <= row.draftRankAtMost)) return false;
+    if (typeof row.topTierCount === 'number' && f.topCount < row.topTierCount) return false;
+    if (typeof row.topTierStreak === 'number' && f.topStreak < row.topTierStreak) return false;
+    if (row.tierAtLeast && !reachedTier(f, row.tierAtLeast)) return false;
+    if (Array.isArray(row.endingReasons) && !row.endingReasons.includes(f.endingReason)) return false;
+    if (typeof row.minDrafts === 'number' && f.draftCount < row.minDrafts) return false;
+    if (typeof row.anyStatAtLeast === 'number' && !(f.maxStat !== null && f.maxStat >= row.anyStatAtLeast)) return false;
+    if (typeof row.allStatsAtLeast === 'number' && !(f.minStat !== null && f.minStat >= row.allStatsAtLeast)) return false;
+    if (row.schoolTypes && !row.schoolTypes.types.includes(f.schoolTypes[row.schoolTypes.stage])) return false;
+    if (typeof row.minAbilities === 'number' && f.abilityCount < row.minAbilities) return false;
+    if (row.genius === true && !f.genius) return false;
+    return true;
+  }
+
+  // 結果カードに出す称号（docs/api.md 10節 titles）。条件を満たしたものだけを config.result.titles の順で返す。
+  // phase が 'result' でなければ空の配列。入団した周回だけでなく、引退・指名漏れの周回でも返す（V9 の趣旨）
+  function titles(state, config) {
+    const C = cfg(config);
+    if (state === null || typeof state !== 'object') throw new Error('状態がありません');
+    if (state.phase !== 'result') return [];
+    const rows = C.result.titles;
+    const f = resultFacts(state, C);
+    const met = {};
+    for (const row of rows) met[row.id] = titleMatches(row, f);
+    const out = [];
+    for (const row of rows) {
+      if (!met[row.id]) continue;
+      if (Array.isArray(row.hiddenBy) && row.hiddenBy.some((id) => met[id])) continue;
+      out.push({ id: row.id, label: row.label, note: row.note });
+    }
+    return out;
+  }
+
+  // その周回の総合（保存する選手は保存データと同じ丸めた値、引退・指名漏れは同じ丸め方で出した値）
+  function resultOverall(state, C) {
+    if (state.result && typeof state.result.overall === 'number') return state.result.overall;
+    if (!state.player || !state.player.stats) return null;
+    return core.save.round(overall(state.player.stats), C);
+  }
+
+  // 名鑑の記録を超えたか（docs/api.md 10節 recordUpdates。D-109）。records は Dopa.save.rosterRecords(...)。
+  // 名鑑が空（bestOverall が null）のときは、総合があれば更新とする。指名漏れ・引退の周回でも出す（保存はしない）
+  function recordUpdates(state, records, config) {
+    const C = cfg(config);
+    if (state === null || typeof state !== 'object') throw new Error('状態がありません');
+    const none = { bestOverall: false, bestRank: false, championship: false };
+    if (state.phase !== 'result') return none;
+    const r = records && typeof records === 'object' ? records : {};
+    const f = resultFacts(state, C);
+    const ov = resultOverall(state, C);
+    const best = typeof r.bestOverall === 'number' ? r.bestOverall : null;
+    const rank = typeof r.bestRank === 'number' ? r.bestRank : null;
+    const champs = typeof r.championships === 'number' ? r.championships : 0;
+    return {
+      bestOverall: typeof ov === 'number' && (best === null || ov > best),
+      bestRank: Number.isInteger(f.draftRank) && (rank === null || f.draftRank < rank),
+      championship: f.topCount > 0 && f.topCount > champs,
+    };
+  }
+
   // 並べ替えた新しい配列（元の配列は変えない）。
   // by：'new'（作成の新しい順）/ 'old'（古い順）/ 'eval'（評価の高い順）/ 'overall'（総合の高い順）。
   // 同じ値どうしは、'old' は保存の古い順、ほかは保存の新しい順（配列の後ろほど新しい）
@@ -381,6 +565,8 @@
     abilityDescription,
     routeLabel,
     draftRankLabel,
+    titles, // M11（T-1106、V9・D-109）
+    recordUpdates, // M11（T-1106、V9・D-109）
     sortPlayers,
   };
 })(globalThis.Dopa);

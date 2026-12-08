@@ -49,10 +49,30 @@
   }
 
   // 「今年の成績」の例：能力名と、ある役の高校の年の成績（「パワーの超特大なら「ホームラン20本！！」」の形）。
-  // M10（T-1004）：数は段階ごとの物差しなので、例は高校（'high'）の物差しで出し、段階で変わることを1行添える
+  // M10（T-1004）：数は段階ごとの物差しなので、例は高校（'high'）の物差しで出し、段階で変わることを1行添える。
+  // M11（V4、T-1109）：能力ランクのずらしがかからない（reel.before を渡さない）素の段の成績を例にする
   function reelExample(stat, id) {
     var line = Dopa.view.reelLine({ stat: stat, outcome: id, gain: 0, after: 0 }, null, null, 'high');
     return ui.statLabel(stat) + 'の' + Dopa.view.outcomeLabel(id) + 'なら「' + line.metric + line.value + line.mark + '」';
+  }
+
+  // V4（M11）：ランクでずらす向きの説明。しきい値（config.slot.reelStats.rankShift）のランクを Dopa.view.rank から引く
+  function rankShiftWords() {
+    var S = cfg().slot.reelStats.rankShift;
+    return '同じ役でも、成績はその年の能力で変わります。スピンの前の能力が' + Dopa.view.rank(S.upFrom) + 'ランク以上なら1段上、' +
+      Dopa.view.rank(S.downTo) + 'ランク以下なら1段下の成績になります（伸びの量と「！」は役のままです）。';
+  }
+
+  // V5・V6（M11）：球速の段階ごとの式と、試合に出ない年・ベンチ入りの年の成績の出し方
+  function velocityWords() {
+    var stages = ['elementary', 'junior', 'high'].map(ui.stageLabel).join('・');
+    return '球速だけは、伸びたあとの球速（km/h）をそのまま出します。同じ数値でも' + stages + 'で表示の式が違うので、段階が上がると球速も上がります。';
+  }
+
+  function practiceWords() {
+    var P = cfg().slot.reelStats.practiceMetric;
+    return '公式戦に出られない年と' + roleName('out') + 'の年は、試合の成績の代わりに「' + P + ' ＜役の名前＞」が出ます。' +
+      roleName('bench') + 'の年は、数を数える成績が半分になります（打率などの率と球速はそのままです）。';
   }
 
   // 大会の段の名前を、同じ名前の並びを持つ段階ごとにまとめる（トーナメントとリーグ戦。M7、D-063）。
@@ -227,6 +247,9 @@
           p('役は伸びの大きさで' + cfg().slot.outcomes.length + '種類の格があり、後ろの格ほど大きく伸びます。' + gradeFrom(cfg().slot.homeRunOrBetterFrom) + 'が出ると、その能力の「〇〇の才」が手に入ることがあります。'),
           outcomeList(),
           p('止まったリールには、その能力の「今年の成績」が出ます（' + ui.stageLabel('high') + 'の年に' + reelExample('power', cfg().slot.homeRunOrBetterFrom) + '）。数の大きさは' + ['elementary', 'junior', 'high'].map(ui.stageLabel).join('・') + 'などの段階によって変わります。格が上がるほど成績が良くなり、' + gradeFrom(cfg().slot.doubleOrBetterFrom) + 'には「！」、' + Dopa.view.outcomeLabel(cfg().slot.homeRunOrBetterFrom) + '以上には「！！」が付きます。'),
+          p(rankShiftWords()),
+          p(velocityWords()),
+          p(practiceWords()),
           p('ときどき「ドパゾーン」に入ります。ゾーン中は大きな役が出やすく、背景の色と音が変わります。最長' + cfg().zone.maxYears + '年続きます。'),
         ]),
         section('up', '伸びの倍率', [p(multWords()), p(capWords())]),
@@ -237,7 +260,8 @@
         section('uniform', '立場（' + roleWords() + '）', [
           p('小学の少年野球チームから社会人まで、毎年の春に立場の発表があります。総合が学校の基準より高いほどレギュラーを取りやすく、一度取れば卒業までレギュラーです。'),
           p('レギュラーに届かなくても、' + roleName('bench') + 'なら大会にベンチから出られます。そのときの大会の伸びとスカウトの評価は半分です。' + roleName('out') + 'は大会に出られず、練習の伸びも小さくなります。' + roleName('bench') + 'と' + roleName('out') + 'は毎年決め直すので、次の年にレギュラーを狙えます。'),
-          p('急成長新設と貧乏の学校は、1年目からレギュラーが決まっています。'),
+          // 学校の種類の呼び名は config（M11 の V7 で「貧乏」→「無名」）
+          p(cfg().schools.types.rising.label + 'と' + cfg().schools.types.poor.label + 'の学校は、1年目からレギュラーが決まっています。'),
         ]),
         section('trophy', '大会', [
           p('レギュラーと' + roleName('bench') + 'の選手は大会に出ます。成績は' + tiers.length + '段階で、上の段ほど全能力が伸び、スカウトの目にも留まります。'),
@@ -245,19 +269,23 @@
           tierList(),
         ]),
         section('eye', 'ドラフトとルート', [
-          p('高校・大学・社会人でドラフト会議があります。能力、大会の実績、学校、特殊能力でスカウトの評価が決まります。指名は1位から' + lastRank() + '位までです。'),
+          // M11（V7）：会議の名前は config（種類を付けない）
+          p('高校・大学・社会人で' + ui.draftMeetingLabel() + 'があります。能力、大会の実績、学校、特殊能力でスカウトの評価が決まります。指名は1位から' + lastRank() + '位までです。'),
           p('高校と大学のドラフトのあとは自分で選びます。指名されたら「入団する」か「指名を拒否して次の進路へ進む」。指名されなかったら「次の進路へ進む」か「やめる（引退）」。拒否とやめるは、押し間違えないよう2回押しで決まります。'),
           p('次の進路は能力で自動に決まります。高校のあとは総合' + cfg().draft.universityThreshold + '以上なら大学、未満なら社会人。大学のあとは社会人です。'),
           p('社会人は、高卒なら最長' + stageYears('workHigh') + '年で、' + firstDraftYear('workHigh') + '年目から毎年ドラフトがあります。大卒は' + stageYears('workUniv') + '年で、最後の年の終わりに1回です。社会人で指名されたら入団します。最後のドラフトで指名されなければ引退です。高卒の途中の年で指名されなかったときは、「続ける（次の年へ）」か「やめる（引退）」を選べます。'),
         ]),
-        section('info', '戦力外（社会人）', [
-          p('社会人のチームは、年齢に見合った力がない選手を残しません。年の終わり（ドラフトがある年はそのあと）に総合が足りないと戦力外になり、引退します。戦力外で引退した選手は名鑑に残りません。'),
+        // M11（V7、D-111）：社会人野球に契約はないので「戦力外通告」とは言わず、config の言い方（退団）を使う
+        section('info', ui.releaseLabel('released') + '（社会人）', [
+          p('社会人のチームは、年齢に見合った力がない選手を残しません。年の終わり（ドラフトがある年はそのあと）に総合が足りないと' +
+            ui.releaseLabel('released') + 'になり、引退します（足りていれば' + ui.releaseLabel('kept') + 'です）。' +
+            ui.releaseLabel('released') + 'で引退した選手は名鑑に残りません。'),
         ]),
         section('up', '入団すると伸びる', [
           p('入団すると、指名順位に応じて全能力が少し伸びます（上位ほど大きい）。指名を拒否したときは伸びません。'),
         ]),
         section('team', 'チームメイトと継承', [
-          p('入団した選手は選手名鑑に残り、次から' + cfg().teammates.maxCount + '人までチームメイトにできます。評価が高い選手ほど成長を後押しし、大会でも勝ち上がりやすくなります。自分と同じポジションの選手ほどよく効き、投手と野手の組み合わせは効きが小さくなります。同じ選手は1つの枠にだけ入れられます。指名されずに引退した選手、途中でやめた選手、戦力外になった選手は名鑑に残りません。'),
+          p('入団した選手は選手名鑑に残り、次から' + cfg().teammates.maxCount + '人までチームメイトにできます。評価が高い選手ほど成長を後押しし、大会でも勝ち上がりやすくなります。自分と同じポジションの選手ほどよく効き、投手と野手の組み合わせは効きが小さくなります。同じ選手は1つの枠にだけ入れられます。指名されずに引退した選手、途中でやめた選手、' + ui.releaseLabel('released') + 'になった選手は名鑑に残りません。'),
           p('小学・中学・高校・大学の終わりに、チームメイトから特殊能力を受け継ぐことがあります。'),
         ]),
         section('crown', '特殊能力', [

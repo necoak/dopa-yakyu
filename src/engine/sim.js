@@ -298,6 +298,83 @@
   }
 
   // ---------------------------------------------------------------------------
+  // V8 の「拒否して進んだときの見込み」の測定（M11、T-1106。D-110 (1)）
+  //
+  // 測るのは「高校（大学）のドラフトで指名された選手が、その指名を拒否して進んだとき、最後までに
+  // どこかのドラフトで指名されて入団する割合」。ふだんの自動プレイ（policy: 'smart'）とまったく同じ道を進み、
+  // kind のドラフトで初めて指名された場面だけ 'refuse'（config.draft.choices.drafted[1]）を選ぶ。
+  // そのあとの選択は smart のまま（指名されたら入団、指名漏れなら進む・続ける）。
+  //   reached：その場面に来た人数（= その種類のドラフトで指名された人数）
+  //   joined ：そのうち最後に入団して終わった人数
+  // 割合 joined / reached を config.draft.refuseOutlook[kind].chance に写す（Dopa.engine.refuseOutlook が返す値）。
+  //
+  // この測定は tools/sim.mjs の --refuse だけが使う。段階2（既定）・--stage1・--overview の集計には入らないので、
+  // それらの出力（指名率と不変条件 I1〜I10）は変わらない
+  // ---------------------------------------------------------------------------
+
+  // 1人を回す。kind のドラフトで初めて指名されたら拒否する。戻り値 { reached, joined }
+  function playRefuse(o, kind, C) {
+    const g = core.game;
+    const refuse = C.draft.choices.drafted[1];
+    const s = g.newGame({ seed: o.seed, now: o.now || 0, id: o.id, teammateBonus: o.teammateBonus }, C).state;
+    let reached = false;
+    for (let i = 0; s.phase !== 'result'; i++) {
+      if (i >= MAX_STEPS) throw new Error('自動プレイが終わりません（seed ' + o.seed + '）');
+      const p = s.pending;
+      let action;
+      if (!reached && p.type === 'decideDraft' && p.drafted && p.kind === kind && p.options.includes(refuse)) {
+        reached = true;
+        action = { type: 'decideDraft', choice: refuse };
+      } else {
+        action = autoAction(s, o, C);
+      }
+      g.apply(s, action, C);
+    }
+    return { reached, joined: s.ending.type === 'joined' };
+  }
+
+  // 測定の条件（RefuseSpec）。opts：{ n, seed, mode, teammateBonus, kind }
+  function refuseSpecOf(opts, C) {
+    const o = opts || {};
+    const spec = specOf(o, C);
+    return { n: spec.n, seed: spec.seed, mode: spec.mode, teammateBonus: spec.teammateBonus, kind: o.kind };
+  }
+
+  function emptyRefuseAcc() {
+    return { reached: 0, joined: 0 };
+  }
+
+  // spec の from 人目から to 人目の手前まで。戻り値 acc（足すだけなので、分けて回しても同じ値になる）
+  function refuseSimulate(spec, from, to, config, acc) {
+    const C = cfg(config);
+    const out = acc || emptyRefuseAcc();
+    for (let i = from; i < to; i++) {
+      const r = playRefuse({ seed: spec.seed + i, mode: spec.mode, teammateBonus: spec.teammateBonus, policy: 'smart' }, spec.kind, C);
+      if (!r.reached) continue;
+      out.reached++;
+      if (r.joined) out.joined++;
+    }
+    return out;
+  }
+
+  function mergeRefuseAcc(a, b) {
+    a.reached += b.reached;
+    a.joined += b.joined;
+    return a;
+  }
+
+  // 測定の結果：{ kind, n, reached, joined, chance }（reached が0なら chance は null）
+  function finishRefuse(spec, acc) {
+    return {
+      kind: spec.kind,
+      n: spec.n,
+      reached: acc.reached,
+      joined: acc.joined,
+      chance: acc.reached > 0 ? acc.joined / acc.reached : null,
+    };
+  }
+
+  // ---------------------------------------------------------------------------
   // 集計（finish）
   // ---------------------------------------------------------------------------
 
@@ -939,6 +1016,13 @@
     mergeAcc,
     specOf,
     simulate,
+    // M11（T-1106、V8・D-110 (1)）：拒否して進んだときの見込みの測定（tools/sim.mjs --refuse）
+    playRefuse,
+    refuseSpecOf,
+    emptyRefuseAcc,
+    refuseSimulate,
+    mergeRefuseAcc,
+    finishRefuse,
     finish,
     quantile,
     runJob,

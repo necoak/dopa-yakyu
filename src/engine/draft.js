@@ -43,6 +43,10 @@
 //   draft.routeByOverall にある種類（高校）は、総合が draft.universityThreshold 以上なら atOrAbove、未満なら below。
 //   それ以外は draft.nextStageIfUndrafted（大学 → 社会人（大卒）、社会人 → null＝次はない）
 //
+// V8 の見込み（M11、T-1106。D-110）：refuseOutlook（拒否して進んだときに最後までに指名される見込み。
+//   config.draft.refuseOutlook の測った値）と continueOutlook（高卒社会人の「続ける」の来年の見込みと、
+//   2年続けて見込みが低いときの silent）。どちらも表示だけの目安で、乱数を引かず state を変えない
+//
 // 入団時の伸び（joinBonus。D-056）：
 //   amount = draft.joinBonusByRank[rank − 1]、growth = amount × modes[モード].growthMult（PO の決定：大会の伸びと
 //   同じくモードの補正をかける）。全能力に core.slot.applyGain で足す（80以上は半分。伸ばす前の値で判定し、
@@ -179,6 +183,73 @@
       university = { threshold, overall: ov, reached: ov >= threshold };
     }
     return { stage, draftKind: kind, year, age, chance: p0, level: row.id, label: row.label, university };
+  }
+
+  // ---------------------------------------------------------------------------
+  // V8 の見込み（M11、T-1106。docs/api.md 9節 refuseOutlook・continueOutlook。D-110 (1)(2)(3)）
+  //
+  // どちらも「表示だけの目安」で、乱数を引かず、state も調整の対象の値も変えない（sim の出力は変わらない）。
+  // 企画書 テストプレイの反映（M11）V8：12年育てた末に確率0%と告げられる／0%のまま3年「続ける？」と聞かれる／
+  // 拒否が損に読めるのに実は得、という3つのストレスへの答え。見込みを正直に先に出す
+  // ---------------------------------------------------------------------------
+
+  // draftChoice の pending（decideDraft）か。合わなければ null
+  function choicePendingOf(state) {
+    if (state === null || typeof state !== 'object') throw new Error('状態がありません');
+    const p = state.pending;
+    if (state.phase !== 'draftChoice' || !p || p.type !== 'decideDraft' || !Array.isArray(p.options)) return null;
+    return p;
+  }
+
+  // config.draft.refuseOutlook[種類][モード] の行（ないときは null）。
+  // モード別にしたのは PO の決定（2026-12-08。V8 は「見込みを正直に出す」ことが趣旨で、モードで大きく違う）
+  function refuseOutlookRow(kind, mode, C) {
+    const table = C.draft.refuseOutlook || {};
+    const byMode = Object.prototype.hasOwnProperty.call(table, kind) ? table[kind] : null;
+    if (!byMode || !Object.prototype.hasOwnProperty.call(byMode, mode)) return null;
+    return byMode[mode];
+  }
+
+  // 「指名を拒否して進む」を選んだ場合に、最後までに指名される見込み（docs/api.md 9節 RefuseOutlook。D-110 (1)）。
+  // 値は config.draft.refuseOutlook[種類][モード]（tools/sim.mjs --refuse で測った値。調整の対象ではない）。
+  // phase が draftChoice で options に 'refuse' があるときだけ返し、ほかは null
+  function refuseOutlook(state, config) {
+    const C = cfg(config);
+    const p = choicePendingOf(state);
+    if (!p) return null;
+    const refuse = C.draft.choices.drafted[1];
+    if (!p.options.includes(refuse)) return null;
+    const row = refuseOutlookRow(p.kind, state.mode, C);
+    return {
+      kind: p.kind,
+      mode: state.mode,
+      nextRoute: p.nextRoute === undefined ? null : p.nextRoute,
+      chance: row ? row.chance : null,
+      measuredN: row ? row.n : null,
+    };
+  }
+
+  // 高卒社会人の「続ける」の来年の見込み（docs/api.md 9節 ContinueOutlook。D-110 (2)(3)）。
+  // いまのスカウト評価のまま、今年と来年のラインで受けたときの確率の目安（draft.linesByAge）。
+  // どちらも config.draft.outlookSilentBelow 未満なら silent（画面は「もう声はかからない」と言い切る）。
+  // phase が draftChoice で options に 'continue' があり、pending.nextYear があるときだけ返す
+  // （高校・大学の「進む」は段階が変わるので来年の見込みは出さない＝null）
+  function continueOutlook(state, config) {
+    const C = cfg(config);
+    const p = choicePendingOf(state);
+    if (!p) return null;
+    const cont = C.draft.choices.undrafted[1];
+    if (!p.options.includes(cont) || typeof p.nextYear !== 'number') return null;
+    const career = state.career;
+    if (!career || !career.stage) return null;
+    const stage = career.stage;
+    const total = scoutBreakdownOfState(state, C).total;
+    const nowAge = ageAt(stage, p.nextYear - 1, C);
+    const age = ageAt(stage, p.nextYear, C);
+    const nowChance = chance(total, p.kind, state.mode, nowAge, C);
+    const next = chance(total, p.kind, state.mode, age, C);
+    const below = C.draft.outlookSilentBelow;
+    return { year: p.nextYear, age, nowChance, chance: next, silent: nowChance < below && next < below };
   }
 
   // 省ける引数（年齢など）の位置に config が来たら（M8 までの呼び方 f(..., config)）、config として読む
@@ -486,6 +557,9 @@
     scoutBreakdown,
     scoutBreakdownOfState,
     scoutOutlook,
+    refuseOutlook, // M11（T-1106、V8・D-110 (1)）
+    refuseOutlookRow,
+    continueOutlook, // M11（T-1106、V8・D-110 (2)(3)）
     ageAt,
     line,
     chanceOfMargin,

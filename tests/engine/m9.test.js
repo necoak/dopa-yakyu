@@ -395,7 +395,7 @@ test('高卒社会人3年目の指名漏れで戦力外：releaseCheck → 自�
   deq(r.events[4], { type: 'gameEnded', ending: 'retired', saved: false, route: 'workHigh', drafted: false, draftRank: null, reason: 'released', release: rc });
   deq(r.state.ending.release, rc);
   assert.equal(r.state.result, null);
-  assert.equal(Dopa.view.endingLabel(r.state.ending), '戦力外で引退');
+  assert.equal(Dopa.view.endingLabel(r.state.ending), '退団して引退'); // M11（T-1103、V7・D-111）
 });
 
 test('ドラフトのない年の戦力外：高卒社会人1年目・大卒社会人1年目。route は前のドラフト。接待は基準が下がる', () => {
@@ -534,7 +534,7 @@ test('roleLabel・endingLabel：立場の名前と終わり方の文（PO の決
   assert.equal(Dopa.view.endingLabel({ reason: 'joined' }), '入団');
   assert.equal(Dopa.view.endingLabel({ reason: 'quit' }), '引退を選んだ');
   assert.equal(Dopa.view.endingLabel({ reason: 'lastDraft' }), '指名されず引退');
-  assert.equal(Dopa.view.endingLabel({ reason: 'released' }), '戦力外で引退');
+  assert.equal(Dopa.view.endingLabel({ reason: 'released' }), '退団して引退'); // M11（T-1103、V7・D-111）
   // reason がない古い形は type から
   assert.equal(Dopa.view.endingLabel({ type: 'joined' }), '入団');
   assert.equal(typeof Dopa.view.endingLabel({ type: 'retired' }), 'string');

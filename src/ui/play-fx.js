@@ -215,6 +215,8 @@
       return { node: node, row: stat ? root.querySelector('.pstat[data-stat="' + stat + '"]') : null, roll: null, phase: null, before: before[stat], saved: null };
     });
     var overall = overallHud(root, info);
+    // M11（V5）：球速の km/h は段階ごとの式。回っている間の値も、描いたときと同じ段階で出す
+    var kmhStage = ui.velocityStage(info && info.state, info && info.spin);
     var signal = info && info.signal;
     var frozenAt = info && info.freeze ? ui.playFx.freezeTime(tl, info.freeze) : null;
 
@@ -297,7 +299,7 @@
     function showBefore(r) {
       if (!r.row || r.saved || typeof r.before !== 'number') return;
       var q = function (sel) { return r.row.querySelector(sel); };
-      var parts = [[q('.pstat__value'), String(Dopa.view.statValue(r.before))], [q('.pstat__kmh'), Dopa.view.velocityKmh(r.before) + 'km/h']];
+      var parts = [[q('.pstat__value'), String(Dopa.view.statValue(r.before))], [q('.pstat__kmh'), Dopa.view.velocityKmh(r.before, kmhStage) + 'km/h']];
       var rank = q('.rank');
       r.saved = { texts: [], rank: rank, rankNow: rank && ui.rankBadge(Dopa.view.rank(r.before)) };
       parts.forEach(function (p) {

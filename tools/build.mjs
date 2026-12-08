@@ -1,8 +1,14 @@
 #!/usr/bin/env node
-// ドパ球のビルド。src/ を読み、CSS と JavaScript をすべて埋め込んだ dist/index.html を1枚作る。
+// ドパ球のビルド。src/ を読み、CSS と JavaScript をすべて埋め込んだ HTML を作る。
 // Node.js の標準機能だけを使う。出力にタイムスタンプなどの揺れる値を入れず、毎回同じ結果にする。
 //
-// 使い方: node tools/build.mjs [--no-minify]
+// 出す1枚は2つ（T-1101、D-108）
+// - 本番 dist/index.html      ：src/ui/ のうちファイル名が selftest で始まる .js を外したもの（自己テストは走らない）
+// - 検査用 dist/index.test.html：全部入り（?selftest が動く。tools/shot.mjs と e2e が開く）
+//   分け方は src/ui/order.json の1つの並びのまま、名前（/^selftest/）で行う（2つ目の一覧は作らない）。
+//   違いは自己テストの <script> の塊だけ（tests/build/two-files.test.js で保つ）
+//
+// 使い方: node tools/build.mjs [--no-minify]（--no-minify は両方にかかる）
 //
 // 小さくする変換（既定で行う。--no-minify で行わない）。中身は tools/minify.mjs（回帰テストは tests/build/minify.test.js）
 // - CSS: コメントを消し、空白をまとめ、{ } ; , の前後と : のあとの空白を消す。文字列の中は変えない
@@ -27,6 +33,10 @@ const SRC = join(ROOT, 'src');
 const TEMPLATE = join(SRC, 'index.html');
 const OUT_DIR = join(ROOT, 'dist');
 const OUT = join(OUT_DIR, 'index.html');
+const OUT_TEST = join(OUT_DIR, 'index.test.html');
+
+// 本番の1枚から外す src/ui/ のファイル（order.json の並びの中の名前で見る）
+const SELFTEST_NAME = /^selftest/;
 
 const MARK_STYLES = '<!-- @@DOPA_STYLES@@ -->';
 const MARK_SCRIPTS = '<!-- @@DOPA_SCRIPTS@@ -->';
@@ -110,7 +120,8 @@ function collect(dir, ext, { fallbackToAll }) {
   return names.map((name) => {
     const path = join(dir, name);
     if (!existsSync(path)) fail(`${rel(join(dir, 'order.json'))} にある ${name} が見つかりません`);
-    return { path, name: rel(path), text: readText(path) };
+    // entry は order.json の並びの中の名前（selftest*.js を名前で見分けるのに使う）
+    return { path, entry: posix.normalize(name.replace(/\\/g, '/')), name: rel(path), text: readText(path) };
   });
 }
 
@@ -147,20 +158,19 @@ function cssBlock(files, minify) {
   return `<style>\n${body}</style>`;
 }
 
-function scriptBlock(files, minify) {
-  // ファイルごとに <script> を分ける。1つのファイルの例外がほかのファイルの読み込みを止めないようにし、
-  // sourceURL でエラーの出どころをファイル名で分かるようにする。
-  // 見出しのコメントは1行目に置き、ファイルの1行目が <script> の2行目になるよう行を合わせる
-  return files
-    .map((f) => {
-      let text = f.text;
-      if (minify) {
-        text = minifyOrFail(minifyJs, f.text, f.name);
-        minifyOrFail(checkJs, f.text, text, f.name);
-      }
-      return `<script>\n/* ---- ${f.name} ---- */\n${escapeForTag(text, 'script', f.name)}//# sourceURL=${f.name}\n</script>`;
-    })
-    .join('\n');
+// ファイルごとの <script> の塊（1ファイル1つ）。2枚に同じ塊を使い回すので、変換は1回だけ行う。
+// ファイルごとに分けるのは、1つのファイルの例外がほかのファイルの読み込みを止めないようにし、
+// sourceURL でエラーの出どころをファイル名で分かるようにするため。
+// 見出しのコメントは1行目に置き、ファイルの1行目が <script> の2行目になるよう行を合わせる
+function scriptTags(files, minify) {
+  return files.map((f) => {
+    let text = f.text;
+    if (minify) {
+      text = minifyOrFail(minifyJs, f.text, f.name);
+      minifyOrFail(checkJs, f.text, text, f.name);
+    }
+    return `<script>\n/* ---- ${f.name} ---- */\n${escapeForTag(text, 'script', f.name)}//# sourceURL=${f.name}\n</script>`;
+  });
 }
 
 // String.prototype.replace の置換パターン（$& など）を解釈させないため、split/join で差し込む
@@ -181,28 +191,47 @@ function main() {
   const engine = collect(join(SRC, 'engine'), '.js', { fallbackToAll: false });
   const ui = collect(join(SRC, 'ui'), '.js', { fallbackToAll: false });
 
-  let html = template;
-  html = inject(html, MARK_STYLES, cssBlock(styles, minify));
-  html = inject(html, MARK_SCRIPTS, scriptBlock([...engine, ...ui], minify));
+  const files = [...engine, ...ui];
+  const tags = scriptTags(files, minify);
+  // 自己テストのファイル（src/ui/ の selftest*.js）だけを外した並び
+  const isSelfTest = (f) => f.path.startsWith(join(SRC, 'ui') + sep) && SELFTEST_NAME.test(f.entry);
+  const mainTags = tags.filter((_, i) => !isSelfTest(files[i]));
+  const selftestFiles = files.filter(isSelfTest);
 
-  if (/https?:\/\//i.test(html)) {
-    warnings.push('出力に http:// または https:// の文字列があります（node tools/check.mjs で確認してください）');
+  const css = cssBlock(styles, minify);
+  const page = (scriptTagList) => {
+    let html = template;
+    html = inject(html, MARK_STYLES, css);
+    return inject(html, MARK_SCRIPTS, scriptTagList.join('\n'));
+  };
+  const html = page(mainTags);
+  const htmlTest = page(tags);
+
+  for (const [name, text] of [[rel(OUT), html], [rel(OUT_TEST), htmlTest]]) {
+    if (/https?:\/\//i.test(text)) {
+      warnings.push(`${name} に http:// または https:// の文字列があります（node tools/check.mjs で確認してください）`);
+    }
   }
 
   mkdirSync(OUT_DIR, { recursive: true });
   writeFileSync(OUT, html, 'utf8');
+  writeFileSync(OUT_TEST, htmlTest, 'utf8');
 
-  const bytes = Buffer.byteLength(html, 'utf8');
-  const hash = createHash('sha256').update(html).digest('hex').slice(0, 12);
   const show = (label, files) =>
     console.log(`  ${label}: ${files.length === 0 ? '(なし)' : files.map((f) => f.name).join(', ')}`);
+  const sizeOf = (label, text) => {
+    const bytes = Buffer.byteLength(text, 'utf8');
+    console.log(`  ${label}: ${bytes} バイト（${(bytes / 1024).toFixed(1)} KB${minify ? '' : '、--no-minify'}）`);
+    console.log(`    sha256: ${createHash('sha256').update(text).digest('hex')}`);
+  };
 
-  console.log('ビルド完了: dist/index.html');
+  console.log(`ビルド完了: ${rel(OUT)}（本番）と ${rel(OUT_TEST)}（検査用）`);
   show('CSS', styles);
   show('エンジン', engine);
-  show('UI', ui);
-  console.log(`  サイズ: ${bytes} バイト（${(bytes / 1024).toFixed(1)} KB${minify ? '' : '、--no-minify'}）`);
-  console.log(`  sha256: ${hash}`);
+  show('UI（両方に入る）', ui.filter((f) => !isSelfTest(f)));
+  show('UI（検査用だけ）', selftestFiles);
+  sizeOf(rel(OUT), html);
+  sizeOf(rel(OUT_TEST), htmlTest);
   for (const w of warnings) console.warn(`警告: ${w}`);
 }
 

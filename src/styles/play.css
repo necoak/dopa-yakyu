@@ -199,6 +199,8 @@
   font-weight: 900;
 }
 
+/* V8（M11、T-1110）の「大学で伸ばす道」の1行は、上の帯ではなく出来事の行に出す（.pnews__item--path。下の方） */
+
 .phud__overall {
   display: flex;
   align-items: center;
@@ -451,11 +453,15 @@
   color: #b81c2a;
 }
 
+/* V10（M11、T-1104）：「半減」「上限」の札が伸びの数字に重ならないようにする。
+   中身を縮めない（縮むと文字が枠からあふれて数字に重なる）、札の余白を広げる、
+   入りきらないときだけ札を下の行に送る（幅320pxで札が2つ付いた年） */
 .reel__gain {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: center;
-  gap: 3px;
+  gap: 2px 5px;
   min-height: 17px;
   font-size: 13px;
   font-weight: 800;
@@ -464,17 +470,22 @@
   white-space: nowrap;
 }
 
+.reel__gain > * {
+  flex: 0 0 auto;
+}
+
 .reel__gain--zero {
   opacity: 0.85;
 }
 
 .reel__mark {
-  padding: 2px 3px;
-  border-radius: 4px;
+  padding: 1px 5px;
+  border-radius: 5px;
   background: var(--oc-ink);
   color: var(--oc-bg);
   font-size: 12px;
   font-weight: 800;
+  line-height: 1.25;
 }
 
 .reel__mark--capped {
@@ -675,6 +686,15 @@
   font-weight: 800;
 }
 
+/* V8（M11、T-1110）：高卒での指名が遠い年の「大学で伸ばす道」の1行。
+   その年の出来事を押しのけないときだけ出る（play.js の news の tail）。前向きに見える色にする */
+.pnews__item--path {
+  background: #e4f4e9;
+  box-shadow: inset 0 0 0 1px rgba(29, 122, 70, 0.35);
+  color: #0f5a2e;
+  font-weight: 700;
+}
+
 .pnews__item--zone.pnews__item--hot {
   background: #efe3fb;
   box-shadow: inset 0 0 0 1px rgba(138, 53, 214, 0.4);
@@ -806,6 +826,12 @@
   outline-offset: 2px;
 }
 
+/* V2（T-1107）：大会へ自動で入るのを待っている間（文字は「早送り」。押すと待たずに入る）は控えめに。
+   ほかの画面の演出中の主ボタン（beats.css の .btn[data-fx-skip]）と同じ見せ方 */
+.play__spin[data-fx-skip] {
+  filter: saturate(0.25) brightness(0.8);
+}
+
 .play__hint {
   display: flex;
   flex-direction: column;
@@ -928,7 +954,7 @@
   .reel__metric { font-size: 12px; line-height: 1.05; }
   .reel__value { font-size: min(15px, 4.2vw); line-height: 1.05; }
   .reel__gain { min-height: 15px; font-size: 13px; }
-  .reel__mark { padding: 0 3px; font-size: 12px; }
+  .reel__mark { padding: 0 4px; font-size: 12px; }
   .reel__talent { top: 3px; right: 3px; width: 18px; height: 18px; font-size: 12px; }
   .play__lower { gap: 5px; padding: 6px 8px 8px; }
   .pstats { gap: 3px 6px; }

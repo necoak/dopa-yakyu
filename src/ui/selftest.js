@@ -5,14 +5,11 @@
 // - pre#selftest-result（hidden 属性付き。なければ body の最後に作る）に JSON を書く:
 //   { screen, viewport: {width, height}, passed, failed, results: [{ name, ok, detail }] }
 //
-// 項目の足し方
-//   Dopa.ui.registerSelfTest('名前', function (ctx) { ... }, { screen: '画面名' })
-//   - ctx は { screen: いまの画面名, root: #app, params: ui.params }
-//   - 戻り値: true / false、文字列（不合格の理由）、{ ok, detail } のどれか。Promise でもよい
-//   - 例外を投げたら不合格（detail に例外のメッセージ）
-//   - opts.screen を付けるとその画面のときだけ動く。付けなければ全画面で動く
+// 項目の足し方は src/ui/testapi.js（登録口 ui.registerSelfTest。本番の1枚にも入る）。
+// このファイルは検査用の1枚（dist/index.test.html）にだけ入り、登録された項目（ui.selfTests）を走らせる（T-1101、D-108）。
 //
 // 画面側の目印
+//   data-confirm        : 2回押しのボタン（拒否・やめる・削除・確認の要る決定）。いちばん下には置かない（V1、M11）
 //   data-allow-overflow : この要素とその子孫は「はみ出し」の検査から外す（意図した飾りなど）
 //   data-allow-scroll   : #app の中にこの属性があれば「縦に1画面に収まる」の検査を外す
 //   .scroll             : 中だけが縦に動く箱。箱の中の要素は「縦に1画面に収まる」で比べない（箱そのものは比べる）
@@ -24,12 +21,8 @@
   var Dopa = (globalThis.Dopa = globalThis.Dopa || {});
   var ui = (Dopa.ui = Dopa.ui || {});
 
-  var tests = [];
-
-  ui.registerSelfTest = function (name, fn, opts) {
-    if (!name || typeof fn !== 'function') throw new Error('registerSelfTest: 名前と関数が要ります: ' + name);
-    tests.push({ name: String(name), fn: fn, screen: opts && opts.screen ? String(opts.screen) : null });
-  };
+  // 登録された項目（src/ui/testapi.js の ui.registerSelfTest が溜める）
+  var tests = (ui.selfTests = ui.selfTests || []);
 
   // 誤差の許し（サブピクセルの丸め）
   var EPSILON_PX = 1;
@@ -224,6 +217,54 @@
   ui.registerSelfTest('1行の文字が折れていない', function (ctx) {
     var count = ctx.root ? ctx.root.querySelectorAll(NOWRAP_SELECTOR).length : 0;
     return listResult(ui.nowrapProblems(ctx.root), count + '個');
+  });
+
+  // V1（M11、T-1104。docs/api.md 13節）：いちばん下のボタンは「2回押しの確かめが要らない、その画面でふつうに進むボタン」。
+  // 片手でスマホの下を連打していると最下段を踏むので、そこに拒否・引退・削除のような取り返しのつかない行動を置かない。
+  //
+  // 数え方：いまの画面の、表示領域に入っていて押せるボタンのうち、いちばん下の行にあるものを見る
+  // （スクロールする箱の中のカードは、表示領域からはみ出していれば見ない）。それが2回押しのボタン（[data-confirm]）なら問題。
+  // ただし、その画面の主ボタン（[data-primary]）自身の確かめは数えない。進学先の U8（D-080）がこれで、
+  // 下を連打しても「自分で選んだ学校に決める」ことしか起きない（ふつうに進む行動そのもの）。
+  // 2回押しのボタンには必ず [data-confirm] を付ける（draft.js の拒否・やめる、school.js の決める、roster.js の削除）
+  var BTN_SELECTOR = 'button, [role="button"]';
+  ui.bottomActionProblems = function (root) {
+    var bad = [];
+    if (!root) return bad;
+    var nodes = root.querySelectorAll(BTN_SELECTOR);
+    var lowest = null;
+    var list = [];
+    for (var i = 0; i < nodes.length; i++) {
+      var node = nodes[i];
+      if (!isVisible(node) || node.disabled || node.getAttribute('aria-disabled') === 'true') continue;
+      var r = node.getBoundingClientRect();
+      // 画面に出ていない（スクロールする箱の中で切れている）ボタンは、指が届く「いちばん下」ではない
+      if (r.bottom > window.innerHeight + EPSILON_PX || r.top < -EPSILON_PX) continue;
+      list.push({ node: node, bottom: r.bottom });
+      if (lowest === null || r.bottom > lowest) lowest = r.bottom;
+    }
+    if (lowest === null) return bad;
+    list.forEach(function (x) {
+      if (x.bottom < lowest - EPSILON_PX) return; // いちばん下の行だけを見る
+      if (!x.node.hasAttribute('data-confirm')) return;
+      if (x.node.hasAttribute('data-primary')) return; // 主ボタン自身の確かめ（進学先の U8）
+      bad.push('いちばん下が2回押しのボタン: ' + describe(x.node));
+    });
+    return bad;
+  };
+
+  ui.registerSelfTest('いちばん下のボタンが主ボタン（M11）', function (ctx) {
+    var problems = ui.bottomActionProblems(ctx.root);
+    if (problems.length) return listResult(problems, '');
+    var nodes = ctx.root ? ctx.root.querySelectorAll(BTN_SELECTOR) : [];
+    var low = null;
+    for (var i = 0; i < nodes.length; i++) {
+      if (!isVisible(nodes[i]) || nodes[i].disabled) continue;
+      var r = nodes[i].getBoundingClientRect();
+      if (r.bottom > window.innerHeight + EPSILON_PX || r.top < -EPSILON_PX) continue;
+      if (low === null || r.bottom > low.bottom) low = { bottom: r.bottom, node: nodes[i] };
+    }
+    return { ok: true, detail: low ? 'いちばん下は「' + (low.node.textContent || '').replace(/\s+/g, ' ').trim().slice(0, 20) + '」' : 'ボタンなし' };
   });
 
   ui.registerSelfTest('タップ領域が最小値以上', function (ctx) {

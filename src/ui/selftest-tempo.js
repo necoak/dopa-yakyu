@@ -91,9 +91,11 @@
     { screen: 'title' },
   );
 
-  // ---- U1：大会の年は主ボタン1回で結果まで ----
+  // ---- V2（M11、T-1107）：大会の年はタップを挟まずに大会の結果まで進み、タップは結果の「つぎの年へ」の1回だけ ----
+  // 「大会へ」のボタンを押さずに（flush で待ち時間だけ飛ばして）大会の結果の画面になることを確かめる。
+  // 結果の画面は必ず出る（タップ0にはしない。D-107 (4)）ので、そこで1回押すと次へ進む
   ui.registerSelfTest(
-    'U1：大会の年はスピンのあとの主ボタン1回で大会の結果まで進む',
+    'V2：大会の年はタップを挟まずに大会の結果まで進み、押すのは結果の1回だけ（M11）',
     function (ctx) {
       var saved = snapshot();
       var bad = [];
@@ -110,22 +112,136 @@
           if (!scene) return bad.push(c[0] + 'の大会の年が見つからない');
           ui.game = { state: scene.state, events: scene.events };
           var pc = scene.prev.career;
-          ui.show('play', ui.context({ fresh: true, spinGrade: Dopa.view.gradeLabel(pc.stage, pc.year) }));
+          // played：自分で遊んでいるスピン（ui.act の extra と同じ。見本には付かない）
+          ui.show('play', ui.context({ fresh: true, played: true, spinGrade: Dopa.view.gradeLabel(pc.stage, pc.year) }));
           ui.playFx.skip();
           var btn = q('[data-primary]');
-          if (!btn || btn.getAttribute('data-action') !== 'next' || btn.textContent.indexOf('大会へ') < 0) return bad.push(c[0] + '：スピンのあとの主ボタンが「大会へ」でない（' + (btn && btn.textContent) + '）');
-          btn.click();
+          if (btn && btn.textContent.indexOf('大会へ') >= 0) bad.push(c[0] + '：スピンのあとに「大会へ」のボタンが出ている');
+          if (!btn || !btn.hasAttribute('data-fx-skip')) bad.push(c[0] + '：待っている間の主ボタンが早送りの形でない（' + (btn && btn.textContent) + '）');
+          if (ui.currentScreen() !== 'play') bad.push(c[0] + '：スピンの結果を見せる間がない（すぐ大会に入った）');
+          // 押さずに、待ち時間だけ飛ばす
+          if (!ui.playAuto.flush()) bad.push(c[0] + '：大会へ進む待ち時間がない（自動で進まない）');
           ui.beats.skip();
           var ev = ui.findEvent(ui.game.events, 'tournament');
-          if (ui.currentScreen() !== 'tournament' || !ev || !q('section.tour[data-done="1"]')) bad.push(c[0] + '：1回押して大会の結果まで進まない（' + ui.currentScreen() + '）');
+          if (ui.currentScreen() !== 'tournament' || !ev || !q('section.tour[data-done="1"]')) bad.push(c[0] + '：タップなしで大会の結果まで進まない（' + ui.currentScreen() + '）');
           else if (ui.game.state.phase === 'tournament') bad.push(c[0] + '：大会が終わっていない');
           else done.push(c[0] + '（' + ui.tierLabel(ev.tier, ev.stage) + '）');
           if (app().textContent.indexOf('大会に挑む') >= 0) bad.push(c[0] + '：「大会に挑む」が残っている');
+          // 結果の画面の主ボタン1回で次へ進む（結果を飛ばさない）
+          var after = q('[data-primary]');
+          var game = ui.game;
+          if (!after || after.getAttribute('data-action') !== 'next') bad.push(c[0] + '：大会の結果に次へ進む主ボタンがない');
+          else {
+            after.click();
+            if (ui.game === game && ui.currentScreen() === 'tournament') bad.push(c[0] + '：大会の結果の主ボタンで次へ進まない');
+          }
         });
       } finally {
         restore(saved, ctx);
       }
-      return { ok: bad.length === 0, detail: bad.length ? bad.join(' / ') : done.join('・') + 'とも「大会へ」1回で結果まで' };
+      return { ok: bad.length === 0, detail: bad.length ? bad.join(' / ') : done.join('・') + 'とも、タップなしで結果まで進み、結果の1回で次へ' };
+    },
+    { screen: 'title' },
+  );
+
+  // ---- V2（M11、T-1107）：結果を見逃さない仕掛けと、指を離しても大会へ入ること ----
+  // (1) 勝ち上がった年（いちばん下の段より上）は、次の年のプレイ画面の出来事に1行残る。回す前の画面だけでなく、
+  //     回したあとの画面（押しっぱなしで流しているときに目に入るのはこちら）にも出る
+  // (2) スピンを押しっぱなしにしてから、結果を読む間に指を離しても「大会へ」のタップは戻らない（自動で大会へ入る）
+  ui.registerSelfTest(
+    'V2：勝ち上がった大会は次の年の出来事に残り、指を離しても大会へ入る（M11）',
+    function (ctx) {
+      var saved = snapshot();
+      var bad = [];
+      var done = [];
+      var seed = seedOf(ctx);
+      var savedDwell = { dwellMs: ui.playAuto.AUTO.dwellMs, reduceDwellMs: ui.playAuto.AUTO.reduceDwellMs };
+      // 出来事の行があるか。背の低い画面は1行しか入らないので、先に出す読みどころ（超特大の才・ゾーン突入・大当たり）が
+      // あると大会の行は「ほか N件」に押し出される。その年の結果は大会の画面で見せているので、そのときは押し出しを認める
+      function newsHas(label, want) {
+        var list = q('.pnews');
+        var text = list ? list.textContent : '';
+        if (text.indexOf(want) >= 0) return true;
+        if (list && list.querySelector('.pnews__item--hot') && text.indexOf('ほか') >= 0) {
+          done.push(label + 'は読みどころに譲って「ほか」に入った（' + text + '）');
+          return true;
+        }
+        bad.push(label + 'に「' + want + '」がない（' + text + '）');
+        return false;
+      }
+      return Promise.resolve()
+        .then(function () {
+          // (1) 勝ち上がった大会（tier が1以上）のあと、次がプレイ画面になる場面（強豪校なら早く見つかる）
+          var scene = ui.findScene({ seed: seed }, {
+            play: ELITE,
+            seeds: 40,
+            match: function (prev, r, a) {
+              if (a.type !== 'playTournament') return false;
+              var ev = ui.findEvent(r.events, 'tournament');
+              return !!ev && ev.tier > 0 && ui.screenFor(r.state, r.events) === 'play';
+            },
+          });
+          if (!scene) return bad.push('勝ち上がった大会のあとにプレイ画面になる場面が見つからない');
+          ui.game = { state: scene.state, events: scene.events };
+          var ev = ui.findEvent(scene.events, 'tournament');
+          var want = Dopa.view.gradeLabel(ev.stage, ev.year) + 'の大会：' + ui.tierLabel(ev.tier, ev.stage);
+          // 回す前の画面（大会の結果から「つぎの年へ」で来たところ）
+          ui.show('play', ui.context());
+          ui.playFx.skip();
+          var before = newsHas('大会のあとのプレイ画面', want);
+          // 回したあとの画面（持ち越し。押しっぱなしで流していると目に入るのはこちら）
+          var btn = q('[data-primary]');
+          if (!btn || btn.getAttribute('data-action') !== 'spin') return bad.push('大会のあとのプレイ画面にスピンのボタンがない');
+          btn.click();
+          ui.playFx.skip();
+          if (newsHas('回したあとの画面', want) && before) done.push('「' + want + '」が回す前と回したあとの画面に出る');
+          // さらに次の年には持ち越さない（1年だけ）
+          var btn2 = q('[data-primary]');
+          if (btn2 && btn2.getAttribute('data-action') === 'spin') {
+            btn2.click();
+            ui.playFx.skip();
+            var news3 = q('.pnews');
+            if (news3 && news3.textContent.indexOf(want) >= 0) bad.push('2年あとの画面にも「' + want + '」が残る（持ち越しは1年だけ）');
+          }
+          return null;
+        })
+        .then(function () {
+          // (2) 押しっぱなし → 結果を読む間に離す → それでも大会へ入る（タップなし）
+          var scene = ui.findScene({ seed: seed }, {
+            seeds: 10,
+            match: function (prev, r, a) {
+              return a.type === 'spin' && r.state.phase === 'tournament';
+            },
+          });
+          if (!scene) return bad.push('大会の年が見つからない');
+          ui.game = { state: scene.prev, events: [] };
+          ui.playAuto.AUTO.dwellMs = ui.playAuto.AUTO.reduceDwellMs = 60;
+          ui.show('play', ui.context());
+          var btn = q('[data-primary]');
+          if (!btn || btn.getAttribute('data-action') !== 'spin') return bad.push('大会の年のプレイ画面にスピンのボタンがない');
+          pointer(btn, 'pointerdown'); // 押しっぱなしでスピン（早送り）
+          ui.playFx.skip();
+          if (ui.currentScreen() !== 'play') return bad.push('スピンの結果を見せる間がない');
+          // 結果を読む間に離す（描き直したあとのボタンに送る。離れたボタンのイベントは window に届かない）
+          pointer(q('[data-primary]') || app(), 'pointerup');
+          var game = ui.game;
+          return wait(ui.playAuto.AUTO.dwellMs * 4).then(function () {
+            if (ui.currentScreen() !== 'tournament' || ui.game === game) bad.push('離したら大会へ入らなくなった（' + ui.currentScreen() + '）。「大会へ」のタップが戻ってしまう');
+            else done.push('結果を読む間に離しても大会へ入る');
+            ui.beats.skip();
+          });
+        })
+        .then(
+          function () { return null; },
+          function (e) { bad.push('例外 ' + (e && e.message)); },
+        )
+        .then(function () {
+          ui.playAuto.AUTO.dwellMs = savedDwell.dwellMs;
+          ui.playAuto.AUTO.reduceDwellMs = savedDwell.reduceDwellMs;
+          if (ui.playAuto.reset) ui.playAuto.reset();
+          restore(saved, ctx);
+          return { ok: bad.length === 0, detail: bad.length ? bad.slice(0, 5).join(' / ') : done.join('。') };
+        });
     },
     { screen: 'title' },
   );
@@ -217,13 +333,17 @@
     { screen: 'draft' },
   );
 
-  // ---- U3：押しっぱなし ----
+  // ---- U3：押しっぱなし（M11 の V2 で大会を越える） ----
   // スピンのボタンに作りものの pointer イベントを送る。待ち時間は短くして試す（ui.playAuto.AUTO・ui.hold.HOLD）
   var POINTER_ID = 31;
-  var TEST_AUTO = { dwellMs: 40, reduceDwellMs: 40, skipMs: 15 };
+  var TEST_AUTO = { dwellMs: 40, reduceDwellMs: 40, skipMs: 15, tourSkipMs: 15, tourWinSkipMs: 15 };
   var POLL_MS = 15;
-  var STILL_MS = 320; // これだけ何も変わらなければ止まったとみなす
-  var HOLD_LIMIT_MS = 6000;
+  var STILL_MS = 240; // これだけ何も変わらなければ止まったとみなす（演出が動いている間は数えない）
+  var HOLD_LIMIT_MS = 9000;
+  // 何回押して試すか。ドラフトまで来たら押しっぱなしで見ることはもうない（この自己テストの時間を抑える。
+  // tools/shot.mjs の1画面の上限 PAGE_TIMEOUT_MS に収めるため）
+  var HOLD_ROUNDS = 6;
+  var HOLD_END_SCREENS = ['draft', 'result'];
 
   function pointer(target, type) {
     var r = target.getBoundingClientRect();
@@ -232,7 +352,7 @@
   }
 
   ui.registerSelfTest(
-    'U3：押しっぱなしで続けて回り、大会・発表・節目で止まる。離すと止まる',
+    'U3：押しっぱなしで続けて回り、大会を越え、発表・進学先・節目で止まる。離すと止まる（M11 の V2）',
     function (ctx) {
       var saved = snapshot();
       var bad = [];
@@ -241,7 +361,7 @@
       Object.keys(TEST_AUTO).forEach(function (k) { savedAuto[k] = ui.playAuto.AUTO[k]; ui.playAuto.AUTO[k] = TEST_AUTO[k]; });
       var savedHold = ui.hold.HOLD.ms;
       ui.hold.HOLD.ms = 20;
-      var log = { holds: 0, best: 0, stops: [], autoSeen: false, leak: 0 };
+      var log = { holds: 0, best: 0, stops: [], autoSeen: false, leak: 0, tours: [], tourSeen: 0 };
       var scene = ui.findScene({ seed: seed }, {
         match: function (prev, r) {
           return r.state.phase === 'spin' && r.state.career.stage === 'elementary' && r.state.career.year === 1;
@@ -260,7 +380,9 @@
         if (ui.playAuto.reset) ui.playAuto.reset();
       }
 
-      // 押して、止まるまで（STILL_MS 変わらない）見る。戻り値は押している間に回した年の数
+      // 押して、止まるまで（STILL_MS 変わらない）見る。戻り値は押している間に回した年の数。
+      // V2：大会のある年は、押したままで大会の画面に入って結果まで進み、次の年へ続く（タップなし）。
+      // 大会の画面を通ったら、結果が出ていること（section.tour[data-done]）を確かめて数える
       function holdOnce() {
         var btn = q('[data-primary]');
         if (!btn || btn.getAttribute('data-action') !== 'spin') return Promise.resolve(-1);
@@ -268,34 +390,52 @@
         var last = spin0;
         var still = 0;
         var t = 0;
+        var tourDone = null;
         log.holds++;
         pointer(btn, 'pointerdown');
         function poll() {
           return wait(POLL_MS).then(function () {
             t += POLL_MS;
+            var screen = ui.currentScreen();
             var sec = q('.play');
             if (sec && sec.getAttribute('data-auto') === '1') log.autoSeen = true;
             // 回っている間に結果を見せない（次の画面の名前・倍率・出来事）
             if (sec && sec.getAttribute('data-fx') === 'spin') {
               ['.play__hint', '.pcap__mult', '.pnews'].forEach(function (s) { var n = q(s); if (n && shown(n)) log.leak++; });
             }
+            // 大会の画面：結果が出たら数える（押したまま越えても、結果の画面は必ず通る）
+            if (screen === 'tournament') {
+              var ev = ui.findEvent(ui.currentContext().events, 'tournament');
+              if (ev && q('section.tour[data-done="1"]') && tourDone !== ev) {
+                tourDone = ev;
+                log.tourSeen++;
+                log.tours.push(Dopa.view.gradeLabel(ev.stage, ev.year) + '→' + ui.tierLabel(ev.tier, ev.stage));
+              }
+            }
             var now = ui.game.state.career.spin;
             if (now !== last) {
               last = now;
               still = 0;
-            } else if (!ui.playFx.running()) {
+            } else if (!ui.playFx.running() && !ui.beats.running()) {
               still += POLL_MS;
             }
-            if (still >= STILL_MS || t >= HOLD_LIMIT_MS || ui.currentScreen() !== 'play') return last - spin0;
+            if (still >= STILL_MS || t >= HOLD_LIMIT_MS) return last - spin0;
             return poll();
           });
         }
         return poll();
       }
 
-      // 止まった理由（いまの画面の主ボタンが次の画面か、スピンした年に節目があったか）。止まってはいけない年なら null
+      // 止まった理由（いまの画面と、スピンした年の出来事から）。止まってはいけない所なら null。
+      // 大会の画面で止まったのは、大会のあとが進学先・ドラフト・結果・年の初めの発表のときだけ正しい（V2）
       function stopReason() {
         var c = ui.currentContext();
+        var screen = ui.currentScreen();
+        if (screen === 'tournament') {
+          var to = ui.screenFor(c.state, c.events);
+          return to === 'play' ? null : '大会のあと→' + to;
+        }
+        if (screen !== 'play') return screen;
         var btn = q('[data-primary]');
         var next = btn && btn.getAttribute('data-action') === 'next' ? ui.screenFor(c.state, c.events) : null;
         if (next && next !== 'play') return next;
@@ -303,39 +443,48 @@
         return null;
       }
 
-      // 離す：続けて回らず、離したあとの click も次へ進めない
+      // 離す：続けて回らず、離したあとの click も次へ進めない（同じ画面のまま）
       function releaseCheck(tag) {
+        var screen = ui.currentScreen();
         var btn = q('[data-primary]');
         pointer(btn || app(), 'pointerup');
         var spin = ui.game.state.career.spin;
         var game = ui.game;
         var b2 = q('[data-primary]');
         if (b2) b2.click();
-        if (ui.game !== game || ui.currentScreen() !== 'play') bad.push(tag + '：離したあとの click で進んだ');
+        if (ui.game !== game || ui.currentScreen() !== screen) bad.push(tag + '：離したあとの click で進んだ（' + screen + '→' + ui.currentScreen() + '）');
         return wait(TEST_AUTO.dwellMs * 4).then(function () {
           if (ui.game.state.career.spin !== spin) bad.push(tag + '：離したあとも回った');
           if (q('.play[data-auto]')) bad.push(tag + '：離しても data-auto が残る');
         });
       }
 
-      // 発表（regular）で止まったら、主ボタンで年の始めを越えてプレイ画面へ戻る
+      // 止まった所（発表・大会の結果・進学先）から、主ボタンでプレイ画面のスピンまで戻る
       function advance() {
         var guard = 0;
-        while (guard++ < 6) {
+        while (guard++ < 8) {
           ui.playFx.skip();
           ui.beats.skip();
+          if (ui.playAuto.flush) ui.playAuto.flush();
           var b = q('[data-primary]');
           if (!b || (ui.currentScreen() === 'play' && b.getAttribute('data-action') === 'spin')) break;
+          if (ui.currentScreen() === 'school') {
+            var offer = q('[data-offer]');
+            if (offer) offer.click();
+            if (ui.schoolConfirm) ui.schoolConfirm.release();
+            b = q('[data-primary]');
+          }
+          if (ui.choiceGuard) ui.choiceGuard.release();
+          if (!b || b.disabled) break;
           b.click();
         }
         ui.playFx.skip();
         ui.beats.skip();
       }
 
-      var tournamentStop = false;
       var round = 0;
       function loop() {
-        if (round++ >= 6 || tournamentStop) return Promise.resolve();
+        if (round++ >= HOLD_ROUNDS || HOLD_END_SCREENS.indexOf(ui.currentScreen()) >= 0) return Promise.resolve();
         return holdOnce().then(function (n) {
           if (n < 0) {
             advance();
@@ -344,14 +493,8 @@
           if (n > log.best) log.best = n;
           var why = stopReason();
           log.stops.push(n + '年→' + (why || '理由なし'));
-          if (!why) bad.push('止まる所でないのに止まった（' + n + '年回したあと）');
-          if (why === 'tournament') {
-            tournamentStop = true;
-            // 押したまま大会で止まっている：大会は始まらない
-            if (ui.game.state.phase !== 'tournament') bad.push('大会の年に押したままで大会が始まった');
-          }
+          if (!why) bad.push('止まる所でないのに止まった（' + n + '年回したあと、' + ui.currentScreen() + '）');
           return releaseCheck(n + '年回したあと').then(function () {
-            if (why === 'tournament') return null;
             advance();
             return loop();
           });
@@ -368,9 +511,14 @@
           if (log.best < 2) bad.push('押したまま続けて回ったのが ' + log.best + '年（2年以上のはず）');
           if (!log.autoSeen) bad.push('続けて回している印（data-auto）が出ない');
           if (log.leak) bad.push('回っている間に次の画面・倍率・出来事が見えた（' + log.leak + '回）');
-          if (!tournamentStop) bad.push('大会（小6）で止まるのを確かめられない（' + log.stops.join('、') + '）');
+          // V2：押したままで大会を越える（大会で止まらない）。結果の画面は必ず通る
+          if (!log.tourSeen) bad.push('押したままで大会の結果の画面を通らない（' + log.stops.join('、') + '）');
+          if (log.stops.some(function (s) { return s.indexOf('→tournament') >= 0; })) bad.push('大会で止まった（V2 では越える）：' + log.stops.join('、'));
           restore(saved, ctx);
-          return { ok: bad.length === 0, detail: bad.length ? bad.slice(0, 6).join(' / ') : log.holds + '回押して最大 ' + log.best + '年続けて回り、止まった所 ' + log.stops.join('、') + '。離すと止まり、離したあとの click は捨てる' };
+          return {
+            ok: bad.length === 0,
+            detail: bad.length ? bad.slice(0, 6).join(' / ') : log.holds + '回押して最大 ' + log.best + '年続けて回り、大会を ' + log.tourSeen + '回越え（' + log.tours.slice(0, 4).join('、') + '）、止まった所 ' + log.stops.join('、') + '。離すと止まり、離したあとの click は捨てる',
+          };
         });
     },
     { screen: 'title' },

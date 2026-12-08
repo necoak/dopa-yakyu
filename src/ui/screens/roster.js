@@ -1,6 +1,7 @@
 // 選手名鑑（T-205、T-303）。保存データ（ui.store、storage.js）を見せる。
 // 保存した選手の一覧（評価ランク、名前、作成モードの印は通常も含めて付ける D-032、ポジション、ルートと指名順位、総合、特殊能力）、
 // 並べ替え（Dopa.view.sortPlayers）、削除（押すと確かめてから消す）、カードを押すと結果カードで詳しく見る。
+// V1（M11、T-1104）：詳しい表示のいちばん下は「名鑑へもどる」（主ボタン）で、2回押しの削除はその上に置く。
 // 上限（config.save.maxPlayers＝20、D-058）を超えたら、古い順に削除を促す帯を出す。
 // M6：名鑑に残るのは入団した選手だけ（D-053）。順位は「〇位」だけ（育成・球団は出さない。D-055・D-057）。
 // 保存できない状態・読めなかった選手がいるときは、その知らせ（ui.saveNote）を出す。削除はその場で保存する（ui.removePlayer）。
@@ -26,8 +27,38 @@
     return Dopa.view.routeLabel(p.route, true) + ' ' + Dopa.view.draftRankLabel(p.draftRank);
   }
 
+  // V9（M11、T-1110。D-109、docs/api.md 13節）：名鑑の先頭の記録。
+  // 値は Dopa.save.rosterRecords（保存されている選手から数える。新しい保存のキーは作らない）、
+  // 見出しは config.result.recordLabels から読む。見るだけで、操作は増やさない。
+  // 「大会制覇」は全段階を通して大会のいちばん上の段だった年の通算（段ごとの名前は段階で違うので通算の呼び名は config）
+  var RECORD_KEYS = ['count', 'bestOverall', 'bestRank', 'championships'];
+
+  function recordText(key, rec) {
+    var v = rec[key];
+    if (key === 'bestOverall') return v === null || v === undefined ? '—' : String(Dopa.view.statValue(v));
+    if (key === 'bestRank') return v === null || v === undefined ? '—' : Dopa.view.draftRankLabel(v);
+    if (key === 'count') return v + '人';
+    return v + '回';
+  }
+
+  // 中身を入れ直せるようにしておく（選手を消したら記録も数え直す）
+  function fillRecords(box) {
+    var rec = Dopa.save.rosterRecords(ui.players());
+    var labels = Dopa.config.result.recordLabels;
+    box.textContent = '';
+    RECORD_KEYS.forEach(function (k) {
+      box.appendChild(el('div', { class: 'records__item', 'data-record': k }, [
+        el('dt', { class: 'records__label', text: labels[k] }),
+        el('dd', { class: 'records__value', 'data-nowrap': true, text: recordText(k, rec) }),
+      ]));
+    });
+  }
+
   function renderDetail(root, ctx, player) {
     var confirm = false;
+    function back() {
+      ui.show('roster', ui.context({ sortBy: ctx.sortBy }));
+    }
     var del = ui.button('この選手を削除', function () {
       if (!confirm) {
         confirm = true;
@@ -36,13 +67,16 @@
         return;
       }
       ui.removePlayer(player.id);
-      ui.show('roster', ui.context({ sortBy: ctx.sortBy }));
+      back();
     }, { action: 'delete' });
+    // V1（M11、T-1104）：2回押しのボタンには data-confirm を付け、いちばん下には置かない。
+    // 下にあるのは確かめの要らない「名鑑へもどる」（左上の「‹」と同じ道。操作は増やさない）
+    del.setAttribute('data-confirm', '');
     root.appendChild(
       el('section', { class: 'screen roster', 'data-step': 'detail' }, [
-        ui.head(ui.nameEl('span', null, player.name, 'fit'), '選手名鑑', { back: function () { ui.show('roster', ui.context({ sortBy: ctx.sortBy })); } }),
+        ui.head(ui.nameEl('span', null, player.name, 'fit'), '選手名鑑', { back: back }),
         el('div', { class: 'body' }, [ui.scrollBox([ui.resultCard(player)], { allowScroll: true })]),
-        ui.foot([del]),
+        ui.foot([del, ui.button('名鑑へもどる', back, { primary: true, action: 'back-list' })]),
       ]),
     );
   }
@@ -53,6 +87,8 @@
     var listBox = el('div', { class: 'card-list roster__list' });
     var countText = el('span', { class: 'roster__count' });
     var warnBox = el('div', { class: 'roster__warn-box' });
+    // V9（M11、T-1110）：名鑑の先頭の記録（draw のたびに数え直す）
+    var recordsBox = el('dl', { class: 'records', 'data-records': true });
 
     var sortButtons = SORTS.map(function (s) {
       return el('button', {
@@ -113,6 +149,7 @@
 
     function draw() {
       sortButtons.forEach(function (b) { b.setAttribute('aria-pressed', String(b.getAttribute('data-sort') === sortBy)); });
+      fillRecords(recordsBox);
       var all = ui.players();
       var max = maxPlayers();
       countText.textContent = all.length + ' / ' + max + '人';
@@ -159,6 +196,8 @@
     root.appendChild(
       el('section', { class: 'screen roster', 'data-step': 'list' }, [
         ui.head('選手名鑑', null, { back: function () { ui.show('title'); } }),
+        // V9（M11、T-1110）：名鑑の先頭の記録（入団人数・最高総合・最高順位・大会制覇の通算）
+        recordsBox,
         el('div', { class: 'roster__bar' }, [countText, el('span', { class: 'roster__hint', text: 'カードを押すと詳しく見られます' })]),
         // M9 の U11：評価のランクの決め方（数値は書かない）
         el('p', { class: 'roster__eval-note', 'data-eval-note': true, text: '評価＝総合＋伸びしろ（チームメイトにしたときの効き目）' }),
@@ -192,6 +231,21 @@
     var seed = params.seed === null || params.seed === undefined ? 1 : params.seed;
     ui.setPlayers(ui.fixtures.samplePlayers(seed, maxPlayers() + 1));
     return null;
+  });
+
+  // V9（M11、T-1110）：先頭の記録の行を見る見本。大会制覇の通算が1以上になる名鑑をさがす
+  // （4つの値がそろって、幅320pxでも1行に収まるかを画像で見る）
+  ui.registerPreset('roster', 'records', function (params) {
+    var seed = params.seed === null || params.seed === undefined ? 1 : params.seed;
+    for (var i = 0; i < 6; i++) {
+      var list = ui.fixtures.samplePlayers(seed + i * 100, 6);
+      if (Dopa.save.rosterRecords(list).championships > 0) {
+        ui.setPlayers(list);
+        return null;
+      }
+      if (i === 0) ui.setPlayers(list);
+    }
+    return ui.sceneMissing('大会制覇のある名鑑');
   });
 
   // M10（T-1002）：名前が8文字の選手が並ぶ名鑑

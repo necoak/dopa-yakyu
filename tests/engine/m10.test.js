@@ -10,7 +10,7 @@ const path = require('node:path');
 const { execFileSync } = require('node:child_process');
 const { loadEngine } = require('./helpers/load-engine.js');
 const { json } = require('./helpers/stats.js');
-const { rngDigest } = require('./helpers/rng-digest.js');
+const { rngDigest, withM10Names } = require('./helpers/rng-digest.js');
 
 const Dopa = loadEngine();
 const C = Dopa.config;
@@ -512,11 +512,13 @@ test('reelLine の stage：全段階 × 数を数える指標 × 全役 × 捕�
       for (const stat of statsOf(position)) {
         if (!COUNTING.includes(stat)) continue;
         OUTCOME_IDS.forEach((id, i) => {
-          const want = stage === 'high' ? R.byStat[stat].values[i] : R.byStage[stage][stat][i];
+          const table = stage === 'high' ? R.byStat[stat].values[i] : R.byStage[stage][stat][i];
           const noStage = V.reelLine(reel(stat, id), position);
           for (const role of [undefined, null, 'regular', 'bench']) {
             const line = V.reelLine(reel(stat, id), position, role, stage);
             const label = stage + ' ' + position + ' ' + stat + ' ' + id + ' ' + role;
+            // M11（T-1103、V6）：ベンチ入りの年は数を半分（切り捨て）。reel の before は40なのでランクのずらしはない（V4）
+            const want = role === 'bench' ? table.replace(/^\d+/, (n) => String(Math.floor(Number(n) / 2))) : table;
             assert.equal(line.value, want, label);
             assert.equal(line.metric, R.byStat[stat].metric, label);
             assert.equal(line.grade, noStage.grade, label);
@@ -530,15 +532,13 @@ test('reelLine の stage：全段階 × 数を数える指標 × 全役 × 捕�
   }
 });
 
-test('reelLine の stage：率の指標（打率・ストライク率・被打率）・球速・捕手の肩力（盗塁阻止率）は段階で変わらない', () => {
+// M11（T-1103、V5）：球速だけは段階ごとの式になったので、この検査から外した（段階をまたぐ検査は tests/engine/m11.test.js）
+test('reelLine の stage：率の指標（打率・ストライク率・被打率）・捕手の肩力（盗塁阻止率）は段階で変わらない', () => {
   for (const stage of STAGES) {
     for (const id of OUTCOME_IDS) {
       for (const stat of RATES) {
         const pos = C.player.stats.batter.includes(stat) ? 'first' : 'pitcher';
         assert.deepEqual(V.reelLine(reel(stat, id), pos, 'regular', stage), V.reelLine(reel(stat, id), pos), stage + ' ' + stat);
-      }
-      for (const over of [{ gain: 3, before: 50, after: 56 }, { gain: 0, before: 56, after: 56 }]) {
-        assert.deepEqual(V.reelLine(reel('velocity', id, over), 'pitcher', 'regular', stage), V.reelLine(reel('velocity', id, over), 'pitcher'), stage);
       }
       const c = V.reelLine(reel('arm', id), 'catcher', 'regular', stage);
       assert.equal(c.metric, '盗塁阻止率', stage);
@@ -625,11 +625,16 @@ test('reelLine の stage：通しプレイの spin イベントの stage を渡�
         if (ev.type !== 'spin') continue;
         assert.ok(STAGES.includes(ev.stage), ev.stage);
         for (const rl of ev.reels) {
-          const line = V.reelLine(rl, r.state.player.position, ev.role, ev.stage);
-          if (ev.role !== 'out' && COUNTING.includes(rl.stat) && !(rl.stat === 'arm' && r.state.player.position === 'catcher')) {
+          // M11（T-1103、V6）：公式戦に出られない年は「練習 ＜格＞」（role 'none' を渡す）
+          const line = V.reelLine(rl, r.state.player.position, ev.playsGames ? ev.role : 'none', ev.stage);
+          if (ev.playsGames && COUNTING.includes(rl.stat) && !(rl.stat === 'arm' && r.state.player.position === 'catcher')) {
             const i2 = OUTCOME_IDS.indexOf(rl.outcome);
             const table = ev.stage === 'high' ? R.byStat[rl.stat].values : R.byStage[ev.stage][rl.stat];
-            assert.equal(line.value, table[i2]);
+            // M11（T-1103）：V4 のずらし（スピンの前の能力のランク）→ V6 のベンチ入りの半分
+            const S = R.rankShift;
+            const j = Math.max(0, Math.min(table.length - 1, i2 + (rl.before >= S.upFrom ? 1 : rl.before <= S.downTo ? -1 : 0)));
+            const want = ev.role === 'bench' ? table[j].replace(/^\d+/, (x) => String(Math.floor(Number(x) / 2))) : table[j];
+            assert.equal(line.value, want);
             if (ev.stage === 'elementary' && rl.stat === 'eye') assert.ok(num(line.value) <= 20);
             n++;
           }
@@ -649,5 +654,6 @@ test('reelLine の stage：通しプレイの spin イベントの stage を渡�
 const M9_DIGEST = { hash: '0e42e0c7fc32468ed2fb2f17f56d18d671a3bde58c6005f6e2a60b70865a3fb1', steps: 4960, plays: 160 };
 
 test('同じ seed で state と乱数の並び（各 step の events と rng、最後の state）が M9 の受け入れ（3a91704）のエンジンと同じ', () => {
-  deq(rngDigest(Dopa, C), M9_DIGEST);
+  // M11（T-1103、V7）で学校の名前と進学先の呼び名が変わったので、M10 の値に戻した config で比べる（乱数の並びは同じ）
+  deq(rngDigest(Dopa, withM10Names(C)), M9_DIGEST);
 });

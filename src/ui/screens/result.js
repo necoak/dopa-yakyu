@@ -1,6 +1,8 @@
 // 結果カード（T-205、M6 の T-602）。選手名鑑の詳しい表示でも同じカードを使う。
 // 名前、ポジション、総合、全能力、特殊能力、成長型、天才型、作成モードの印（通常も含めて付ける。D-005、D-032）、
 // 進学先と大会成績の経歴（各ドラフトの「〇位指名・入団／拒否」「指名漏れ」）、ルート、指名順位、チームメイトと受け継いだ特殊能力。
+// M11（T-1104。V1・V10）：経歴は能力より上（幅320pxでも最初の画面に入る）。画面の下のボタンは
+// 「選手名鑑・タイトルへ」→「同じ設定でもう一度」→「もう一度遊ぶ」の順で、いちばん下は主ボタン。
 // - 入団（state.ending.type 'joined'）：state.result（SavedPlayer、docs/api.md 11節）を描く。直前の events に draftBonus が
 //   あれば、入団したときの伸び（D-056）を小さく見せる（帯と、能力の一覧の +値。光は控えめ）
 // - 引退（'retired'。D-053・D-054）：state.result は null。state.player・state.career・state.ending から同じ形の
@@ -48,7 +50,8 @@
   var DECISION_TEXT = { join: '・入団', refuse: '・拒否' };
   function draftText(d) {
     if (!d) return null;
-    var head = Dopa.view.routeLabel(d.kind, true) + 'ドラフト' + (typeof d.age === 'number' ? '（' + d.age + '歳）' : '') + '：';
+    // M11（V7、T-1109）：「高卒ドラフト」のように種類を付けず、config の言い方を使う（左の段に段階が出ている）
+    var head = ui.draftMeetingLabel() + (typeof d.age === 'number' ? '（' + d.age + '歳）' : '') + '：';
     if (!d.drafted) return head + '指名漏れ';
     return head + Dopa.view.draftRankLabel(d.rank) + '指名' + (DECISION_TEXT[d.decision] || '');
   }
@@ -136,9 +139,10 @@
         el('p', { class: 'rcard__outcome-main' }, [el('span', { class: 'rcard__rank', 'data-nowrap': true, text: Dopa.view.endingLabel(ending) })]),
         el('p', {
           class: 'rcard__route',
+          // M11（V7）：会議の名前に種類を付けず、選手の区分（高卒・大卒）は入団の行と同じ形で先に出す
           text: released
             ? releaseLine(ending.release)
-            : Dopa.view.routeLabel(ending.route, true) + 'ドラフトで指名漏れ・' + ending.draftAge + '歳',
+            : Dopa.view.routeLabel(ending.route, true) + '・' + ending.draftAge + '歳で指名漏れ',
         }),
       ]);
     }
@@ -150,7 +154,50 @@
     ]);
   }
 
-  // r は SavedPlayer（入団）か、引退の見た目用の形（retiredView）。opts.gains：入団したときの伸び（能力の一覧に +値）
+  // V9（M11、T-1110。D-109、docs/api.md 13節）：記録の更新（Dopa.view.recordUpdates）と称号（Dopa.view.titles）の小札。
+  // ことばは config（result.updateLabels・result.titles）から読み、画面には書かない。見るだけで操作は増やさない。
+  // 結果カードはもともと中身が多いので、札は「名前だけ」にして、条件の説明（note）は札を押さずに読める
+  // title と読み上げの文字に持たせる（経歴を下に押しのけないため。T-1110 の判断）
+  function marksRow(updates, titles) {
+    var labels = cfg().result.updateLabels;
+    var kids = [];
+    Object.keys(labels).forEach(function (k) {
+      if (updates && updates[k]) kids.push(el('span', { class: 'rmark rmark--update', 'data-update': k, 'data-nowrap': true, text: labels[k] }));
+    });
+    (titles || []).forEach(function (t) {
+      kids.push(el('span', {
+        class: 'rmark rmark--title',
+        'data-title': t.id,
+        'data-nowrap': true,
+        title: t.note,
+        'aria-label': t.label + '：' + t.note,
+        text: t.label,
+      }));
+    });
+    if (kids.length === 0) return null;
+    return el('div', { class: 'rcard__marks', 'data-marks': String(kids.length) }, kids);
+  }
+
+  // その周回の称号と記録の更新（V9）。名鑑と比べる記録は、この周回の選手を除いた名鑑から出す
+  // （入団の周回は、この画面を描くときにはもう名鑑に入っているため。D-109）。
+  // 古い保存データなどで読めないときは何も出さない（遊びは止めない）
+  ui.resultMarks = function (state) {
+    var out = { titles: [], updates: null };
+    if (!state) return out;
+    try {
+      var id = state.player ? state.player.id : null;
+      var others = ui.players().filter(function (p) { return !p || p.id !== id; });
+      out.titles = Dopa.view.titles(state);
+      out.updates = Dopa.view.recordUpdates(state, Dopa.save.rosterRecords(others));
+    } catch (e) {
+      out.titles = [];
+      out.updates = null;
+    }
+    return out;
+  };
+
+  // r は SavedPlayer（入団）か、引退の見た目用の形（retiredView）。opts.gains：入団したときの伸び（能力の一覧に +値）。
+  // opts.titles・opts.updates：V9 の小札（結果カードの画面だけが渡す。名鑑の詳しい表示では出さない）
   ui.resultCard = function (r, opts) {
     opts = opts || {};
     var gt = cfg().growthTypes[r.growthType];
@@ -173,9 +220,12 @@
         ]),
       ]),
       outcomeBox(r),
+      // V9（M11、T-1110）：記録の更新と称号。指名漏れ・引退の周回でも出す（保存はしない）
+      marksRow(opts.updates, opts.titles),
+      // V10（M11、T-1104）：経歴をいちばんの読みどころとして能力より上に置く（幅320pxでも最初の画面に入る）
+      el('div', { class: 'rcard__career' }, [el('p', { class: 'rcard__section', text: '経歴' }), careerList(r)]),
       ui.statList(r.stats, r.kind, { compact: true, gains: opts.gains || null }),
       ui.abilityChips(r.abilities, { emptyText: '特殊能力なし' }),
-      el('div', { class: 'rcard__career' }, [el('p', { class: 'rcard__section', text: '経歴' }), careerList(r)]),
       teammateList(r),
     ]);
   };
@@ -235,13 +285,20 @@
     ]);
   }
 
+  // 画面の下のボタン（V1、M11、T-1104）。
+  // 並びは上から「選手名鑑・タイトルへ」→「同じ設定でもう一度」→「もう一度遊ぶ」。
+  // いちばん下は確かめの要らない主ボタン（もう一度遊ぶ）にして、片手で下を連打してもタイトルへ飛ばないようにする。
+  // 「同じ設定でもう一度」はタイトルの「前回と同じ設定で」と同じ道（ui.startWithLast）。保存した前回の設定
+  // （ui.readLastSetup）が読めるときだけ出す（読めなければボタンを出さないだけで、ふつうに遊べる）
   function footButtons() {
+    var setup = ui.readLastSetup();
     return el('footer', { class: 'foot' }, [
-      ui.button('もう一度遊ぶ', function () { ui.startNewGame(); }, { primary: true, action: 'again' }),
       el('div', { class: 'foot__row' }, [
         ui.button('選手名鑑', function () { ui.show('roster'); }, { action: 'roster' }),
         ui.button('タイトルへ', function () { ui.show('title'); }, { action: 'title' }),
       ]),
+      setup ? ui.button('同じ設定でもう一度', function () { ui.startWithLast(setup); }, { action: 'again-last' }) : null,
+      ui.button('もう一度遊ぶ', function () { ui.startNewGame(); }, { primary: true, action: 'again' }),
     ]);
   }
 
@@ -251,6 +308,7 @@
     var count = ui.players().length;
     var over = saved && count > max;
     var bonus = ui.findEvent(ctx.events, 'draftBonus');
+    var marks = ui.resultMarks(ctx.state);
     // 名鑑に入っていても、この端末に書けていなければ（storage.js）そう書く
     var sub = !saved
       ? '選手名鑑には保存していません'
@@ -268,7 +326,7 @@
             ? el('p', { class: 'warn', role: 'status', text: '名鑑が' + max + '人を超えました。名鑑で古い選手を消してください' })
             : null,
           bonus ? bonusBand(bonus) : null,
-          ui.scrollBox([ui.resultCard(r, { gains: bonus ? bonus.gains : null })]),
+          ui.scrollBox([ui.resultCard(r, { gains: bonus ? bonus.gains : null, titles: marks.titles, updates: marks.updates })]),
         ]),
         footButtons(),
       ]),
@@ -283,7 +341,8 @@
   function releaseBanner(rc) {
     return el('div', { class: 'rrelease', role: 'status', 'data-reason': 'released' }, [
       ui.beats.until('release', 'rrelease__drum', [el('span', { 'data-nowrap': true, text: 'チームからの知らせ…' })]),
-      ui.beats.mark(el('p', { class: 'rrelease__big', 'data-nowrap': true, text: '戦力外通告' }), 'release', 'fx-gone fx-droop'),
+      // M11（V7、D-111）：「戦力外通告」とは言わない。言い方は config（退団）から読む
+      ui.beats.mark(el('p', { class: 'rrelease__big', 'data-nowrap': true, text: ui.releaseLabel('released') }), 'release', 'fx-gone fx-droop'),
       ui.beats.mark(el('p', { class: 'rrelease__sub', text: releaseLine(rc) + 'に届かず' }), 'release', 'fx-gone fx-fade'),
     ]);
   }
@@ -298,16 +357,20 @@
     var state = ctx.state;
     var ending = state.ending;
     var released = ending.reason === 'released' && ending.release ? ending.release : null;
+    // V9（M11、T-1110）：引退・指名漏れの周回でも称号と「最高総合更新！」を出す（保存はしない）
+    var marks = ui.resultMarks(state);
     var section = root.appendChild(
       el('section', { class: 'screen result', 'data-ending': 'retired', 'data-reason': ending.reason || null, 'data-drafted': '0', 'data-saved': '0' }, [
         ui.head(released ? Dopa.view.endingLabel(ending) : '現役引退', 'この選手は名鑑に残りません'),
         el('div', { class: 'body' }, [
           released ? releaseBanner(released) : null,
+          // V9（M11、T-1110）：称号と記録の小札をカードに足したぶん、ここは1行に畳む
+          // （見出しの副題が「この選手は名鑑に残りません」と言っているので、理由だけを短く残す）
           el('p', { class: 'result__note', role: 'status' }, [
             ui.icon('info'),
-            el('span', { text: '名鑑に残り、チームメイトにできるのは入団した選手だけです' }),
+            el('span', { text: '名鑑に残るのは入団した選手だけです' }),
           ]),
-          ui.scrollBox([ui.resultCard(retiredView(state))]),
+          ui.scrollBox([ui.resultCard(retiredView(state), { titles: marks.titles, updates: marks.updates })]),
         ]),
         footButtons(),
       ]),
@@ -415,6 +478,57 @@
   ui.registerPreset('result', 'long-name', function (params) {
     ui.useLongNames('result', params);
     return university(params);
+  });
+
+  // V1（M11、T-1104）：前回の設定が読めるときの結果カード（「同じ設定でもう一度」のボタンが出た形）。
+  // 前回の設定は見本の中の memoryStorage に置く（localStorage には触らない。ui.lastPreset）
+  ui.registerPreset('result', 'again-last', function (params) {
+    ui.lastPreset(params);
+    return resultScene(params, '入団', joined);
+  });
+
+  // V7（M11、T-1109）：ことばの見本。経歴の学校が無名（poor）ばかりで、各段階のドラフトの行も出た結果カード
+  // （学校の呼び名と「ドラフト会議（N歳）」が config の言い方で出ているかを画像で見る）
+  var POOR_ALL = { policy: 'smart', mode: 'normal', forcedSchools: { junior: 'poor', high: 'poor', university: 'poor', workHigh: 'poor', workUniv: 'poor' } };
+  function poorCount(career) {
+    return (career || []).filter(function (c) { return c.school.type === 'poor'; }).length;
+  }
+  ui.registerPreset('result', 'poor-career', function (params) {
+    var r = resultScene(params, '無名の学校が3つ以上の経歴', function (st) {
+      return joined(st) && poorCount(st.result.career) >= 3;
+    }, POOR_ALL);
+    return r ? resultScene(params, '無名の学校の経歴', joined, POOR_ALL) : null;
+  });
+
+  // V9（M11、T-1110）の見本。称号の小札（.rmark--title）と記録の更新（.rmark--update）が出た形を画像で見る。
+  // 称号の数は Dopa.view.titles が決める（画面は数えて並べるだけ）
+
+  function titleCount(state) {
+    try {
+      return Dopa.view.titles(state).length;
+    } catch (e) {
+      return 0;
+    }
+  }
+
+  // 称号が多く出た入団の周回（札が重なったり、経歴を押し下げすぎたりしないかを見る）。
+  // 多い形が見つからなければ、1つでも出た形に落とす
+  var TITLE_ELITE = { policy: 'smart', mode: 'normal', forcedSchools: { high: 'elite', university: 'elite' } };
+  ui.registerPreset('result', 'titles', function (params) {
+    var r = resultScene(params, '称号が3つ以上の入団', function (st) {
+      return joined(st) && titleCount(st) >= 3;
+    }, TITLE_ELITE);
+    return r ? resultScene(params, '称号の出た入団', function (st) { return joined(st) && titleCount(st) >= 1; }, TITLE_ELITE) : null;
+  });
+
+  // 引退（指名漏れ）の周回でも称号と「最高総合更新！」が出ること（V9 のいちばんの眼目）。
+  // 名鑑を空にして、最高総合の更新も出る形にする（引退の周回は保存しない）
+  ui.registerPreset('result', 'titles-retired', function (params) {
+    ui.setPlayers([]);
+    var r = resultScene(params, '称号が2つ以上の引退', function (st) {
+      return st.ending.type === 'retired' && titleCount(st) >= 2;
+    });
+    return r ? resultScene(params, '称号の出た引退', function (st) { return st.ending.type === 'retired' && titleCount(st) >= 1; }) : null;
   });
 
   // 超接待の天才型（モードの印と天才型の印）

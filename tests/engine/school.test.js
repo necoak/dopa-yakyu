@@ -202,7 +202,7 @@ test('段階の始まり：StageRecord の初期値と stageStarted イベント
   assert.deepEqual(json(record), { stage: 'high', school: json(school), regularYear: null, years: [], bestTier: -1, tournamentScout: null, draft: null, drafts: [] });
   assert.deepEqual(json(event), { type: 'stageStarted', stage: 'high', school: json(school) });
   assert.equal(school.label, '強豪私立高');
-  assert.equal(SC.makeSchool('poor', 'workHigh', 'x').label, '貧乏クラブチーム');
+  assert.equal(SC.makeSchool('poor', 'workHigh', 'x').label, '無名クラブチーム'); // M11（T-1103、V7・D-111）
   assert.equal(SC.makeSchool('rising', 'workUniv', 'x').label, '新興企業チーム');
 });
 

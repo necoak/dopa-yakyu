@@ -336,6 +336,51 @@
   }
 
   // ---------------------------------------------------------------------------
+  // 名鑑の記録（docs/api.md 11節 rosterRecords。M11、T-1106。V9・D-109）
+  //
+  // 企画書 テストプレイの反映（M11）V9「名鑑の先頭に『最高総合・最高順位・全国優勝の通算・入団人数』」。
+  // 呼び方（PO の決定 2026-12-08）：全段階を通した「いちばん上の段」の通算は「大会制覇」と出す
+  // （段4は大学では「春秋連覇」、社会人では「前後期完全優勝」なので「全国優勝」は不正確）。見出しの文は
+  // config.result.recordLabels。内部の名前 championships はそのまま。
+  // 保存データ（Store.players）だけから集める。新しい localStorage のキーは作らない（D-109）。
+  // 古い形の保存データ（M6〜M10）でも壊れないように、読めない項目は数えない（parse が形の正しくない選手を
+  // 先に捨てている前提だが、ここでも1人ずつ確かめる）。乱数を引かず、players を書き換えない
+  // ---------------------------------------------------------------------------
+
+  // 大会のいちばん上の段（config.tournament.tiers の最後の番号）
+  function topTier(C) {
+    return C.tournament.tiers.length - 1;
+  }
+
+  // 1人の経歴の中で、大会のいちばん上の段だった年の数（全段階の通算）
+  function topTierYears(player, C) {
+    const top = topTier(C);
+    let count = 0;
+    if (!isObject(player) || !Array.isArray(player.career)) return 0;
+    for (const e of player.career) {
+      if (!isObject(e) || !Array.isArray(e.tiers)) continue;
+      for (const t of e.tiers) if (t === top) count++;
+    }
+    return count;
+  }
+
+  // docs/api.md 11節 rosterRecords。戻り値 { count, bestOverall, bestRank, championships }
+  function rosterRecords(players, config) {
+    const C = cfg(config);
+    const list = Array.isArray(players) ? players : [];
+    let bestOverall = null;
+    let bestRank = null;
+    let championships = 0;
+    for (const p of list) {
+      if (!isObject(p)) continue;
+      if (isFiniteNumber(p.overall) && (bestOverall === null || p.overall > bestOverall)) bestOverall = p.overall;
+      if (Number.isInteger(p.draftRank) && (bestRank === null || p.draftRank < bestRank)) bestRank = p.draftRank;
+      championships += topTierYears(p, C);
+    }
+    return { count: list.length, bestOverall, bestRank, championships };
+  }
+
+  // ---------------------------------------------------------------------------
   // state → SavedPlayer（docs/api.md 9節 toSavedPlayer）
   // ---------------------------------------------------------------------------
 
@@ -535,5 +580,7 @@
     round,
     careerRoles,
     careerDrafts,
+    rosterRecords, // M11（T-1106、V9・D-109）：名鑑の記録（保存データから集める）
+    topTierYears,
   };
 })(globalThis.Dopa);

@@ -29,6 +29,11 @@
     return p ? p.kind : null;
   }
 
+  // 年表の最初の段階（小学）。抽選の結果の局面は state.career がまだないので、config の年表から引く
+  function firstStage() {
+    return Object.keys(Dopa.config.timeline.stages)[0];
+  }
+
   function canBack(ctx) {
     return !!(ctx.state && ctx.state.pending && ctx.state.pending.canBack === true);
   }
@@ -257,7 +262,8 @@
         ui.rankBadge(Dopa.view.rank(overall), 'rank--big'),
         el('span', { class: 'reveal__overall-value', text: String(Dopa.view.statValue(overall)) }),
       ]), 'stats'),
-      mark(ui.statList(p.stats, p.kind), 'stats'),
+      // M11（V5）：まだ1年目が始まっていないので、球速の km/h は年表の最初の段階（小学）の式で出す
+      mark(ui.statList(p.stats, p.kind, { stage: firstStage() }), 'stats'),
       mark(el('div', { class: 'reveal__abilities' }, [
         el('p', { class: 'field__label', text: '最初から持つ特殊能力' }),
         ui.abilityChips(p.abilities, { emptyText: 'なし' }),

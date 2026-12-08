@@ -28,6 +28,46 @@
     return null;
   };
 
+  // km/h を添える能力（球速）の識別子。M11（V5、T-1109）で段階ごとの式が config.player.velocity.byStage に
+  // 移ったので、画面は古いキー（stats.velocityDisplay）を読まない。エンジンが「球速」と見なすのは、
+  // 成績の表（slot.reelStats.byStat）で values が null の能力（view.reelLine はその能力だけ km/h を出す）。
+  // config が player.velocity.stat を持つようになれば、それを使う
+  ui.velocityStat = function () {
+    var V = cfg().player.velocity;
+    if (V && typeof V.stat === 'string') return V.stat;
+    var byStat = cfg().slot.reelStats.byStat;
+    var keys = Object.keys(byStat);
+    for (var i = 0; i < keys.length; i++) if (byStat[keys[i]].values === null) return keys[i];
+    return null;
+  };
+
+  // 球速の km/h を出すときに渡す段階（M11、V5）。スピンの結果を見せている間はその年（spin イベントの stage）、
+  // そうでなければいまの段階（上の帯の学年と同じ決め方。play.js の自己テストの useSpin と合わせる）
+  ui.velocityStage = function (state, spinEvent) {
+    if (spinEvent && typeof spinEvent.stage === 'string') return spinEvent.stage;
+    return state && state.career ? state.career.stage : null;
+  };
+
+  // リールに渡す立場（M11、V6）。公式戦に出られない年（spin イベントの playsGames が false）は 'none' で、
+  // ベンチ外（'out'）と同じ「練習 ＜格＞」の出し方になる（docs/api.md 10節 M11）。ベンチ外は今までどおり 'out'
+  ui.reelRole = function (spinEvent) {
+    if (!spinEvent) return null;
+    var role = typeof spinEvent.role === 'string' ? spinEvent.role : null;
+    if (role === 'out') return 'out';
+    return spinEvent.playsGames === false ? 'none' : role;
+  };
+
+  // 社会人の年の終わりの判定の言い方（M11、V7、D-111）。'released'（退団）・'kept'（残留）は config から読む
+  // （「戦力外通告」「契約更新」を画面に書かない。内部の識別子と本書の呼び方は「戦力外」のまま）
+  ui.releaseLabel = function (key) {
+    return cfg().draft.release.labels[key];
+  };
+
+  // ドラフト会議の見出しの言い方（M11、V7）。「高卒」「大卒」は選手の区分で会議の名前ではないので付けない
+  ui.draftMeetingLabel = function () {
+    return cfg().draft.meetingLabel;
+  };
+
   ui.statLabel = function (key) {
     return cfg().player.statLabels[key] || key;
   };
@@ -133,16 +173,18 @@
 
   // 能力の一覧。stats は { contact: 23.4, ... }、kind で並び順を決める。
   // km/h を添える能力（球速）は横いっぱいの1行にして、能力名が km/h に押されて折れないようにする。
-  // 能力名は1行で見せる（data-nowrap。自己テストが折れていないかを確かめる）
+  // 能力名は1行で見せる（data-nowrap。自己テストが折れていないかを確かめる）。
+  // opts.stage：球速の km/h を出す段階（M11、V5）。渡さなければ高校以降の式（保存した選手・結果カード）
   ui.statList = function (stats, kind, opts) {
     opts = opts || {};
     var keys = cfg().player.stats[kind] || Object.keys(stats);
-    var velocityKey = cfg().stats.velocityDisplay.stat;
+    var velocityKey = ui.velocityStat();
+    var stage = opts.stage || null;
     var items = keys.map(function (key) {
       var v = stats[key];
       var value = Dopa.view.statValue(v);
       var wide = key === velocityKey;
-      var extra = wide ? el('span', { class: 'stat__kmh', 'data-nowrap': true, text: Dopa.view.velocityKmh(v) + 'km/h' }) : null;
+      var extra = wide ? el('span', { class: 'stat__kmh', 'data-nowrap': true, text: Dopa.view.velocityKmh(v, stage) + 'km/h' }) : null;
       var gain = opts.gains && opts.gains[key] ? el('span', { class: 'stat__gain', text: '+' + Math.round(opts.gains[key] * 10) / 10 }) : null;
       return el('li', { class: 'stat' + (wide ? ' stat--wide' : ''), 'data-stat': key }, [
         el('span', { class: 'stat__label', 'data-nowrap': true, text: ui.statLabel(key) }),
@@ -257,10 +299,9 @@
         // M9：notRegular は「ベンチ外で出られない」の意味（id は変えない。D-078）
         return ev.reason === 'notYet' ? '新設のため、公式戦にはまだ出られない' : 'ベンチ外なので大会には出られない';
       case 'releaseCheck':
-        // M9（D-076）：社会人の年の終わりの戦力外の判定。残ったら「契約更新」
-        return ev.released
-          ? '戦力外通告（総合 ' + Dopa.view.statValue(ev.overall) + '・基準 ' + ev.threshold + '）'
-          : '契約更新（総合 ' + Dopa.view.statValue(ev.overall) + '・基準 ' + ev.threshold + '）';
+        // M9（D-076）：社会人の年の終わりの判定。M11（V7、D-111）：言い方は config（退団・残留）から読む
+        return ui.releaseLabel(ev.released ? 'released' : 'kept') +
+          '（総合 ' + Dopa.view.statValue(ev.overall) + '・基準 ' + ev.threshold + '）';
       case 'growthTypeRevealed':
         return '成長型が判明：' + (cfg().growthTypes[ev.growthType] || {}).label;
       case 'stageEnded':
@@ -350,6 +391,37 @@
     return el('span', { class: 'face' + (extraClass ? ' ' + extraClass : ''), 'aria-hidden': 'true', text: first });
   };
 
+  // まとめに出す「出来事」（克服・ひらめき・継承・満杯）。stageEndSummary と stageEndHasContent が同じ並びを使う
+  function stageMoments(events) {
+    var moments = [];
+    (events || []).forEach(function (ev) {
+      if (!ev) return;
+      if (ev.type === 'abilityLost' && ev.reason === 'overcome') {
+        moments.push({ cls: 'overcome', tag: '克服', id: ev.abilityId, text: '「' + Dopa.view.abilityLabel(ev.abilityId) + '」を克服した' });
+      } else if (ev.type === 'abilityGained' && ev.source === 'inspiration') {
+        moments.push({ cls: 'inspiration', tag: 'ひらめき', id: ev.ability.id, text: '「' + Dopa.view.abilityLabel(ev.ability.id) + '」をひらめいた' });
+      } else if (ev.type === 'abilityGained' && ev.source === 'inherit') {
+        var who = ev.from ? ev.from.name : 'チームメイト';
+        moments.push({ cls: 'inherit', tag: '継承', id: ev.ability.id, who: who, text: 'から「' + Dopa.view.abilityLabel(ev.ability.id) + '」を受け継いだ' });
+      } else if (ev.type === 'abilityMissed' && ev.source !== 'homeRun') {
+        moments.push({ cls: 'missed', tag: '満杯', id: ev.abilityId, text: '特殊能力がいっぱいで「' + Dopa.view.abilityLabel(ev.abilityId) + '」を得られなかった' });
+      }
+    });
+    return moments;
+  }
+
+  // V3（M11、T-1104。docs/api.md 13節）：段階のまとめに見せる中身があるか。
+  // 中身＝成長型の判明・ひらめき・克服・継承（満杯の知らせも中身）・その段階の大会の最高成績（段が 0 より上。
+  // 「地方大会で敗退」（段 0）と「出場なし」（段 -1）は知らせることがない）。
+  // 1つもなければ「〇〇を終えて」の全画面は出さず、次へ送る（規則は持たない。イベントの値を見るだけ）
+  ui.stageEndHasContent = function (events) {
+    var ended = ui.findEvent(events, 'stageEnded');
+    if (!ended) return false;
+    if (typeof ended.bestTier === 'number' && ended.bestTier > 0) return true;
+    if (ui.findEvent(events, 'growthTypeRevealed')) return true;
+    return stageMoments(events).length > 0;
+  };
+
   // 段階の終わりのまとめ（stageEnded と、節目の出来事：成長型の判明・克服・ひらめき・継承）。
   // 進学先選択とドラフト会議の最初に出す。stageEnded がなければ null
   ui.stageEndSummary = function (events) {
@@ -372,20 +444,7 @@
         ]),
       );
     }
-    var moments = [];
-    (events || []).forEach(function (ev) {
-      if (!ev) return;
-      if (ev.type === 'abilityLost' && ev.reason === 'overcome') {
-        moments.push({ cls: 'overcome', tag: '克服', id: ev.abilityId, text: '「' + Dopa.view.abilityLabel(ev.abilityId) + '」を克服した' });
-      } else if (ev.type === 'abilityGained' && ev.source === 'inspiration') {
-        moments.push({ cls: 'inspiration', tag: 'ひらめき', id: ev.ability.id, text: '「' + Dopa.view.abilityLabel(ev.ability.id) + '」をひらめいた' });
-      } else if (ev.type === 'abilityGained' && ev.source === 'inherit') {
-        var who = ev.from ? ev.from.name : 'チームメイト';
-        moments.push({ cls: 'inherit', tag: '継承', id: ev.ability.id, who: who, text: 'から「' + Dopa.view.abilityLabel(ev.ability.id) + '」を受け継いだ' });
-      } else if (ev.type === 'abilityMissed' && ev.source !== 'homeRun') {
-        moments.push({ cls: 'missed', tag: '満杯', id: ev.abilityId, text: '特殊能力がいっぱいで「' + Dopa.view.abilityLabel(ev.abilityId) + '」を得られなかった' });
-      }
-    });
+    var moments = stageMoments(events);
     // 演出（T-403、beats.js）：成長型の判明と出来事を1つずつ出す。継承はチームメイトの顔と名前を大きく出す
     var list = moments.map(function (m, i) {
       var kind = Dopa.view.abilityKind(m.id) || 'talent';
@@ -411,12 +470,12 @@
     ]);
   };
 
-  // 段階の終わりの能力（まとめの下に置く）
-  ui.stageEndStats = function (player) {
+  // 段階の終わりの能力（まとめの下に置く）。stage は終わった段階（球速の km/h の式。M11、V5）
+  ui.stageEndStats = function (player, stage) {
     if (!player) return null;
     return el('div', { class: 'card sum__stats' }, [
       el('p', { class: 'sum__stats-label', text: 'いまの能力' }),
-      ui.statList(player.stats, player.kind, { compact: true }),
+      ui.statList(player.stats, player.kind, { compact: true, stage: stage || null }),
     ]);
   };
 

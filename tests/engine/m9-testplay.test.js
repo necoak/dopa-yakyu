@@ -81,7 +81,8 @@ test('config：注目度の段（当確 0.95・有力 0.5・注目 0.1・圏外�
     { id: 'none', label: '圏外', minChance: 0 },
   ]);
   assert.equal(C.schools.roleWarnBelow, 0.2);
-  deq(C.schools.namePool.suffixesByType, { poor: { work: ['クラブ'] } });
+  // M11（T-1103、V7）：公立の末尾（学園・学院・中等部を使わない）を足した
+  deq(C.schools.namePool.suffixesByType, { public: { junior: ['中学校'], high: ['高校'], university: ['大学'] }, poor: { work: ['クラブ'] } });
   assert.equal(C.slot.reelStats.practiceMetric, '練習');
   deq(C.timeline.gradeLabels.workHigh.short, { prefix: '社', suffix: '' });
   deq(C.timeline.gradeLabels.workUniv.short, { prefix: '社', suffix: '' });
@@ -282,11 +283,11 @@ test('growthBreakdown：行の名前と文字（学校と立場・貧乏校の�
   ]);
   // ベンチ入り（api.md の例「強豪私立高・ベンチ入り」）
   assert.equal(V.growthBreakdown(ev({ multInfo: Object.assign({}, ev().multInfo, { role: 'bench' }) })).rows[0].label, '強豪私立高・ベンチ入り');
-  // 貧乏校は立場ではなくその年の運（api.md の例「貧乏私立高・大当たり年」）
+  // 貧乏校は立場ではなくその年の運（api.md の例「貧乏私立高・大当たり年」。M11 の V7 で表示は「無名私立高」）
   const poor = ev({ multParts: { growthType: 1.2, school: 1.8, teammates: 1.09, mode: 1 }, multInfo: Object.assign({}, ev().multInfo, { schoolType: 'poor', poorLuck: 'jackpot' }) });
-  assert.equal(V.growthBreakdown(poor).rows[0].label, '貧乏私立高・大当たり年');
+  assert.equal(V.growthBreakdown(poor).rows[0].label, '無名私立高・大当たり年');
   const bust = ev({ multInfo: Object.assign({}, ev().multInfo, { schoolType: 'poor', poorLuck: 'bust' }) });
-  assert.equal(V.growthBreakdown(bust).rows[0].label, '貧乏私立高・外れ年');
+  assert.equal(V.growthBreakdown(bust).rows[0].label, '無名私立高・外れ年');
   // 小学（少年野球チーム）、社会人（企業チーム）
   assert.equal(V.growthBreakdown(ev({ stage: 'elementary', multInfo: Object.assign({}, ev().multInfo, { schoolType: 'kids', role: 'out' }) })).rows[0].label, '少年野球チーム・ベンチ外');
   assert.equal(V.growthBreakdown(ev({ stage: 'workHigh', multInfo: Object.assign({}, ev().multInfo, { schoolType: 'public' }) })).rows[0].label, '一般企業チーム・レギュラー');
@@ -401,7 +402,7 @@ test('schoolTypeLabel：School の label と同じ（進学先の候補・小学
     for (const o of r.offers) assert.equal(V.schoolTypeLabel(o.school.type, stage), o.school.label);
   }
   assert.equal(V.schoolTypeLabel('kids', 'elementary'), core.school.kidsSchool(core.rng.create(1)).school.label);
-  assert.equal(V.schoolTypeLabel('poor', 'workHigh'), '貧乏クラブチーム');
+  assert.equal(V.schoolTypeLabel('poor', 'workHigh'), '無名クラブチーム'); // M11（T-1103、V7・D-111）
   assert.equal(V.schoolTypeLabel('elite', 'high'), '強豪私立高');
   assert.throws(() => V.schoolTypeLabel('nope', 'high'));
 });
@@ -455,12 +456,14 @@ test('reelLine：ベンチ外（role "out"）は全能力・全役で「練習 �
   assert.equal(V.reelLine(reel('velocity', 'homeRun', { before: 40, after: 52 }), 'pitcher', 'out').text, '練習 超特大！！');
 });
 
-test('reelLine：role が regular・bench・null・省略なら M7 と同じ。3番目が object なら config として読む', () => {
+// M11（T-1103、V6）：ベンチ入り（'bench'）は数を数える指標の数が半分になるので、ここでは率の指標と球速で比べる
+// （数を数える指標の半分は tests/engine/m11.test.js）
+test('reelLine：role が regular・null・省略なら M7 と同じ。3番目が object なら config として読む', () => {
   const X = Dopa.createConfig({ slot: { reelStats: { practiceMetric: '自主練', byStat: { contact: { metric: '打率X' } } } } });
-  for (const stat of ['contact', 'power', 'velocity']) {
+  for (const stat of ['contact', 'stuff', 'velocity']) {
     for (const o of C.slot.outcomes) {
       const r = reel(stat, o.id);
-      const pos = stat === 'velocity' ? 'pitcher' : 'first';
+      const pos = C.player.stats.batter.includes(stat) ? 'first' : 'pitcher';
       const plain = json(V.reelLine(r, pos));
       for (const role of ['regular', 'bench', null, undefined]) deq(V.reelLine(r, pos, role), plain, String(role));
       // M7 の呼び方 reelLine(reel, position, config)
