@@ -196,6 +196,23 @@
     return el('div', { class: 'phud__scout', 'data-level': o.level }, kids);
   }
 
+  // V8（M11、T-1110。docs/api.md 13節）：高卒での指名が遠い年（注目度が圏外）に、
+  // 「大学で伸ばす道がある」ことを前向きに1行出す（出来事の行に出す。下の news の tail）。
+  // 新しい計算はしない（Dopa.engine.scoutOutlook の university を言い換えるだけ。
+  // university があるのは高校の間だけなので、高校の年にしか出ない）。
+  // 上の帯に足さないのは、プレイ中はスクロールなしで1画面に収める約束が先で、
+  // 帯に1行足すと背の低い画面（高さ640以下）でリールの中身がはみ出すため（T-1110 で実測して決めた）
+  function univPathItem(state) {
+    var o = state ? outlookOf(state) : null;
+    if (!o || !o.university || o.level !== 'none') return null;
+    var u = o.university;
+    return {
+      text: u.reached ? '大学で伸ばす道が開けている（総合' + u.threshold + 'に届いた）' : '大学で伸ばす道がある（総合' + u.threshold + 'で開ける）',
+      type: 'path',
+      hot: false,
+    };
+  }
+
   // 伸びる前の state（スピンしたリールの能力を r.before にした写し。見せ方のためだけで、エンジンには戻さない）
   function beforeState(state, spinEvent) {
     if (!spinEvent || !spinEvent.reels) return state;
@@ -475,7 +492,7 @@
     };
   }
 
-  function news(events, extra) {
+  function news(events, extra, tail) {
     var items = [];
     (events || []).forEach(function (ev) {
       if (!ev || NEWS_TYPES.indexOf(ev.type) < 0) return;
@@ -489,8 +506,12 @@
     if (extra) items.unshift(extra);
     // 超特大以上の才・ゾーン突入・大当たりを先に
     var ordered = items.filter(function (x) { return x.hot; }).concat(items.filter(function (x) { return !x.hot; }));
-    var shown = ordered.slice(0, newsMax());
-    var rest = ordered.length - shown.length;
+    var max = newsMax();
+    var rest = Math.max(0, ordered.length - max);
+    // V8（M11、T-1110）：「大学で伸ばす道」の1行（tail）は、その年の出来事を1つも押しのけないときだけ出す
+    // （行の数も画面の高さも増やさない。出来事が多い年は出さない）
+    if (tail && ordered.length < max) ordered = ordered.concat([tail]);
+    var shown = ordered.slice(0, max);
     return el(
       'ul',
       { class: 'pnews' },
@@ -835,7 +856,7 @@
 
       var board = el('div', { class: 'play__board' }, [
         el('div', { class: 'play__machine' }, [caption(ctx, spinEvent, best), reels(state, spinEvent, talents)]),
-        news(events, lastTourItem(tourSeen)),
+        news(events, lastTourItem(tourSeen), univPathItem(state)),
         el('div', { class: 'play__lower' }, [statList(state, spinEvent), abilities(state, events)]),
       ]);
 
@@ -1470,6 +1491,33 @@
         return (o.level !== 'none' ? 10 : 0) + (o.university.reached ? 5 : 0) + sp.year;
       },
     });
+  });
+
+  // V8（M11、T-1110）：高卒での指名が遠い高校の年（注目度が圏外）の「大学で伸ばす道」の1行が出た形。
+  // その年の出来事が少ない（1行が出る）場面を優先する。目安に届いた形は play:outlook-univ-reached で見る
+  function univPathScene(params, reached) {
+    return findScene(params, {
+      position: 'catcher',
+      seeds: 60,
+      // 無名校は毎年「その年の運」の行が出て出来事が0件にならないので、見本はふつうの高校にする
+      play: { policy: 'smart', mode: 'normal', forcedSchools: { high: 'public' } },
+      // 回す前の年も含めて見る（高校は毎年大会があるので、回したあとはふつう大会の画面に移る）
+      score: function (prev, r) {
+        if (ui.screenFor(r.state, r.events) !== 'play') return null;
+        if (!r.state.career || r.state.career.stage !== 'high') return null;
+        var o = outlookOf(r.state);
+        if (!o || !o.university || o.level !== 'none') return null;
+        // 出来事が0件の年を強く選ぶ（背の低い画面は出来事の行が1行なので、0件の年でないと見本にならない）
+        var items = r.events.filter(function (e) { return e && NEWS_TYPES.indexOf(e.type) >= 0 && ui.eventText(e); }).length;
+        return (items === 0 ? 1000 : 0) + (o.university.reached === reached ? 100 : 0) + (r.state.career.year || 0);
+      },
+    });
+  }
+  ui.registerPreset('play', 'outlook-univ', function (params) {
+    return univPathScene(params, false);
+  });
+  ui.registerPreset('play', 'outlook-univ-reached', function (params) {
+    return univPathScene(params, true);
   });
 
   // U9・U11：社会人の年の上の帯（「社1」などの短い学年と注目度）

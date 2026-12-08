@@ -199,6 +199,8 @@
   font-weight: 900;
 }
 
+/* V8（M11、T-1110）の「大学で伸ばす道」の1行は、上の帯ではなく出来事の行に出す（.pnews__item--path。下の方） */
+
 .phud__overall {
   display: flex;
   align-items: center;
@@ -682,6 +684,15 @@
   box-shadow: inset 0 0 0 1px rgba(214, 150, 0, 0.45);
   color: #7a3e00;
   font-weight: 800;
+}
+
+/* V8（M11、T-1110）：高卒での指名が遠い年の「大学で伸ばす道」の1行。
+   その年の出来事を押しのけないときだけ出る（play.js の news の tail）。前向きに見える色にする */
+.pnews__item--path {
+  background: #e4f4e9;
+  box-shadow: inset 0 0 0 1px rgba(29, 122, 70, 0.35);
+  color: #0f5a2e;
+  font-weight: 700;
 }
 
 .pnews__item--zone.pnews__item--hot {

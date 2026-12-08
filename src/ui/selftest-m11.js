@@ -9,7 +9,14 @@
 //   それを見つける（全画面で回っている「いちばん下のボタンが主ボタン（M11）」が本当に効いていることの確かめ）
 // - 「V7 の古い言い方が出ない（M11）」（全画面・全見本で動く。V7、T-1109）：直す前の言い方が、画面の文字と
 //   読み上げの文字（title・aria-label）のどこにも出ていないこと。新しい言い方は config から読む
-// 上の2つは終わったら ui.game とテストの前の画面を元に戻す。見本では回さない。
+// - 「V8：ドラフトの選択の見込みがエンジンと同じ（M11）」（ドラフト会議の画面。V8、T-1110）：
+//   画面に出ている見込みが Dopa.engine.refuseOutlook・continueOutlook の値と同じで、silent のときは
+//   config.draft.outlookSilentLabel の言い切る文が出ること。「ライン」の言葉を出さないこと
+// - 「V9：結果カードの称号と記録の更新がエンジンと同じ（M11）」（結果カードの画面。V9、T-1110）：
+//   小札が Dopa.view.titles・Dopa.view.recordUpdates と同じ並び・同じ数で、文は config から読んでいること
+// - 「V9：名鑑の先頭の記録が rosterRecords と同じ（M11）」（選手名鑑の画面。V9、T-1110）：
+//   4つの値が Dopa.save.rosterRecords と同じで、見出しは config.result.recordLabels から読んでいること
+// 最初の2つは終わったら ui.game とテストの前の画面を元に戻す。見本では回さない。
 (function () {
   'use strict';
   var Dopa = globalThis.Dopa;
@@ -149,6 +156,120 @@
     });
     return text;
   }
+
+  // ---- V8（T-1110）：ドラフトの選択の見込み ----
+  // 画面に出ている見込みが、エンジン（Dopa.engine.refuseOutlook・continueOutlook）の値と同じであること。
+  // 「ライン」の言葉を出していないこと（企画書の決まり）。局面が合わないときは何も出ていないこと
+
+  function stateNow() {
+    var c = ui.currentContext();
+    return c ? c.state : null;
+  }
+
+  // その選択の見込みの行（なければ null）
+  function outlookNode(root, choice) {
+    return root.querySelector('.dr__opt--' + choice + ' .dr__opt-outlook');
+  }
+
+  ui.registerSelfTest(
+    'V8：ドラフトの選択の見込みがエンジンと同じ（M11）',
+    function (ctx) {
+      var root = ctx.root;
+      var state = stateNow();
+      if (!state) return '局面がない';
+      var refuse = Dopa.engine.refuseOutlook(state);
+      var cont = Dopa.engine.continueOutlook(state);
+      var bad = [];
+      var notes = [];
+      var rNode = outlookNode(root, 'refuse');
+      if (refuse && typeof refuse.chance === 'number') {
+        if (!rNode) bad.push('拒否の見込みが出ていない');
+        else if (rNode.textContent.indexOf(ui.pct(refuse.chance)) < 0) bad.push('拒否の見込み「' + rNode.textContent + '」（' + ui.pct(refuse.chance) + '）');
+        else notes.push('拒否 ' + ui.pct(refuse.chance));
+      } else if (rNode) {
+        bad.push('見込みのない場面で拒否の見込みが出ている');
+      }
+      var cNode = outlookNode(root, 'continue');
+      if (cont) {
+        var label = Dopa.config.draft.outlookSilentLabel;
+        if (!cNode) bad.push('続けるの見込みが出ていない');
+        else if (cont.silent && (cNode.textContent.indexOf(label) < 0 || cNode.getAttribute('data-outlook') !== 'down')) bad.push('言い切り「' + cNode.textContent + '」（' + label + '）');
+        else if (!cont.silent && cNode.textContent.indexOf(cont.chance < 0.01 && cont.chance > 0 ? '1%未満' : ui.pct(cont.chance)) < 0) bad.push('来年の見込み「' + cNode.textContent + '」（' + ui.pct(cont.chance) + '）');
+        else notes.push(cont.silent ? '言い切り' : '来年 ' + ui.pct(cont.chance));
+      } else if (cNode) {
+        bad.push('見込みのない場面で続けるの見込みが出ている');
+      }
+      // 「ライン」の言葉とその数は出さない（U9 からの決まり）
+      [rNode, cNode].forEach(function (n) {
+        if (n && n.textContent.indexOf('ライン') >= 0) bad.push('「ライン」が出ている');
+      });
+      if (!refuse && !cont) return { ok: bad.length === 0, detail: bad.length ? bad.join(' / ') : '見込みを出す場面ではない（' + state.phase + '）' };
+      return { ok: bad.length === 0, detail: bad.length ? bad.join(' / ') : notes.join('・') };
+    },
+    { screen: 'draft' },
+  );
+
+  // ---- V9（T-1110）：結果カードの称号と記録の更新、名鑑の先頭の記録 ----
+
+  function marksIn(root, sel, attr) {
+    return Array.prototype.map.call(root.querySelectorAll(sel), function (n) { return n.getAttribute(attr); });
+  }
+
+  ui.registerSelfTest(
+    'V9：結果カードの称号と記録の更新がエンジンと同じ（M11）',
+    function (ctx) {
+      var root = ctx.root;
+      var state = stateNow();
+      if (!state || state.phase !== 'result') return { ok: true, detail: '結果の局面ではない' };
+      var marks = ui.resultMarks(state);
+      var bad = [];
+      var want = marks.titles.map(function (t) { return t.id; });
+      var got = marksIn(root, '.rmark--title', 'data-title');
+      if (want.join(',') !== got.join(',')) bad.push('称号 [' + got.join('・') + ']（[' + want.join('・') + ']）');
+      var labels = Dopa.config.result.updateLabels;
+      var wantUp = Object.keys(labels).filter(function (k) { return marks.updates && marks.updates[k]; });
+      var gotUp = marksIn(root, '.rmark--update', 'data-update');
+      if (wantUp.join(',') !== gotUp.join(',')) bad.push('更新 [' + gotUp.join('・') + ']（[' + wantUp.join('・') + ']）');
+      // ことばは config から読む（画面に直書きしない）
+      Array.prototype.forEach.call(root.querySelectorAll('.rmark--update'), function (n) {
+        if (n.textContent !== labels[n.getAttribute('data-update')]) bad.push('更新の文「' + n.textContent + '」が config と違う');
+      });
+      return {
+        ok: bad.length === 0,
+        detail: bad.length ? bad.join(' / ') : '称号 ' + want.length + '件・更新 ' + wantUp.length + '件（' + state.ending.type + '）',
+      };
+    },
+    { screen: 'result' },
+  );
+
+  ui.registerSelfTest(
+    'V9：名鑑の先頭の記録が rosterRecords と同じ（M11）',
+    function (ctx) {
+      var root = ctx.root;
+      var box = root.querySelector('[data-records]');
+      if (!box) return root.querySelector('[data-step="detail"]') ? { ok: true, detail: '詳しい表示には出さない' } : '記録の行（[data-records]）がない';
+      var rec = Dopa.save.rosterRecords(ui.players());
+      var labels = Dopa.config.result.recordLabels;
+      var bad = [];
+      var seen = [];
+      Object.keys(labels).forEach(function (k) {
+        var item = box.querySelector('[data-record="' + k + '"]');
+        if (!item) {
+          bad.push(k + ' の項目がない');
+          return;
+        }
+        var dt = item.querySelector('dt');
+        var dd = item.querySelector('dd');
+        if (!dt || dt.textContent !== labels[k]) bad.push(k + ' の見出し「' + (dt && dt.textContent) + '」が config と違う');
+        var v = rec[k];
+        var want = v === null || v === undefined ? '—' : k === 'bestOverall' ? String(Dopa.view.statValue(v)) : k === 'bestRank' ? Dopa.view.draftRankLabel(v) : String(v);
+        if (!dd || dd.textContent.indexOf(want) < 0) bad.push(k + ' の値「' + (dd && dd.textContent) + '」（' + want + '）');
+        else seen.push(labels[k] + ' ' + dd.textContent);
+      });
+      return { ok: bad.length === 0, detail: bad.length ? bad.join(' / ') : seen.join('・') };
+    },
+    { screen: 'roster' },
+  );
 
   ui.registerSelfTest('V7 の古い言い方が出ない（M11）', function (ctx) {
     if (!ctx.root) return '#app がない';

@@ -16,6 +16,12 @@
 // 規則は持たない。数値はイベントと pending と補助関数の値を見せるだけ。
 // 演出（T-403、beats.js）：指名の前に、順位のリール（1位指名〜6位指名）を1段ずつ送って引っ張り、止まった段で溜める。
 // 指名なら順位がドンと出て光る（1位は強く）。指名漏れは最後の段まで送ったあと、静かに出す。選択のボタンは最後の拍で出す。
+// M11 の V8（T-1110、D-110、docs/api.md 13節）：選択の説明に「この先どうなりそうか」の見込みを添える。
+// - 「指名を拒否して〇〇へ進む」：Dopa.engine.refuseOutlook(state).chance（拒否して進んだ選手が最後までに
+//   指名される割合の目安）。拒否が損に読めるのを直すためで、ボタンも送る行動も増やさない
+// - 高卒社会人の「続ける（社会人N年目へ）」：Dopa.engine.continueOutlook(state) の chance（いまの力のままなら、の目安）。
+//   silent（今年も来年も見込みが低い）なら、確率ではなく言い切る文（config.draft.outlookSilentLabel）を出す
+// どちらも値はエンジンが出す。画面は数を決めず、「ライン」の言葉とその数も出さない。
 // M9 の U2（D-081 (3)・D-082 (1)、docs/api.md 13節「テストプレイの反映」）：
 // - 注目度が圏外（ドラフトの前の Dopa.engine.scoutOutlook(state).level が 'none'。指名の確率の目安が10%未満）のドラフトは、
 //   指名を引っ張る演出を短くする（section.dr[data-short="1"]）。注目度は「運命の指名を待つ」を押す前の state で求め、ctx.draftLevel で渡す
@@ -192,11 +198,53 @@
     return 'ドラフト時の総合 ' + Dopa.view.statValue(overall) + (threshold !== null && threshold !== undefined ? '（大学へ進む目安 ' + threshold + '）' : '');
   }
 
-  function infoRow(label, value, note, cls) {
+  function infoRow(label, value, note, cls, outlook) {
     return el('div', { class: 'dr__opt' + (cls ? ' ' + cls : '') }, [
       el('span', { class: 'dr__opt-label', 'data-nowrap': true, text: label }),
-      el('span', { class: 'dr__opt-value' }, [el('span', { 'data-nowrap': true, text: value }), note ? el('small', { class: 'dr__opt-note', text: note }) : null]),
+      el('span', { class: 'dr__opt-value' }, [
+        el('span', { 'data-nowrap': true, text: value }),
+        note ? el('small', { class: 'dr__opt-note', text: note }) : null,
+        // V8（M11、T-1110）：見込みの1行。前向き（up）と、言い切り（down）で色を変える
+        outlook ? el('small', { class: 'dr__opt-outlook', 'data-outlook': outlook.tone, text: outlook.text }) : null,
+      ]),
     ]);
+  }
+
+  // V8（M11、T-1110。D-110）の見込み。エンジンの値を文にするだけで、画面は数を決めない。
+  // 局面が合わなければエンジンが null を返す（古い state でも例外にしない）
+  function engineOutlook(name, state) {
+    try {
+      var fn = Dopa.engine[name];
+      return typeof fn === 'function' && state ? fn(state) : null;
+    } catch (e) {
+      return null;
+    }
+  }
+
+  // 見込みの確率の見せ方。1%に満たない値を「0%」と言い切らない（0%と出すのがいちばん応えた、という
+  // テストプレイの声への答え。言い切るのは silent のときだけ）。ほかの所の確率の表示は今までどおり ui.pct
+  function chanceText(x) {
+    if (x > 0 && x < 0.01) return '1%未満';
+    return ui.pct(x);
+  }
+
+  // 「指名を拒否して〇〇へ進む」の見込み（D-110 (1)）：拒否して進んだ選手が最後までに指名される割合の目安。
+  // 値は config.draft.refuseOutlook（tools/sim.mjs で測った値。モードごと）をエンジンが読んだもの
+  function refuseOutlookText(state) {
+    var o = engineOutlook('refuseOutlook', state);
+    if (!o || typeof o.chance !== 'number') return null;
+    return { tone: 'up', text: '拒否して進んだ選手の' + chanceText(o.chance) + 'は、最後までに指名されている（目安）' };
+  }
+
+  // 高卒社会人の「続ける」の見込み（D-110 (2)(3)）：いまの力のままで来年受けたときの目安。
+  // silent（今年も来年も見込みが低い）のときは、確率ではなく config の言い切る文を出す。
+  // 言い切らないときは数で出すが、低い見込みを前向きな色では出さない（flat）
+  function continueOutlookText(state) {
+    var o = engineOutlook('continueOutlook', state);
+    if (!o) return null;
+    if (o.silent) return { tone: 'down', text: ui.cfg().draft.outlookSilentLabel + '。いまの力のままでは、来年も指名は見込めない' };
+    var low = o.chance < ui.cfg().draft.outlookSilentBelow;
+    return { tone: low ? 'flat' : 'up', text: 'いまの力のままなら、来年の指名の見込みは' + chanceText(o.chance) + '（目安）' };
   }
 
   // 入団したときの伸びの目安（D-059）：モード補正後の pending.joinGrowth（丸めは結果カードの伸びの帯と同じ）。なければ joinBonus
@@ -211,7 +259,7 @@
     return '総合 ' + Dopa.view.statValue(rc.overall) + '・基準 ' + rc.threshold;
   }
 
-  function choiceTexts(pending) {
+  function choiceTexts(pending, state) {
     // M9（D-075）：高卒社会人の3・4年目の指名漏れは、同じ段階の次の年へ「続ける」（nextRoute は null、nextYear に学年）
     var stay = pending.nextRoute === null && typeof pending.nextYear === 'number';
     var next = stay ? Dopa.view.gradeLabel(pending.kind, pending.nextYear) : ui.stageLabel(pending.nextRoute);
@@ -219,9 +267,17 @@
     var kept = stay && pending.release ? 'チームの判定は' + ui.releaseLabel('kept') + '（' + releaseText(pending.release) + '）' : null;
     return {
       join: { button: '入団する', label: '入団する', value: '全能力 +' + joinEstimate(pending) + '（目安）', note: '入団で伸びて、名鑑に残る' },
-      refuse: { button: '指名を拒否して' + next + 'へ進む', label: '拒否する', value: next + 'へ', note: '伸びはなし。' + routeWhy(pending.overall, pending.threshold), confirm: 'もう一度押すと指名を拒否します' },
+      // V8（M11、T-1110）：拒否は「伸びはなし」だけだと損に読めるので、最後までに指名される見込みを添える
+      refuse: {
+        button: '指名を拒否して' + next + 'へ進む',
+        label: '拒否する',
+        value: next + 'へ',
+        note: '伸びはなし。' + routeWhy(pending.overall, pending.threshold),
+        outlook: refuseOutlookText(state),
+        confirm: 'もう一度押すと指名を拒否します',
+      },
       continue: stay
-        ? { button: '続ける（' + next + 'へ）', label: '続ける', value: next + 'へ', note: kept || '来年もドラフトがある' }
+        ? { button: '続ける（' + next + 'へ）', label: '続ける', value: next + 'へ', note: kept || '来年もドラフトがある', outlook: continueOutlookText(state) }
         : { button: next + 'へ進む', label: '進む', value: next + 'へ', note: routeWhy(pending.overall, pending.threshold) },
       retire: { button: 'やめる（引退）', label: 'やめる', value: '引退', note: 'ここで終わり。名鑑には残らない', confirm: 'もう一度押すと引退します' },
     };
@@ -246,7 +302,7 @@
   // 戻り値 { buttons, onChoiceBeat（選択のボタンが出る拍で呼ぶ）, onEnd（演出の終わりで呼ぶ）, dispose（画面を離れるとき） }
   // missChoice（U2）：指名漏れの選択。受け付け待ちはせず、指名漏れが出た拍（onChoiceBeat）で全部のボタンを出して押せるようにする
   function choiceButtons(pending, ctx, missChoice) {
-    var texts = choiceTexts(pending);
+    var texts = choiceTexts(pending, ctx.state);
     var buttons = [];
     var g = { readyAt: null, released: !!missChoice, armedAt: 0, armTimer: null, lockTimer: null, settle: null, done: null };
 
@@ -428,9 +484,9 @@
         el('p', { class: 'announce__sub', text: scoutLine }),
       ]), 'pick', 'fx-gone fx-slam'));
       if (pending) {
-        var tp = choiceTexts(pending);
+        var tp = choiceTexts(pending, state);
         info = el('div', { class: 'card dr__opts' }, pending.options.map(function (c) {
-          return infoRow(tp[c].label, tp[c].value, tp[c].note, 'dr__opt--' + c);
+          return infoRow(tp[c].label, tp[c].value, tp[c].note, 'dr__opt--' + c, tp[c].outlook);
         }));
       } else if (ended) {
         // 社会人のドラフト：選択なしで入団（D-054。M9：高卒社会人は3・4・5年目のどのドラフトでも）
@@ -447,9 +503,9 @@
         el('p', { class: 'announce__sub', text: scoutLine }),
       ]), 'miss', 'fx-gone fx-fade'));
       if (pending) {
-        var tm = choiceTexts(pending);
+        var tm = choiceTexts(pending, state);
         info = el('div', { class: 'card dr__opts' }, pending.options.map(function (c) {
-          return infoRow(tm[c].label, tm[c].value, tm[c].note, 'dr__opt--' + c);
+          return infoRow(tm[c].label, tm[c].value, tm[c].note, 'dr__opt--' + c, tm[c].outlook);
         }));
         info = ui.beats.mark(info, 'miss', 'fx-gone fx-fade');
       } else if (ended && ended.reason === 'released' && released) {
@@ -659,6 +715,35 @@
     });
     if (found(x)) x.fxFreeze = 'hold';
     return x;
+  });
+
+  // V8（M11、T-1110）の見本。見込みの1行（.dr__opt-outlook）が出た形を画像で見る
+
+  // 高校で指名されて「拒否する」の見込みが出た形（拒否して進んだ選手の何%が最後までに指名されるか）
+  ui.registerPreset('draft', 'outlook-refuse', function (params) {
+    return draftScene(params, '高校で指名されて拒否の見込みが出る', function (ev, r) {
+      if (ev.kind !== 'high' || !ev.drafted || r.state.phase !== 'draftChoice') return false;
+      var o = Dopa.engine.refuseOutlook(r.state);
+      return !!o && typeof o.chance === 'number';
+    });
+  });
+
+  // 高卒社会人の「続ける」に来年の見込みが出た形（まだ声がかかりうる＝言い切らない）
+  ui.registerPreset('draft', 'outlook-continue', function (params) {
+    return draftScene(params, '高卒社会人の続けるの見込み', function (ev, r) {
+      if (ev.kind !== 'workHigh' || ev.drafted || r.state.phase !== 'draftChoice') return false;
+      var o = Dopa.engine.continueOutlook(r.state);
+      return !!o && !o.silent;
+    });
+  });
+
+  // 高卒社会人の「続ける」で、2年続けて見込みが低く「もう声はかからない」と言い切る形（V8 の要）
+  ui.registerPreset('draft', 'outlook-silent', function (params) {
+    return draftScene(params, '高卒社会人のもう声はかからない', function (ev, r) {
+      if (ev.kind !== 'workHigh' || ev.drafted || r.state.phase !== 'draftChoice') return false;
+      var o = Dopa.engine.continueOutlook(r.state);
+      return !!o && o.silent;
+    });
   });
 
   // U2：注目度が圏外（確率の目安が10%未満）のドラフトの短い演出のあと。指名漏れで、進むボタンが最初から出ている形
