@@ -50,7 +50,8 @@ test('config.slot.reelStats（D-062）：全能力に表があり、values は�
     const e = R.byStat[stat];
     assert.equal(typeof e.metric, 'string', stat);
     assert.ok(e.metric.length > 0, stat);
-    if (stat === C.stats.velocityDisplay.stat) {
+    // 球速（km/h で見せる能力。T-1110 で旧キー stats.velocityDisplay を消し、player.velocity.stat にした）
+    if (stat === C.player.velocity.stat) {
       assert.equal(e.values, null);
       assert.equal(e.metric, '最速更新');
       assert.equal(e.metricNoGain, '最速');

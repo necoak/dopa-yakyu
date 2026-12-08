@@ -32,7 +32,7 @@
 
   // 企画書：能力値システム ＞ 能力項目 の球速の表示の式（M11、V5。player.velocity.byStage の
   // high・university・workHigh・workUniv。createConfig が写すので、4つの段階は別々のオブジェクトになる）。
-  // 値は stats.velocityDisplay（段階が分からないときの既定）と同じでなければならない（tests/engine/m11.test.js で照合）
+  // 段階が分からないときの既定は player.velocity.defaultStage（= high）の行（tests/engine/m11.test.js で照合）
   const VELOCITY_LATE = { base: 110, per: 0.5, cap: 160 };
 
   const DEFAULTS = {
@@ -272,8 +272,12 @@
       // 段階ごとに min(cap, floor(base + 数値 × per))（view.velocityKmh の stage）。
       // 小学 70 + v × 0.8（上限115）／中学 90 + v × 0.7（上限140）／高校・大学・社会人 110 + v × 0.5（上限160）。
       // 式と上限は「どの数値でも、次の段階の表示が前の段階より下がらない」ことを満たすように決めた（企画書の注）。
-      // 段階を渡さないときの既定は stats.velocityDisplay（高校以降と同じ式）
+      // 段階を渡さない・知らない段階のときの既定は defaultStage の行（高校＝高校以降と同じ式。M10 までの見え方と同じ）。
+      // T-1110（PO の決定）で旧キー stats.velocityDisplay は消し、球速のことはすべてここに置いた。
+      // stat は「km/h を添えて見せる能力」の識別子（player.stats.pitcher の1つ。画面は ui.velocityStat() で読む）
       velocity: {
+        stat: 'velocity',
+        defaultStage: 'high',
         byStage: {
           elementary: { base: 70, per: 0.8, cap: 115 },
           junior: { base: 90, per: 0.7, cap: 140 },
@@ -371,7 +375,8 @@
     },
 
     // =====================================================================
-    // 企画書：能力値システム ＞ ランクの表、球速の表示
+    // 企画書：能力値システム ＞ ランクの表
+    // 球速の表示（式・上限・km/h を添える能力）は player.velocity（T-1110 で旧キー velocityDisplay を消した）
     // =====================================================================
     stats: {
       min: 0,
@@ -387,9 +392,6 @@
         { rank: 'F', min: 20 },
         { rank: 'G', min: 0 },
       ],
-      // 球速の表示「110 + 数値 × 0.5」、最大160km/h（段階が分からないときの既定。M11 から段階ごとの式は
-      // player.velocity.byStage。高校以降はこれと同じ値で、値がずれないことを tests/engine/m11.test.js で照合する）
-      velocityDisplay: { stat: 'velocity', base: 110, perPoint: 0.5, max: 160 },
     },
 
     // =====================================================================
@@ -958,7 +960,8 @@
         // minDrafts 4 は「高校で指名漏れ → 高卒社会人で3回受けて5年目まで」の道（自動プレイで引退の 24.3%）。
         // これを付けないと引退した周回の 85.9% に出てしまい（やめずに進むのがふだんの道なので称号にならない）、
         // 「何も出ない周回を2〜3割残す」という PO の条件を満たせないので上げた（T-1106 で測って決めた）
-        { id: 'unbroken', label: '不屈', note: '指名漏れをはね返し、最後のドラフトまで挑み続けた', endingReasons: ['lastDraft'], minDrafts: 4 },
+        // 文は条件（minDrafts 4）に合わせる（PO の決定。大卒社会人の道は全部で3回なので、最後まで行っても出ない）
+        { id: 'unbroken', label: '不屈', note: '4回のドラフトに挑み、最後まで諦めなかった', endingReasons: ['lastDraft'], minDrafts: 4 },
       ],
     },
 

@@ -98,10 +98,20 @@ test('ランクの境目：S〜Gの8段階で、下限が降順、最後は0', (
   assert.equal(C.slot.highStatThreshold, r[0].min);
 });
 
-test('球速の表示：数値100で最大の160km/h', () => {
-  const v = C.stats.velocityDisplay;
-  assert.equal(v.base + C.stats.max * v.perPoint, v.max);
-  assert.equal(v.max, 160);
+test('球速の表示：数値100で最大の160km/h（既定の段階＝高校以降の式。T-1110 で player.velocity から読む）', () => {
+  const vel = C.player.velocity;
+  const v = vel.byStage[vel.defaultStage];
+  assert.equal(v.base + C.stats.max * v.per, v.cap);
+  assert.equal(v.cap, 160);
+});
+
+test('球速の能力（player.velocity.stat。T-1110）：投手の能力項目の1つで、成績の表の values が null の能力と同じ', () => {
+  const stat = C.player.velocity.stat;
+  assert.ok(C.player.stats.pitcher.includes(stat), stat);
+  const nullValues = Object.keys(C.slot.reelStats.byStat).filter((k) => C.slot.reelStats.byStat[k].values === null);
+  assert.deepEqual(nullValues, [stat]);
+  // 旧キーは消した（球速のことは player.velocity だけに置く）
+  assert.equal(C.stats.velocityDisplay, undefined);
 });
 
 test('ポジション：+5の能力はその区分の能力項目にある', () => {

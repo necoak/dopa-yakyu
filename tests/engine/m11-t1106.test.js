@@ -543,6 +543,16 @@ test('V9：不屈は「最後のドラフトで指名漏れ」かつ「ドラフ
   deq(titleIds(old), [], 'drafts がないと draft 1つずつ＝2回なので出ない');
 });
 
+// T-1110（PO の決定）：不屈の文が条件（minDrafts）と食い違わないこと。
+// 「最後のドラフトまで」と書くと、3回しか受けない大卒社会人の道で出ないのが矛盾して見えるため、回数で書く
+test('V9：不屈の説明文は条件の回数（minDrafts）と合う', () => {
+  const row = C.result.titles.find((r) => r.id === 'unbroken');
+  assert.equal(row.label, '不屈');
+  assert.equal(row.minDrafts, 4);
+  assert.ok(row.note.includes(row.minDrafts + '回'), '文に回数が入る: ' + row.note);
+  assert.ok(!row.note.includes('最後のドラフト'), '「最後のドラフトまで」とは書かない: ' + row.note);
+});
+
 test('V9：称号は指名漏れ・引退の周回でも出る（V9 の趣旨）', () => {
   const st = resultState({ statValue: 91, genius: true, stages: [stageRec('high', 'public', [TOP_TIER, 1, 1])] });
   assert.equal(st.ending.type, 'retired');

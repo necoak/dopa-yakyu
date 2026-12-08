@@ -103,9 +103,12 @@ test('企画書の表（M11、V5）：球速の表示の式が config.player.vel
     }
   }
   deq(seen.slice().sort(), STAGES.slice().sort(), '全段階がそろう');
-  // 段階を渡さないときの既定（stats.velocityDisplay）は高校以降と同じ値（2か所がずれないように）
-  const d = C.stats.velocityDisplay;
-  deq({ base: d.base, per: d.perPoint, cap: d.max }, B.high, '既定と高校の式');
+  // 段階を渡さないときの既定（player.velocity.defaultStage）は高校の行（T-1110 で旧キー stats.velocityDisplay を消した）
+  const def = C.player.velocity.defaultStage;
+  assert.ok(Object.prototype.hasOwnProperty.call(B, def), '既定の段階が byStage にある: ' + def);
+  deq(B[def], B.high, '既定と高校の式');
+  // 旧キーは消えている（球速のことは player.velocity だけに置く）
+  assert.equal(C.stats.velocityDisplay, undefined, 'stats.velocityDisplay は消した');
   // 高卒・大卒の社会人は同じ値（別のオブジェクト）
   deq(B.workHigh, B.workUniv);
   assert.notEqual(B.workHigh, B.workUniv);

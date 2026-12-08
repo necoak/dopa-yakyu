@@ -48,7 +48,9 @@
   // 球速の表示（km/h、整数）：min(cap, floor(base + v × per))。
   // M11（T-1103、V5）：段階ごとの式（config.player.velocity.byStage。企画書「能力項目」の表）。
   // 小学 70 + v × 0.8（上限115）／中学 90 + v × 0.7（上限140）／高校・大学・社会人 110 + v × 0.5（上限160）。
-  // stage を省く・null・知らない段階なら stats.velocityDisplay（高校以降と同じ式。M10 までと同じ）。
+  // stage を省く・null・知らない段階なら byStage[config.player.velocity.defaultStage]（高校の行＝高校以降と
+  // 同じ式。M10 までと同じ見え方）。M11（T-1110、PO の決定）で旧キー stats.velocityDisplay は消したので、
+  // 既定もこの表から読む。
   // 2番目の引数が object なら config として読む（M10 までの呼び方 velocityKmh(v, config) も動く）
   function velocityKmh(v, stage, config) {
     if (stage !== null && typeof stage === 'object') {
@@ -56,13 +58,11 @@
       stage = null;
     }
     const C = cfg(config);
-    const byStage = C.player.velocity ? C.player.velocity.byStage : null;
-    const row = has(byStage, stage) ? byStage[stage] : null;
-    const d = C.stats.velocityDisplay;
-    const base = row ? row.base : d.base;
-    const per = row ? row.per : d.perPoint;
-    const cap = row ? row.cap : d.max;
-    return Math.min(cap, Math.floor(base + v * per));
+    const vel = C.player.velocity;
+    const byStage = vel ? vel.byStage : null;
+    const row = (has(byStage, stage) ? byStage[stage] : null) || (vel && has(byStage, vel.defaultStage) ? byStage[vel.defaultStage] : null);
+    if (!row) throw new Error('球速の表示の式がありません（config.player.velocity.byStage）');
+    return Math.min(row.cap, Math.floor(row.base + v * row.per));
   }
 
   // '小1'〜'小6'、'中1'〜、'高1'〜、'大1'〜、'社会人1年目'〜（config.timeline.gradeLabels）
