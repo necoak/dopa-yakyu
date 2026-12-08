@@ -16,16 +16,17 @@
   const err = (m) => { if (bad.length < 40) bad.push(m); };
   const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
   const V = Dopa.view;
-  const vk = Dopa.config.stats.velocityDisplay.stat;
+  const vk = Dopa.config.player.velocity.stat;
   const norm = (s) => String(s || '').replace(/\s+/g, '');
   const stat = { games: 0, spins: 0, polls: 0, mixed: 0, rankDiff: 0, maxMs: 0, zoneOff: 0 };
 
   // 一覧の1行が、値 v（小数）の見え方か
-  function rowIs(row, v) {
+  // M11（V5）：球速の km/h は段階ごとの式なので、その年の段階（spin イベントの stage）を渡す
+  function rowIs(row, v, stage) {
     const t = norm($('.pstat__value', row) && $('.pstat__value', row).textContent);
     if (t !== String(V.statValue(v))) return 'value ' + t + '（期待 ' + V.statValue(v) + '）';
     const kmh = $('.pstat__kmh', row);
-    if (kmh && norm(kmh.textContent) !== V.velocityKmh(v) + 'km/h') return 'km/h ' + kmh.textContent;
+    if (kmh && norm(kmh.textContent) !== V.velocityKmh(v, stage) + 'km/h') return 'km/h ' + kmh.textContent;
     const badge = row.querySelector('[class*="rank"]');
     if (badge && norm(badge.textContent) !== V.rank(v)) return 'rank ' + badge.textContent + '（期待 ' + V.rank(v) + '）';
     return '';
@@ -55,7 +56,7 @@
         const st = node && node.getAttribute('data-fx');
         const want = wantFn(st, r);
         if (want === null) return;
-        const diff = rowIs(row, want);
+        const diff = rowIs(row, want, spin.stage);
         if (diff) err(tag + ' ' + when + ' ' + key + '（リール ' + st + '）の一覧が' + (want === r.before ? '伸びる前' : '伸びたあと') + 'の値でない: ' + diff);
         const up = !!$('.pstat__up', row);
         if (st !== 'land' && up && visible($('.pstat__up', row))) err(tag + ' ' + when + ' ' + key + ' の UP が回転中に見える');
@@ -94,7 +95,7 @@
     if (sec2 && mode !== 'leave') {
       $$('.pstat', sec2).forEach((row) => {
         const key = row.getAttribute('data-stat');
-        const diff = rowIs(row, after[key]);
+        const diff = rowIs(row, after[key], spin.stage);
         if (diff) err(tag + ' 終わりの ' + key + ' が state の値でない: ' + diff);
         const r = reels[key];
         const up = !!$('.pstat__up', row);

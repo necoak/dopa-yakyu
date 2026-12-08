@@ -43,6 +43,7 @@ function cells(line) {
   return line.split('|').slice(1, -1).map((s) => s.trim());
 }
 const DOC_HIGH = {}; // stat → 7つ（企画書「リールの見せ方」の表。高校）
+const DOC_HIGH_METRIC = {}; // stat → 指標の名前（同じ表の2列目。V7 で肩力は「本塁補殺」）
 const DOC_STAGE = {}; // stage → stat → 7つ
 const DOC_RATE = {}; // 指標の名前 → 7つ（率の指標）
 {
@@ -54,6 +55,7 @@ const DOC_RATE = {}; // 指標の名前 → 7つ（率の指標）
     const c = cells(line);
     if (c.length === 9 && STAT_BY_LABEL[c[0]] && c[1] !== '指標') {
       DOC_HIGH[STAT_BY_LABEL[c[0]]] = c.slice(2);
+      DOC_HIGH_METRIC[STAT_BY_LABEL[c[0]]] = c[1];
     } else if (c.length === 9 && STAGES_OF_LABEL[c[0]] && STAT_BY_LABEL[c[1]]) {
       for (const st of STAGES_OF_LABEL[c[0]]) {
         DOC_STAGE[st] = DOC_STAGE[st] || {};
@@ -131,45 +133,68 @@ const code = (fn) => {
 };
 
 // reelLine の確認（spin イベント1つ）
+// M11（T-1103）の見せ方を入れた期待値：V4 のずらし（スピンの前の能力 before が upFrom 以上なら1段上、downTo 以下なら1段下、両端は超えない。
+// 数の指標も率の指標も捕手の肩力もかける。球速と「練習」の年にはかけない）→ V6 のベンチ入りの半分（数を数える指標だけ。捕手の肩力と率は半分にしない）
+// V5：球速は段階ごとの式（velocityKmh(v, stage)）。V6：公式戦に出られない年（playsGames が false）は role 'none' で「練習」
+const RANK_SHIFT = C.slot.reelStats.rankShift;
+function shiftedIdx(idx, before) {
+  const d = before >= RANK_SHIFT.upFrom ? 1 : before <= RANK_SHIFT.downTo ? -1 : 0;
+  return Math.max(0, Math.min(6, idx + d));
+}
+function halfOf(text) {
+  return text.replace(/^\d+/, (x) => String(Math.floor(Number(x) / 2)));
+}
 function checkSpin(e, position, stats) {
   const stage = e.stage;
   assert.ok(Object.keys(C.timeline.stages).includes(stage), '知らない段階 ' + stage);
+  assert.equal(typeof e.playsGames, 'boolean', 'spin に playsGames がある');
+  if (e.role === 'out') assert.equal(e.playsGames, false, 'ベンチ外は公式戦に出られない');
   for (const reel of e.reels) {
     const idx = OUTCOME_IDS.indexOf(reel.outcome);
     assert.ok(idx >= 0);
-    const line = V.reelLine(reel, position, e.role, stage);
-    const base = V.reelLine(reel, position, e.role); // 段階を渡さない（高校の物差し）
+    const role = e.playsGames ? e.role : 'none';
+    const line = V.reelLine(reel, position, role, stage);
+    const base = V.reelLine(reel, position, role); // 段階を渡さない（高校の物差し）
     const catcherArm = reel.stat === 'arm' && position === 'catcher';
-    if (e.role === 'out') {
-      assert.equal(line.metric, C.slot.reelStats.practiceMetric, 'ベンチ外は「練習」');
+    if (!e.playsGames) {
+      assert.equal(line.metric, C.slot.reelStats.practiceMetric, '公式戦に出られない年は「練習」');
       assert.equal(line.value, C.slot.outcomes[idx].label);
-      sdeq(line, base, 'ベンチ外は段階で変わらない');
+      sdeq(line, base, '「練習」の年は段階で変わらない');
       stats.out++;
       continue;
     }
     if (COUNT_STATS.includes(reel.stat) && !catcherArm) {
       const docStage = stage === 'high' ? DOC_HIGH : DOC_STAGE[stage];
       assert.ok(docStage, '企画書の表にない段階 ' + stage);
-      assert.equal(line.value, docStage[reel.stat][idx], stage + ' ' + reel.stat + ' ' + reel.outcome);
-      const ns = docStage[reel.stat].map(num);
-      assert.ok(num(line.value) >= ns[0] && num(line.value) <= ns[6], '範囲の外');
+      const j = shiftedIdx(idx, reel.before);
+      const table = docStage[reel.stat];
+      const want = e.role === 'bench' ? halfOf(table[j]) : table[j];
+      assert.equal(line.value, want, stage + ' ' + reel.stat + ' ' + reel.outcome + ' before=' + reel.before + ' ' + e.role);
+      const ns = table.map(num);
+      assert.ok(num(line.value) >= (e.role === 'bench' ? 0 : ns[0]) && num(line.value) <= ns[6], '範囲の外');
       assert.equal(line.metric, DOC_HIGH_METRIC[reel.stat]);
       assert.equal(line.mark, base.mark);
       assert.equal(line.metric, base.metric);
+      assert.equal(line.mark, C.slot.outcomes[idx].mark, '印（！・！！）は役のまま（ずらさない）');
+      assert.equal(line.grade, C.slot.outcomes[idx].label, '格の名前は役のまま');
       const key = stage + ':' + reel.stat;
       stats.max[key] = Math.max(stats.max[key] || 0, num(line.value));
       stats.counted++;
+    } else if (reel.stat === 'velocity') {
+      // V5：球速は段階ごとの式。ずらさない（伸びたあとの km/h をそのまま）
+      assert.equal(line.value, V.velocityKmh(reel.after, stage) + 'km/h', '球速は段階の式: ' + stage);
+      assert.equal(line.mark, C.slot.outcomes[idx].mark);
+      stats.rate++;
     } else {
-      // 率の指標・球速・捕手の肩力：段階を渡しても渡さなくても、どの段階でも同じ
+      // 率の指標・捕手の肩力：段階を渡しても渡さなくても、どの段階でも同じ（ずらしは段階に関係ない）
       sdeq(line, base, '率の指標は段階で変わらない: ' + reel.stat + ' ' + stage);
-      for (const st of Object.keys(C.timeline.stages)) sdeq(V.reelLine(reel, position, e.role, st), base, reel.stat + ' を ' + st + ' で引くと違う');
+      for (const st of Object.keys(C.timeline.stages)) sdeq(V.reelLine(reel, position, role, st), base, reel.stat + ' を ' + st + ' で引くと違う');
       stats.rate++;
     }
     assert.ok(line.text.includes(line.metric) && line.text.includes(line.value));
     assert.ok(!/空振り|ゴロ|ヒット|二塁打|三塁打|本塁打|満塁弾/.test(line.text), '打球の名前: ' + line.text);
   }
 }
-const DOC_HIGH_METRIC = { power: 'ホームラン', speed: '盗塁', arm: 'バックホーム刺殺', defense: 'ファインプレー', eye: '四球', stamina: '完投', breaking: '奪三振' };
 
 // LastSetup の確認（state 1つ）
 function checkLastSetup(state, store, stats) {

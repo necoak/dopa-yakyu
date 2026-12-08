@@ -284,8 +284,10 @@
       const pend = ctx.state.phase === 'draftChoice' && ctx.state.pending && ctx.state.pending.type === 'decideDraft' ? ctx.state.pending : null;
       const btns = $$('[data-choice]', section);
       if (pend) {
-        if (btns.map((b) => b.getAttribute('data-choice')).join() !== pend.options.join()) err(tag + ' 選択のボタン ' + btns.map((b) => b.getAttribute('data-choice')) + '（pending.options ' + pend.options + '）');
+        // M11（V1）：画面の並びは pending.options と変えてよい（確かめの要るものが上、主ボタンが下）。ボタンの顔ぶれが同じで、いちばん下が確かめの要らない主ボタン
+        if (btns.map((b) => b.getAttribute('data-choice')).sort().join() !== pend.options.slice().sort().join()) err(tag + ' 選択のボタン ' + btns.map((b) => b.getAttribute('data-choice')) + '（pending.options ' + pend.options + '）');
         if (btns.some((b) => !isVisible(b))) err(tag + '（' + how + '）選択のボタンが見えない');
+        { const lastBtn = btns[btns.length - 1]; if (!lastBtn || !lastBtn.hasAttribute('data-primary') || lastBtn.hasAttribute('data-confirm')) err(tag + ' V1：いちばん下の選択のボタンが確かめの要らない主ボタンでない（' + (lastBtn && lastBtn.getAttribute('data-choice')) + '）'); }
         if (!isVisible($('.dr__opts', section))) err(tag + '（' + how + '）選択の説明が見えない');
         const nextName = pend.nextRoute ? ui.stageLabel(pend.nextRoute) : null;
         pend.options.forEach((c) => {
@@ -307,9 +309,9 @@
         count(stat.choices, 'show:' + pend.options.join('/'));
       } else {
         if (btns.length) err(tag + ' 選択のない社会人のドラフトに選択のボタン');
-        // M9：社会人の指名漏れは、戦力外（ending.reason === 'released'。「戦力外で引退」）か、指名されずに引退（「現役引退」）
+        // M9：社会人の指名漏れは、戦力外（ending.reason === 'released'。「退団して引退」）か、指名されずに引退（「現役引退」）
         const released = !d.drafted && !!ctx.state.ending && ctx.state.ending.reason === 'released';
-        const wantEnd = d.drafted ? '入団決定' : released ? '戦力外で引退' : '現役引退';
+        const wantEnd = d.drafted ? '入団決定' : released ? '退団して引退' : '現役引退';
         if (!has(text, wantEnd)) err(tag + ' 社会人の結果（' + wantEnd + '）が出ていない');
         count(stat.choices, 'show:auto-' + (d.drafted ? 'join' : 'retire'));
       }

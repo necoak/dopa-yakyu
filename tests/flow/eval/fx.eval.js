@@ -24,6 +24,14 @@
   const strip = (root) => {
     const c = root.cloneNode(true);
     $$('.reel__roll', c).forEach((n) => n.remove());
+    // M11（V2）：大会のある年は、結果を読む間を置いて自動で大会へ入るので、その間の主ボタンは「早送り」（data-fx-skip）。
+    // 描き直した画面は「大会へ」のボタンのまま。この1つのボタンの文字と印だけは違ってよい（押せることは同じ）
+    $$('.play__spin--next', c).forEach((n) => {
+      n.removeAttribute('data-fx-skip');
+      n.removeAttribute('aria-label');
+      const h = n.querySelector('.play__hint-main');
+      if (h) h.textContent = '';
+    });
     [c].concat($$('*', c)).forEach((n) => ['data-fx', 'data-fx-level', 'data-fx-hold', 'data-fx-frozen'].forEach((a) => n.removeAttribute(a)));
     return c.outerHTML;
   };

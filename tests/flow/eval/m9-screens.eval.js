@@ -11,7 +11,7 @@
 //   4. 大会：ベンチ入りの大会の画面に「ベンチ入り」と、伸び・評価が半分の文。ベンチ外の年は大会の画面がない（プレイ画面に「大会には出られない」）
 //   5. ドラフト会議：高卒社会人は「社会人N年目」と年齢（21・22・23歳）、確率の目安が別に呼んだ draftChance(scout.total, kind, mode, age) と同じ。
 //      選択のボタンが pending.options と同じ。指名漏れの3・4年目で続けると次の年のプレイ画面
-//   6. 結果カード：section.result[data-reason] が ending.reason と同じ。戦力外は「戦力外で引退」があり、名鑑に足されない。
+//   6. 結果カード：section.result[data-reason] が ending.reason と同じ。戦力外は「退団して引退」があり、名鑑に足されない。
 //      入団は名鑑が1人増える。経歴の行の数と、段階ごとのドラフトの行の数（高卒社会人は最大3つ）。画面のどこにも「undefined」「null」「NaN」が出ない
 //   7. 全画面：横にスクロールできない、「控え」（立場の意味）・M8 のチームメイトの知らせが出ない
 (async () => {
@@ -150,7 +150,8 @@
       }
       if (p.type === 'decideDraft') {
         const ids = $$('[data-choice]', root).map((b) => b.getAttribute('data-choice'));
-        if (ids.join() !== p.options.join()) err(tag + ' 選択のボタン ' + ids + '（options ' + p.options + '）');
+        // M11（V1）：画面の並びは options と変えてよい（確かめの要るものが上、主ボタンが下）
+        if (ids.slice().sort().join() !== p.options.slice().sort().join()) err(tag + ' 選択のボタン ' + ids + '（options ' + p.options + '）');
         cnt.choices++;
         if (p.kind === 'workHigh' && p.options.indexOf('continue') >= 0) {
           const cont = $('[data-choice="continue"]', root);
@@ -167,7 +168,7 @@
       cnt.results[st.ending.reason]++;
       const t = text(root);
       if (st.ending.reason === 'released') {
-        if (t.indexOf('戦力外で引退') < 0) err(tag + ' 戦力外の結果に「戦力外で引退」がない');
+        if (t.indexOf('退団して引退') < 0) err(tag + ' 戦力外の結果に「退団して引退」がない');
         if (t.indexOf('名鑑に残りません') < 0) err(tag + ' 戦力外の結果に「名鑑に残りません」がない');
         if (st.result) err(tag + ' 戦力外なのに state.result がある');
       }

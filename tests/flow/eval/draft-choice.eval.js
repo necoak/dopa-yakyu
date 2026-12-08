@@ -119,9 +119,12 @@
     const btn = btns.find((b) => b.getAttribute('data-choice') === choice);
     if (!btn) return err(tag + ' ' + choice + ' のボタンがない（' + btns.map((b) => b.getAttribute('data-choice')) + '）');
     // A. ボタンは pending.options のとおり
-    if (btns.map((b) => b.getAttribute('data-choice')).join() !== pend.options.join()) err(tag + ' ボタン ' + btns.map((b) => b.getAttribute('data-choice')) + ' ≠ options ' + pend.options);
+    // M11（V1）：画面の並びは options と変えてよい（確かめの要る拒否・やめるが上、主ボタンがいちばん下）。顔ぶれが同じで、いちばん下が主ボタン
+    if (btns.map((b) => b.getAttribute('data-choice')).sort().join() !== pend.options.slice().sort().join()) err(tag + ' ボタン ' + btns.map((b) => b.getAttribute('data-choice')) + ' ≠ options ' + pend.options);
     if (!btns.every((b) => b.getClientRects().length && cs(b).visibility !== 'hidden' && cs(b).display !== 'none')) err(tag + ' 演出が終わったのに選択のボタンが見えない');
     const prims = btns.filter((b) => b.hasAttribute('data-primary')).map((b) => b.getAttribute('data-choice'));
+    // 画面でいちばん下（getBoundingClientRect の bottom が最大）のボタンが主ボタンで、2回押しでない
+    { const lastB = btns.slice().sort((x, y) => y.getBoundingClientRect().bottom - x.getBoundingClientRect().bottom)[0]; if (!lastB || !lastB.hasAttribute('data-primary') || lastB.hasAttribute('data-confirm')) err(tag + ' V1：いちばん下のボタンが確かめの要らない主ボタンでない（' + (lastB && lastB.getAttribute('data-choice')) + '）'); }
     if (prims.length !== 1 || !['join', 'continue'].includes(prims[0])) err(tag + ' 主ボタンが確かめの要らない方でない: ' + prims);
     // M9（D-075）：高卒社会人の3・4年目の指名漏れの「続ける」は同じ段階の次の年へ（nextRoute は null、nextYear に学年）
     const stay = pend.nextRoute === null && typeof pend.nextYear === 'number';

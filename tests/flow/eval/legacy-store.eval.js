@@ -76,7 +76,8 @@
     $('[data-player="' + dev.id + '"] [data-action="open"]', app()).click();
     const detail = text(app());
     banCheck('詳しい表示');
-    if (!/ドラフト：6位指名・入団/.test(detail)) err('もと育成の詳しい表示に「ドラフト：6位指名・入団」がない');
+    // M11（V7）：経歴の行の呼び名は「ドラフト会議」（「高卒ドラフト会議」ではない）
+    if (!/ドラフト会議：6位指名・入団/.test(detail) || /高卒ドラフト会議/.test(detail)) err('もと育成の詳しい表示に「ドラフト会議：6位指名・入団」がない');
     if (/ドラフト：[^ドラ]*育成/.test(detail)) err('育成の表示が残っている');
     // 途中で指名漏れしてから指名された選手（decision は continue 扱い）：指名漏れの行が出て、拒否は出ない
     const mid = keep.find((p) => p.career.some((c) => c.draft && c.draft.drafted === false));

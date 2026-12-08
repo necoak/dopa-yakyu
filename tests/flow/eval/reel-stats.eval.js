@@ -5,7 +5,9 @@
 // 企画書「スロットの役 ＞ リールの見せ方」の表のとおり出ているかを、画面の文字（DOM）で確かめる。表は下の TABLE に書き写した（config を読まない）。
 //   A. スピンの直後（回っている間）：成績・指標・！が見えない（「—」）。役の格の名前（伸びなし・小・中…）も文字として出ない
 //   B. 止まったあと：どのリールも、指標 .reel__metric が表の指標、成績 .reel__value が表の成績＋印（！）、[data-grade] が役の並びの番号。
-//      肩力は捕手だけ「盗塁阻止率」、それ以外は「バックホーム刺殺」。球速は伸びたあとの km/h で、指標は伸びたら「最速更新」・伸びなしなら「最速」。
+//      肩力は捕手だけ「盗塁阻止率」、それ以外は「本塁補殺」（M11 V7）。成績の段は M11 の V4（スピンの前の能力 before が70以上なら1段上、39以下なら1段下、
+//      表の両端は超えない。球速と「練習」の年はずらさない）→ V6（ベンチ入りの年は数を数える指標の数を半分・切り捨て。率の指標と捕手の肩力は半分にしない）の順。
+//      公式戦に出られない年（spin.playsGames が false）もベンチ外と同じ「練習 ＜格＞」（V6）。球速は段階ごとの式（V5。下の kmhOf に書き写した）。球速は伸びたあとの km/h で、指標は伸びたら「最速更新」・伸びなしなら「最速」。
 //      大以上に「！」、超特大以上に「！！」。打球の名前（空振り・ゴロ・ヒット・二塁打・三塁打・本塁打・満塁弾）が画面に出ない
 //   C. 上の帯の目立つ当たりのタグ：超特大以上のリールがあれば「能力名 指標成績印」（いちばん上の格、同じ格なら左上のリール）、なければ出ない。
 //      ケガの年のタグに打球の名前が出ない。
@@ -27,18 +29,18 @@ const CHECK_U7 = true;
   const GRADES = ['伸びなし', '小', '中', '大', '特大', '超特大', 'ドパ級'];
   const IDS = ['miss', 'grounder', 'single', 'double', 'triple', 'homeRun', 'grandSlam'];
   const MARK = ['', '', '', '！', '！', '！！', '！！'];
-  // 企画書の表を書き写したもの：[指標, 伸びなし, 小, 中, 大, 特大, 超特大, ドパ級]。数を数える指標（ホームラン・盗塁・バックホーム刺殺・
+  // 企画書の表を書き写したもの：[指標, 伸びなし, 小, 中, 大, 特大, 超特大, ドパ級]。数を数える指標（ホームラン・盗塁・本塁補殺・
   // ファインプレー・四球・完投・奪三振）は、M10（D-095、PO の決定 P4）から高校の物差しで、段階ごとの物差しは STAGE_VALUES（下）。
   // M7・M9 の値（ホームラン60本・四球100個・奪三振300個など）は M10 で高校の物差しに変わった（企画書「リールの見せ方」）
   const TABLE = {
     contact: ['打率', '1割8分', '2割4分', '2割7分', '3割', '3割4分', '3割8分', '4割'],
     power: ['ホームラン', '0本', '1本', '4本', '7本', '12本', '20本', '30本'],
     speed: ['盗塁', '0個', '2個', '5個', '9個', '13個', '20個', '27個'],
-    arm: ['バックホーム刺殺', '0回', '1回', '2回', '3回', '5回', '7回', '10回'],
+    arm: ['本塁補殺', '0回', '1回', '2回', '3回', '5回', '7回', '10回'],
     armCatcher: ['盗塁阻止率', '1割', '2割', '2割5分', '3割', '4割', '5割', '6割'],
     defense: ['ファインプレー', '0回', '1回', '3回', '5回', '8回', '12回', '18回'],
     eye: ['四球', '0個', '4個', '9個', '15個', '22個', '30個', '42個'],
-    control: ['ストライク率', '50%', '55%', '60%', '65%', '70%', '75%', '80%'],
+    control: ['ストライク率', '48%', '52%', '56%', '60%', '63%', '66%', '70%'], // M11（V7）：上限70%
     stamina: ['完投', '0回', '1回', '2回', '3回', '5回', '7回', '10回'],
     breaking: ['奪三振', '5個', '15個', '30個', '50個', '70個', '100個', '140個'],
     stuff: ['被打率', '3割5分', '3割', '2割5分', '2割', '1割7分', '1割4分', '1割'],
@@ -72,14 +74,15 @@ const CHECK_U7 = true;
       stamina: ['0回', '1回', '2回', '3回', '4回', '6回', '8回'],
       breaking: ['4個', '10個', '20個', '35個', '50個', '70個', '100個'],
     },
+    // M11（V7）：大学の物差しを高校以上にした（企画書「段階ごとの物差し」の大学の行）
     university: {
-      power: ['0本', '1本', '3本', '6本', '10本', '15本', '22本'],
-      speed: ['0個', '2個', '4個', '7個', '11個', '16個', '22個'],
-      arm: ['0回', '1回', '2回', '3回', '4回', '6回', '9回'],
-      defense: ['0回', '1回', '2回', '4回', '6回', '10回', '15回'],
-      eye: ['0個', '3個', '7個', '12個', '18個', '25個', '35個'],
-      stamina: ['0回', '1回', '2回', '3回', '4回', '6回', '8回'],
-      breaking: ['4個', '12個', '25個', '40個', '60個', '85個', '120個'],
+      power: ['0本', '1本', '4本', '7本', '12本', '20本', '30本'],
+      speed: ['0個', '2個', '5個', '9個', '13個', '20個', '27個'],
+      arm: ['0回', '1回', '2回', '3回', '5回', '7回', '10回'],
+      defense: ['0回', '1回', '3回', '5回', '8回', '12回', '18回'],
+      eye: ['0個', '4個', '9個', '15個', '22個', '30個', '42個'],
+      stamina: ['0回', '1回', '2回', '3回', '5回', '7回', '10回'],
+      breaking: ['5個', '16個', '32個', '54個', '76個', '108個', '150個'],
     },
     workHigh: WORK,
     workUniv: WORK,
@@ -92,9 +95,27 @@ const CHECK_U7 = true;
     const st = UI_USES_STAGE && STAGE_VALUES[stage] && STAGE_VALUES[stage][key];
     return st ? [TABLE[key][0]].concat(st) : TABLE[key];
   };
+  // M11（V4・V6）：その年の成績（指標と成績の文字）。企画書の書き写した表から、ずらしと半分を自分で計算する（view.reelLine は使わない）
+  const COUNTED = ['power', 'speed', 'arm', 'defense', 'eye', 'stamina', 'breaking'];
+  // M11（V5）：球速の段階ごとの式（企画書「能力項目」。小学 70+v×0.8 上限115／中学 90+v×0.7 上限140／高校以降 110+v×0.5 上限160）
+  const kmhOf = (v, stage) => (stage === 'elementary' ? Math.min(115, Math.floor(70 + v * 0.8)) : stage === 'junior' ? Math.min(140, Math.floor(90 + v * 0.7)) : Math.min(160, Math.floor(110 + v * 0.5)));
+  const halfOf = (t) => t.replace(/^[0-9]+/, (x) => String(Math.floor(Number(x) / 2)));
+  const expectLine = (r, i, spin, position) => {
+    if (spin.role === 'out' || spin.playsGames === false) return ['練習', GRADES[i] + MARK[i], 'practice'];
+    if (r.stat === 'velocity') {
+      const up = kmhOf(r.after, spin.stage) > kmhOf(r.before, spin.stage);
+      return [up ? '最速更新' : '最速', kmhOf(r.after, spin.stage) + 'km/h' + MARK[i], 'velocity'];
+    }
+    const key = r.stat === 'arm' && position === 'catcher' ? 'armCatcher' : r.stat;
+    const row = rowFor(key, spin.stage);
+    const j = Math.max(0, Math.min(6, i + (r.before >= 70 ? 1 : r.before <= 39 ? -1 : 0)));
+    let value = row[1 + j];
+    if (spin.role === 'bench' && COUNTED.indexOf(key) >= 0) value = halfOf(value);
+    return [row[0], value + MARK[i], key];
+  };
   const LABELS = Dopa.config.player.statLabels;
   const visible = (n) => n.getClientRects().length > 0 && getComputedStyle(n).visibility !== 'hidden';
-  const stat = { games: 0, spins: 0, reels: 0, byGrade: [0, 0, 0, 0, 0, 0, 0], catcherArm: 0, otherArm: 0, veloUp: 0, veloSame: 0, tags: 0, noTag: 0, injured: 0, overflow: 0, wraps: 0, byStage: {}, kidsEyeMax: 0 };
+  const stat = { games: 0, spins: 0, reels: 0, byGrade: [0, 0, 0, 0, 0, 0, 0], catcherArm: 0, otherArm: 0, veloUp: 0, veloSame: 0, tags: 0, noTag: 0, injured: 0, overflow: 0, wraps: 0, byStage: {}, kidsEyeMax: 0, shiftUp: 0, shiftDown: 0, halved: 0, noGames: 0 };
 
   function checkSpinning(tag, section) {
     $$('.reel', section).forEach((n) => {
@@ -123,28 +144,22 @@ const CHECK_U7 = true;
       if (node.getAttribute('data-outcome') !== r.outcome) err(tag + ' ' + r.stat + ' の [data-outcome] ' + node.getAttribute('data-outcome'));
       const metric = norm($('.reel__metric', node) && $('.reel__metric', node).textContent);
       const value = norm($('.reel__value', node) && $('.reel__value', node).textContent);
-      let wantMetric;
-      let wantValue;
-      if (r.stat === 'velocity') {
-        const kmh = V.velocityKmh(r.after);
-        // M9（U10）：「最速更新」は km/h の表示が上がったときだけ（伸びても km/h が同じなら「最速」）
-        const up = V.velocityKmh(r.after) > V.velocityKmh(r.before);
-        wantMetric = up ? '最速更新' : '最速';
-        wantValue = kmh + 'km/h' + MARK[i];
-        if (up) stat.veloUp++; else stat.veloSame++;
-      } else {
-        const key = r.stat === 'arm' && position === 'catcher' ? 'armCatcher' : r.stat;
-        const row = rowFor(key, spin.stage);
-        if (!row) return err(tag + ' 表にない能力 ' + r.stat);
+      const [wantMetric, wantValue, kind] = expectLine(r, i, spin, position);
+      if (kind === 'velocity') { if (wantMetric === '最速更新') stat.veloUp++; else stat.veloSame++; }
+      else if (kind !== 'practice') {
+        const key = kind;
         // M10（T-1005）：段階ごとの物差しを使う（数を数える指標）リールを、段階ごとに数える
-        if (STAGE_VALUES.elementary[key]) { stat.byStage[spin.stage] = (stat.byStage[spin.stage] || 0) + 1; if (r.stat === 'eye' && i > 0 && spin.stage.indexOf('elementary') === 0) stat.kidsEyeMax = Math.max(stat.kidsEyeMax, parseInt(row[1 + i], 10)); }
-        wantMetric = row[0];
-        wantValue = row[1 + i] + MARK[i];
+        if (STAGE_VALUES.elementary[key]) { stat.byStage[spin.stage] = (stat.byStage[spin.stage] || 0) + 1; if (r.stat === 'eye' && i > 0 && spin.stage.indexOf('elementary') === 0) stat.kidsEyeMax = Math.max(stat.kidsEyeMax, parseInt(wantValue, 10)); }
         if (r.stat === 'arm') { if (position === 'catcher') stat.catcherArm++; else stat.otherArm++; }
+        if (r.before >= 70) stat.shiftUp++; else if (r.before <= 39) stat.shiftDown++;
+        if (spin.role === 'bench' && COUNTED.indexOf(key) >= 0) stat.halved++;
       }
-      // M9（U7）：ベンチ外の年は、どの能力も指標は「練習」、成績は格の名前（試合の成績は出さない）
-      if (spin.role === 'out' && !CHECK_U7) stat.practice = (stat.practice || 0) + 1;
-      if (CHECK_U7 && spin.role === 'out') { wantMetric = '練習'; wantValue = GRADES[i] + MARK[i]; stat.practice = (stat.practice || 0) + 1; }
+      // M9（U7）・M11（V6）：ベンチ外・公式戦に出られない年は、どの能力も指標は「練習」、成績は格の名前（試合の成績は出さない）
+      if (kind === 'practice') { stat.practice = (stat.practice || 0) + 1; if (spin.playsGames === false && spin.role !== 'out') stat.noGames++; }
+      // M11（V4）：伸びの量（+4 など）はずらしの影響を受けない（役のまま＝エンジンの spin.reels の gain を小数1桁で）。印と格も役のまま
+      const gainNode = $('.reel__num', node);
+      if (gainNode && norm(gainNode.textContent) !== '+' + Math.round(r.gain * 10) / 10) err(tag + ' ' + r.stat + ' の伸び「' + gainNode.textContent + '」（期待 +' + Math.round(r.gain * 10) / 10 + '）');
+      else stat.gainChecked = (stat.gainChecked || 0) + 1;
       if (metric !== wantMetric) err(tag + ' ' + r.stat + '（' + GRADES[i] + '）の指標「' + metric + '」（期待「' + wantMetric + '」）');
       if (value !== wantValue) err(tag + ' ' + r.stat + '（' + GRADES[i] + '）の成績「' + value + '」（期待「' + wantValue + '」）');
       // 1行に収まる：指標と成績の文字が折れない、リールの幅からはみ出さない
@@ -164,10 +179,10 @@ const CHECK_U7 = true;
     spin.reels.forEach((r) => { const i = IDS.indexOf(r.outcome); if (i >= 5 && (!top || i > IDS.indexOf(top.outcome))) top = r; });
     const big = $('.pcap__tag--big', section);
     if (top) {
-      const line = V.reelLine(top, position, spin.role || null, UI_USES_STAGE ? spin.stage : null);
-      const key = top.stat === 'arm' && position === 'catcher' ? 'armCatcher' : top.stat;
-      const i = IDS.indexOf(top.outcome);
-      const want = norm(LABELS[top.stat] + ' ' + (CHECK_U7 && spin.role === 'out' ? '練習' + GRADES[i] : top.stat === 'velocity' ? (V.velocityKmh(top.after) > V.velocityKmh(top.before) ? '最速更新' : '最速') + V.velocityKmh(top.after) + 'km/h' : rowFor(key, spin.stage)[0] + rowFor(key, spin.stage)[1 + i]) + MARK[i]);
+      const ti = IDS.indexOf(top.outcome);
+      const el = expectLine(top, ti, spin, position);
+      const want = norm(LABELS[top.stat] + ' ' + el[0] + el[1]);
+      const line = { text: '（自前の期待値）' + el[0] + ' ' + el[1] };
       if (!big) err(tag + ' 超特大以上があるのにタグがない（' + top.stat + ' ' + top.outcome + '）');
       else if (norm(big.textContent) !== want) err(tag + ' タグ「' + big.textContent + '」（期待「' + want + '」。line.text=' + line.text + '）');
       else stat.tags++;
@@ -236,12 +251,14 @@ const CHECK_U7 = true;
       }
     }
     out.push('プレイ ' + stat.games + '回・スピン ' + stat.spins + '回・リール ' + stat.reels + '本（格ごと ' + GRADES.map((g, i) => g + ':' + stat.byGrade[i]).join(' ') + '）');
-    out.push('捕手の肩力 ' + stat.catcherArm + '本・捕手以外の肩力 ' + stat.otherArm + '本、球速 最速更新 ' + stat.veloUp + '本・最速 ' + stat.veloSame + '本、ベンチ外の年の行（U7 の確認は ' + (CHECK_U7 ? 'あり' : 'T-919 のあとから') + '） ' + (stat.practice || 0) + '本、目立つ当たりのタグ ' + stat.tags + '回（なし ' + stat.noTag + '回）、ケガの年 ' + stat.injured + '回、折れ ' + stat.wraps + '・はみ出し ' + stat.overflow);
+    out.push('捕手の肩力 ' + stat.catcherArm + '本・捕手以外の肩力 ' + stat.otherArm + '本、球速 最速更新 ' + stat.veloUp + '本・最速 ' + stat.veloSame + '本、「練習」の行（U7・V6 の確認は ' + (CHECK_U7 ? 'あり' : 'T-919 のあとから') + '。うち公式戦に出られない年 ' + stat.noGames + '本） ' + (stat.practice || 0) + '本、V4 のずらし 上 ' + stat.shiftUp + '本・下 ' + stat.shiftDown + '本、V6 のベンチ入りの半分 ' + stat.halved + '本、目立つ当たりのタグ ' + stat.tags + '回（なし ' + stat.noTag + '回）、ケガの年 ' + stat.injured + '回、折れ ' + stat.wraps + '・はみ出し ' + stat.overflow);
     out.push('段階ごとの物差しで確かめたリール（数を数える指標。spin.stage 別）：' + Object.keys(stat.byStage).sort().map((k) => k + ':' + stat.byStage[k]).join(' ') + '、小学の四球の最大 ' + stat.kidsEyeMax + '個');
     if (stat.kidsEyeMax > 20) err('小学の四球が20個を超える ' + stat.kidsEyeMax);
     if (stat.catcherArm < 3) err('捕手の肩力の確認が少ない（' + stat.catcherArm + '）');
     if (stat.otherArm < 3) err('捕手以外の肩力の確認が少ない（' + stat.otherArm + '）');
     if (stat.veloUp < 3 || stat.veloSame < 1) err('球速の確認が少ない（最速更新 ' + stat.veloUp + '・最速 ' + stat.veloSame + '）');
+    if (stat.shiftUp < 5 || stat.shiftDown < 5) err('V4 のずらしの確認が少ない（上 ' + stat.shiftUp + '・下 ' + stat.shiftDown + '）');
+    if (stat.halved < 3) err('V6 のベンチ入りの半分の確認が少ない（' + stat.halved + '）');
     if (stat.tags < 3) err('目立つ当たりのタグの確認が少ない（' + stat.tags + '）');
     if (stat.byGrade.slice(0, 5).some((n) => n < 5)) err('格ごとの確認が少ない ' + stat.byGrade.join(','));
   } catch (e) {
