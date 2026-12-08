@@ -1,7 +1,12 @@
 // 大会（T-205。勝ち上がりの動きと全国優勝の演出は T-403。リーグ戦と段階ごとの段の名前は M7、T-702）。
-// M9 の U1（D-080・D-081 (4)）：大会の前の確認の画面はなくした。プレイ画面の主ボタン（「大会へ」）が playTournament を送り、
+// M9 の U1（D-080・D-081 (4)）：大会の前の確認の画面はなくした。プレイ画面が playTournament を送り、
 // この画面は大会の結果（tournament イベント）を演出から見せる。pending（playTournament）のまま開かれたとき（確認用の URL など）は、
 // その場で playTournament を送って結果を見せる（押下なし）。
+// M11 の V2（T-1107、D-107 (4)）：プレイ画面はタップを挟まずにこの画面へ入る（「大会へ」のボタンはない）。
+// 大会のある年に要るタップは、この画面の「つぎの年へ」の1回だけ（結果は必ず見せる。タップ0にはしない）。
+// スピンのボタンを押しっぱなしのときは、ここでも止まらずに次の年へ続ける（ui.playAuto.afterTournament）。
+// そのときも結果を見逃さないように、勝ち上がりの演出は短くするだけで省かず（ui.playAuto.tourSkipMs）、
+// いちばん上の段と下剋上は早送りしない。勝ち上がった年は次の年のプレイ画面の出来事にも1行残る（screens/play.js の lastTour）。
 // M9（D-074）：ベンチ入りで出た大会（イベントの role が 'bench'）は、その旨と、伸びと評価が半分であることを出す。
 // 結果：tournament イベントの結果の段まで道のりを点け、結果を大きく見せる。いちばん上の段は最大の扱い（金色の帯とトロフィー）。
 // 下剋上（upset）、本番に弱いで下がったこと（choked、naturalTier）、伸びた能力（gains）も見せる。
@@ -186,6 +191,30 @@
 
   var NEXT_LABELS = { regular: 'つぎの年へ', play: 'つぎの年へ', school: '進学先選びへ', draft: 'ドラフト会議へ', result: '結果へ' };
 
+  // V2（T-1107）：スピンのボタンを押しっぱなしのとき、大会を越えて次の年へ続ける。
+  // 勝ち上がりの演出は ui.playAuto.tourSkipMs のあいだ見せてから早送りし（いちばん上の段と下剋上は早送りしない）、
+  // 演出が終わったら（fxend）ui.playAuto.afterTournament が結果を読む間を置いて次の年へ進める。
+  // 押していないとき（ふつうのタップの流れ）と見本では何もしない。戻り値は後片付けの関数（なければ null）
+  function chain(section, ev, ctx) {
+    var auto = ui.playAuto;
+    if (ctx.fxFreeze || !auto || !auto.pressing || !auto.pressing()) return null;
+    var ms = auto.tourSkipMs(ev);
+    var timer = ms === null || ms === undefined ? null : setTimeout(function () {
+      timer = null;
+      if (auto.pressing() && section.isConnected) ui.beats.skip();
+    }, ms);
+    function onEnd() {
+      section.removeEventListener('fxend', onEnd);
+      auto.afterTournament();
+    }
+    section.addEventListener('fxend', onEnd);
+    return function () {
+      if (timer) clearTimeout(timer);
+      timer = null;
+      section.removeEventListener('fxend', onEnd);
+    };
+  }
+
   ui.registerScreen('tournament', {
     render: function (root, ctx) {
       var state = ctx.state;
@@ -234,7 +263,14 @@
           ui.foot([button]),
         ]),
       );
-      return ev ? ui.beats.start(section, tourBeats(section, ev, section.querySelector('.tour__reel')), ctx, champion ? CHAMP_SETTLE : undefined) : null;
+      if (!ev) return null;
+      var stopBeats = ui.beats.start(section, tourBeats(section, ev, section.querySelector('.tour__reel')), ctx, champion ? CHAMP_SETTLE : undefined);
+      var stopChain = chain(section, ev, ctx);
+      if (!stopChain) return stopBeats;
+      return function () {
+        stopChain();
+        if (stopBeats) stopBeats();
+      };
     },
   });
 

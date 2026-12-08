@@ -57,7 +57,8 @@
   // opts.name：選手作成で入れる名前。opts.pickTeammates(root)：チームメイト選択で押す（なければ先頭のカードを1枚）。
   // opts.onStep()：画面が変わるたびに呼ぶ（測るため）。opts.join：入団で終わるまで遊び直す（引退は保存されないため）。
   // opts.mode（M9、T-912。D-081 (6)）：モード選択で押すモード（既定 'normal'。通常は主ボタンと同じ）。
-  // M9 の T-917：大会の年はプレイ画面の主ボタン（「大会へ」）1回で大会の結果まで進む（大会の前の画面はない）。
+  // M11 の V2（T-1107）：大会のある年は、プレイ画面のスピン1回で大会の結果まで進む（「大会へ」のタップはない。
+  // 待ち時間は ui.playAuto.flush() で飛ばす）。押すのは大会の結果の「つぎの年へ」だけ。
   // 押しっぱなし（U3）は使わない（click だけ。押下の数を比べるため）。進学先の確認（U8）の出る学校を選んだときは、
   // 決めるボタンの2回押しを主ボタンの押下2回で越える（ui.choiceGuard.release が2回押しの間も解く）。
   // 戻り値 { ok, clicks, error, tries, byScreen }。clicks は主ボタン（モード選択は opts.mode のボタン）を押した数
@@ -112,6 +113,15 @@
       ui.beats.skip();
       // ドラフトのあとの選択は、早送りの直後の押下を受け付けない（D-059）。通しの操作では待たずに解く
       if (ui.choiceGuard) ui.choiceGuard.release();
+      // M11 の V2（T-1107）：大会のある年は、タップを挟まずに大会の画面へ入る（プレイ画面に「大会へ」のボタンはない）。
+      // 待ち時間を待たずに、その場で進めて（flush）、入った先の演出も早送りしてから押す。押した数には数えない
+      if (ui.playAuto && ui.playAuto.flush && ui.playAuto.flush()) {
+        if (ui.playFx && typeof ui.playFx.skip === 'function') ui.playFx.skip();
+        ui.beats.skip();
+        screen = ui.currentScreen();
+        state = ui.game.state;
+        onStep();
+      }
       // モード選択は opts.mode のボタン（通常は主ボタンと同じ）。ほかの画面は主ボタン
       var target = screen === 'mode' && state && state.phase === 'mode' ? '[data-mode="' + mode + '"]' : '[data-primary]';
       if (!click(target)) return { ok: false, clicks: clicks, error: screen + ' で' + (target === '[data-primary]' ? '主ボタン' : 'モード「' + mode + '」のボタン') + 'が押せません', byScreen: byScreen };

@@ -6,14 +6,22 @@
 // その局面の画面（レギュラー発表・大会・進学先・ドラフト）へ進む。
 //
 // M9 の U1・U3（D-080・D-081・D-082 (4)、docs/api.md 13節「テストプレイの反映」）：
-// - 大会の年は、スピンのあとの主ボタン（「大会へ」）1回で playTournament を送り、大会画面で演出から結果まで進む
 // - スピンはスピンのボタンの上で押した瞬間（pointerdown）に始まる。ボタンには touch-action: none を付け、
 //   ボタンの外（帯・リール・能力一覧）はふつうにスクロールできる（プレイ画面全体には付けない）
 // - 押している間は早送り（長押しの早送り hold.js と同じ口 ui.playFx.skip）。全リールが止まっても押し続けていれば、
 //   少し間を置いて次の年のスピンを続けて始める（.play[data-auto="1"]）。止まる所：次の画面がある年（年の始めの発表・
-//   大会・進学先選び・ドラフト・結果）と、節目（milestone・growthTypeRevealed・stageEnded・gameEnded のある年）。
+//   進学先選び・ドラフト・結果）と、節目（milestone・growthTypeRevealed・stageEnded・gameEnded のある年）。
 //   離したら、続けて回している年のリールはその場で止め（早送り）、そこで止まる。結果を先に見せない（D-046・D-049）ことは変えない
 // - キーボード（Enter・Space）と click（自己テストの selftestPlay）はボタンの click で動く（押しっぱなしはしない）
+//
+// M11 の V2（T-1107、D-107 (4)、docs/api.md 13節）：大会の「大会へ」の1タップをなくす
+// - 大会のある年は、スピンの演出が終わって結果を読む間（AUTO.dwellMs）を置いたら、タップを挟まずに
+//   playTournament を送って大会の演出に入る（間にボタンを置かない）。タップが要るのは大会の結果の「つぎの年へ」だけ
+//   （結果は必ず1回見せる。タップ0にはしない）
+// - 押しっぱなしの連続は大会を越える（大会の画面が ui.playAuto.afterTournament を呼ぶ。tournament.js）。
+//   止まるのは進学先選び・ドラフト・節目・ゲームの終わりと、年の初めの発表（M9 のまま）
+// - 勝ち上がった年（いちばん下の段より上）は、次の年のプレイ画面の出来事に1行残す（連続で流しても見逃さない。news の lastTour）
+// - 自分で遊んでいるときだけ自動で進む（ctx.played）。見本（?preset=）と仮の状態は今までどおり「大会へ」のボタンを出す
 //
 // 演出（M4：T-401〜T-404）の差し込み口：ui.playFx.onResult(root, info) を入れると、スピンした直後の描画のあとに呼ぶ。
 // Promise を返せば、終わるまで押下を受け付けない（その間は ui.screenBusy にも置き、自己テストは終わってから測る）。
@@ -438,7 +446,22 @@
     return window.matchMedia && window.matchMedia(NEWS_SHORT_QUERY).matches ? 1 : NEWS_MAX;
   }
 
-  function news(events) {
+  // V2（T-1107）：前の年の大会で勝ち上がっていたら、その結果を1行残す（いちばん下の段の年は出さない）。
+  // 押しっぱなしで大会を越えて連続させているときでも、勝ち上がった年を見逃さないため。
+  // 大会の年のスピンの直後（ctx.fresh）には tournament イベントがないので、出るのは大会のあとの年だけ。
+  // 文は tournament イベントの値を ui.tierLabel などで描くだけ（規則は持たない）
+  function lastTour(ctx, shown) {
+    var ev = ui.findEvent(ctx.events, 'tournament');
+    if (!ev || !ev.tier || shown.indexOf(ev) >= 0) return null;
+    var top = ev.tier === cfg().tournament.tiers.length - 1;
+    return {
+      text: Dopa.view.gradeLabel(ev.stage, ev.year) + 'の大会：' + ui.tierLabel(ev.tier, ev.stage),
+      type: 'tournament',
+      hot: top || !!ev.upset,
+    };
+  }
+
+  function news(events, extra) {
     var items = [];
     (events || []).forEach(function (ev) {
       if (!ev || NEWS_TYPES.indexOf(ev.type) < 0) return;
@@ -447,6 +470,7 @@
       var hot = (ev.type === 'abilityGained' && ev.source === 'homeRun') || (ev.type === 'zone' && ev.status === 'enter') || (ev.type === 'poorLuck' && ev.luck === 'jackpot');
       items.push({ text: text, type: ev.type, hot: hot });
     });
+    if (extra) items.push(extra);
     // 超特大以上の才・ゾーン突入・大当たりを先に
     var ordered = items.filter(function (x) { return x.hot; }).concat(items.filter(function (x) { return !x.hot; }));
     var shown = ordered.slice(0, newsMax());
@@ -507,7 +531,10 @@
     return state.phase === 'spin' ? null : ui.screenFor(state, ctx.events);
   }
 
-  // スピンのあとの主ボタンの文字（次の画面）
+  // 大会へ入るのを待っている間の主ボタンの文字（V2。押すと待たずに進む。画面の演出 beats.js と同じ）
+  var SKIP_LABEL = '早送り';
+
+  // スピンのあとの主ボタンの文字（次の画面）。tournament は見本と仮の状態だけ（V2：遊んでいるときは自動で入る）
   var NEXT_LABELS = {
     regular: '年の始めへ',
     tournament: '大会へ',
@@ -540,17 +567,23 @@
   // 高さがこれ未満の画面では、プレイ画面に縦スクロールを許す（POの暫定の決定。play.css の max-height: 559px と同じ境目）
   var SCROLL_BELOW_QUERY = '(max-height: 559px)';
 
-  // ---- 押しっぱなし（U3、D-082 (4)） ----
+  // ---- 押しっぱなし（U3、D-082 (4)）と、大会へ自動で進む（V2、T-1107） ----
   // 見た目の時間（ミリ秒）。dwell：全リールが止まってから次の年を回し始めるまで（結果を読む間。動きを減らす設定は reduceDwell）。
-  // skip：続けて回した年のリールを早送りするまで（回っている絵を少し見せる）。swallow：スピンを始めた押下を離したあとの click を捨てる間
-  var AUTO = { dwellMs: 700, reduceDwellMs: 450, skipMs: 300, swallowMs: 400 };
+  // 大会の年は、スピンの結果を読む間と、大会の結果を読む間にも同じ dwell を使う。
+  // skip：続けて回した年のリールを早送りするまで（回っている絵を少し見せる）。tourSkip・tourWinSkip：押しっぱなしのとき、
+  // 大会の勝ち上がりの演出を早送りするまで（勝ち上がった年は長めに見せる。いちばん上の段と下剋上は早送りしない）。
+  // swallow：スピンを始めた押下を離したあとの click を捨てる間
+  var AUTO = { dwellMs: 700, reduceDwellMs: 450, skipMs: 300, tourSkipMs: 300, tourWinSkipMs: 1000, swallowMs: 400 };
   // 続けて回すのを止める出来事（企画書：節目で止まる）
   var AUTO_STOP_EVENTS = ['milestone', 'growthTypeRevealed', 'stageEnded', 'gameEnded'];
   // いまスピンのボタンを押している指（1本だけ）。{ id, acted（この押下でスピンを始めた）, auto（続けて回した年の数） }
   var press = null;
   var swallowUntil = 0;
   var autoTimer = null;
+  var autoPending = null;
   var autoSkipTimer = null;
+  // いまのプレイ画面で、押しっぱなしのまま大会から戻ってきた年を回す口（大会の画面から呼ばれる。render が入れ替える）
+  var autoResume = null;
 
   function now() {
     return Date.now();
@@ -559,7 +592,23 @@
   function clearAutoTimers() {
     if (autoTimer) clearTimeout(autoTimer);
     if (autoSkipTimer) clearTimeout(autoSkipTimer);
-    autoTimer = autoSkipTimer = null;
+    autoTimer = autoSkipTimer = autoPending = null;
+  }
+
+  // 結果を読む間（動きを減らす設定では短く）
+  function dwell() {
+    return ui.fx && ui.fx.reduced && ui.fx.reduced() ? AUTO.reduceDwellMs : AUTO.dwellMs;
+  }
+
+  // 少し間を置いてから fn を行う（待っている間に押下・画面の移動があれば、呼ぶ側が見張る）。
+  // ui.playAuto.flush() で、待ち時間を飛ばしてその場で行える（自己テストと eval。本物の操作の順番は変えない）
+  function later(fn, ms) {
+    clearAutoTimers();
+    autoPending = fn;
+    autoTimer = setTimeout(function () {
+      autoTimer = autoPending = null;
+      fn();
+    }, ms);
   }
 
   // 指を離した（取り消された）：続けて回すのをやめる。続けて回している年が回っていれば、その場で止める（早送り）
@@ -597,6 +646,38 @@
       if (next || !state || state.phase !== 'spin') return false;
       return !(events || []).some(function (e) { return e && AUTO_STOP_EVENTS.indexOf(e.type) >= 0; });
     },
+    // 待っている間（大会へ入る・次の年を回す）を飛ばして、その場で行う。何も待っていなければ false。
+    // 自己テスト（ui.selftestPlay）と eval が、本物の待ち時間を待たずに通すために使う
+    flush: function () {
+      var fn = autoPending;
+      if (!fn) return false;
+      clearAutoTimers();
+      fn();
+      return true;
+    },
+    // V2（T-1107）：大会の結果の演出が終わったときに、大会の画面（tournament.js）が呼ぶ。
+    // 押しっぱなしのときだけ、結果を読む間を置いてから次の年へ進み、続けて回す。
+    // 進む先がプレイ画面でないとき（進学先選び・ドラフト・結果・年の初めの発表）は、そこで止まる
+    afterTournament: function () {
+      var p = press;
+      if (!p) return false;
+      later(function () {
+        if (press !== p || ui.currentScreen() !== 'tournament') return;
+        var state = ui.game.state;
+        if (!state || state.phase !== 'spin' || ui.screenFor(state, ui.game.events) !== 'play') return;
+        ui.proceed();
+        if (autoResume) autoResume();
+      }, dwell());
+      return true;
+    },
+    // V2（T-1107）：押しっぱなしのとき、大会の勝ち上がりの演出を早送りするまでの時間（ミリ秒）。
+    // いちばん上の段と下剋上は早送りしない（いちばんの読みどころを省かない）。null は早送りしない
+    tourSkipMs: function (ev) {
+      if (!press || !ev) return null;
+      var top = cfg().tournament.tiers.length - 1;
+      if (ev.tier === top || ev.upset) return null;
+      return ev.tier > 0 ? AUTO.tourWinSkipMs : AUTO.tourSkipMs;
+    },
   };
 
   ui.registerScreen('play', {
@@ -617,7 +698,8 @@
         busy = true;
         var grade = Dopa.view.gradeLabel(state.career.stage, state.career.year);
         // 失敗したら（ui.act が null）この画面に残るので、もう一度押せるように戻す
-        if (!ui.act({ type: 'spin' }, { stay: 'play', extra: { fresh: true, spinGrade: grade, auto: auto ? true : null } })) {
+        // played：自分で遊んでいるスピン（見本と仮の状態には付かない。V2 の自動で大会へ進むのはこの年だけ）
+        if (!ui.act({ type: 'spin' }, { stay: 'play', extra: { fresh: true, spinGrade: grade, played: true, auto: auto ? true : null } })) {
           busy = false;
           return false;
         }
@@ -631,12 +713,7 @@
           return;
         }
         if (busy) return;
-        if (next === 'tournament' && state.phase === 'tournament' && state.pending && state.pending.type === 'playTournament') {
-          // U1：大会の前の確認の画面を出さず、大会画面で演出から結果まで進める
-          busy = true;
-          if (!ui.act({ type: 'playTournament' }, { stay: 'tournament' })) busy = false;
-          return;
-        }
+        if (toTournament()) return;
         if (next) {
           busy = true;
           ui.show(next);
@@ -656,19 +733,52 @@
         if (spinNow(false)) press.acted = true;
       }
 
+      // 大会の演出に入る（U1：大会の前の確認の画面は出さず、大会画面で演出から結果まで進める）。送ったら true
+      function toTournament() {
+        if (busy || next !== 'tournament' || state.phase !== 'tournament' || !state.pending || state.pending.type !== 'playTournament') return false;
+        busy = true;
+        if (!ui.act({ type: 'playTournament' }, { stay: 'tournament' })) busy = false;
+        return true;
+      }
+
+      // V2（T-1107）：大会のある年は、スピンの結果を読む間を置いたら、タップを挟まずに大会の演出へ入る。
+      // 自分で遊んでいる年（ctx.played）だけ。見本（fxFreeze・?preset=）と仮の状態は「大会へ」のボタンのまま。
+      // 待っている間の主ボタンは「早送り」にする（押すと待たずに大会へ入る。押さなくても進むので、ここにタップは要らない。
+      // 画面の演出 beats.js と同じ見せ方）
+      function tournamentLater() {
+        if (!ctx.played || ctx.fxFreeze || next !== 'tournament') return false;
+        var hint = section.querySelector('.play__hint-main');
+        if (hint) hint.textContent = SKIP_LABEL;
+        if (button) {
+          button.setAttribute('data-fx-skip', '');
+          button.setAttribute('aria-label', SKIP_LABEL);
+        }
+        later(function () {
+          if (!section || !section.isConnected || busy || ui.currentScreen() !== 'play') return;
+          toTournament();
+        }, dwell());
+        return true;
+      }
+
       // 全リールが止まったあとも押していれば、少し間を置いて次の年を回す
       function continueLater() {
         var p = press;
         if (!p || !ui.playAuto.canContinue(state, events, next)) return;
-        clearAutoTimers();
-        autoTimer = setTimeout(function () {
-          autoTimer = null;
+        later(function () {
           if (press !== p || !section || !section.isConnected || busy) return;
           p.acted = true;
           p.auto++;
           spinNow(true);
-        }, ui.fx && ui.fx.reduced && ui.fx.reduced() ? AUTO.reduceDwellMs : AUTO.dwellMs);
+        }, dwell());
       }
+
+      // 押しっぱなしのまま大会から戻ってきた年を、続けて回す口（ui.playAuto.afterTournament が呼ぶ）
+      autoResume = function () {
+        if (!press || !section || !section.isConnected || busy || next || state.phase !== 'spin') return false;
+        press.acted = true;
+        press.auto++;
+        return spinNow(true);
+      };
 
       var label = next ? NEXT_LABELS[next] || 'つぎへ' : 'スピン';
       var button = el(
@@ -695,7 +805,7 @@
 
       var board = el('div', { class: 'play__board' }, [
         el('div', { class: 'play__machine' }, [caption(ctx, spinEvent, best), reels(state, spinEvent, talents)]),
-        news(events),
+        news(events, lastTour(ctx, events)),
         el('div', { class: 'play__lower' }, [statList(state, spinEvent), abilities(state, events)]),
       ]);
 
@@ -771,7 +881,8 @@
           busy = false;
           if (ui.screenBusy === waiting) ui.screenBusy = null;
           if (!ctl.signal.aborted || ctl.skipped) {
-            continueLater();
+            // 大会のある年は大会へ（V2）、そうでなければ押しっぱなしの続きへ
+            if (!tournamentLater()) continueLater();
             presetTip();
           }
         };
