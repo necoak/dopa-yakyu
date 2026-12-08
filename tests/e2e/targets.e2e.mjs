@@ -3,10 +3,10 @@
 import { test } from '@e2e-dev/web';
 import { expect } from 'e2e';
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
-import { TARGETS_FILE, toTargets, waitReady } from './support.mjs';
+import { APP_PAGE, TARGETS_FILE, toTargets, waitReady } from './support.mjs';
 
 test('targets', async ({ app, browser }) => {
-  await app.open('index.html');
+  await app.open(APP_PAGE);
   await waitReady(browser);
   const live = toTargets(await browser.evaluate(() => ({
     screens: globalThis.Dopa.ui.listScreens(),

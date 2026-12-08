@@ -3,6 +3,11 @@ import { existsSync, readFileSync } from 'node:fs';
 
 export const TARGETS_FILE = new URL('./targets.json', import.meta.url);
 
+// app.open(path) の path は app.url からの相対で解かれる（同梱の説明書 reference/app.mdx の open）。
+// app.url は dist/index.test.html（M11・D-108）なので、ここも同じ1枚を名ざす。
+// index.html と書くと本番の1枚（自己テストなし）が開き、自己テストが終わらないまま基準画像が書かれる
+export const APP_PAGE = 'index.test.html';
+
 // 比較の設定。しきい値0.1・許容0画素で、揺れ0件と1文字の変化の検出を両立した（D-105 の PoC）。
 // 0.26.1 は設定ファイルの expect でまとめて決められないので、ここから渡す。通すために緩めない
 export const SHOT = { threshold: 0.1, maxDiffPixels: 0 };
@@ -23,7 +28,7 @@ export function loadTargets() {
   return JSON.parse(readFileSync(TARGETS_FILE, 'utf8')).map((t) => ({
     ...t,
     name: t.preset ? `${t.screen}-${t.preset}` : t.screen,
-    path: `index.html?screen=${encodeURIComponent(t.screen)}${t.preset ? `&preset=${encodeURIComponent(t.preset)}` : ''}&selftest`,
+    path: `${APP_PAGE}?screen=${encodeURIComponent(t.screen)}${t.preset ? `&preset=${encodeURIComponent(t.preset)}` : ''}&selftest`,
   }));
 }
 
@@ -58,12 +63,20 @@ export async function guard(browser, { active = false } = {}) {
   return net;
 }
 
+// ヘッドレスの WebKit では、新しいページの初めのうち requestAnimationFrame のコールバックが呼ばれないことがある。
+// 自己テストもページの準備も rAF 待ち（selftest.js の nextFrame）を挟むので、そこで止まったままになる。
+// 待っている間に1フレーム分を要求すると動き出す（切り分け：要求ありは5件とも1秒台、要求なしは同じ5件のうち2件が20秒で終わらない）。
+// 空のコールバックを足すだけで、画面の見た目も自己テストの中身も変えない。しきい値の緩めや塗りつぶしではない
+
 // ?selftest の結果（html[data-selftest] と pre#selftest-result）を待って読む。横スクロールと記録した問題も返す
 export async function readSelftest(browser, { timeoutMs = 30_000 } = {}) {
   const until = Date.now() + timeoutMs;
   let state = null;
   while (Date.now() < until) {
-    state = await browser.evaluate(() => document.documentElement.getAttribute('data-selftest'));
+    state = await browser.evaluate(() => {
+      requestAnimationFrame(() => {});
+      return document.documentElement.getAttribute('data-selftest');
+    });
     if (state === 'pass' || state === 'fail') break;
     await new Promise((r) => setTimeout(r, 100));
   }
@@ -82,11 +95,15 @@ export async function readSelftest(browser, { timeoutMs = 30_000 } = {}) {
   return r;
 }
 
-// ページの準備（html[data-ready="1"]）を待つ
+// ページの準備（html[data-ready="1"]）を待つ。待っている間の rAF の要求は readSelftest と同じ理由
 export async function waitReady(browser, { timeoutMs = 30_000 } = {}) {
   const until = Date.now() + timeoutMs;
   while (Date.now() < until) {
-    if (await browser.evaluate(() => document.documentElement.getAttribute('data-ready') === '1')) return;
+    const done = await browser.evaluate(() => {
+      requestAnimationFrame(() => {});
+      return document.documentElement.getAttribute('data-ready') === '1';
+    });
+    if (done) return;
     await new Promise((r) => setTimeout(r, 100));
   }
   throw new Error(`ページの準備が ${timeoutMs / 1000} 秒で終わらない`);

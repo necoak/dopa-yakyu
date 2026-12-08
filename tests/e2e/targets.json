@@ -97,6 +97,18 @@
  },
  {
   "screen": "draft",
+  "preset": "outlook-continue"
+ },
+ {
+  "screen": "draft",
+  "preset": "outlook-refuse"
+ },
+ {
+  "screen": "draft",
+  "preset": "outlook-silent"
+ },
+ {
+  "screen": "draft",
   "preset": "work-continue"
  },
  {
@@ -137,6 +149,10 @@
  },
  {
   "screen": "play",
+  "preset": "aftertour"
+ },
+ {
+  "screen": "play",
   "preset": "auto"
  },
  {
@@ -146,6 +162,10 @@
  {
   "screen": "play",
   "preset": "bench"
+ },
+ {
+  "screen": "play",
+  "preset": "bench-half"
  },
  {
   "screen": "play",
@@ -229,6 +249,10 @@
  },
  {
   "screen": "play",
+  "preset": "nogames"
+ },
+ {
+  "screen": "play",
   "preset": "note"
  },
  {
@@ -241,6 +265,14 @@
  },
  {
   "screen": "play",
+  "preset": "outlook-univ"
+ },
+ {
+  "screen": "play",
+  "preset": "outlook-univ-reached"
+ },
+ {
+  "screen": "play",
   "preset": "outlook-work"
  },
  {
@@ -249,11 +281,27 @@
  },
  {
   "screen": "play",
+  "preset": "rank-down"
+ },
+ {
+  "screen": "play",
+  "preset": "rank-up"
+ },
+ {
+  "screen": "play",
   "preset": "stageend"
  },
  {
   "screen": "play",
   "preset": "totournament"
+ },
+ {
+  "screen": "play",
+  "preset": "velocity-junior"
+ },
+ {
+  "screen": "play",
+  "preset": "velocity-kids"
  },
  {
   "screen": "play",
@@ -329,6 +377,10 @@
  },
  {
   "screen": "result",
+  "preset": "again-last"
+ },
+ {
+  "screen": "result",
   "preset": "bonus"
  },
  {
@@ -345,6 +397,10 @@
  },
  {
   "screen": "result",
+  "preset": "poor-career"
+ },
+ {
+  "screen": "result",
   "preset": "refused"
  },
  {
@@ -354,6 +410,14 @@
  {
   "screen": "result",
   "preset": "retired"
+ },
+ {
+  "screen": "result",
+  "preset": "titles"
+ },
+ {
+  "screen": "result",
+  "preset": "titles-retired"
  },
  {
   "screen": "result",
@@ -408,6 +472,10 @@
   "preset": "nosave"
  },
  {
+  "screen": "roster",
+  "preset": "records"
+ },
+ {
   "screen": "school",
   "preset": null
  },
@@ -442,6 +510,10 @@
  {
   "screen": "school",
   "preset": "route"
+ },
+ {
+  "screen": "school",
+  "preset": "skip-summary"
  },
  {
   "screen": "school",
