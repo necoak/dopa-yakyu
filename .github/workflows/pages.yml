@@ -1,0 +1,59 @@
+# GitHub Pages に公開する（2026-12-08、ユーザーの決定。手順と比較は docs/publish/）。
+# main の dist/index.html が変わったら、検査してから https://necoak.github.io/dopa-yakyu/ に出す。
+# 配るのは dist/index.html だけ（自己テスト入りの dist/index.test.html は配らない）。
+# 動くのは GitHub の上。エージェントの環境からの外部通信は増えない。
+name: GitHub Pages に公開
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'dist/index.html'
+      - '.github/workflows/pages.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: ビルドし直してコミットと一致するか、静的チェックに合格するかを見る
+        run: |
+          node tools/build.mjs
+          if ! git diff --quiet -- dist/index.html; then
+            echo "dist/index.html がコミットと違う。手元で node tools/build.mjs を回してコミットし直す"
+            exit 1
+          fi
+          node tools/check.mjs
+
+      - name: 配るものだけを集める
+        run: |
+          mkdir -p _site
+          cp dist/index.html _site/index.html
+
+      - uses: actions/configure-pages@v5
+
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: _site
+
+      - name: 公開
+        id: deployment
+        uses: actions/deploy-pages@v4

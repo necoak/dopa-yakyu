@@ -1,0 +1,540 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ドパ球 公開手順書（Cloudflare Pages）</title>
+<style>
+  :root {
+    --ink: #1d2733;
+    --sub: #5a6878;
+    --line: #d9e2ec;
+    --bg: #f6f9fc;
+    --card: #ffffff;
+    --sky: #cfe8fb;
+    --blue: #1f6fb2;
+    --orange: #e8772e;
+    --green: #2f8a4c;
+    --red: #c23b3b;
+    --code: #0f1a26;
+    --mono: ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
+  }
+  * { box-sizing: border-box; }
+  html { scroll-behavior: smooth; }
+  body {
+    margin: 0; color: var(--ink); background: var(--bg);
+    font-family: system-ui, -apple-system, "Hiragino Sans", "Hiragino Kaku Gothic ProN", "Noto Sans JP", "Yu Gothic UI", Meiryo, sans-serif;
+    line-height: 1.75; font-size: 15.5px;
+  }
+  header.hero {
+    background: linear-gradient(160deg, var(--sky), #eaf5fe 60%, #fff);
+    border-bottom: 1px solid var(--line);
+    padding: 36px 20px 28px;
+  }
+  .wrap { max-width: 1120px; margin: 0 auto; }
+  .hero h1 { margin: 0 0 6px; font-size: 28px; letter-spacing: .02em; }
+  .hero p { margin: 4px 0; color: var(--sub); }
+  .pill { display: inline-block; font-size: 12px; padding: 2px 10px; border-radius: 99px; background: #fff; border: 1px solid var(--line); color: var(--sub); margin-right: 6px; }
+  .layout { display: grid; grid-template-columns: 240px 1fr; gap: 28px; padding: 24px 20px 80px; }
+  main { min-width: 0; }
+  td code, .kv code { overflow-wrap: anywhere; }
+  nav.toc { position: sticky; top: 16px; align-self: start; font-size: 14px; }
+  nav.toc ol { list-style: none; padding: 0; margin: 0; counter-reset: t; }
+  nav.toc li { counter-increment: t; }
+  nav.toc a { display: block; padding: 5px 10px; border-radius: 8px; color: var(--ink); text-decoration: none; }
+  nav.toc a::before { content: counter(t) ". "; color: var(--sub); }
+  nav.toc a:hover { background: #e9f2fb; }
+  .progress { margin: 0 0 12px; padding: 10px 12px; background: var(--card); border: 1px solid var(--line); border-radius: 10px; }
+  .bar { height: 8px; background: #e6edf4; border-radius: 99px; overflow: hidden; margin-top: 6px; }
+  .bar > i { display: block; height: 100%; width: 0; background: var(--green); transition: width .3s; }
+  main section {
+    background: var(--card); border: 1px solid var(--line); border-radius: 14px;
+    padding: 22px 24px; margin-bottom: 22px;
+  }
+  h2 { margin: 0 0 12px; font-size: 21px; display: flex; align-items: center; gap: 10px; }
+  h2 .no { display: inline-grid; place-items: center; width: 32px; height: 32px; border-radius: 50%; background: var(--blue); color: #fff; font-size: 15px; flex: none; }
+  h3 { font-size: 16.5px; margin: 22px 0 8px; }
+  p { margin: 8px 0; }
+  .who { font-size: 12px; font-weight: 700; padding: 1px 8px; border-radius: 6px; margin-left: auto; white-space: nowrap; }
+  .who.user { background: #fff1e6; color: #a44f12; border: 1px solid #f3c9a6; }
+  .who.agent { background: #e8f2fb; color: #18578d; border: 1px solid #b9d6ef; }
+  .who.both { background: #eaf6ee; color: #23663a; border: 1px solid #b8dcc3; }
+  table { border-collapse: collapse; width: 100%; margin: 10px 0; font-size: 14.5px; }
+  th, td { border: 1px solid var(--line); padding: 7px 10px; text-align: left; vertical-align: top; }
+  th { background: #f1f6fb; font-weight: 600; }
+  code { font-family: var(--mono); font-size: .92em; background: #eef3f8; padding: 1px 5px; border-radius: 5px; }
+  .codebox { position: relative; margin: 10px 0 14px; }
+  .codebox .label { font-size: 12px; color: var(--sub); margin-bottom: 3px; font-family: var(--mono); }
+  pre {
+    margin: 0; background: var(--code); color: #e4ecf4; padding: 14px 16px; border-radius: 10px;
+    overflow-x: auto; font-family: var(--mono); font-size: 13px; line-height: 1.6;
+  }
+  pre .c { color: #8aa3ba; }
+  .copy {
+    position: absolute; top: 24px; right: 8px; font-size: 12px; padding: 3px 10px; border-radius: 6px;
+    border: 1px solid #3a4c60; background: #1c2a3a; color: #d9e6f2; cursor: pointer;
+  }
+  .copy:hover { background: #26384c; }
+  .note, .warn, .ok {
+    border-left: 4px solid; padding: 10px 14px; border-radius: 0 10px 10px 0; margin: 12px 0; font-size: 14.5px;
+  }
+  .note { border-color: var(--blue); background: #eef5fc; }
+  .warn { border-color: var(--orange); background: #fff4eb; }
+  .ok { border-color: var(--green); background: #edf7f0; }
+  .note b:first-child, .warn b:first-child, .ok b:first-child { display: block; margin-bottom: 2px; }
+  ol.steps { padding-left: 0; list-style: none; counter-reset: s; margin: 10px 0; }
+  ol.steps > li { counter-increment: s; position: relative; padding: 6px 0 6px 40px; border-bottom: 1px dashed var(--line); }
+  ol.steps > li:last-child { border-bottom: 0; }
+  ol.steps > li::before {
+    content: counter(s); position: absolute; left: 4px; top: 7px; width: 24px; height: 24px; border-radius: 50%;
+    background: #e3eef9; color: var(--blue); font-weight: 700; font-size: 13px; display: grid; place-items: center;
+  }
+  label.chk { display: flex; gap: 10px; align-items: flex-start; padding: 6px 0; cursor: pointer; }
+  label.chk input { margin-top: 6px; width: 17px; height: 17px; flex: none; accent-color: var(--green); }
+  label.chk.done span { color: var(--sub); text-decoration: line-through; text-decoration-color: #9fb0c0; }
+  .flow { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; margin: 14px 0; }
+  .flow .box { border: 1px solid var(--line); border-radius: 12px; padding: 12px; background: #fbfdff; font-size: 14px; position: relative; }
+  .flow .box b { display: block; font-size: 14.5px; margin-bottom: 4px; }
+  .flow .box:not(:last-child)::after { content: "→"; position: absolute; right: -11px; top: 40%; color: var(--blue); font-weight: 700; background: var(--card); }
+  .flow .box.hot { border-color: var(--orange); background: #fff8f2; }
+  .kv { display: grid; grid-template-columns: 200px 1fr; border: 1px solid var(--line); border-radius: 10px; overflow: hidden; margin: 10px 0; font-size: 14.5px; }
+  .kv > div { padding: 8px 12px; border-bottom: 1px solid var(--line); }
+  .kv > div:nth-child(odd) { background: #f1f6fb; font-weight: 600; }
+  .kv > div:nth-last-child(-n+2) { border-bottom: 0; }
+  footer { color: var(--sub); font-size: 13px; text-align: center; padding: 0 20px 40px; }
+  @media (max-width: 860px) {
+    .layout { grid-template-columns: 1fr; padding: 16px 12px 60px; }
+    nav.toc { position: static; }
+    main section { padding: 18px 16px; }
+    .flow { grid-template-columns: 1fr 1fr; }
+    .flow .box::after { display: none; }
+    .kv { grid-template-columns: 1fr; }
+    .kv > div:nth-child(odd) { border-bottom: 0; padding-bottom: 2px; }
+    h2 { flex-wrap: wrap; }
+    td:first-child { width: 34%; }
+    th, td { padding: 6px 7px; }
+  }
+  @media print {
+    nav.toc, .copy, .progress { display: none; }
+    .layout { grid-template-columns: 1fr; }
+    main section { break-inside: avoid; }
+  }
+</style>
+</head>
+<body>
+<header class="hero">
+  <div class="wrap">
+    <h1>ドパ球 公開手順書 ― Cloudflare Pages</h1>
+    <p>GitHub の <code>necoak/dopa-yakyu</code> を Cloudflare Pages につなぎ、<code>main</code> を本番、<code>claude/*</code> をスマホで確かめるプレビューにする手順。</p>
+    <p><span class="pill">作成 2026-12-08</span><span class="pill">比較検討：docs/publish/hosting-comparison.md</span><span class="pill">所要 1〜2時間（独自ドメインを除く）</span></p>
+  </div>
+</header>
+
+<div class="layout wrap">
+  <nav class="toc" aria-label="目次">
+    <div class="progress">
+      <div style="font-size:13px">チェックの進み具合 <b id="pct">0%</b></div>
+      <div class="bar"><i id="barfill"></i></div>
+    </div>
+    <ol>
+      <li><a href="#overview">全体の形</a></li>
+      <li><a href="#decide">先に決めること</a></li>
+      <li><a href="#repo">リポジトリの準備</a></li>
+      <li><a href="#account">Cloudflare のアカウント</a></li>
+      <li><a href="#project">Pages のプロジェクト作成</a></li>
+      <li><a href="#settings">ビルドの細かい設定</a></li>
+      <li><a href="#verify">初回の配信を確かめる</a></li>
+      <li><a href="#preview">プレビューと限定公開</a></li>
+      <li><a href="#domain">独自ドメイン（任意）</a></li>
+      <li><a href="#ops">ふだんの運用</a></li>
+      <li><a href="#checklist">公開前の点検表</a></li>
+      <li><a href="#trouble">困ったとき</a></li>
+      <li><a href="#workers">付録：Workers で作る場合</a></li>
+    </ol>
+  </nav>
+
+  <main>
+    <!-- 1 -->
+    <section id="overview">
+      <h2><span class="no">1</span>全体の形</h2>
+      <div class="flow">
+        <div class="box"><b>開発</b><code>claude/*</code> ブランチで作業。QA の合格後に PM がコミット</div>
+        <div class="box"><b>push</b>PO が GitHub へ push（今と同じ。エージェントの通信は増えない）</div>
+        <div class="box hot"><b>Cloudflare が取りに来る</b>GitHub アプリ経由で変更を検知し、<code>deploy/cloudflare-build.sh</code> を実行</div>
+        <div class="box"><b>配信</b><code>main</code> → 本番の URL<br><code>claude/*</code> → プレビューの URL</div>
+      </div>
+      <table>
+        <tr><th>配るもの</th><td><code>dist/index.html</code>（コミット済みのもの）と <code>deploy/_headers</code>（CSP などのヘッダー）の2つだけ。自己テスト入りの <code>dist/index.test.html</code> は配らない</td></tr>
+        <tr><th>安全網</th><td>配信側でビルドし直し、コミット済みの <code>dist/index.html</code> と1バイトでも違えば配信を止める。続けて <code>tools/check.mjs</code>（外部 URL・サイズ・禁止語）を通す</td></tr>
+        <tr><th>費用</th><td>無料（Pages の Free プラン。静的ファイルの配信は転送量の上限なし。ビルドは月500回まで）。独自ドメインを取る場合だけ年1〜2千円程度</td></tr>
+        <tr><th>役割</th><td><span class="who user">ユーザー</span> Cloudflare と GitHub の管理画面の操作　<span class="who agent">エージェント</span> リポジトリのファイルの追加（PM 経由）</td></tr>
+      </table>
+      <div class="note"><b>このやり方で決まりは変わらない</b>エージェントは今までどおり <code>git push</code> しかしない。Cloudflare 側が GitHub を読みに来るので、CLAUDE.md の「GitHub 以外と通信しない」はそのまま守れる。Cloudflare の管理画面の操作は人が行う。</div>
+    </section>
+
+    <!-- 2 -->
+    <section id="decide">
+      <h2><span class="no">2</span>先に決めること <span class="who user">ユーザー / PO</span></h2>
+      <label class="chk"><input type="checkbox" data-k="d1"><span><b>プロジェクト名</b>：URL の <code>&lt;名前&gt;.pages.dev</code> になる。英小文字・数字・ハイフン。例：<code>dopadama</code>（埋まっていれば Cloudflare が後ろに文字を足すので、作成後に実際の URL を確かめる）</span></label>
+      <label class="chk"><input type="checkbox" data-k="d2"><span><b>最終的なドメイン</b>：<code>pages.dev</code> のまま行くか、独自ドメインを取るか。<b>告知したあとに変えると、遊んでいる人の選手名鑑（localStorage）が新しい URL に引き継がれない</b>。テストのあいだは pages.dev、正式公開の前に独自ドメインへ、なら問題は起きない</span></label>
+      <label class="chk"><input type="checkbox" data-k="d3"><span><b>プレビューを誰に見せるか</b>：自分だけなら Cloudflare Access で絞る（<a href="#preview">8節</a>）。知り合いに見せるなら絞らずに URL を渡す</span></label>
+      <label class="chk"><input type="checkbox" data-k="d4"><span><b>決定記録</b>：公開方法を決定として残す（PO が決め、PM が <code>docs/decisions.md</code> に記入。文案は比較検討の 6 節）</span></label>
+      <label class="chk"><input type="checkbox" data-k="d5"><span><b><code>deploy/</code> の持ち主</b>：PO とする案。CLAUDE.md の「ディレクトリの持ち主」の表に1行足す（CLAUDE.md の持ち主は PO）</span></label>
+    </section>
+
+    <!-- 3 -->
+    <section id="repo">
+      <h2><span class="no">3</span>リポジトリの準備 <span class="who agent">エージェント（PM 経由）</span></h2>
+      <p>次の4つを足して <code>main</code> まで届ける。CLAUDE.md の流れどおり、PM がタスクにし、作る→QA→PM がコミット→PO が push。コミットの例：<code>T-12xx: 公開の準備（Cloudflare Pages の配信設定）</code></p>
+
+      <h3>3-1. <code>deploy/_headers</code>（新規）</h3>
+      <p>Cloudflare Pages が読む、応答ヘッダーの設定。<code>dist/</code> に置くと <code>tools/check.mjs</code> の「dist/ は1枚」の検査に落ちるので、<code>deploy/</code> に置いてビルドのときに写す。</p>
+      <div class="codebox"><div class="label">deploy/_headers</div><button class="copy">コピー</button><pre>/*
+  Content-Security-Policy: default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; base-uri 'none'; form-action 'none'; frame-ancestors 'none'
+  X-Content-Type-Options: nosniff
+  Referrer-Policy: no-referrer
+  Permissions-Policy: camera=(), microphone=(), geolocation=()
+  Cache-Control: public, max-age=0, must-revalidate</pre></div>
+      <table>
+        <tr><th>ヘッダー</th><th>ねらい</th></tr>
+        <tr><td><code>Content-Security-Policy</code></td><td>外部への通信・外部の読み込みをブラウザの側で全部止める。インラインの JS と CSS だけを許す。万一コードに外部 URL が紛れても動かない（<code>check.mjs</code> の静的検査と二重の守り）。<b>この CSP で6画面の自己テストを回し、CSP なしのときと結果が同じで、拒否が0件だったことを確かめ済み</b></td></tr>
+        <tr><td><code>frame-ancestors 'none'</code></td><td>他のサイトの枠（iframe）に埋め込ませない。ゲーム投稿サイトに埋め込みで出したくなったら、その時に緩める</td></tr>
+        <tr><td><code>Cache-Control</code></td><td>端末やCDNに保存はするが、開くたびに新しい版がないか確かめる。1ファイルなので、更新が即座に届くほうを優先する（Pages の HTML の既定と同じ値を明示）</td></tr>
+      </table>
+
+      <h3>3-2. <code>deploy/cloudflare-build.sh</code>（新規）</h3>
+      <p>Cloudflare のビルドで走らせる台本。手元でも同じものを回せる。</p>
+      <div class="codebox"><div class="label">deploy/cloudflare-build.sh</div><button class="copy">コピー</button><pre>#!/usr/bin/env bash
+<span class="c"># Cloudflare Pages のビルドで走らせる。
+#   ビルドコマンド：bash deploy/cloudflare-build.sh　／　出力ディレクトリ：_site
+# 配るのは、コミット済みの dist/index.html と deploy/_headers だけ（dist/index.test.html は配らない）。</span>
+set -euo pipefail
+
+echo "== node $(node --version)"
+
+<span class="c"># 1. ビルドし直し、コミット済みの dist/index.html と一致するかを見る（違えば配信を止める）</span>
+node tools/build.mjs
+if command -v git &gt;/dev/null 2&gt;&amp;1 &amp;&amp; git rev-parse --is-inside-work-tree &gt;/dev/null 2&gt;&amp;1; then
+  if ! git diff --quiet -- dist/index.html; then
+    echo "!! dist/index.html がコミットと違う。手元で node tools/build.mjs を回してコミットし直す"
+    git diff --stat -- dist/index.html
+    exit 1
+  fi
+  echo "== dist/index.html はコミットと一致"
+else
+  echo "== git がないので、コミットとの一致は確かめない"
+fi
+
+<span class="c"># 2. 静的チェック（外部URL・サイズ・禁止語など）</span>
+node tools/check.mjs &gt; /tmp/check.txt || { cat /tmp/check.txt; exit 1; }
+tail -n 1 /tmp/check.txt
+
+<span class="c"># 3. 配るものだけを _site に集める</span>
+rm -rf _site
+mkdir -p _site
+cp dist/index.html _site/index.html
+cp deploy/_headers _site/_headers
+ls -l _site</pre></div>
+      <div class="ok"><b>手元で確かめ済み（2026-12-08、Node 22.23.5）</b>リポジトリの複製で回し、「コミットと一致」「全19項目に合格」で <code>_site/</code> に <code>index.html</code>（561,279 バイト）と <code>_headers</code> の2つだけが出ることを確認。<code>dist/index.html</code> をわざと古くしたコミットでは終了コード1で止まることも確認した。</div>
+
+      <h3>3-3. <code>.gitignore</code> に1行</h3>
+      <div class="codebox"><div class="label">.gitignore（末尾に足す）</div><button class="copy">コピー</button><pre><span class="c"># 公開用に集めたファイル（deploy/cloudflare-build.sh が作る。Cloudflare Pages の出力ディレクトリ）</span>
+_site/</pre></div>
+
+      <h3>3-4. CLAUDE.md と決定記録</h3>
+      <ul>
+        <li>CLAUDE.md の「ディレクトリの持ち主」の表で、PO の行に <code>deploy/</code> を足す。「成果物とコマンド」の表に「公開用に集める｜<code>bash deploy/cloudflare-build.sh</code>」を足す</li>
+        <li><code>docs/decisions.md</code> に公開方法の決定を記入（文案は比較検討の 6 節）</li>
+        <li>遊び方（<code>src/ui/screens/howto.js</code>、dev-ui の持ち場）の「データを消すと保存も消える」に、「iPhone の Safari では、しばらく開かないと保存が消えることがある」を足すかを PO が判断する（比較検討 3.3 節）</li>
+      </ul>
+
+      <h3>3-5. 手元での確認コマンド</h3>
+      <div class="codebox"><div class="label">リポジトリの直下で</div><button class="copy">コピー</button><pre>bash deploy/cloudflare-build.sh     <span class="c"># 「コミットと一致」「全19項目に合格」、_site に2ファイル</span>
+git status --short                 <span class="c"># _site/ が出てこない（.gitignore が効いている）</span>
+node --test tests/                 <span class="c"># いつものテスト（変わらず合格）</span></pre></div>
+      <label class="chk"><input type="checkbox" data-k="r1"><span>3-1〜3-4 が <code>main</code> に入り、GitHub に push された</span></label>
+    </section>
+
+    <!-- 4 -->
+    <section id="account">
+      <h2><span class="no">4</span>Cloudflare のアカウント <span class="who user">ユーザー</span></h2>
+      <ol class="steps">
+        <li>ブラウザで <code>dash.cloudflare.com</code> を開き、メールアドレスで登録（無料）。確認メールのリンクを開く</li>
+        <li><b>2段階認証を必ず入れる</b>：右上のアカウント → My Profile → Authentication → Two-Factor Authentication。認証アプリかパスキーを使う。予備コードは安全な場所へ</li>
+        <li>独自ドメインを使わないなら、ドメインの追加（「Add a domain」）は飛ばしてよい</li>
+      </ol>
+      <label class="chk"><input type="checkbox" data-k="a1"><span>アカウントを作り、2段階認証を入れた</span></label>
+    </section>
+
+    <!-- 5 -->
+    <section id="project">
+      <h2><span class="no">5</span>Pages のプロジェクト作成 <span class="who user">ユーザー</span></h2>
+      <div class="warn"><b>管理画面の文言は変わることがある</b>Cloudflare は Workers と Pages の入口を1つにまとめていて、作成画面は Workers を先に勧めることがある。<b>「Pages」のタブ</b>（または「Pages で始める／Looking to deploy Pages?」の案内）を選ぶ。Workers の画面に入ってしまったら <a href="#workers">付録</a> の読み替えで進めてもよい。</div>
+      <ol class="steps">
+        <li>左のメニュー <b>Compute（Workers &amp; Pages）</b> → <b>Create（作成）</b> → <b>Pages</b> タブ → <b>Import an existing Git repository（Git に接続）</b></li>
+        <li><b>GitHub</b> を選び、GitHub の画面で <b>Cloudflare Workers and Pages</b> アプリを入れる。<br>
+          「Repository access」は <b>Only select repositories</b> → <code>necoak/dopa-yakyu</code> <b>だけ</b>を選ぶ（全リポジトリに権限を渡さない）</li>
+        <li>Cloudflare に戻り、リポジトリ <code>dopa-yakyu</code> を選んで <b>Begin setup</b></li>
+        <li>次の表のとおり入れる</li>
+      </ol>
+      <div class="kv">
+        <div>Project name</div><div><code>dopadama</code>（2節で決めた名前）</div>
+        <div>Production branch</div><div><code>main</code></div>
+        <div>Framework preset</div><div><b>None</b></div>
+        <div>Build command</div><div><code>bash deploy/cloudflare-build.sh</code></div>
+        <div>Build output directory</div><div><code>_site</code></div>
+        <div>Root directory（Advanced）</div><div>空欄（リポジトリの直下）</div>
+        <div>Environment variables</div><div><code>SKIP_DEPENDENCY_INSTALL</code> = <code>1</code><br><code>NODE_VERSION</code> = <code>22</code></div>
+      </div>
+      <table>
+        <tr><th>環境変数</th><th>理由</th></tr>
+        <tr><td><code>SKIP_DEPENDENCY_INSTALL=1</code></td><td>リポジトリに <code>package.json</code>（e2e のテスト専用）があるため、そのままだと Cloudflare が <code>npm</code> でパッケージを入れようとする。ゲームのビルドは Node の標準機能だけで動くので要らない。時間の節約と、余計なものを持ち込まないため</td></tr>
+        <tr><td><code>NODE_VERSION=22</code></td><td><code>package.json</code> の <code>engines</code>（22系の新しい版、または 24.8 以上）に合わせる。版の違いで出力が変わっても、3-2 の一致の確認が配信を止めるので、気づける</td></tr>
+      </table>
+      <ol class="steps" start="5" style="counter-reset: s 4">
+        <li><b>Save and Deploy</b>。最初のビルドが始まる（1分ほど）</li>
+      </ol>
+      <label class="chk"><input type="checkbox" data-k="p1"><span>GitHub アプリを <code>dopa-yakyu</code> だけに入れた</span></label>
+      <label class="chk"><input type="checkbox" data-k="p2"><span>プロジェクトを作り、最初のビルドが成功した</span></label>
+    </section>
+
+    <!-- 6 -->
+    <section id="settings">
+      <h2><span class="no">6</span>ビルドの細かい設定 <span class="who user">ユーザー</span></h2>
+      <p>プロジェクトの <b>Settings → Build（Builds &amp; deployments）</b> で設定する。</p>
+      <h3>6-1. Branch control（どのブランチを配るか）</h3>
+      <div class="kv">
+        <div>Production branch</div><div><code>main</code>（自動で配る：有効）</div>
+        <div>Preview branch</div><div><b>Custom branches</b>（ブランチを選ぶ）</div>
+        <div>Include preview branches</div><div><code>claude/*</code></div>
+        <div>Exclude preview branches</div><div>空欄</div>
+      </div>
+      <h3>6-2. Build watch paths（何が変わったらビルドするか）</h3>
+      <div class="kv">
+        <div>Include paths</div><div><code>dist/*</code>　<code>deploy/*</code></div>
+        <div>Exclude paths</div><div>空欄</div>
+      </div>
+      <p>配るのは <code>dist/index.html</code> と <code>deploy/_headers</code> だけなので、この2か所が変わったときだけビルドすればよい。<code>docs/</code> や <code>tests/</code> だけの変更ではビルドが走らず、月500回の枠を使わない。</p>
+      <div class="note"><b>反映のタイミング</b><code>src/</code> を変えても <code>dist/index.html</code> を作り直してコミットしない限り公開には出ない。これは「QA に合格した成果物だけを配る」という意味で望ましい。</div>
+      <h3>6-3. そのほか</h3>
+      <ul>
+        <li><b>Build system version</b>：最新（v3 以降）のままでよい</li>
+        <li><b>Web Analytics</b>：<b>有効にしない</b>。有効にすると、Cloudflare が外部の計測用スクリプトをページに差し込み、CSP（3-1）とも「外部参照なし」の約束ともぶつかる。アクセス数は独自ドメインを使う場合のドメインの Analytics（サーバー側の集計）で見られる</li>
+        <li><b>Notifications</b>（アカウントの Notifications）：「Pages の配信が失敗したとき」のメール通知を入れておくと、3-2 の安全網で止まったことに気づける</li>
+      </ul>
+      <label class="chk"><input type="checkbox" data-k="s1"><span>Branch control を <code>main</code>／<code>claude/*</code> にした</span></label>
+      <label class="chk"><input type="checkbox" data-k="s2"><span>Build watch paths を <code>dist/*</code>・<code>deploy/*</code> にした</span></label>
+      <label class="chk"><input type="checkbox" data-k="s3"><span>配信失敗の通知を入れた</span></label>
+    </section>
+
+    <!-- 7 -->
+    <section id="verify">
+      <h2><span class="no">7</span>初回の配信を確かめる <span class="who user">ユーザー</span></h2>
+      <h3>7-1. ビルドのログ</h3>
+      <p>Deployments → 最新の行 → <b>View details</b>（ビルドのログ）で、次の行が出ていることを見る。</p>
+      <div class="codebox"><div class="label">ログに出るはずの行</div><pre>== node v22.x.x
+== dist/index.html はコミットと一致
+結果: 全19項目に合格
+-rw-r--r-- ... _headers
+-rw-r--r-- ... 561279 ... index.html     <span class="c"># 大きさはその時の版による</span></pre></div>
+      <h3>7-2. パソコンのブラウザで</h3>
+      <ol class="steps">
+        <li><code>https://&lt;プロジェクト名&gt;.pages.dev/</code> を開き、タイトル画面が出る</li>
+        <li>開発者ツール（F12）→ Network → 一番上の文書を選び、応答ヘッダーに <code>content-security-policy</code>・<code>x-content-type-options</code> が付いている。<code>content-encoding</code> が <code>br</code> か <code>gzip</code>（圧縮されて届いている）</li>
+        <li>Console に赤いエラー（特に「Content Security Policy」）が出ていない</li>
+        <li><code>/index.test.html</code> を開くと出てこない（検査用の1枚が公開されていない）。※ Pages は知らないパスにトップページを返すことがあるので、<b>タイトル画面が出ても自己テストが動かなければ</b>よい</li>
+      </ol>
+      <h3>7-3. スマホの実機で</h3>
+      <ol class="steps">
+        <li>iPhone（Safari）と Android（Chrome）で開き、1プレイを最後まで通す。入団して選手名鑑に載る</li>
+        <li>ブラウザを閉じて開き直し、選手名鑑に残っている（localStorage が効いている）</li>
+        <li>音を消す設定が残る。縦画面で横スクロールが出ない</li>
+        <li>機内モードの直前に開いたタブで遊び続けられる（1ファイルなので、開いたあとは通信が要らない）</li>
+      </ol>
+      <label class="chk"><input type="checkbox" data-k="v1"><span>ログで「コミットと一致」「全19項目に合格」を見た</span></label>
+      <label class="chk"><input type="checkbox" data-k="v2"><span>ヘッダーと圧縮を確かめた。CSP のエラーがない</span></label>
+      <label class="chk"><input type="checkbox" data-k="v3"><span>iPhone と Android で1プレイ通し、名鑑が残ることを確かめた</span></label>
+    </section>
+
+    <!-- 8 -->
+    <section id="preview">
+      <h2><span class="no">8</span>プレビューと限定公開 <span class="who both">ユーザー / PO</span></h2>
+      <p><code>claude/*</code> ブランチを push すると、そのブランチのプレビューが自動でできる。</p>
+      <table>
+        <tr><th>URL の形</th><th>意味</th></tr>
+        <tr><td><code>&lt;ブランチ名&gt;.&lt;プロジェクト名&gt;.pages.dev</code></td><td>そのブランチの最新。<code>/</code> はハイフンになり、長い名前は切り詰められる（例：<code>claude/gifted-lovelace-a2858j</code> → <code>claude-gifted-lovelace-a2…</code>）。正確な URL は Deployments の行に出る</td></tr>
+        <tr><td><code>&lt;8桁の英数字&gt;.&lt;プロジェクト名&gt;.pages.dev</code></td><td>その1回の配信に固定の URL。不具合の報告に「この版で起きた」と添えるときに使う</td></tr>
+      </table>
+      <ul>
+        <li>プレビューには検索エンジン除け（<code>X-Robots-Tag: noindex</code>）が自動で付く</li>
+        <li><b>マイルストーンの受け入れ前のテストプレイ</b>は、PO が作業ブランチを push → プレビューの URL をスマホで開く、の流れにできる。<code>main</code> にマージするまで本番は変わらない</li>
+        <li>プレビューと本番は URL（オリジン）が違うので、<b>localStorage の保存も別々</b>。プレビューで作った選手は本番の名鑑に出ない（正しい動き）</li>
+      </ul>
+      <h3>8-1. プレビューを自分だけに絞る（任意）</h3>
+      <ol class="steps">
+        <li>プロジェクトの Settings → General → <b>Access policy</b> → <b>Enable access policy</b></li>
+        <li>Cloudflare Zero Trust（無料。50人まで）の初回設定を求められたら、チーム名を決めて Free プランを選ぶ</li>
+        <li>できた Access のアプリの Policy で、許すメールアドレスを自分（とテストを頼む人）だけにする</li>
+        <li>プレビューを開くとメールに届く確認コードを求められるようになる。本番（<code>main</code>）の URL は誰でも開ける</li>
+      </ol>
+      <div class="note"><b>本番も絞りたいとき</b>正式公開の前に本番も知り合いだけに見せたいなら、本番の URL は広めずに直接渡すのがいちばん簡単。それでも足りなければ独自ドメインに Access をかける（<code>*.pages.dev</code> の本番そのものには Access の設定画面がない）。</div>
+      <label class="chk"><input type="checkbox" data-k="pr1"><span>作業ブランチの push でプレビューができ、スマホで開けた</span></label>
+    </section>
+
+    <!-- 9 -->
+    <section id="domain">
+      <h2><span class="no">9</span>独自ドメイン（任意） <span class="who user">ユーザー</span></h2>
+      <div class="warn"><b>告知の前にやる</b>ドメインを変えると、遊んでいる人の選手名鑑が引き継がれない（保存はドメインごと。書き出し機能はまだない）。独自ドメインにするなら、正式公開の告知より前に済ませ、以後は変えない。</div>
+      <h3>9-1. Cloudflare でドメインを取る場合（いちばん簡単）</h3>
+      <ol class="steps">
+        <li>左のメニュー <b>Domain Registration → Register Domains</b> で名前を探して買う（原価販売。<code>.com</code> などで年1〜2千円程度。自動更新を有効にする）</li>
+        <li>Pages のプロジェクト → <b>Custom domains → Set up a custom domain</b> → 取ったドメイン（例：<code>dopadama.example</code>）を入れる</li>
+        <li>DNS の設定と証明書は自動。数分〜数十分で <code>https://</code> で開ける</li>
+        <li><code>www.</code> 付きも使うなら、同じ画面でもう1つ足す</li>
+      </ol>
+      <h3>9-2. よそで取ったドメインを使う場合</h3>
+      <ul>
+        <li><b>サブドメイン</b>（例：<code>dopa.自分のドメイン</code>）なら、今の DNS のまま <code>CNAME dopa → &lt;プロジェクト名&gt;.pages.dev</code> を足すだけ。先に Pages の Custom domains に登録してから DNS を足す</li>
+        <li><b>ドメインの直下</b>（例：<code>自分のドメイン</code> そのもの）は、ドメインの DNS（ネームサーバー）を Cloudflare に移す必要がある</li>
+      </ul>
+      <h3>9-3. pages.dev から独自ドメインへ寄せる</h3>
+      <p>正式公開のあとに pages.dev の URL を開いた人を独自ドメインへ移したいときは、Bulk Redirects で <code>&lt;プロジェクト名&gt;.pages.dev</code> → 独自ドメインへの転送を作る。<b>pages.dev で遊んでいた人の保存は転送先に引き継がれない</b>ので、pages.dev を広めたあとでは行わない。</p>
+      <label class="chk"><input type="checkbox" data-k="dm1"><span>（独自ドメインにする場合）ドメインを取り、Custom domains に足し、<code>https://</code> で開けた</span></label>
+    </section>
+
+    <!-- 10 -->
+    <section id="ops">
+      <h2><span class="no">10</span>ふだんの運用</h2>
+      <h3>10-1. 公開の流れ（今の開発の流れのまま）</h3>
+      <ol class="steps">
+        <li>PM がタスクを進め、QA の合格後にコミット（<code>dist/index.html</code> を作り直したものを含める）</li>
+        <li>PO が作業ブランチを push → <b>プレビュー</b>ができる → スマホでテストプレイ</li>
+        <li>マイルストーンを受け入れたら PR を <code>main</code> にマージ → <b>本番</b>が更新される（1分ほど）</li>
+        <li>本番を開き、タイトル画面の版の表示（<code>ver …</code>）が新しいことを確かめる</li>
+      </ol>
+      <div class="note"><b>版の表示</b>タイトル画面に <code>ver</code> の表示がある。公開してからは、マイルストーンごとに上げると「どの版で起きた不具合か」を遊ぶ人から聞きやすい（値の置き場所は <code>src/engine/config.js</code> の決まりに従う）。</div>
+      <h3>10-2. 戻す（ロールバック）</h3>
+      <ol class="steps">
+        <li>Deployments で、戻したい過去の本番の行の「…」→ <b>Rollback to this deployment</b>。数秒で本番が戻る</li>
+        <li>そのあとリポジトリ側でも直す（<code>main</code> に修正を入れて push）。直さないと、次の push で元に戻る</li>
+      </ol>
+      <div class="warn"><b>保存の形に注意</b>保存の形（<code>dopadama.v1</code>）を変える更新を戻すと、新しい版で保存した選手を古い版が読めないことがある。保存の形を変えるマイルストーンは、プレビューで特に念入りに確かめてから <code>main</code> に入れる。</div>
+      <h3>10-3. 費用と枠の目安（Free プラン）</h3>
+      <table>
+        <tr><th>項目</th><th>枠</th><th>ドパ球での見込み</th></tr>
+        <tr><td>静的ファイルの配信・転送量</td><td>上限なし・無料</td><td>心配なし</td></tr>
+        <tr><td>ビルド</td><td>月500回、同時に1つ</td><td>watch paths で <code>dist/</code>・<code>deploy/</code> の変更だけにするので、月数十回</td></tr>
+        <tr><td>1ファイルの大きさ</td><td>25MiB まで</td><td>561KB（企画の上限 700KB）</td></tr>
+        <tr><td>独自ドメイン</td><td>1プロジェクト100個まで</td><td>1〜2個</td></tr>
+      </table>
+      <p style="font-size:13px;color:var(--sub)">枠の数字は変わることがある。プロジェクトを作るときに料金のページで確かめる。</p>
+    </section>
+
+    <!-- 11 -->
+    <section id="checklist">
+      <h2><span class="no">11</span>公開前の点検表 <span class="who both">PO / ユーザー</span></h2>
+      <label class="chk"><input type="checkbox" data-k="c1"><span><code>node --test tests/</code>・<code>node tools/check.mjs</code>・<code>node tools/sim.mjs</code>・<code>npm run e2e</code> がすべて合格した版を <code>main</code> に入れた</span></label>
+      <label class="chk"><input type="checkbox" data-k="c2"><span>実在の大会名・球団名・既存の野球ゲームの能力名がない（<code>check.mjs</code> の禁止語に加えて、目でも確かめる）。タイトルの「ドパ球」が他の商品名とぶつからないかを調べた</span></label>
+      <label class="chk"><input type="checkbox" data-k="c3"><span>遊び方に「ブラウザのデータを消すと保存も消える」が書いてある。iPhone の Safari の注意（しばらく開かないと消えることがある）を足すかを決めた</span></label>
+      <label class="chk"><input type="checkbox" data-k="c4"><span>最終的なドメインを決めた（告知のあとは変えない）</span></label>
+      <label class="chk"><input type="checkbox" data-k="c5"><span>本番の URL を iPhone・Android の両方で開き、1プレイを最後まで通した</span></label>
+      <label class="chk"><input type="checkbox" data-k="c6"><span>確認用の URL（<code>?seed=</code>・<code>?screen=</code>・<code>?sim</code>）が本番でも開けることを承知した（<code>?seed=</code> では保存しない。<code>?sim</code> は端末で重い計算をするだけで、害はない）</span></label>
+      <label class="chk"><input type="checkbox" data-k="c7"><span>Cloudflare のアカウントに2段階認証、GitHub アプリはこのリポジトリだけ</span></label>
+      <label class="chk"><input type="checkbox" data-k="c8"><span>不具合の受け付け先（連絡の窓口）を決めた</span></label>
+    </section>
+
+    <!-- 12 -->
+    <section id="trouble">
+      <h2><span class="no">12</span>困ったとき</h2>
+      <table>
+        <tr><th>症状</th><th>原因と対処</th></tr>
+        <tr><td>ログに「dist/index.html がコミットと違う」で失敗</td><td><code>src/</code> を変えたのに <code>dist/index.html</code> を作り直さずにコミットした。手元で <code>node tools/build.mjs</code> → コミット → push。手元では一致するのに Cloudflare だけ違うなら Node の版の差を疑い、<code>NODE_VERSION</code> を手元と同じ細かい版（例 <code>22.23.5</code>）にする</td></tr>
+        <tr><td>「全19項目に合格」が出ずに失敗</td><td><code>tools/check.mjs</code> の不合格。ログに表が出るので、不合格の行を見て直す（手元でも同じ結果になる）</td></tr>
+        <tr><td><code>npm</code> がパッケージを入れようとして遅い・失敗する</td><td>環境変数 <code>SKIP_DEPENDENCY_INSTALL=1</code> が Production と Preview の両方に入っているかを見る</td></tr>
+        <tr><td>push したのにビルドが走らない</td><td>Build watch paths（6-2）により、<code>dist/</code>・<code>deploy/</code> が変わっていないコミットでは走らない（正しい動き）。ブランチ名が <code>claude/*</code> 以外ならプレビューも作られない</td></tr>
+        <tr><td>画面が真っ白、Console に CSP のエラー</td><td>新しいコードが CSP に止められている（外部の読み込み、<code>blob:</code>・<code>data:</code> の新しい使い方など）。外部への通信なら決まり違反なので直す。正当な使い方なら <code>deploy/_headers</code> を最小限だけ緩める（PO の判断）</td></tr>
+        <tr><td>更新したのに古い画面が出る</td><td>タブを開きっぱなしにしていた。再読み込みで新しい版になる（<code>Cache-Control</code> で毎回確かめる設定）</td></tr>
+        <tr><td>選手名鑑が消えたと言われた</td><td>別の URL（プレビュー、pages.dev と独自ドメイン）で開いている、ブラウザのデータを消した、iPhone で7日以上開かなかった、のどれか。保存はURLとブラウザごと</td></tr>
+        <tr><td>GitHub のリポジトリが選べない</td><td>GitHub の Settings → Applications → Cloudflare Workers and Pages → Configure で、<code>dopa-yakyu</code> が許可されているかを見る</td></tr>
+      </table>
+    </section>
+
+    <!-- 13 -->
+    <section id="workers">
+      <h2><span class="no">13</span>付録：Workers で作る場合</h2>
+      <p>管理画面が Workers を勧めてきて Pages を選べない場合や、将来サーバーの処理（ランキングなど）を足したくなった場合は、Workers の「静的アセット」で同じことができる。違いは次のとおり。</p>
+      <table>
+        <tr><th></th><th>Pages（本書）</th><th>Workers（静的アセット）</th></tr>
+        <tr><td>設定の置き場</td><td>管理画面</td><td>リポジトリの <code>wrangler.jsonc</code></td></tr>
+        <tr><td>配信のコマンド</td><td>不要（出力ディレクトリを指定）</td><td>Cloudflare のビルドの中で <code>npx wrangler deploy</code>（エージェントの環境では動かさない）</td></tr>
+        <tr><td>URL</td><td><code>&lt;名前&gt;.pages.dev</code></td><td><code>&lt;名前&gt;.&lt;アカウントのサブドメイン&gt;.workers.dev</code></td></tr>
+        <tr><td><code>_headers</code></td><td>使える</td><td>使える（アセットのディレクトリに置く）</td></tr>
+      </table>
+      <div class="codebox"><div class="label">wrangler.jsonc（リポジトリの直下。Workers の場合だけ）</div><button class="copy">コピー</button><pre>{
+  "name": "dopadama",
+  "compatibility_date": "2026-12-01",
+  "assets": {
+    "directory": "./_site",
+    "not_found_handling": "single-page-application"
+  }
+}</pre></div>
+      <div class="kv">
+        <div>Build command</div><div><code>bash deploy/cloudflare-build.sh</code></div>
+        <div>Deploy command</div><div><code>npx wrangler deploy</code></div>
+        <div>Non-production branch deploy command</div><div><code>npx wrangler versions upload</code>（プレビューの URL ができる）</div>
+      </div>
+      <p style="font-size:13px;color:var(--sub)"><code>wrangler.jsonc</code> を足すときは、持ち主（PO）と CLAUDE.md の表も合わせて決める。</p>
+    </section>
+  </main>
+</div>
+<footer>ドパ球 公開手順書 ― 比較検討は docs/publish/hosting-comparison.md。チェックの状態はこのブラウザにだけ保存される。</footer>
+
+<script>
+(function () {
+  var KEY = 'dopadama.publishGuide.v1';
+  var state = {};
+  try { state = JSON.parse(localStorage.getItem(KEY) || '{}') || {}; } catch (e) { state = {}; }
+  var boxes = Array.prototype.slice.call(document.querySelectorAll('input[data-k]'));
+  function render() {
+    var n = 0;
+    boxes.forEach(function (b) {
+      b.parentNode.classList.toggle('done', b.checked);
+      if (b.checked) n++;
+    });
+    var pct = boxes.length ? Math.round(n * 100 / boxes.length) : 0;
+    document.getElementById('pct').textContent = pct + '%（' + n + '/' + boxes.length + '）';
+    document.getElementById('barfill').style.width = pct + '%';
+  }
+  boxes.forEach(function (b) {
+    b.checked = !!state[b.dataset.k];
+    b.addEventListener('change', function () {
+      state[b.dataset.k] = b.checked;
+      try { localStorage.setItem(KEY, JSON.stringify(state)); } catch (e) { /* 保存できなくても使える */ }
+      render();
+    });
+  });
+  render();
+
+  document.querySelectorAll('.copy').forEach(function (btn) {
+    btn.addEventListener('click', function () {
+      var pre = btn.parentNode.querySelector('pre');
+      var text = pre ? pre.innerText : '';
+      function done(ok) {
+        btn.textContent = ok ? 'コピーしました' : 'コピーできません';
+        setTimeout(function () { btn.textContent = 'コピー'; }, 1500);
+      }
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(text).then(function () { done(true); }, function () { done(false); });
+      } else {
+        try {
+          var ta = document.createElement('textarea');
+          ta.value = text; document.body.appendChild(ta); ta.select();
+          done(document.execCommand('copy')); document.body.removeChild(ta);
+        } catch (e) { done(false); }
+      }
+    });
+  });
+})();
+</script>
+</body>
+</html>
