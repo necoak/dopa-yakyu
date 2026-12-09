@@ -1,8 +1,8 @@
-// プレイ画面の低い高さでの収まりと下限の独立の確認（T-1220、D-137）。T-1217 で QA が書いた。shot.mjs の --eval で動かす：
+// プレイ画面の低い高さでの収まりと下限の独立の確認（T-1320、D-139）。T-1317 で QA が書いた。shot.mjs の --eval で動かす：
 //   node tools/shot.mjs play --no-build --sizes 375x553,320x553,360x553,390x664 --eval tests/flow/eval/play-low-measure.eval.js
 // 見本ごとに、最小の字の大きさ（葉の要素）、スピンのボタンの高さ、押すものの 44px 未満、ui.fitProblems、箱の中のあふれ、横あふれを JSON で出す。
 // 注意：shot.mjs の --eval は自己テストを走らせたあとのページで動く（ふだんの読み込み直後と同じ値を見るときは、別に開いて測る）。
-// 結果（T-1217）：375x553 は 65 見本すべて収まる（字 12px 以上、スピン 44px）。320x553 は play:velocity-miss だけ約 6px 窓の下へはみ出す
+// 結果（T-1317）：375x553 は 65 見本すべて収まる（字 12px 以上、スピン 44px）。320x553 は play:velocity-miss だけ約 6px 窓の下へはみ出す
 // （直す前は約 11px。高さ 560px 未満で、PO の暫定の決定「高さ 560 以上は収める」の外）。幅 320px のリールの成績ラベルは 10.56px（直す前と同じ）。
 (() => {
   const app = document.getElementById('app');

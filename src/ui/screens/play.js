@@ -251,7 +251,7 @@
           el('span', { class: 'phud__pos', 'data-nowrap': true, text: ui.positionLabel(state.player.position) }),
         ]),
       ]),
-      // W2（M12）：音のオン・オフは帯の1行目の右端（リールとスピンのボタンから離れた所）。
+      // W2（M13）：音のオン・オフは帯の1行目の右端（リールとスピンのボタンから離れた所）。
       // 所属の幅を残すため、立場の札は2行目の左（ゾーン・貧乏校の札の前）に置く
       ui.sound.toggleButton(),
       el('div', { class: 'phud__row' }, [
@@ -876,7 +876,7 @@
           // 見せる出来事のドパゾーンの出入り（enter | continue | end。なければ付けない）。演出（play-fx.js、T-402）が使う
           'data-zone-status': zoneStatus(events),
           'data-luck': state.career.luck,
-          // W6（T-1214）：超接待だけの上乗せの印（ゾーン中の背景をいちばん派手にする。通常と接待は付けない）
+          // W6（T-1314）：超接待だけの上乗せの印（ゾーン中の背景をいちばん派手にする。通常と接待は付けない）
           'data-vx': ui.playShow && ui.playShow.vx && ui.playShow.vx(state.mode) ? '1' : null,
           'data-fresh': ctx.fresh ? '1' : null,
           // 押しっぱなしで続けて回した年（U3）。離すと外す
@@ -1220,7 +1220,7 @@
     return bigFreeze(params, topOutcome());
   });
 
-  // W5（T-1212、play-show.js）の見本。演出の時計を止めて撮る。
+  // W5（T-1312、play-show.js）の見本。演出の時計を止めて撮る。
   // fx-color-<色>：ドパ級のリールを溜めている途中で、期待度の色がその色の時刻（青・緑・赤・金・虹）
   // fx-stamp：超特大の文字（伸びの数え上げの終わり）、fx-dopa：ドパ級の暗転のあとの虹の文字、
   // fx-chain：1回のスピンで2つ目の超特大以上が止まった直後（「2連」）
@@ -1280,7 +1280,7 @@
     });
   });
 
-  // W6（T-1214）：超接待だけの上乗せの見本（同じ見せ方の W5 の見本と撮り比べる。止める時刻は W5 と同じ名前）。
+  // W6（T-1314）：超接待だけの上乗せの見本（同じ見せ方の W5 の見本と撮り比べる。止める時刻は W5 と同じ名前）。
   // fx-vx-stamp（超特大。W5 の fx-stamp）、fx-vx-dopa（ドパ級。fx-dopa）、fx-vx-large（特大の「特大！」。W5 にはない）、
   // fx-vx-blue（大が止まる直前の青。W5 にはない）、fx-vx-zone-enter・fx-vx-zone-continue・fx-vx-zone-end（fx-zone-…）、
   // fx-vx-zone（ゾーン中の背景。W5 の zone と同じ探し方。2年目以上が続いている）

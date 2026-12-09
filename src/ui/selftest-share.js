@@ -1,4 +1,4 @@
-// 自己テスト：共有（M12、W4。T-1210。D-118・D-121）。?selftest のときだけ動く（検査用の1枚にだけ入る。D-108）。規則は持たない。
+// 自己テスト：共有（M13、W4。T-1310。D-120・D-123）。?selftest のときだけ動く（検査用の1枚にだけ入る。D-108）。規則は持たない。
 //
 // 作りものの navigator（share・canShare・clipboard）・location・execCommand のコピーを ui.share.setEnv で渡し、本物のボタンを押して確かめる。
 // (1) 押した同じ処理の中で share が呼ばれる（click の中で印を立て、share が呼ばれたときに印を読む）
@@ -121,7 +121,7 @@
     if (!call.inClick) bad.push('share が押した処理の外で呼ばれた');
     var d = call.data || {};
     if (d.text !== expect.text) bad.push('text が shareText と違う（' + String(d.text).slice(0, 20) + '…）');
-    // 仕様は title を付けない（共有先で文が二重に出るのを避ける。D-130 (4)。T-1211 の QA の申し送り3）
+    // 仕様は title を付けない（共有先で文が二重に出るのを避ける。D-132 (4)。T-1311 の QA の申し送り3）
     if ('title' in d) bad.push('title を付けた（' + d.title + '）');
     if (expect.url === null && 'url' in d) bad.push('url を付けた（' + d.url + '）');
     if (expect.url !== null && d.url !== expect.url) bad.push('url が違う（' + d.url + '）');
@@ -176,7 +176,7 @@
   }
 
   // ---- タイトル ----
-  ui.registerSelfTest('共有：タイトル（M12、W4）', function (ctx) {
+  ui.registerSelfTest('共有：タイトル（M13、W4）', function (ctx) {
     var root = ctx.root;
     var saved = share.getEnv();
     var bad = [];
@@ -249,7 +249,7 @@
   }, { screen: 'title' });
 
   // 壊すと気づく（タイトル）
-  ui.registerSelfTest('共有：壊すと気づく（M12、W4）', function (ctx) {
+  ui.registerSelfTest('共有：壊すと気づく（M13、W4）', function (ctx) {
     var root = ctx.root;
     var saved = share.getEnv();
     var bad = [];
@@ -308,7 +308,7 @@
           return p.done.then(function () { return f.rec.clips.length === 1 ? [] : ['写していない']; });
         });
       }))
-      // share に title を付ける（T-1212 で足した検査。共有先で文が二重に出る）
+      // share に title を付ける（T-1312 で足した検査。共有先で文が二重に出る）
       .then(mustFail('title を付けた share', function () {
         var f = fakeNav({ share: 'ok' });
         var orig = f.nav.share;
@@ -441,7 +441,7 @@
     return { bad: bad, omitted: Object.keys(omitted) };
   }
 
-  ui.registerSelfTest('共有：結果カード（M12、W4）', function (ctx) {
+  ui.registerSelfTest('共有：結果カード（M13、W4）', function (ctx) {
     var root = ctx.root;
     var state = ctx.state || (ui.currentContext() && ui.currentContext().state);
     var saved = share.getEnv();
@@ -509,7 +509,7 @@
     }, finishError(root, saved));
   }, { screen: 'result' });
 
-  ui.registerSelfTest('共有：結果を壊すと気づく（M12、W4）', function (ctx) {
+  ui.registerSelfTest('共有：結果を壊すと気づく（M13、W4）', function (ctx) {
     var root = ctx.root;
     var state = ctx.state || (ui.currentContext() && ui.currentContext().state);
     var saved = share.getEnv();
@@ -531,7 +531,7 @@
   }, { screen: 'result' });
 
   // 共有のボタンがタイトルと結果カードだけにある（ほかの画面には置かない）
-  ui.registerSelfTest('共有のボタンの置き場所（M12、W4）', function (ctx) {
+  ui.registerSelfTest('共有のボタンの置き場所（M13、W4）', function (ctx) {
     var screen = ctx.root.getAttribute('data-screen');
     var n = ctx.root.querySelectorAll('[data-action="share"]').length;
     var want = screen === 'title' || screen === 'result' ? 1 : 0;

@@ -4,7 +4,7 @@
 // 操作：カードを押すと空いている枠に入る。選んだカード（[data-picked]、aria-pressed）をもう一度押すか、上の枠を押すと
 // その選手が枠から外れ、そのカードをまた選べる（D-077）。
 // 左上の「‹」は抽選の結果へ戻る（エンジンは動かさない。create 画面を演出なしの止まった形で出す。D-070・D-071）。
-// M12（T-1205、W1。D-119・D-125。docs/api.md 13節 M12 の W1）：
+// M13（T-1305、W1。D-121・D-127。docs/api.md 13節 M13 の W1）：
 // - 並びは Dopa.view.sortTeammates（相性のあとのボーナス → 評価 → 新しい順。UI は並べ方を持たない）
 // - 一覧の上に絞り込みのボタン（Dopa.view.teammateFilters、[data-filter="<id>"]、押されている区分は aria-pressed="true"）。
 //   判定は Dopa.view.teammateFilterMatch。見せる札を選ぶだけで、選んだ枠と合計は変えない（見えなくなった選手も選んだまま）。
@@ -138,7 +138,7 @@
         return card;
       });
 
-      // ---- 絞り込み（M12、W1） ----
+      // ---- 絞り込み（M13、W1） ----
       var filters = Dopa.view.teammateFilters();
       // 画面を開くたびに先頭の区分（すべて）。見本だけが ctx.filter で区分を決めて開く
       var filterId = filters.length ? filters[0].id : null;
@@ -174,7 +174,7 @@
         if (scrollTop) listBox.scrollTop = 0;
       }
 
-      // ---- おすすめで選ぶ（M12、W1）。組み合わせはエンジンが決め、UI は枠に入れるだけ ----
+      // ---- おすすめで選ぶ（M13、W1）。組み合わせはエンジンが決め、UI は枠に入れるだけ ----
       var recommend = players.length
         ? el('button', {
           class: 'btn tm__recommend',
@@ -482,7 +482,7 @@
     return null;
   });
 
-  // ---- M12（T-1205、W1）：絞り込みとおすすめの見本 ----
+  // ---- M13（T-1305、W1）：絞り込みとおすすめの見本 ----
 
   // 内野で絞り込んだ形（自分は遊撃手）。選んだ2人のうち外野手は絞り込みで見えなくなるが、枠と合計はそのまま
   var FILTER_ME = 'short';

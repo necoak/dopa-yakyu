@@ -1,4 +1,4 @@
-// リールの演出の自己テスト（play-fx.js から移した。T-1212：本番の1枚に入れないため）
+// リールの演出の自己テスト（play-fx.js から移した。T-1312：本番の1枚に入れないため）
 // ---- 自己テスト（?screen=play&selftest） ----
 (function () {
   'use strict';
@@ -262,7 +262,7 @@
   );
 })();
 
-// ---- 自己テスト（?screen=play&selftest）：止まった瞬間に成績・伸びの文字の色だけが遅れて替わらない（T-1220） ----
+// ---- 自己テスト（?screen=play&selftest）：止まった瞬間に成績・伸びの文字の色だけが遅れて替わらない（T-1320） ----
 // 動きを減らす設定では base.css がすべての要素の transition を 1ms にし、transition-property の既定は all なので、
 // リールが止まった瞬間に成績・伸びの文字の色（回っている間の紺）だけが1コマ遅れ、止まった台の色（超特大の紫など）の上に
 // 残っていた（e2e の WebKit で 1.31:1）。fx.css で、成績と伸びの数字は色を --oc-ink から直接決め、transition を止めた。
@@ -282,7 +282,7 @@
   }
 
   ui.registerSelfTest(
-    'リールの成績・伸びの文字の色は台の色と同じコマで替わる（T-1220）',
+    'リールの成績・伸びの文字の色は台の色と同じコマで替わる（T-1320）',
     function (ctx) {
       var reduced = !!(globalThis.matchMedia && globalThis.matchMedia(REDUCE_QUERY).matches);
       if (!reduced) return { ok: true, detail: 'ふつうの動きの設定（transition の長さが 0 なので遅れは出ない）' };

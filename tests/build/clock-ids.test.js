@@ -1,7 +1,7 @@
 'use strict';
-// T-1220：時計の番号の取り違えの静的な確かめ。
+// T-1320：時計の番号の取り違えの静的な確かめ。
 // requestAnimationFrame の番号と setTimeout・setInterval の番号は別々に 1, 2, 3… と振られるので、
-// rAF の番号を clearTimeout に渡す（またはその逆）と、関係のない時計が消える（T-1216 の e2e で WebKit の
+// rAF の番号を clearTimeout に渡す（またはその逆）と、関係のない時計が消える（T-1316 の e2e で WebKit の
 // 自己テストが終わらなかった原因。src/ui/play-fx.js の stopClock）。
 // src/ui/ の .js を読み、次のどれかがあれば不合格にする。
 //   (1) 1つの代入の右辺に requestAnimationFrame( と setTimeout( / setInterval( の両方がある（1つの入れ物に2種類の番号を入れる）
@@ -64,7 +64,7 @@ function problems(code) {
   return bad;
 }
 
-test('確かめ方が取り違えを見つける（T-1216 で見つかった形）', () => {
+test('確かめ方が取り違えを見つける（T-1316 で見つかった形）', () => {
   const old = [
     'function stopClock() {',
     '  if (timer === null) return;',

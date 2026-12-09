@@ -1,7 +1,7 @@
-// 当たりとドパゾーンの演出（W5、T-1212。D-120・D-122）。play-fx.js（リールの演出）から呼ぶ、画面に重ねる短い見せ場。
+// 当たりとドパゾーンの演出（W5、T-1312。D-122・D-124）。play-fx.js（リールの演出）から呼ぶ、画面に重ねる短い見せ場。
 //
 // 見た目だけで、規則は持たない。役・伸び・ゾーンの出入り・成果（zone の end の summary）はエンジンのイベントの値を見せるだけ。
-// 時間・色・言葉は見た目の値なので、ここの SHOW_MS・COLORS・FINAL_BY_LEVEL・WORDS にまとめる（D-122 (1)）。
+// 時間・色・言葉は見た目の値なので、ここの SHOW_MS・COLORS・FINAL_BY_LEVEL・WORDS にまとめる（D-124 (1)）。
 //
 //   ui.playShow.COLORS            期待度の色の並び（青 → 緑 → 赤 → 金 → 虹）
 //   ui.playShow.FINAL_BY_LEVEL    溜めの段階（play-fx.js の holdLevel。特大 1・超特大 2・ドパ級 3）ごとの最後の色
@@ -17,7 +17,7 @@
 //   ui.playShow.markSeen(events)  その step のゾーンの演出を見せたことにする（年の始めの画面・スピンの直後）
 //   ui.playShow.clock             時計（setTimeout の口）。自己テストが作りものの時計に差し替えて長さを測る
 //
-// W6（T-1214。D-122 (5)）：超接待（state.mode が VX_MODE）だけの上乗せ。o.vx が真のときだけ足し、通常と接待は W5 のまま。
+// W6（T-1314。D-124 (5)）：超接待（state.mode が VX_MODE）だけの上乗せ。o.vx が真のときだけ足し、通常と接待は W5 のまま。
 //   ui.playShow.vx(mode)          上乗せするモードか（超接待だけ true）
 //   ui.playShow.PRAISE            ほめる文字（見せ場の種類ごと。実在の遊技機の言葉は使わない）
 //   ui.playShow.CONFETTI          紙吹雪の数（見せ場の種類ごと。0 は出さない）
@@ -33,11 +33,11 @@
   var ui = Dopa.ui;
   var el = ui.el;
 
-  // 期待度の色（D-122 (2)）。いつも先頭から1段ずつ上げ、溜めの段階ごとの最後の色で止める
+  // 期待度の色（D-124 (2)）。いつも先頭から1段ずつ上げ、溜めの段階ごとの最後の色で止める
   var COLORS = ['blue', 'green', 'red', 'gold', 'rainbow'];
   var FINAL_BY_LEVEL = [null, 'red', 'gold', 'rainbow'];
 
-  // 時刻（ミリ秒）。total は暗転から消えるまで。上限：突入 2500・継続 1500（煽りを含む）・ドパ級 2000（D-122 (3)）
+  // 時刻（ミリ秒）。total は暗転から消えるまで。上限：突入 2500・継続 1500（煽りを含む）・ドパ級 2000（D-124 (3)）
   // big は W6 の特大の短い打ち込み（超接待だけ。スピンの終わりを待たせない。超特大の stamp より短い）
   var SHOW_MS = {
     normal: { stamp: 1100, big: 650, count: 600, dopaDark: 180, dopa: 1900, enterDark: 260, enter: 2400, lamps: [0, 340], reveal: 680, cont: 800, end: 2200 },
@@ -45,13 +45,13 @@
     quick: { stamp: 0, big: 0, count: 0, dopaDark: 0, dopa: 0, enterDark: 0, enter: 900, lamps: [0], reveal: 0, cont: 700, end: 1200 },
   };
 
-  // 画面の言葉（実在の遊技機の言葉は使わない。D-122 (6)）
+  // 画面の言葉（実在の遊技機の言葉は使わない。D-124 (6)）
   var WORDS = { enter: 'ドパゾーン突入!!', tease: 'ドパ継続…？', cont: 'ドパ継続!!', chainOf: '連目', end: 'ドパゾーン終了', chain: '連', years: '続いた年数', gain: '伸びの合計', more: '以上' };
 
-  // ---- W6（T-1214）：超接待だけの上乗せの値（見た目の値。D-122 (1)(5)） ----
-  // 上乗せするモード（state.mode。D-122 (5)）
+  // ---- W6（T-1314）：超接待だけの上乗せの値（見た目の値。D-124 (1)(5)） ----
+  // 上乗せするモード（state.mode。D-124 (5)）
   var VX_MODE = 'veryEasy';
-  // ほめる文字（見せ場の種類ごと）。実在の遊技機の言葉・決めぜりふは使わない（D-122 (6)・D-134）
+  // ほめる文字（見せ場の種類ごと）。実在の遊技機の言葉・決めぜりふは使わない（D-124 (6)・D-136）
   var PRAISE = { big: '接待中！', stamp: 'ナイスドパ！', dopa: 'ドパドパ！', enter: '接待中！', continue: 'ナイスドパ！', end: 'ナイスゾーン！' };
   // 紙吹雪の数（0 は出さない）。超特大は台の中だけ、突入・継続・ドパ級は画面いっぱい
   var CONFETTI = { big: 0, stamp: 14, dopa: 30, enter: 40, continue: 36, end: 0 };
@@ -373,7 +373,7 @@
   };
 
   // 確認用に開いたか（?preset・?selftest・?sim、またはタイトル以外の ?screen）。ふつうに開いたときの ui.params は
-  // parseParams('') の値で screen はタイトルなので、screen の有無では見分けない（T-1213 の差し戻し）
+  // parseParams('') の値で screen はタイトルなので、screen の有無では見分けない（T-1313 の差し戻し）
   S.isPreview = function (p) {
     if (!p) return false;
     var home = ui.parseParams ? ui.parseParams('').screen : 'title';

@@ -1,4 +1,4 @@
-// 自己テスト：W6 超接待だけの上乗せ（T-1214。D-122。src/ui/play-show.js・play-fx.js・screens/play.js・src/styles/show.css）。
+// 自己テスト：W6 超接待だけの上乗せ（T-1314。D-124。src/ui/play-show.js・play-fx.js・screens/play.js・src/styles/show.css）。
 // どれもプレイ画面（全見本）で回る。検査の口は ui.w6（壊す実演が同じ口を使う）。
 //
 // - 「W6：超接待だけ上乗せ（通常と接待は W5 のまま）」：
@@ -12,7 +12,7 @@
 //   特大の打ち込みは超特大より短い）、光が灯る間隔が 333ms 以上、CSS のくり返す光の周期（W5 の検査を使う）、動きを減らす設定では
 //   紙吹雪・光の輪・虹の縁・放射状の光がなく、文字が動かない、早送りのあとは紙吹雪を作らない、振動の回数が W5 と同じ、
 //   超接待の文字が台・画面に収まる
-// - 「W6：同時に出る見せ場は1つ」（T-1215 の差し戻しで足した）：「特大！」は超特大・ドパ級の見せ場が出ている間は出さない
+// - 「W6：同時に出る見せ場は1つ」（T-1315 の差し戻しで足した）：「特大！」は超特大・ドパ級の見せ場が出ている間は出さない
 //   （ui.playFx.showsOver）。超接待の超特大の見本（fx-vx-stamp）では、その場面のリールの役を『超特大→特大』『ドパ級→特大』に
 //   差し替えて本当に回し（動きを減らす設定で短く）、消えかけ（data-step="out"）でない見せ場が2つ以上出た時間が 0 であることを見る。
 //   わざと「特大！」を重ねて出す形にすると不合格になることも同じ見本で確かめる
@@ -27,7 +27,7 @@
   // 企画書 W6 の決まり（ここに書いた値で確かめる。UI の表と別に持つ）
   var SPEC_VX_MODE = 'veryEasy';
   var SPEC_VX_FINAL = { 大: 'blue' };
-  // W5 の上限（ミリ秒）。超接待も同じ（D-122 (3)・D-132 (2)）
+  // W5 の上限（ミリ秒）。超接待も同じ（D-124 (3)・D-134 (2)）
   var CAP = { enter: 2500, continue: 1500, dopa: 2000, end: 3000, stamp: 2000, big: 2000 };
   var MIN_PERIOD_MS = 333;
   var SOFT_DARK_MAX = 0.3;
@@ -177,7 +177,7 @@
             if (!praise || praise.textContent !== want) bad.push(mode + ' の ' + kind + ' のほめる文字 ' + (praise && praise.textContent) + '（' + want + ' のはず）');
             if ((P.CONFETTI[PRAISE_KIND[kind]] > 0) !== conf > 0) bad.push(mode + ' の ' + kind + ' の紙吹雪 ' + conf + '枚');
           });
-          // 煽りは超接待でも継続と終了で同じ形（D-132 (1)(i)。結果を先に見せない）
+          // 煽りは超接待でも継続と終了で同じ形（D-134 (1)(i)。結果を先に見せない）
           var looks = ['tease', 'tease-end'].map(function (k) {
             var h = make(sb, k, { motion: 'normal', vx: on });
             var look = h.node.getAttribute('data-show') + '|' + h.node.getAttribute('data-tone') + '|' + h.node.innerHTML;
@@ -671,7 +671,7 @@
       // (7) 超接待で振動を足す
       must('超接待の振動', patch(P, 'zone', function (r, o) { var h = zoneOrig(r, o); if (o && o.vx && !o.silent) ui.fx.vibrate('homeRun'); return h; }, function () { return vibrateProblems(root); }));
       P.endAll();
-      // (8) 「特大！」を超特大・ドパ級の見せ場に重ねて出す（T-1215 の差し戻し）。超接待の超特大の見本では本当に回して確かめる
+      // (8) 「特大！」を超特大・ドパ級の見せ場に重ねて出す（T-1315 の差し戻し）。超接待の超特大の見本では本当に回して確かめる
       var so = fx.showsOver;
       fx.showsOver = function () { return true; };
       var fin = function (r) {

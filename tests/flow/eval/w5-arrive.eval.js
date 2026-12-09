@@ -1,4 +1,4 @@
-// W5（T-1213、D-120・D-122）：大会のあとなど、スピンしないでプレイ画面へ来たときのゾーンの演出（ui.playShow.arrive）の独立の確認。
+// W5（T-1313、D-122・D-124）：大会のあとなど、スピンしないでプレイ画面へ来たときのゾーンの演出（ui.playShow.arrive）の独立の確認。
 // shot.mjs の --eval で動かす（どの画面のページでもよい。ページの状態は終わりに戻す）：
 //   node tools/shot.mjs --no-build --no-extra --sizes 390x844 play:fx-zone-end --eval tests/flow/eval/w5-arrive.eval.js
 //

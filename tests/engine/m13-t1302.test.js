@@ -1,10 +1,10 @@
 'use strict';
-// T-1202（M12、W1。GitHub Issue #9）：チームメイト選択を選びやすくする補助関数
+// T-1302（M13、W1。GitHub Issue #9）：チームメイト選択を選びやすくする補助関数
 //   Dopa.view.sortTeammates・teammateFilters・teammateFilterMatch、Dopa.engine.recommendTeammates（src/engine/teammates.js）
-// 企画書：画面構成・UI ＞ 改善の反映（M12）W1
-// 決定：D-119（形と決め方）、D-113（数値と乱数を変えない）
+// 企画書：画面構成・UI ＞ 改善の反映（M13）W1
+// 決定：D-121（形と決め方）、D-115（数値と乱数を変えない）
 // docs/api.md 9節（recommendTeammates・RecommendResult）、10節（sortTeammates・teammateFilters・teammateFilterMatch）、
-//   16節 M12（teammates.filters・filterEmpty・recommendLabel）
+//   16節 M13（teammates.filters・filterEmpty・recommendLabel）
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const { loadEngine } = require('./helpers/load-engine.js');
@@ -48,7 +48,7 @@ function self(position, abilityIds) {
 const ids = (list) => list.map((p) => p.id);
 
 // ---------------------------------------------------------------------------
-// config（16節 M12）
+// config（16節 M13）
 // ---------------------------------------------------------------------------
 
 test('config：teammates.filters は6区分（all・same・pitcher・catcher・infield・outfield）、filterEmpty・recommendLabel', () => {
@@ -264,7 +264,7 @@ function randomSelf(rand) {
 }
 
 // 総当たりの答え（0〜max 人の部分集合を人数ごとの入れ子のループで全部作り、公開の関数だけで値を出して、
-// 全部を D-119 の4段で並べ替えた先頭を取る）。継承の数は各人 min(候補の数, inherit.maxPerTeammate) の和
+// 全部を D-121 の4段で並べ替えた先頭を取る）。継承の数は各人 min(候補の数, inherit.maxPerTeammate) の和
 // （2026-12-09 の PO 判断）
 function bruteForce(me, roster, max) {
   const seen = new Set();
@@ -553,7 +553,7 @@ test('recommendTeammates：自分が読めなければ teammateMatch と同じ�
 });
 
 // ---------------------------------------------------------------------------
-// 乱数を引かない・state に触らない・保存の形を変えない（D-113）
+// 乱数を引かない・state に触らない・保存の形を変えない（D-115）
 // ---------------------------------------------------------------------------
 
 // newGame → モード → 選手作成まで進めた state（phase: 'teammates'）

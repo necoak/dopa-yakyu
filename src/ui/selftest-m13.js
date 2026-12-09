@@ -1,23 +1,23 @@
-// 自己テスト：改善の反映（M12）。?selftest のときだけ動く（検査用の1枚 dist/index.test.html にだけ入る。D-108）。
+// 自己テスト：改善の反映（M13）。?selftest のときだけ動く（検査用の1枚 dist/index.test.html にだけ入る。D-108）。
 // 規則は持たない。
 //
-// W2（T-1203、D-124。docs/api.md 13節 M12）
+// W2（T-1303、D-126。docs/api.md 13節 M13）
 // - Dopa.ui.soundButtonProblems(root)：見えている音のボタン（[data-action="sound"]）が1つでない、44px（--tap-min）未満、
 //   画面の外、ほかの押せるもの（ボタンなど）か文字と重なる、のどれかなら文の配列で返す
-// - 「音のボタンが全画面に1つ（M12）」（全画面・全見本）：上の口が空で、aria-pressed が音の設定と合う
-// - 「音のボタンを外すか重ねると気づく（M12）」（タイトル・プレイ）：いまの画面のボタンを外す・2つにする・ほかのボタンに
+// - 「音のボタンが全画面に1つ（M13）」（全画面・全見本）：上の口が空で、aria-pressed が音の設定と合う
+// - 「音のボタンを外すか重ねると気づく（M13）」（タイトル・プレイ）：いまの画面のボタンを外す・2つにする・ほかのボタンに
 //   重ねると、上の口が問題を返す（全画面の項目が本当に効いていることの確かめ）。終わったら元に戻す
-// - 「音の設定が画面をまたいで同じ（M12）」（タイトル）：ある画面で切り替えると、別の画面のボタンも同じ設定になる
-// - 「音の土台の復帰（M12）」（タイトル）：作りものの AudioContext で、'interrupted'・'suspended'・'closed'・resume() の失敗・
+// - 「音の設定が画面をまたいで同じ（M13）」（タイトル）：ある画面で切り替えると、別の画面のボタンも同じ設定になる
+// - 「音の土台の復帰（M13）」（タイトル）：作りものの AudioContext で、'interrupted'・'suspended'・'closed'・resume() の失敗・
 //   止まったままの再開のどれからでも、次の操作（ui.sound.gesture）で 'running' に戻って鳴る。画面を離れたら suspend し、
 //   戻ったら印を立て、次の操作で消す。音を消しているときは戻っても鳴らさず、土台に触れない。プログラムの操作では再開しない。
-//   T-1205（PO の追加）：土台が 'running' でない（'suspended'・'interrupted'・'closed'・再開の答え待ち・離れている）あいだの
+//   T-1305（PO の追加）：土台が 'running' でない（'suspended'・'interrupted'・'closed'・再開の答え待ち・離れている）あいだの
 //   ui.sound.play は false で、音を積まない（部品を作らない）。'running' に戻れば鳴る。ただし操作の中で再開を頼んだ直後
 //   （ui.sound.RESUME_PLAY_MS まで）は 'closed' でなければ組む：resume が非同期の土台で、戻ったあとの最初の操作の中の音が
 //   組まれて再開のあとに鳴り、操作のないあいだ・その時間のあとの音は積まない（PO の決定）
 //
-// W1（T-1205、D-119・D-125。docs/api.md 13節 M12 の W1）
-// - 「チームメイトの並び・絞り込み・おすすめ（M12、W1）」（チームメイト選択の全見本）：(a) 札の並びが Dopa.view.sortTeammates と
+// W1（T-1305、D-121・D-127。docs/api.md 13節 M13 の W1）
+// - 「チームメイトの並び・絞り込み・おすすめ（M13、W1）」（チームメイト選択の全見本）：(a) 札の並びが Dopa.view.sortTeammates と
 //   同じ、(b) 絞り込みのボタンが teammateFilters の並びで、押すと押した1つだけ aria-pressed="true"、見える札が
 //   teammateFilterMatch と同じ、選んだ枠と合計が変わらない、0人なら config.teammates.filterEmpty の文、
 //   (c)「おすすめで選ぶ」で枠が recommendTeammates の ids（並びも）になり合計が total と同じ、そのあと外せて選び直せる。
@@ -65,7 +65,7 @@
     return { ok: false, detail: shown };
   }
 
-  // 音のボタンの問題の一覧（docs/api.md 13節 M12）
+  // 音のボタンの問題の一覧（docs/api.md 13節 M13）
   ui.soundButtonProblems = function (root) {
     var bad = [];
     if (!root) return ['画面がない'];
@@ -111,7 +111,7 @@
     return bad;
   };
 
-  ui.registerSelfTest('音のボタンが全画面に1つ（M12）', function (ctx) {
+  ui.registerSelfTest('音のボタンが全画面に1つ（M13）', function (ctx) {
     var bad = ui.soundButtonProblems(ctx.root);
     var btn = ctx.root && ctx.root.querySelector(SOUND_SELECTOR);
     if (btn && btn.getAttribute('aria-pressed') !== String(!ui.sound.muted())) bad.push('aria-pressed が音の設定と違う');
@@ -166,15 +166,15 @@
     return listResult(bad, notes.join('・') + ' に気づく');
   }
 
-  ui.registerSelfTest('音のボタンを外すか重ねると気づく（M12）', breakCheck, { screen: 'title' });
-  ui.registerSelfTest('音のボタンを外すか重ねると気づく（M12、プレイ）', function (ctx) {
+  ui.registerSelfTest('音のボタンを外すか重ねると気づく（M13）', breakCheck, { screen: 'title' });
+  ui.registerSelfTest('音のボタンを外すか重ねると気づく（M13、プレイ）', function (ctx) {
     if (ui.params.preset) return { ok: true, detail: '見本では回さない' };
     return breakCheck(ctx);
   }, { screen: 'play' });
 
   // ある画面で切り替えると、別の画面のボタンも同じ設定になる（確認用の URL なので保存はしない）
   ui.registerSelfTest(
-    '音の設定が画面をまたいで同じ（M12）',
+    '音の設定が画面をまたいで同じ（M13）',
     function (ctx) {
       if (ui.params.preset) return { ok: true, detail: '見本では回さない' };
       var bad = [];
@@ -215,7 +215,7 @@
   // 作りものの AudioContext。made に作った土台を溜める。behave(c) で resume の振る舞いを変える：
   //   'ok'（既定）：'closed' 以外なら 'running' にして解決、'closed' なら失敗（本物と同じ）
   //   'refuse'：失敗する（'interrupted' のまま）、'hang'：答えない、'throw'：その場で例外、
-//   'async'：少しあと（setTimeout 0）で 'running' にして解決（T-1205）
+//   'async'：少しあと（setTimeout 0）で 'running' にして解決（T-1305）
   function fakeAudio(made, count) {
     function node(x) {
       x = x || {};
@@ -290,7 +290,7 @@
   var TAP = { isTrusted: true, type: 'pointerdown' };
 
   ui.registerSelfTest(
-    '音の土台の復帰（M12）',
+    '音の土台の復帰（M13）',
     function () {
       var g = globalThis;
       var undo = [];
@@ -340,7 +340,7 @@
         if (made.length) bad.push('プログラムの操作で土台を作った');
         ui.sound.gesture(TAP);
         if (made.length !== 1 || !sounds()) bad.push('最初の操作で鳴らない');
-        // T-1205（PO の追加）：'running' でないあいだは鳴らさず、音を積まない（部品を作らない）で false。戻れば鳴る
+        // T-1305（PO の追加）：'running' でないあいだは鳴らさず、音を積まない（部品を作らない）で false。戻れば鳴る
         ['suspended', 'interrupted', 'closed'].forEach(function (st) {
           var c0 = current();
           var n0 = count.n;
@@ -402,7 +402,7 @@
           });
         })
         .then(function () {
-          // T-1205（PO の決定）：resume が非同期で終わる土台。戻ったあとの最初の操作の中の音は、まだ 'running' でなくても
+          // T-1305（PO の決定）：resume が非同期で終わる土台。戻ったあとの最初の操作の中の音は、まだ 'running' でなくても
           // 組まれて（true・部品を作る）再開のあとに鳴る。操作のないあいだ（離れている・戻って操作の前・操作から
           // RESUME_PLAY_MS あと）と 'closed' の音は積まない
           var c = current();
@@ -477,7 +477,7 @@
   }
 
   ui.registerSelfTest(
-    'チームメイトの並び・絞り込み・おすすめ（M12、W1）',
+    'チームメイトの並び・絞り込み・おすすめ（M13、W1）',
     function (ctx) {
       var root = ctx.root;
       var state = ui.game.state;
@@ -591,9 +591,9 @@
     { screen: 'teammates' },
   );
 
-  // ---- W3 1画面に収める（T-1208。D-123、docs/api.md 13節 M12） ----
+  // ---- W3 1画面に収める（T-1308。D-125、docs/api.md 13節 M13） ----
   // 画面の根（section.screen）に data-one-screen の付いた画面（結果カード・進学先・選手作成の抽選の結果・名鑑の詳しい表示）で、
-  // PO の決定（T-1208 の結果カードの残り。案 (a)）：結果カードは中身が多いので、全部が1画面に収まることは高さ 844px 以上で
+  // PO の決定（T-1308 の結果カードの残り。案 (a)）：結果カードは中身が多いので、全部が1画面に収まることは高さ 844px 以上で
   // 確かめ、それより低い画面ではカードの中（スクロールの箱）のスクロールを認める。ただしどの高さでも、見出し・結果の段・
   // 下のボタンの列（ONE_SCREEN.mustSee）はスクロールなしで見えていること（画面と箱の中に切れずにある）。画面ごとの高さは
   // ONE_SCREEN.minHeightBy（なければ minHeight）。字と押すものの下限はどの高さでも調べる
@@ -704,7 +704,7 @@
       '、押すもの ' + press + '個、注の要素 ' + notes + '個';
   }
 
-  ui.registerSelfTest('1画面に収める（M12）', function (ctx) {
+  ui.registerSelfTest('1画面に収める（M13）', function (ctx) {
     var screen = oneScreenRoot(ctx.root);
     if (!screen) return { ok: true, detail: '対象でない画面' };
     return listResult(ui.oneScreenProblems(ctx.root), oneScreenSummary(screen));
@@ -712,12 +712,12 @@
 
   // わざと壊すと気づく（結果カード）：カードを高くする・本文の字を小さくする・注の字を下限より小さくする・ボタンを低くする。
   // 終わったら元に戻す（壊したあとに問題が残らないことも確かめる）
-  ui.registerSelfTest('1画面に収める：壊すと気づく（M12）', function (ctx) {
+  ui.registerSelfTest('1画面に収める：壊すと気づく（M13）', function (ctx) {
     var root = ctx.root;
     var screen = oneScreenRoot(root);
     if (!screen) return { ok: true, detail: '対象でない画面' };
     var before = ui.oneScreenProblems(root);
-    if (before.length) return { ok: true, detail: '壊す前から問題があるので回さない（「1画面に収める（M12）」が不合格）' };
+    if (before.length) return { ok: true, detail: '壊す前から問題があるので回さない（「1画面に収める（M13）」が不合格）' };
     var bad = [];
     var notes = [];
     // 動きを減らす設定でも transition（1ms）がかかり、変えた直後に測ると元の値が読めるので、壊す間と戻す間は transition を止める
@@ -752,9 +752,9 @@
     return listResult(bad, notes.join('・') + ' に気づく');
   }, { screen: 'result' });
 
-  // T-1219（D-137）：大会の画面の本体（[data-fit-body]）の中身が下のボタンに重なったら、ui.fitProblems が気づく。
+  // T-1319（D-139）：大会の画面の本体（[data-fit-body]）の中身が下のボタンに重なったら、ui.fitProblems が気づく。
   // 本体の高さを中身より 20px 低くして（#app の枠の中のまま）、重なりを数えるかを見る。終わったら元に戻す
-  ui.registerSelfTest('大会の画面：中身がボタンに重なると気づく（T-1219）', function (ctx) {
+  ui.registerSelfTest('大会の画面：中身がボタンに重なると気づく（T-1319）', function (ctx) {
     var root = ctx.root;
     var body = root && root.querySelector('.tour[data-done] [data-fit-body]');
     if (!body) return { ok: true, detail: '大会の結果の画面でない' };

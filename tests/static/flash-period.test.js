@@ -1,12 +1,12 @@
 'use strict';
-// T-1213（M12 の W5、D-122 (4)）：画面全体の光の「1回の光の山の間隔」が 333ms 以上（点滅は1秒に3回まで）であることを、
+// T-1313（M13 の W5、D-124 (4)）：画面全体の光の「1回の光の山の間隔」が 333ms 以上（点滅は1秒に3回まで）であることを、
 // 本番の1枚（dist/index.html）の CSS と JS から独立に確かめる。
 //
 // 経緯：dev-ui の自己テスト（src/ui/selftest-w5.js の cssBlinkProblems）は、規則に animation-duration がある光だけを見る。
 // ドパ級・全国優勝の光（.fx-flash--grandSlam・--champion の fx-flash-gs）は、長さを ui.fx.flash が style.animationDuration
 // （FX_BIG の ms）で入れるので規則に長さがなく、自己テストは見逃す。QA が keyframes を壊して（2つ目の山を早める）試し、
 // 自己テストが気づかないことを見つけた。そこで、光の名前 → keyframes → 長さ（FX_BIG）を結んで山の間隔を測る検査をここに置く。
-// 旧版（M11）は fx-flash-gs の山の間隔が 1250ms で 312.5ms だった（T-1212 で 500ms に直した）。
+// 旧版（M11）は fx-flash-gs の山の間隔が 1250ms で 312.5ms だった（T-1312 で 500ms に直した）。
 //
 // dist/index.html が無ければ（ビルド前）飛ばす。
 const test = require('node:test');
@@ -132,7 +132,7 @@ test('光の名前（homeRun・grandSlam・champion）が見つかり、keyframe
   assert.equal(p.frames.homeRun.normal, 'fx-flash-hr', '超特大の光は fx-flash-hr');
 });
 
-test('画面全体の光の山の間隔は 333ms 以上（通常と、動きを減らす設定の両方。D-122 (4)）', { skip: !have }, () => {
+test('画面全体の光の山の間隔は 333ms 以上（通常と、動きを減らす設定の両方。D-124 (4)）', { skip: !have }, () => {
   const p = problems(html);
   assert.deepEqual(p.bad, [], p.bad.join(' / '));
 });

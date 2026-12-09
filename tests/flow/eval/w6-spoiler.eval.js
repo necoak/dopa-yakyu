@@ -1,4 +1,4 @@
-// W6（T-1215、D-122・D-132 (1)(i)）：超接待でも「結果を先に見せない」ことの独立の確認。shot.mjs の --eval で動かす。
+// W6（T-1315、D-124・D-134 (1)(i)）：超接待でも「結果を先に見せない」ことの独立の確認。shot.mjs の --eval で動かす。
 //   node tools/shot.mjs --no-build --no-extra --motion normal --sizes 390x844 play:fx-vx-zone-continue play:fx-vx-zone-end play:fx-vx-zone-enter --eval tests/flow/eval/w6-spoiler.eval.js
 // 1. 超接待の煽り（ui.playShow.zone に vx: true）は、継続と終了で同じ形（HTML が同じ）で、ほめる文字・紙吹雪・光の輪がない
 // 2. 実時間で回し、煽りの間（.fxo[data-show="tease"]）には、ほめる文字・紙吹雪・「ナイスゾーン！」が画面に出ない。

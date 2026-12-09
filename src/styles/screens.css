@@ -380,7 +380,7 @@ html[data-keyboard] .create .head__sub {
   font-weight: 800;
 }
 
-/* W3（M12、T-1208。D-123）：抽選の結果を高さの低い画面で1画面に収める。余白と天才型の帯を詰める */
+/* W3（M13、T-1308。D-125）：抽選の結果を高さの低い画面で1画面に収める。余白と天才型の帯を詰める */
 @media (max-height: 700px) {
   .reveal-box {
     padding: 4px;
@@ -551,7 +551,7 @@ html[data-keyboard] .create .head__sub {
   font-weight: 700;
 }
 
-/* 守備位置の絞り込み（M12、W1）。6つの区分を1行に（幅 320px でも1行。押す高さは --tap-min） */
+/* 守備位置の絞り込み（M13、W1）。6つの区分を1行に（幅 320px でも1行。押す高さは --tap-min） */
 .tm__filters {
   grid-template-columns: repeat(6, minmax(0, 1fr));
   margin-bottom: 0;
@@ -838,7 +838,7 @@ button.pcard--same[data-picked] {
 }
 
 /* さらに低い画面（iPhone SE の Safari でバーが出ている 553px など）：モード選択の札と注の余白を詰める
-   （T-1210 のゲートで、幅 320px・高さ 553px のモード選択が 1px あふれ、見出しの副題に札が重なっていた） */
+   （T-1310 のゲートで、幅 320px・高さ 553px のモード選択が 1px あふれ、見出しの副題に札が重なっていた） */
 @media (max-height: 600px) {
   .mode-list {
     gap: 8px;

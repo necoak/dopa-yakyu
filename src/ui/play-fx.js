@@ -36,7 +36,7 @@
 // - 見本：info.freeze が 'flash' なら一番上の超特大以上が止まった直後で止め、光を止めたまま出す。'zone' なら止まりきった
 //   時刻でゾーンの演出（結果）を止めたまま出す。ほかの見本と自己テストでは、光・振動・音を出さない
 //
-// W5（T-1212。D-120・D-122。見せ場そのものは src/ui/play-show.js の ui.playShow）：
+// W5（T-1312。D-122・D-124。見せ場そのものは src/ui/play-show.js の ui.playShow）：
 // - 期待度の色：溜めている間のリールを、青から1段ずつ、溜めの段階ごとの最後の色（特大 赤・超特大 金・ドパ級 虹）まで上げる
 //   （ui.playFx.expectColors・colorAt。溜めの長さは変えず、その中の COLOR_RAMP までに割り振る）。.reel[data-fx-color]・
 //   .play[data-fx-color]。上がるたびに短い上昇音（colorUp）
@@ -47,7 +47,7 @@
 //   煽りのある年は結果を出すまで演出を終えない（Promise の解決を待つ。早送りですぐ結果）。当たりの見せ場の最中なら終わってから
 // - 見本の止める時刻：'color-k'（色 k の途中）、'stamp'・'dopa'・'chain'（止まった直後の見せ場）、'zone-tease'（煽りの途中）
 //
-// W6（T-1214。D-122 (2)(5)。超接待〔state.mode。ui.playShow.vx〕だけ。通常と接待は W5 のまま）：
+// W6（T-1314。D-124 (2)(5)。超接待〔state.mode。ui.playShow.vx〕だけ。通常と接待は W5 のまま）：
 // - 期待度の色を大から：大（溜めのない役）は青まで。溜めの時間は足さず、止まる直前（VX_GLOW_MS）だけ青く光り、止まった瞬間に
 //   青い光の輪（.reel[data-vx-land="blue"]、1回だけ）。ほかの役の最後の色は W5 と同じ。時刻表（止まる時刻）はモードで変わらない
 // - 特大が止まったら「特大！」の短い打ち込み（ui.playShow.stamp の big。スピンの終わりもゾーンの演出も待たせない）
@@ -87,7 +87,7 @@
   var TICK_MS = 85;
   var HOLD_TICK_MS = 150;
   var FLASH_SHOT_MS = 90;
-  // W5（T-1212）：ゾーンの演出の長さ（暗転・煽りから消えるまで。中身は play-show.js の ui.playShow.MS から求める）
+  // W5（T-1312）：ゾーンの演出の長さ（暗転・煽りから消えるまで。中身は play-show.js の ui.playShow.MS から求める）
   var ZONE_BANNER_MS = {};
   ['normal', 'reduce'].forEach(function (m) {
     var T = ui.playShow.MS[m];
@@ -134,8 +134,8 @@
     return { flash: null, sound: holdLevel(id, FX_TIMING.normal.hold.length - 1) > 0 ? 'bigStop' : 'stop' };
   };
 
-  // ---- W5（T-1212）：期待度の色・当たりの見せ場・ゾーンの煽り（見た目の区別。値は play-show.js の ui.playShow） ----
-  // 期待度の色が最後の色に着く時刻（溜めの長さに対する割合。溜めの長さそのものは変えない。D-122 (2)）
+  // ---- W5（T-1312）：期待度の色・当たりの見せ場・ゾーンの煽り（見た目の区別。値は play-show.js の ui.playShow） ----
+  // 期待度の色が最後の色に着く時刻（溜めの長さに対する割合。溜めの長さそのものは変えない。D-124 (2)）
   var COLOR_RAMP = 0.6;
 
   // W6：超接待で色を足す役か（溜めを始める役の VX_COLOR_BELOW 個下。大）
@@ -147,14 +147,14 @@
   }
 
   // 止まる役の期待度の色の並び（青から1段ずつ、溜めの段階ごとの最後の色まで）。溜めない役は空。
-  // mode はモード（state.mode）。W6：超接待だけ大も青まで（D-122 (2)）。ほかの役はどのモードも同じ
+  // mode はモード（state.mode）。W6：超接待だけ大も青まで（D-124 (2)）。ほかの役はどのモードも同じ
   ui.playFx.expectColors = function (id, mode) {
     var P = ui.playShow;
     var fin = P.FINAL_BY_LEVEL[holdLevel(id, FX_TIMING.normal.hold.length - 1)] || (vxColored(id, mode) ? VX_COLOR_FINAL : null);
     return fin ? P.COLORS.slice(0, P.COLORS.indexOf(fin) + 1) : [];
   };
 
-  // W6（T-1215 の差し戻し）：ほかの見せ場（超特大・ドパ級）が出ている間にも出してよい見せ場か。
+  // W6（T-1315 の差し戻し）：ほかの見せ場（超特大・ドパ級）が出ている間にも出してよい見せ場か。
   // 「特大！」（'big'）は出さない（先の見せ場を優先し、重ねない。同時に出る見せ場は1つ）
   ui.playFx.showsOver = function (kind) {
     return kind !== 'big';
@@ -358,7 +358,7 @@
     var resolveDone;
     var done = new Promise(function (resolve) { resolveDone = resolve; });
     // 時計の番号。requestAnimationFrame の番号と setTimeout の番号は別々に 1, 2, 3… と振られるので、
-    // 取り違えて止めると関係のない時計（長押しの判定・自動で進むタイマーなど）が消える（T-1220）。
+    // 取り違えて止めると関係のない時計（長押しの判定・自動で進むタイマーなど）が消える（T-1320）。
     // そこで番号を入れ物ごとに分け、それぞれ自分の止め方だけで止める
     var frame = null; // requestAnimationFrame の番号（止めるのは cancelAnimationFrame だけ）
     var timer = null; // requestAnimationFrame がない環境の setTimeout の番号（止めるのは clearTimeout だけ）

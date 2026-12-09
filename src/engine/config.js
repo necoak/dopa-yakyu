@@ -564,11 +564,11 @@
       // 企画書：チームメイト ＞ 接待・超接待で作った選手（D-006）
       // 伸びしろ補正が付くのはこのモードで作った選手だけ（それ以外は補正0）
       potentialAdjustModes: ['normal'],
-      // 企画書：画面構成・UI ＞ 改善の反映（M12）W1「守備位置の絞り込み」（T-1202、D-119。docs/api.md 16節 M12）。
+      // 企画書：画面構成・UI ＞ 改善の反映（M13）W1「守備位置の絞り込み」（T-1302、D-121。docs/api.md 16節 M13）。
       // 絞り込みのボタンの並び。判定は view.teammateFilterMatch：
       //   all … すべて（常に入る）／ same … 自分と同じポジション（teammateMatch の type が 'same'。投手どうしは
       //   速球派・技巧派でも同じ）／ positions を持つ区分 … 選手の守備位置（position）が positions にあれば入る。
-      // 知らない区分は all として扱う。表示の区分だけで、ゲームの数値・乱数には関わらない（D-113）
+      // 知らない区分は all として扱う。表示の区分だけで、ゲームの数値・乱数には関わらない（D-115）
       filters: [
         { id: 'all', label: 'すべて' },
         { id: 'same', label: '同じ' },
@@ -983,7 +983,7 @@
     },
 
     // =====================================================================
-    // 企画書：画面構成・UI ＞ 改善の反映（M12）W4「SNS への共有」（D-121。docs/api.md 10節 shareText、16節 M12）
+    // 企画書：画面構成・UI ＞ 改善の反映（M13）W4「SNS への共有」（D-123。docs/api.md 10節 shareText、16節 M13）
     // 共有する文の言い回し。Dopa.view.shareText が埋めて、終わりに半角の空白と hashtag を付ける。
     // URL は入れない（実行時の location から UI が足す。成果物に外部の URL の文字を入れない決まり）。
     // resultTexts のキーは Ending.reason（joined・quit・lastDraft・released）。retired は reason のない古い形の引退。
@@ -991,7 +991,7 @@
     //   （draft.routeLabels。'高卒' など）/ {rank} 指名順位（'2位'）/ {age} 最後に受けたドラフトの年齢 /
     //   {grade} 退団した学年（'社会人2年目'。released だけ）/ {overall} 総合（結果カードと同じ切り捨て）/
     //   {overallRank} 総合のランク（結果カードと同じ）
-    // 入団しなかった3つの文は dev-engine の案（T-1206。PO の確認待ち）
+    // 入団しなかった3つの文は dev-engine の案（T-1306。PO の確認待ち）
     // =====================================================================
     share: {
       titleText: '1タップで1年が進む育成スロット野球『ドパ球』',

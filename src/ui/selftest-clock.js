@@ -1,9 +1,9 @@
-// 時計の番号の取り違えの見張り（T-1220）。検査用の1枚（dist/index.test.html）にだけ入り、?selftest のときだけ動く。
+// 時計の番号の取り違えの見張り（T-1320）。検査用の1枚（dist/index.test.html）にだけ入り、?selftest のときだけ動く。
 //
 // requestAnimationFrame の番号と setTimeout・setInterval の番号は、別々に 1, 2, 3… と振られる。
 // rAF の番号を clearTimeout に渡すと、たまたま同じ番号の関係のない時計（長押しの判定、自動で進むタイマー、
 // 自己テストの待ちなど）が消える。番号が重なるかどうかは時の運なので、ふつうに測っても見つけにくい
-// （T-1216 の e2e で、WebKit だけで自己テストが終わらなくなった原因。play-fx.js の stopClock）。
+// （T-1316 の e2e で、WebKit だけで自己テストが終わらなくなった原因。play-fx.js の stopClock）。
 //
 // そこで ?selftest のときは、rAF の返す番号を BASE だけずらして（setTimeout の番号と重ならない範囲にして）渡し、
 //   - clearTimeout・clearInterval に rAF の番号が来た

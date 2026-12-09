@@ -1,15 +1,15 @@
 'use strict';
-// T-1206（M12、W4・W5。GitHub Issue #12・#13）
-//   (W5) ドパゾーンの成果：Career の zoneRun と、zone の end イベントの summary: { years, bigHits, gain }（D-120）
-//   (W4) 共有の文：Dopa.view.shareText(kind, state) と config.share（D-121）
-// 企画書：画面構成・UI ＞ 改善の反映（M12）W4・W5
-// 決定：D-113（数値と乱数を変えない・保存の形を変えない）、D-120、D-121
-// docs/api.md 4節（Career.zoneRun）、8節（zone の summary）、10節（shareText）、16節 M12（share）
+// T-1306（M13、W4・W5。GitHub Issue #12・#13）
+//   (W5) ドパゾーンの成果：Career の zoneRun と、zone の end イベントの summary: { years, bigHits, gain }（D-122）
+//   (W4) 共有の文：Dopa.view.shareText(kind, state) と config.share（D-123）
+// 企画書：画面構成・UI ＞ 改善の反映（M13）W4・W5
+// 決定：D-115（数値と乱数を変えない・保存の形を変えない）、D-122、D-123
+// docs/api.md 4節（Career.zoneRun）、8節（zone の summary）、10節（shareText）、16節 M13（share）
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const { loadEngine } = require('./helpers/load-engine.js');
 const { json } = require('./helpers/stats.js');
-const { stepDigest, stripM12State } = require('./helpers/rng-digest.js');
+const { stepDigest, stripM13State } = require('./helpers/rng-digest.js');
 
 const Dopa = loadEngine();
 const C = Dopa.config;
@@ -63,7 +63,7 @@ function play(i, onStep) {
 }
 
 // ---------------------------------------------------------------------------
-// W5：ゾーンの成果（D-120）
+// W5：ゾーンの成果（D-122）
 // ---------------------------------------------------------------------------
 
 test('W5：zone の end の summary が、ゾーン中の spin イベントから数え直した値と一致する（通しプレイ 900人）', () => {
@@ -137,7 +137,7 @@ test('W5：zone の end の summary が、ゾーン中の spin イベントか�
         }
       }
     });
-    // ゲームがゾーン中に終わったら end は出ない（成果も出ない。D-120 (3)）
+    // ゲームがゾーン中に終わったら end は出ない（成果も出ない。D-122 (3)）
     if (run !== null) {
       add('endedInZone');
       assert.ok(final.career.zoneRun, 'ゾーン中に終わった state には成果が残る');
@@ -209,7 +209,7 @@ test('W5：zoneRun のない古い state（見本など）では、end の summa
     });
     if (!state) continue;
     const old = JSON.parse(JSON.stringify(state));
-    delete old.career.zoneRun; // M12 の前の形
+    delete old.career.zoneRun; // M13 の前の形
     const opts = { mode: state.mode, policy: 'smart', position: state.player.position };
     let s = old;
     let ended = false;
@@ -232,8 +232,8 @@ test('W5：zoneRun のない古い state（見本など）では、end の summa
   assert.ok(checked > 5, '古い state でゾーンが終わるところを確かめた: ' + checked);
 });
 
-test('W5：乱数の並びと state が M12 の起点（d2f1b32）と同じ（zone の summary と career.zoneRun を除く。600人の全 step）', () => {
-  // M12 の起点のエンジン（git archive d2f1b32 の src/engine）で stepDigest(Dopa, Dopa.config, 600) を回した値（T-1206 の作業で測った）
+test('W5：乱数の並びと state が M13 の起点（d2f1b32）と同じ（zone の summary と career.zoneRun を除く。600人の全 step）', () => {
+  // M13 の起点のエンジン（git archive d2f1b32 の src/engine）で stepDigest(Dopa, Dopa.config, 600) を回した値（T-1306 の作業で測った）
   const HEAD_DIGEST = { hash: '09d21be79bb4e784d756afe8121568566b0392fa2af4a3b15e74b20b934378ba', steps: 18075, plays: 600, zoneEnds: 1182 };
   deq(stepDigest(Dopa, C, 600), HEAD_DIGEST);
 });
@@ -247,7 +247,7 @@ test('W5：保存データ（toSavedPlayer・state.result）に zoneRun と summ
     const saved = E.toSavedPlayer(s);
     const text = JSON.stringify(saved);
     assert.ok(!text.includes('zoneRun') && !text.includes('summary'), '保存データに入らない');
-    deq(saved, E.toSavedPlayer(stripM12State(s)), 'zoneRun を除いた state から作っても同じ');
+    deq(saved, E.toSavedPlayer(stripM13State(s)), 'zoneRun を除いた state から作っても同じ');
     deq(saved, s.result);
   }
   assert.ok(joined > 20);
@@ -277,7 +277,7 @@ test('W5：core.zone.addSpin・summaryOf は入力を変えず、乱数を引か
 });
 
 // ---------------------------------------------------------------------------
-// W4：共有の文（D-121）
+// W4：共有の文（D-123）
 // ---------------------------------------------------------------------------
 
 test('W4：config.share（titleText・resultTexts の5つ・hashtag）。どの文にも http・URL がない', () => {

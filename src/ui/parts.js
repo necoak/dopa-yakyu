@@ -139,8 +139,8 @@
   }
 
   // 見出し。back を渡すと左に戻るボタンを置く。title・sub は文字列か、要素と文字列の配列（名前の要素を入れるとき）。
-  // 右に音のオン・オフのボタンを置く（W2、M12。opts.sound === false で外す）。
-  // M12（W3、T-1208。D-102 (b)）：幅の狭い画面で見出しと副題が2行に折れて音のボタンと詰まらないよう、文字数（--head-len・
+  // 右に音のオン・オフのボタンを置く（W2、M13。opts.sound === false で外す）。
+  // M13（W3、T-1308。D-102 (b)）：幅の狭い画面で見出しと副題が2行に折れて音のボタンと詰まらないよう、文字数（--head-len・
   // --sub-len）を渡し、入らない分だけ字を小さくする（CSS。見出しは 14px、副題は 11px が下限。それでも入らなければ折れる）
   ui.head = function (title, sub, opts) {
     var children = [];
@@ -154,7 +154,7 @@
     text.style.setProperty('--head-len', String(textUnits(title)));
     if (sub) text.style.setProperty('--sub-len', String(textUnits(sub)));
     children.push(text);
-    // opts.extra：音のボタンの左に置くもの（結果カードの共有のボタン。W4、M12）
+    // opts.extra：音のボタンの左に置くもの（結果カードの共有のボタン。W4、M13）
     if (opts && opts.extra) children.push(opts.extra);
     if (!(opts && opts.sound === false) && ui.sound) children.push(ui.sound.toggleButton());
     return el('header', { class: 'head' }, children);
@@ -263,7 +263,7 @@
   };
 
   // 上の帯：学年・所属・立場（M9：レギュラー・ベンチ入り・ベンチ外）
-  // 上の帯（レギュラー発表の画面）。右に音のオン・オフのボタン（W2、M12。opts.sound === false で外す）
+  // 上の帯（レギュラー発表の画面）。右に音のオン・オフのボタン（W2、M13。opts.sound === false で外す）
   ui.statusBar = function (state, opts) {
     var career = state.career;
     var sound = !(opts && opts.sound === false) && ui.sound ? ui.sound.toggleButton() : null;

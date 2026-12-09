@@ -1,4 +1,4 @@
-/* W5（T-1212）：期待度の色、当たりの見せ場、ドパゾーンの突入・煽り・継続・終了（src/ui/play-show.js・play-fx.js）。
+/* W5（T-1312）：期待度の色、当たりの見せ場、ドパゾーンの突入・煽り・継続・終了（src/ui/play-show.js・play-fx.js）。
    目印：.reel[data-fx-color]、.play[data-fx-color]、.play[data-zone-tone]、.flag--zone[data-years]、
    .fxo[data-show][data-step][data-tone][data-soft][data-quick][data-held]。
    派手な色は溜め・当たり・ゾーンの間だけ。ふだんの明るい配色は変えない。点滅（くり返す光）は周期 333ms 以上 */
@@ -432,7 +432,7 @@
   opacity: 0.5;
 }
 
-/* ==== W6（T-1214。D-122）：超接待だけの上乗せ（[data-vx]。play-show.js・play-fx.js・play.js）。通常と接待は上の W5 のまま。
+/* ==== W6（T-1314。D-124）：超接待だけの上乗せ（[data-vx]。play-show.js・play-fx.js・play.js）。通常と接待は上の W5 のまま。
    派手さは色・光・文字の大きさ・紙吹雪で出し、長さは W5 と同じ。くり返す光は周期 333ms 以上で、不透明度を点滅させない。
    動きを減らす設定（[data-soft]）と早送りのあと（[data-quick]）は、紙吹雪・放射状の光・輪・虹の縁を出さない ==== */
 

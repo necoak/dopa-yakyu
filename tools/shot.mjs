@@ -51,7 +51,7 @@ let OUT_DIR = DEFAULT_OUT_DIR;
 const DEFAULT_SIZES = '390x844,360x640';
 // 画面ごとに既定へ足すサイズ（--sizes を指定したときと --no-extra のときは足さない）。
 // プレイ画面は高さ560以上でどの局面でも1画面に収める（POの暫定の決定）ので、下限の高さも撮る。
-// M12（W3、T-1208。D-117・D-123）：1画面に収める画面（結果カード・進学先・選手作成の抽選の結果・名鑑の詳しい表示）は、
+// M13（W3、T-1308。D-119・D-125）：1画面に収める画面（結果カード・進学先・選手作成の抽選の結果・名鑑の詳しい表示）は、
 // Safari のバーが出ているときの見える高さ（iPhone SE の 375x553、iPhone 14 などの 390x664）も撮る。
 // ゲートは --sizes を付けて回す（node tools/shot.mjs result school create roster --sizes 375x553,390x664）
 const ONE_SCREEN_SIZES = ['375x553', '390x664'];

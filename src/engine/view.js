@@ -12,7 +12,7 @@
 // - M11（T-1103、D-107。企画書 テストプレイの反映 V4・V5・V6）：velocityKmh の stage（段階ごとの球速の式）、
 //   reelLine の能力ランクでのずらし・公式戦に出られない年（role 'none'）・ベンチ入りの年の半分
 // - M11（T-1106、D-109。企画書 テストプレイの反映 V9）：titles（結果カードの称号）・recordUpdates（名鑑の記録の更新）
-// - M12（T-1202、D-119。企画書 改善の反映 W1）：sortTeammates・teammateFilters・teammateFilterMatch
+// - M13（T-1302、D-121。企画書 改善の反映 W1）：sortTeammates・teammateFilters・teammateFilterMatch
 (function (Dopa) {
   'use strict';
 
@@ -539,23 +539,23 @@
     return list.map((x) => x.p);
   }
 
-  // チームメイト選択の並び（M12、W1。docs/api.md 10節）。相性のあとのボーナス → 評価 → 新しい順 → 元の並び
+  // チームメイト選択の並び（M13、W1。docs/api.md 10節）。相性のあとのボーナス → 評価 → 新しい順 → 元の並び
   function sortTeammates(player, players, config) {
     return core.teammates.sortFor(player, players, cfg(config));
   }
 
-  // 絞り込みのボタンの並び [{ id, label }]（M12、W1）
+  // 絞り込みのボタンの並び [{ id, label }]（M13、W1）
   function teammateFilters(config) {
     return core.teammates.filterList(cfg(config));
   }
 
-  // その選手が絞り込みに入るか（M12、W1）。知らない区分は 'all'
+  // その選手が絞り込みに入るか（M13、W1）。知らない区分は 'all'
   function teammateFilterMatch(player, savedPlayer, filterId, config) {
     return core.teammates.filterMatch(player, savedPlayer, filterId, cfg(config));
   }
 
   // ---------------------------------------------------------------------------
-  // W4 の共有の文（M12、T-1206。docs/api.md 10節 shareText。D-121）
+  // W4 の共有の文（M13、T-1306。docs/api.md 10節 shareText。D-123）
   // 言い回しは config.share。URL は含めない（UI が実行時の location から足す）。乱数を引かず state に触らない
   // ---------------------------------------------------------------------------
 
@@ -638,10 +638,10 @@
     titles, // M11（T-1106、V9・D-109）
     recordUpdates, // M11（T-1106、V9・D-109）
     sortPlayers,
-    // M12（W1、T-1202、D-119）：チームメイト選択の並び・絞り込み（中身は src/engine/teammates.js）
+    // M13（W1、T-1302、D-121）：チームメイト選択の並び・絞り込み（中身は src/engine/teammates.js）
     sortTeammates,
     teammateFilters,
     teammateFilterMatch,
-    shareText, // M12（W4、T-1206、D-121）
+    shareText, // M13（W4、T-1306、D-123）
   };
 })(globalThis.Dopa);

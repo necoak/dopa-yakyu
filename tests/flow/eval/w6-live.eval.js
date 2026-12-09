@@ -1,4 +1,4 @@
-// W6（T-1215、D-122）：実時間で回したときの「通常と接待は W5 と同じ、超接待だけ上乗せ、長さと音と振動は増えない」の独立の確認。
+// W6（T-1315、D-124）：実時間で回したときの「通常と接待は W5 と同じ、超接待だけ上乗せ、長さと音と振動は増えない」の独立の確認。
 // shot.mjs の --eval で動かす（見本の場面を、state.mode だけ替えて本当に回す。動きを減らさない）：
 //   node tools/shot.mjs --no-build --no-extra --motion normal --sizes 390x844 play:fx-stamp play:fx-dopa play:fx-chain play:fx-zone-enter play:fx-zone-continue play:fx-zone-end play:fx-vx-large play:fx-vx-blue play:capped play:note --eval tests/flow/eval/w6-live.eval.js
 // 見るもの（20ms ごとに画面を見て、変わった所だけ並べた「見え方の列」を作る）：

@@ -75,7 +75,7 @@
       // 右上の隅に効果音のオン・オフ（fx.js。T-402）
       // 画面の下に小さくバージョン（D-061、Dopa.view.versionLabel）
       var version = el('p', { class: 'title__version', 'data-version': true, text: globalThis.Dopa.view.versionLabel() });
-      // 共有（W4、M12。T-1210）：音のボタンと同じ並び（その左）。共有シートもコピーもできない環境では出さない
+      // 共有（W4、M13。T-1310）：音のボタンと同じ並び（その左）。共有シートもコピーもできない環境では出さない
       var shareBtn = ui.share.button('title');
       root.appendChild(el('section', { class: 'screen title' }, [ui.sound.toggleButton(), shareBtn, hero, menu, ui.saveNote({ compact: true }), version]));
       // 見本 title:share：共有シートのない環境で押した形（「コピーしました」）。自己テストが画面を描き直しても押した形に戻す
@@ -91,7 +91,7 @@
     return null;
   });
 
-  // W4（M12、T-1210）：共有シートのない環境（作りもののクリップボード）で「共有」を押した形。知らせは消さずに残す
+  // W4（M13、T-1310）：共有シートのない環境（作りもののクリップボード）で「共有」を押した形。知らせは消さずに残す
   ui.registerPreset('title', 'share', function () {
     ui.share.setEnv({ nav: { clipboard: { writeText: function () { return Promise.resolve(); } } }, loc: null });
     ui.share.holdToast = true;

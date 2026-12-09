@@ -48,7 +48,7 @@
   // 経歴の各ドラフト（decision は M6。'refuse' なら拒否、'join' なら入団。古いデータは parse が読み替える）。
   // M9（D-075）：高卒社会人は1段階に最大3回。年齢（age）があれば添える（古いデータにはない）
   var DECISION_TEXT = { join: '・入団', refuse: '・拒否' };
-  // M12（W3）：同じ段階の2回目からは会議の名前を省く（「ドラフト会議（21歳）：指名漏れ　（22歳）：指名漏れ」。1行に入れば続ける）
+  // M13（W3）：同じ段階の2回目からは会議の名前を省く（「ドラフト会議（21歳）：指名漏れ　（22歳）：指名漏れ」。1行に入れば続ける）
   function draftText(d, repeat) {
     if (!d) return null;
     // M11（V7、T-1109）：「高卒ドラフト」のように種類を付けず、config の言い方を使う（左の段に段階が出ている）
@@ -75,7 +75,7 @@
     ]);
   }
 
-  // M12（W3、T-1208。D-123）：1段階を2行ほどにまとめる。左の段の右に、1行目は学校・種類・年ごとの印、2行目は最高成績と
+  // M13（W3、T-1308。D-125）：1段階を2行ほどにまとめる。左の段の右に、1行目は学校・種類・年ごとの印、2行目は最高成績と
   // レギュラー（大会の結果とレギュラーの年を同じ行に）。入るなら1行に続け、入らなければ折り返す。ドラフトはその下の行に並べ、
   // 同じ段階の2回目からは続けて置く（入らなければ折り返す）。
   // 小さな文字（段の名前・種類・成績・レギュラー・ドラフト）は data-note（小さな注。幅 360px 未満の低い画面だけ 11px、ほかは 12px 以上）
@@ -118,7 +118,7 @@
     );
   }
 
-  // チームメイト（M12、W3）：1人1枠を横に並べる（最大3人で1段）。評価ランクと名前を1行に（名前は枠に入らなければ「…」で省く。
+  // チームメイト（M13、W3）：1人1枠を横に並べる（最大3人で1段）。評価ランクと名前を1行に（名前は枠に入らなければ「…」で省く。
   // 全文は title）。受け継いだ特殊能力は名前の下に小さく出す。顔の絵は幅を空けるため出さない
   function teammateList(r) {
     if (!r.teammates || r.teammates.length === 0) return null;
@@ -145,7 +145,7 @@
     return Dopa.view.gradeLabel(rc.stage, rc.year) + 'の終わり・総合 ' + Dopa.view.statValue(rc.overall) + '（基準 ' + rc.threshold + '）';
   }
 
-  // M12（W3、T-1208。D-123）：結果の段は1か所にまとめる。入団したときの伸び（draftBonus。D-056）は、もとはカードの上の
+  // M13（W3、T-1308。D-125）：結果の段は1か所にまとめる。入団したときの伸び（draftBonus。D-056）は、もとはカードの上の
   // 別の帯（「〇位指名で入団／全能力 +2」）だったが、カードの中の「〇位指名・入団」と同じことを言っていたので、この段に入れた
   // （.rbonus。光は控えめ）。並びは「〇位指名・入団　高卒・18歳」の1行と、伸びの値（右）・総合の変化（下の行）
   function outcomeBox(r, bonus) {
@@ -235,7 +235,7 @@
         ]),
         el('div', { class: 'rcard__id' }, [
           ui.nameEl('p', 'rcard__name', r.name, 'fit'),
-          // M12（W3）：ポジションは印と同じ行に置く（1行減らす）
+          // M13（W3）：ポジションは印と同じ行に置く（1行減らす）
           el('div', { class: 'rcard__tags', 'data-note': true }, [
             el('span', { class: 'rcard__meta', 'data-nowrap': true, text: ui.positionLabel(r.position) + (style ? '（' + style + '）' : '') }),
             ui.modeMark(r.mode, { always: true }),
@@ -300,7 +300,7 @@
     return null;
   };
 
-  // 見出しの右（音のボタンの左）に置く共有のボタン（W4、M12。T-1210。D-121 (5)）。結果の画像はここで先に作っておく
+  // 見出しの右（音のボタンの左）に置く共有のボタン（W4、M13。T-1310。D-123 (5)）。結果の画像はここで先に作っておく
   // （押したらその場で navigator.share を呼ぶため。share.js）
   function shareHead(ctx) {
     var state = ctx.state;
@@ -576,7 +576,7 @@
     return r ? resultScene(params, '称号の出た引退', function (st) { return st.ending.type === 'retired' && titleCount(st) >= 1; }) : null;
   });
 
-  // ---- 共有の見本（W4、M12。T-1210） ----
+  // ---- 共有の見本（W4、M13。T-1310） ----
   // share-image：結果の共有の画像（1080×1920）を画面いっぱいに出す（称号の出た入団）
   ui.registerPreset('result', 'share-image', function (params) {
     var r = resultScene(params, '称号の出た入団', function (st) { return joined(st) && titleCount(st) >= 1; }, TITLE_ELITE);

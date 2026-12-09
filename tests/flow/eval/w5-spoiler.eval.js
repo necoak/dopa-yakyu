@@ -1,4 +1,4 @@
-// W5（T-1213、D-120・D-122）：ドパゾーンの演出で「結果を先に見せない」ことと、煽りの決まりの独立の確認。shot.mjs の --eval で動かす。
+// W5（T-1313、D-122・D-124）：ドパゾーンの演出で「結果を先に見せない」ことと、煽りの決まりの独立の確認。shot.mjs の --eval で動かす。
 //   node tools/shot.mjs --no-build --no-extra --sizes 390x844 play:fx-zone-end play:fx-zone-continue play:fx-zone-continue-3 play:fx-zone-enter play:fx-zone-tease --eval tests/flow/eval/w5-spoiler.eval.js
 // dev-ui の自己テスト（selftest-w5.js）が見ていない次の3つを、実時間（動きを減らす設定にしない）で見る。ゾーンの見本の場面を本当に描き直して回す：
 //   1. 回っている間・煽りの間・突入の暗転の間は、結果（「ドパゾーン終了」「ドパ継続!!」「ドパゾーン突入!!」・次の年の札）が画面の文字に出ない。
@@ -6,7 +6,7 @@
 //   2. 煽りの形は、継続と終了で同じ（ランプの数・文字・data-show・色〔data-tone。スピンした年の色〕。ui.playFx.zoneOpts で作る）。最後の年（zone.maxYears）は煽らない
 //   3. 煽りの間のタップ（スピン）は受け付けない。結果が出たら受け付ける
 // ゾーンの出入りのない見本では、2 と 3 の関数の確認だけして合格にする。
-// 結果は { ok, ... }。壊すと気づくことは、QA が dist のコピーを壊して実演した（docs/qa/log.md の T-1213）
+// 結果は { ok, ... }。壊すと気づくことは、QA が dist のコピーを壊して実演した（docs/qa/log.md の T-1313）
 (async () => {
   const ui = Dopa.ui;
   const bad = [];
@@ -28,7 +28,7 @@
   if (ui.playFx.zoneTease({ type: 'zone', status: 'enter', years: 1 }, 1)) err('突入に煽りが付く');
 
   // ---- 2（形）：煽りの形は継続と終了で同じ。色（data-tone）も、ui.playFx.zoneOpts（本物の演出に渡す値）で作って比べる ----
-  // （T-1213 の再検証：煽りの色が継続のときだけ次の年の色になっていて結果が先に分かった。直したので、色も同じでなければならない）
+  // （T-1313 の再検証：煽りの色が継続のときだけ次の年の色になっていて結果が先に分かった。直したので、色も同じでなければならない）
   const norm = (n) => n.outerHTML.replace(/ data-step="\w+"/g, '');
   const shape = (status, y) => {
     const zev = { type: 'zone', status, years: status === 'end' ? 0 : y + 1, summary: status === 'end' ? { years: y, bigHits: 1, gain: 3 } : null };

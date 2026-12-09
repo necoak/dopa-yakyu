@@ -7,7 +7,7 @@
 //   - ゾーン外：modes[mode].zoneEnterProb で入る。ゾーン体質なら abilities.rare.zoneBody.zoneEnterMult 倍
 // 貧乏校の大当たり年は、ゾーン外なら入る（enterByJackpot。抽選は T-103 の貧乏校の当たり年で行う）
 //
-// ゾーンの成果（M12、W5。D-120。docs/api.md 4節 Career.zoneRun、8節 zone の end の summary）：
+// ゾーンの成果（M13、W5。D-122。docs/api.md 4節 Career.zoneRun、8節 zone の end の summary）：
 //   ゾーンに入ったら { years: 0, bigHits: 0, gain: 0 } を作り（newRun）、ゾーン中のスピンのたびに足す（addSpin）。
 //   years はゾーン中のスピンの数、bigHits は超特大以上（slot.homeRunOrBetterFrom から上の役）のリールの数、
 //   gain はリールの gain（倍率・半減・上限のあと、実際に足した量）の和。大会の伸びは含めない。
@@ -60,12 +60,12 @@
     return { zoneYears: 1, event: { type: 'zone', status: 'enter', years: 1, cause: 'jackpot' } };
   }
 
-  // ゾーンに入ったときの成果（M12、W5）
+  // ゾーンに入ったときの成果（M13、W5）
   function newRun() {
     return { years: 0, bigHits: 0, gain: 0 };
   }
 
-  // ゾーン中のスピン1回の分を足した新しい成果（M12、W5）。spinEvent は spin イベント（reels の outcome・gain を読む）
+  // ゾーン中のスピン1回の分を足した新しい成果（M13、W5）。spinEvent は spin イベント（reels の outcome・gain を読む）
   function addSpin(run, spinEvent, config) {
     const C = cfg(config);
     const ids = C.slot.outcomes.map((o) => o.id);
@@ -79,7 +79,7 @@
     return { years: run.years + 1, bigHits: run.bigHits + bigHits, gain: run.gain + gain };
   }
 
-  // end イベントの summary（M12、W5）：成果の写し。成果がない（古い state など）なら null
+  // end イベントの summary（M13、W5）：成果の写し。成果がない（古い state など）なら null
   function summaryOf(run) {
     if (!run || typeof run !== 'object') return null;
     return { years: run.years, bigHits: run.bigHits, gain: run.gain };

@@ -1,4 +1,4 @@
-// 共有（M12、W4。T-1210。D-118・D-121。docs/api.md 13節 M12 の W4）。
+// 共有（M13、W4。T-1310。D-120・D-123。docs/api.md 13節 M13 の W4）。
 // タイトルと結果カードの「共有」のボタン（[data-action="share"]）と、結果を縦長の1枚（1080×1920）に描き直した画像。
 //
 // - 文はエンジンの Dopa.view.shareText('title' | 'result', state)。UI は文を作らない

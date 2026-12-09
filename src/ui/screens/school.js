@@ -132,7 +132,7 @@
     var section = root.appendChild(
       el('section', { class: 'screen school', 'data-step': 'summary', 'data-one-screen': true }, [
         ui.head(ui.stageLabel(ended.stage) + 'を終えて', ui.nameSub(state.player)),
-        // M12（W3）：高さ 553px 未満で入りきらないときは、この箱の中だけが動く（.scroll。上が切れないよう中央寄せは余白で行う）
+        // M13（W3）：高さ 553px 未満で入りきらないときは、この箱の中だけが動く（.scroll。上が切れないよう中央寄せは余白で行う）
         el('div', { class: 'body body--center scroll school__sum' }, [ui.stageEndSummary(ctx.events), ui.stageEndStats(state.player, ended.stage)]),
         ui.foot([
           ui.button(chooseTitle(state.pending.stage), function () {

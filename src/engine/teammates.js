@@ -38,7 +38,7 @@
 //   - 自分が5つ持っていたら abilityMissed（reason: 'full'）。その場合は受け継いだことにならない（inherited は null のまま）
 //   乱数を引く順番：チームメイトの並び順に、当たりの判定（float 1つ）→（当たれば）どれか（float 1つ）
 //
-// チームメイト選択を選びやすくする（M12、W1。T-1202、D-119）：乱数を引かず state に触らない表示・おすすめの補助
+// チームメイト選択を選びやすくする（M13、W1。T-1302、D-121）：乱数を引かず state に触らない表示・おすすめの補助
 //   sortFor（view.sortTeammates）：相性のあとのボーナス → 評価 → 新しい順 → 元の並び（「同じ」は差 1e-9 未満）
 //   filterList・filterMatch（view.teammateFilters・teammateFilterMatch）：config.teammates.filters の6区分
 //   recommend（engine.recommendTeammates）：0〜max 人のすべての組み合わせから、合計（上限で切る）→ 継承の数の和
@@ -289,12 +289,12 @@
   }
 
   // ---------------------------------------------------------------------------
-  // チームメイト選択を選びやすくする（M12、W1。T-1202、D-119。docs/api.md 9節 recommendTeammates、
+  // チームメイト選択を選びやすくする（M13、W1。T-1302、D-121。docs/api.md 9節 recommendTeammates、
   // 10節 sortTeammates・teammateFilters・teammateFilterMatch）。どれも乱数を引かず、state にも触らない
-  // （sim の出力は変わらない。D-113）
+  // （sim の出力は変わらない。D-115）
   // ---------------------------------------------------------------------------
 
-  // 「同じ値」とみなす差（D-119。ゲームの数値ではなく、小数の誤差を吸収するための幅）
+  // 「同じ値」とみなす差（D-121。ゲームの数値ではなく、小数の誤差を吸収するための幅）
   const TIE_EPS = 1e-9;
 
   // a と b の大きい順の比較（差が TIE_EPS 未満なら同じ＝0）。大きいほうが前（負の値）
@@ -372,7 +372,7 @@
     return a.length - b.length;
   }
 
-  // 組み合わせ x が y より良ければ true（D-119 の4段：合計 → 継承の数 → 評価の和 → 並びの番号の辞書順）
+  // 組み合わせ x が y より良ければ true（D-121 の4段：合計 → 継承の数 → 評価の和 → 並びの番号の辞書順）
   function betterCombo(x, y) {
     const byTotal = descByValue(x.total, y.total);
     if (byTotal !== 0) return byTotal < 0;

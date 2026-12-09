@@ -259,7 +259,7 @@
       var section = root.appendChild(
         el('section', { class: 'screen tour', 'data-format': t.format, 'data-role': ev ? ev.role || null : (state.pending && state.pending.role) || null, 'data-done': ev ? '1' : null, 'data-champion': champion ? '1' : null }, [
           ui.head(title, sub),
-          // T-1219：中身が下のボタンに重ならないこと（ui.fitProblems）を測る印
+          // T-1319：中身が下のボタンに重ならないこと（ui.fitProblems）を測る印
           el('div', { class: 'body tour__body', 'data-fit-body': true }, body),
           ui.foot([button]),
         ]),
@@ -364,7 +364,7 @@
     }, ELITE);
   });
 
-  // T-1219（D-137）：いちばん上の段をベンチ入りで出た大会（トロフィー・ベンチ入りの札と一言・能力の一覧が全部そろう、
+  // T-1319（D-139）：いちばん上の段をベンチ入りで出た大会（トロフィー・ベンチ入りの札と一言・能力の一覧が全部そろう、
   // 大会の画面でいちばん背の高い最後の形）。トーナメントとリーグ戦の2つ
   ui.registerPreset('tournament', 'champion-bench', function (params) {
     return tournamentScene(params, 'ベンチ入りで全国優勝', function (ev) {

@@ -1,7 +1,7 @@
 'use strict';
-// T-1204：エンジンの純粋さの見張り（M12 の W1 で、乱数を引かない関数が増えたので足した）。
+// T-1304：エンジンの純粋さの見張り（M13 の W1 で、乱数を引かない関数が増えたので足した）。
 // src/engine/ の本体のコードに、シードなしの乱数（Math.random）と時刻（Date.now・new Date・performance.now）が
-// ないことを、コメントと文字列を除いて確かめる。エンジンの乱数の関数を数えるテスト（tests/engine/m12-t1202.test.js）は、
+// ないことを、コメントと文字列を除いて確かめる。エンジンの乱数の関数を数えるテスト（tests/engine/m13-t1302.test.js）は、
 // Math.random を直接呼ぶ不具合を見つけられないので、ここで押さえる。
 const test = require('node:test');
 const assert = require('node:assert/strict');

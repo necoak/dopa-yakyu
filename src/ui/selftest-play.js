@@ -1,4 +1,4 @@
-// プレイ画面の自己テスト（screens/play.js から移した。T-1212：本番の1枚に入れないため）
+// プレイ画面の自己テスト（screens/play.js から移した。T-1312：本番の1枚に入れないため）
 // ---- 自己テスト（?screen=play&selftest） ----
 (function () {
   'use strict';

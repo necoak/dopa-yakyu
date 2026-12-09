@@ -166,7 +166,7 @@
       role: 'out', // M9：年の始めの判定で決まる（regular は role === 'regular' と同じ値）
       // ドパゾーンは段階をまたいで続く（参照シミュレーションと同じ）
       zoneYears: prev ? prev.zoneYears : 0,
-      // M12（W5、D-120）：そのゾーンの成果。ゾーンと同じく段階をまたいで続く。ゾーン外は null
+      // M13（W5、D-122）：そのゾーンの成果。ゾーンと同じく段階をまたいで続く。ゾーン外は null
       zoneRun: prev && prev.zoneRun ? prev.zoneRun : null,
       luck: null,
       stages: (prev ? prev.stages : []).concat([st.record]),
@@ -232,7 +232,7 @@
     setPhase(s, 'spin', { type: 'spin', reels: C.slot.reels[s.player.kind] });
   }
 
-  // ゾーンの出入りで成果（career.zoneRun）を始める・締める（M12、W5。D-120）。乱数は引かない。
+  // ゾーンの出入りで成果（career.zoneRun）を始める・締める（M13、W5。D-122）。乱数は引かない。
   // enter：成果を { years: 0, bigHits: 0, gain: 0 } にする。end：成果を summary に写した end イベントを返し、成果を null に戻す
   // （成果のない古い state では summary: null）。continue はそのまま
   function trackZone(c, e) {
@@ -415,7 +415,7 @@
     s.rng = r.rng;
     lastYear(lastRecord(s)).injured = r.events[0].injured;
     for (const e of r.events) events.push(e);
-    // M12（W5、D-120）：ゾーン中のスピンの成果を足す（スロットの伸びだけ。大会の伸びは足さない）
+    // M13（W5、D-122）：ゾーン中のスピンの成果を足す（スロットの伸びだけ。大会の伸びは足さない）
     if (r.events[0].zone && c.zoneRun) c.zoneRun = core.zone.addSpin(c.zoneRun, r.events[0], C);
 
     const entry = core.tournament.entry({ schoolType: c.school.type, stage: c.stage, year: c.year, role: c.role }, C);

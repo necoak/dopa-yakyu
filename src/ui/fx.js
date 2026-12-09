@@ -14,19 +14,19 @@
 //
 //   ui.sound.unlock()           AudioContext を作る・再開する。ユーザーの操作（isTrusted の pointerdown・pointerup・touchend・click・
 //                               keydown）の中でこのファイルが自動で呼ぶ。Web Audio がない・作れない・音を消しているときは false。
-//                               W2（M12、D-124）：'running' 以外（'suspended'・iOS の 'interrupted'）なら resume()、'closed'・
+//                               W2（M13、D-126）：'running' 以外（'suspended'・iOS の 'interrupted'）なら resume()、'closed'・
 //                               resume() の失敗・再開の頼みが止まったままなら土台を手放して作り直す。画面を離れたら suspend し、
 //                               戻ったら（visibilitychange・pageshow）印を立てて次の操作で unlock する。音を消している間は何もしない
 //   ui.sound.play(name, opts)   その場で合成して鳴らす（SOUND の名前）。opts.zone でドパゾーンの音、opts.level で溜めの段階。
 //                               鳴らせない（音を消している・まだ unlock していない・Web Audio がない・例外）ときは false。
-//                               T-1205（M12、PO の追加）：土台が 'running' でない（'suspended'・iOS の 'interrupted'・'closed'）
+//                               T-1305（M13、PO の追加）：土台が 'running' でない（'suspended'・iOS の 'interrupted'・'closed'）
 //                               ときも鳴らさず、音を積まずに false（戻る前に積まれた音が再開でまとめて鳴るのを防ぐ）。
 //                               例外は1つだけ：unlock が止まった土台に再開を頼んでから RESUME_PLAY_MS の間（その操作の流れ）は、
 //                               'closed' でなければ組んで true（再開で鳴る。戻った最初のタップから鳴らすため。PO の決定）。
 //                               画面を離れたら・土台を手放したら、この例外は消える
 //   ui.sound.muted() / setMuted(v, storage?)  音を消す設定。localStorage は storage.js の writePref を通し（dopadama.v1.sound に
 //                               'off' / 'on'）、確認用の URL（?screen・?seed など）では読み書きしない
-//   ui.sound.toggleButton()     音のオン・オフのボタン（[data-action="sound"]、aria-pressed が音のオン）。W2（M12）で全画面に1つ：
+//   ui.sound.toggleButton()     音のオン・オフのボタン（[data-action="sound"]、aria-pressed が音のオン）。W2（M13）で全画面に1つ：
 //                               ui.head・ui.statusBar（parts.js）が右に置き、タイトルとプレイ画面は自分で置く
 //
 // 例外は外に出さない（使えない環境では何もしない）。
@@ -143,7 +143,7 @@
     G4: 392, C5: 523.25, D5: 587.33, E5: 659.25, Fs5: 739.99, G5: 783.99, A5: 880, B5: 987.77,
     C6: 1046.5, D6: 1174.66, E6: 1318.51, G6: 1567.98, A6: 1760,
   };
-  // W5（T-1212）：期待度の色の上昇音の高さ（色の段ごと。青 → 緑 → 赤 → 金 → 虹）と、ゾーン中の回る音（明るい5音を順に）
+  // W5（T-1312）：期待度の色の上昇音の高さ（色の段ごと。青 → 緑 → 赤 → 金 → 虹）と、ゾーン中の回る音（明るい5音を順に）
   var COLOR_UP = [N.C5, N.E5, N.G5, N.C6, N.E6];
   var ZONE_TICK = [N.C6, N.D6, N.E6, N.G6, N.A6];
   var zoneTick = 0;
@@ -157,7 +157,7 @@
   var STUCK_MS = 1500;
   // 画面に戻ってきた印（visibilitychange・pageshow）。次の操作で unlock して消す（ブラウザは操作なしでは鳴らさない）
   var wake = false;
-  // T-1205（PO の決定）：操作の中で止まった土台に再開を頼んだ直後、この時間（ミリ秒）までの play は、土台が
+  // T-1305（PO の決定）：操作の中で止まった土台に再開を頼んだ直後、この時間（ミリ秒）までの play は、土台が
   // まだ 'running' でなくても組む（再開で鳴る）。1回の操作の流れ（pointerdown〜click）が収まる目安。演出の値なので UI に置く
   var RESUME_PLAY_MS = 300;
   // 再開を頼んだ土台と時刻（{ c, at }）。上の例外に使う。離れたとき・手放したときに消す
@@ -317,7 +317,7 @@
       tone(t, { f: 660, f2: 196, d: 0.5, type: 'triangle', v: 0.13 });
       arp(t + 0.45, [N.G5, N.C6], 0.08, { d: 0.25, type: 'triangle', v: 0.1 });
     },
-    // W6（T-1214）：超接待だけの上乗せ。きらきらと上がる短い音（当たりの見せ場・突入・継続の結果に重ねる。音量は控えめ）
+    // W6（T-1314）：超接待だけの上乗せ。きらきらと上がる短い音（当たりの見せ場・突入・継続の結果に重ねる。音量は控えめ）
     cheer: function (t) {
       noise(t + 0.05, { d: 0.3, v: 0.05, f: 5000, f2: 9000 });
       arp(t + 0.05, [N.E6, N.G6, N.A6, N.E6 * 2], 0.05, { d: 0.14, type: 'triangle', v: 0.07 });
@@ -380,7 +380,7 @@
     );
   }
 
-  // W2（M12、D-124）：'running' 以外なら操作の中で resume()。'closed'・前の操作で頼んだ再開に STUCK_MS たっても
+  // W2（M13、D-126）：'running' 以外なら操作の中で resume()。'closed'・前の操作で頼んだ再開に STUCK_MS たっても
   // 答えがない・resume() が例外、のときは手放して作り直し、作り直した土台もこの操作の中で再開を頼む（作り直しは1回まで）
   function wakeUp(retry) {
     try {

@@ -1,4 +1,4 @@
-// 自己テスト：W5 当たりとドパゾーンの演出（T-1212。D-120・D-122。src/ui/play-show.js・play-fx.js・src/styles/show.css）。
+// 自己テスト：W5 当たりとドパゾーンの演出（T-1312。D-122・D-124。src/ui/play-show.js・play-fx.js・src/styles/show.css）。
 // どれもプレイ画面（全見本）で回る。検査の口は ui.w5（壊す実演が同じ口を使う）。
 //
 // - 「W5：期待度の色と役（全モード同じ・ガセなし）」：止まる役ごとの最後の色が企画書どおり（特大 赤・超特大 金・ドパ級 虹。
@@ -15,7 +15,7 @@
 // - 「W5：早送りで残りがすぐ終わる」：見せ場を出して ui.playFx.skip() で全部消える。煽りの途中で終わらせても結果の瞬間
 //   （onReveal）が1回呼ばれる。ゾーンの見本では本当に描き直して早送りし、すぐゾーンの見た目が新しい年になり、結果の文字が短く出て、
 //   もう一度の早送りで消える
-// - 「W5：煽り（最長の年は煽らない・継続と終了で同じ形・結果の前は出来事を隠す）」（T-1213 の差し戻しで足した (I)(K)(J)）：
+// - 「W5：煽り（最長の年は煽らない・継続と終了で同じ形・結果の前は出来事を隠す）」（T-1313 の差し戻しで足した (I)(K)(J)）：
 //   最長の年は煽らない、同じスピンした年なら継続と終了の煽り（ui.playFx.zoneOpts の値で作る）は文字・ランプ・色まで同じ、
 //   結果の前は data-zone-wait で出来事の行（.pnews）が隠れる（煽りの見本では本当に付いている）。
 //   (C) 画面全体の光（ui.fx.flash）は長さを JS が入れるので、ui.fx.BIG の ms と @keyframes の山の位置から間隔を測る（上の CSS の検査に含む）
@@ -30,7 +30,7 @@
 
   // 企画書 W5 の対応（役の名前 → 最後の色）。ここに書いた値で確かめる（UI の表と別に持つ）
   var SPEC_FINAL = { 特大: 'red', 超特大: 'gold', ドパ級: 'rainbow' };
-  // W6（T-1214。D-122 (2)）：超接待だけ大も青まで（ほかの役の最後の色はどのモードも上と同じ）
+  // W6（T-1314。D-124 (2)）：超接待だけ大も青まで（ほかの役の最後の色はどのモードも上と同じ）
   var SPEC_VX_MODE = 'veryEasy';
   var SPEC_VX_FINAL = { 大: 'blue' };
   var SPEC_ORDER = ['blue', 'green', 'red', 'gold', 'rainbow'];
@@ -525,7 +525,7 @@
       if (P.arrive(box, { events: events, state: null }, events[0])) bad.push('確認用の URL で大会のあとの演出が出た');
       ui.params = { screen: 'play', preset: 'x', seed: 1, selftest: false, sim: null };
       if (P.arrive(box, { events: events, state: null }, events[0])) bad.push('?preset で開いたのに大会のあとの演出が出た');
-      // ふつうに開いたときの params（parseParams('')。screen はタイトル）のまま確かめる（T-1213 の差し戻し）
+      // ふつうに開いたときの params（parseParams('')。screen はタイトル）のまま確かめる（T-1313 の差し戻し）
       ui.params = ui.parseParams('');
       if (!P.arrive(box, { events: events, state: null }, events[0]) || !box.querySelector('.fxo--zone')) bad.push('大会のあとの演出が出ない');
       if (P.arrive(box, { events: events, state: null }, events[0])) bad.push('同じ step で2回出た');

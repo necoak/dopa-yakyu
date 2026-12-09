@@ -117,7 +117,7 @@
         bad.push(describe(node) + ' 縦位置 ' + Math.round(r.top) + '〜' + Math.round(r.bottom) + '（枠 ' + Math.round(top) + '〜' + Math.round(bottom) + '）');
       }
     }
-    // T-1219（D-137）：[data-fit-body] の箱（大会の画面の本体）は、中身がその箱の下へはみ出さない（はみ出すと下のボタンに重なる。
+    // T-1319（D-139）：[data-fit-body] の箱（大会の画面の本体）は、中身がその箱の下へはみ出さない（はみ出すと下のボタンに重なる。
     // #app の枠の中に収まっていても重なりは見えないので、箱の下端と比べる）
     Array.prototype.forEach.call(root.querySelectorAll('[data-fit-body]'), function (b) {
       if (!isVisible(b)) return;
