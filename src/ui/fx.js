@@ -12,13 +12,17 @@
 //   ui.fx.clear(all)            残っている光を消す（all でなければ、止めた光 [data-held] は残す）
 //   ui.fx.reduced()             動きを減らす設定か
 //
-//   ui.sound.unlock()           AudioContext を作る・再開する。ユーザーの操作（isTrusted の pointerup・touchend・click・keydown）の
-//                               中でこのファイルが自動で呼ぶ。Web Audio がない・作れない・音を消しているときは false
+//   ui.sound.unlock()           AudioContext を作る・再開する。ユーザーの操作（isTrusted の pointerdown・pointerup・touchend・click・
+//                               keydown）の中でこのファイルが自動で呼ぶ。Web Audio がない・作れない・音を消しているときは false。
+//                               W2（M12、D-124）：'running' 以外（'suspended'・iOS の 'interrupted'）なら resume()、'closed'・
+//                               resume() の失敗・再開の頼みが止まったままなら土台を手放して作り直す。画面を離れたら suspend し、
+//                               戻ったら（visibilitychange・pageshow）印を立てて次の操作で unlock する。音を消している間は何もしない
 //   ui.sound.play(name, opts)   その場で合成して鳴らす（SOUND の名前）。opts.zone でドパゾーンの音、opts.level で溜めの段階。
 //                               鳴らせない（音を消している・まだ unlock していない・Web Audio がない・例外）ときは false
 //   ui.sound.muted() / setMuted(v, storage?)  音を消す設定。localStorage は storage.js の writePref を通し（dopadama.v1.sound に
 //                               'off' / 'on'）、確認用の URL（?screen・?seed など）では読み書きしない
-//   ui.sound.toggleButton()     音のオン・オフのボタン（タイトルの右上。[data-action="sound"]、aria-pressed が音のオン）
+//   ui.sound.toggleButton()     音のオン・オフのボタン（[data-action="sound"]、aria-pressed が音のオン）。W2（M12）で全画面に1つ：
+//                               ui.head・ui.statusBar（parts.js）が右に置き、タイトルとプレイ画面は自分で置く
 //
 // 例外は外に出さない（使えない環境では何もしない）。
 (function () {
@@ -134,6 +138,11 @@
   var master = null;
   var noiseBuf = null;
   var muted = ui.readPref('sound') === 'off';
+  // 再開を頼んだ土台と時刻（{ c, at }）。次の操作でもまだ止まっていて STUCK_MS たっていれば、作り直す
+  var resuming = null;
+  var STUCK_MS = 1500;
+  // 画面に戻ってきた印（visibilitychange・pageshow）。次の操作で unlock して消す（ブラウザは操作なしでは鳴らさない）
+  var wake = false;
 
   function AudioCtor() {
     return globalThis.AudioContext || globalThis.webkitAudioContext || null;
@@ -280,16 +289,64 @@
   ui.sound = ui.sound || {};
   ui.sound.NAMES = Object.keys(SOUND);
 
+  // 土台が止まっているか（'suspended'・iOS の 'interrupted' など、'running' 以外）。state のない古い土台は動いているとみなす
+  function stopped(c) {
+    return typeof c.state === 'string' && c.state !== 'running';
+  }
+
+  // 土台を手放す（閉じられるなら閉じる）。次の ensure() で作り直す
+  function drop() {
+    var c = ctx;
+    ctx = null;
+    master = null;
+    noiseBuf = null;
+    resuming = null;
+    if (!c || c.state === 'closed') return;
+    try {
+      if (typeof c.close === 'function') quiet(c.close());
+    } catch (e) {
+      // 閉じられなくても手放す
+    }
+  }
+
+  // 操作の中で再開を頼む。断られたら（Promise が失敗）手放して、次の操作で作り直す
+  function resume(c) {
+    if (typeof c.resume !== 'function') {
+      drop();
+      return;
+    }
+    if (!resuming || resuming.c !== c) resuming = { c: c, at: Date.now() };
+    var p = c.resume();
+    if (!p || typeof p.then !== 'function') return;
+    p.then(
+      function () {
+        if (resuming && resuming.c === c && !stopped(c)) resuming = null;
+      },
+      function () {
+        if (ctx === c) drop();
+      },
+    );
+  }
+
+  // W2（M12、D-124）：'running' 以外なら操作の中で resume()。'closed'・前の操作で頼んだ再開に STUCK_MS たっても
+  // 答えがない・resume() が例外、のときは手放して作り直し、作り直した土台もこの操作の中で再開を頼む（作り直しは1回まで）
+  function wakeUp(retry) {
+    try {
+      if (ctx && (ctx.state === 'closed' || (resuming && resuming.c === ctx && stopped(ctx) && Date.now() - resuming.at >= STUCK_MS))) drop();
+      var c = ensure();
+      if (!c) return false;
+      if (stopped(c)) resume(c);
+    } catch (e) {
+      drop();
+      return retry ? wakeUp(false) : false;
+    }
+    return !!ctx;
+  }
+
   ui.sound.unlock = function () {
     if (muted) return false;
-    var c = ensure();
-    if (!c) return false;
-    try {
-      if (c.state === 'suspended' && typeof c.resume === 'function') quiet(c.resume());
-    } catch (e) {
-      return false;
-    }
-    return true;
+    wake = false;
+    return wakeUp(true);
   };
 
   ui.sound.play = function (name, opts) {
@@ -326,16 +383,13 @@
 
   // 自己テスト用：作った AudioContext を手放す（次の unlock で作り直す）
   ui.sound.reset = function () {
-    if (ctx) {
-      try {
-        if (typeof ctx.close === 'function') quiet(ctx.close());
-      } catch (e) {
-        // 閉じられなくても手放す
-      }
-    }
-    ctx = null;
-    master = null;
-    noiseBuf = null;
+    drop();
+    wake = false;
+  };
+
+  // 自己テスト用：いまの土台の状態（なければ null）と、戻ってきた印
+  ui.sound.status = function () {
+    return { state: ctx ? ctx.state || null : null, wake: wake };
   };
 
   ui.sound.ready = function () {
@@ -349,7 +403,8 @@
 
   ui.sound.toggleButton = function () {
     var icon = el('span', { class: 'icon', 'aria-hidden': 'true' });
-    var btn = el('button', { class: 'sound-toggle', type: 'button', 'data-action': 'sound', 'aria-label': '効果音' }, [icon]);
+    // 演出の途中でも押せる（早送りにしない。[data-fx-pass="on"]）
+    var btn = el('button', { class: 'sound-toggle', type: 'button', 'data-action': 'sound', 'data-fx-pass': 'on', 'aria-label': '効果音' }, [icon]);
     function update() {
       btn.setAttribute('aria-pressed', muted ? 'false' : 'true');
       btn.setAttribute('title', muted ? '効果音：オフ' : '効果音：オン');
@@ -364,14 +419,39 @@
   };
 
   // ユーザーの操作の中で AudioContext を作る・再開する（ブラウザは操作なしでは鳴らさない）。
-  // プログラムからの click（自己テスト）では作らない
+  // プログラムからの click（自己テスト）では作らない。スピンは押した瞬間（pointerdown）に鳴らすので、pointerdown でも再開を頼む
   function onGesture(e) {
     if (e && e.isTrusted === false) return;
     ui.sound.unlock();
   }
+  // 画面を離れたら土台を止め（音を消したときと同じ suspend。iOS の 'interrupted' のまま残さない）、戻ってきたら印を立てる
+  function onVisibility() {
+    var hidden = typeof document !== 'undefined' && document.visibilityState === 'hidden';
+    if (hidden) {
+      if (ctx && ctx.state !== 'closed' && typeof ctx.suspend === 'function') {
+        try {
+          quiet(ctx.suspend());
+        } catch (e) {
+          // 止められなくても、戻ったあとの操作で再開か作り直しをする
+        }
+      }
+      return;
+    }
+    if (!muted) wake = true;
+  }
+  // 自己テスト用の口（作りものの操作・画面の出入りを渡す）
+  ui.sound.gesture = onGesture;
+  ui.sound.visibility = onVisibility;
   if (typeof document !== 'undefined' && document.addEventListener) {
-    ['pointerup', 'touchend', 'click', 'keydown'].forEach(function (type) {
+    ['pointerdown', 'pointerup', 'touchend', 'click', 'keydown'].forEach(function (type) {
       document.addEventListener(type, onGesture, true);
+    });
+    document.addEventListener('visibilitychange', onVisibility);
+  }
+  if (typeof window !== 'undefined' && window.addEventListener) {
+    // 戻る・進むのキャッシュから戻ったとき（pageshow の persisted）も同じ印
+    window.addEventListener('pageshow', function (e) {
+      if (e && e.persisted) onVisibility();
     });
   }
 })();

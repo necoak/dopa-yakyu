@@ -472,16 +472,9 @@
   100% { opacity: 0; }
 }
 
-/* ---- 効果音のオン・オフ（タイトルの右上） ---- */
-.title {
-  position: relative;
-}
-
+/* ---- 効果音のオン・オフ（W2、M12：全画面に1つ。見出し・上の帯の右端、タイトルは右上） ---- */
 .sound-toggle {
-  position: absolute;
-  top: 0;
-  right: 0;
-  z-index: 2;
+  flex: 0 0 auto;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -493,6 +486,55 @@
   background: rgba(255, 255, 255, 0.85);
   color: var(--c-text);
   cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.title {
+  position: relative;
+}
+
+.title > .sound-toggle {
+  position: absolute;
+  top: 0;
+  right: 0;
+  z-index: 2;
+}
+
+/* 見出し（ui.head）：文字の右。文字の幅を削りすぎないよう、文字との間を詰める */
+.head > .sound-toggle {
+  align-self: flex-start;
+  margin-left: -4px;
+}
+
+/* 幅の狭い画面（320px など）では、見出しの副題を少し小さくして、音のボタンの分の幅でも折れにくくする */
+@media (max-width: 340px) {
+  .head__sub {
+    font-size: 12px;
+  }
+}
+
+/* レギュラー発表の上の帯（ui.statusBar）：3列目に2行ぶち抜きで置く */
+.status {
+  grid-template-columns: auto minmax(0, 1fr) auto;
+}
+
+.status > .sound-toggle {
+  grid-column: 3;
+  grid-row: 1 / span 2;
+}
+
+/* 音のボタンの分だけ狭くなるので、立場とゾーンの札は入らなければ折り返す */
+.status__badges {
+  flex-wrap: wrap;
+}
+
+/* プレイ画面の上の帯：1行目の右端。上下を少し帯の余白に食い込ませて、帯を高くしない（押せる大きさは 44px のまま） */
+.phud > .sound-toggle {
+  grid-column: 3;
+  grid-row: 1;
+  margin: -6px -4px -6px 0;
+  border-color: transparent;
+  background: var(--c-tint-2);
 }
 
 .sound-toggle[aria-pressed="false"] {

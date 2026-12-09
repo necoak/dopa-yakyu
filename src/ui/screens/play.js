@@ -248,9 +248,11 @@
           el('span', { class: 'phud__pos', 'data-nowrap': true, text: ui.positionLabel(state.player.position) }),
         ]),
       ]),
-      roleTag(y.role),
+      // W2（M12）：音のオン・オフは帯の1行目の右端（リールとスピンのボタンから離れた所）。
+      // 所属の幅を残すため、立場の札は2行目の左（ゾーン・貧乏校の札の前）に置く
+      ui.sound.toggleButton(),
       el('div', { class: 'phud__row' }, [
-        el('div', { class: 'phud__flags' }, flags),
+        el('div', { class: 'phud__flags' }, [roleTag(y.role)].concat(flags)),
         el('div', { class: 'phud__overall' }, [
           el('span', { class: 'phud__overall-label', text: '総合' }),
           ui.rankBadge(Dopa.view.overallRank(state.player.stats)),

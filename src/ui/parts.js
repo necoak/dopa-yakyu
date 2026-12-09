@@ -128,7 +128,8 @@
     return [ui.nameEl('span', null, player.name, 'inline'), '　総合 ' + Dopa.view.statValue(Dopa.view.overall(player.stats))];
   };
 
-  // 見出し。back を渡すと左に戻るボタンを置く。title・sub は文字列か、要素と文字列の配列（名前の要素を入れるとき）
+  // 見出し。back を渡すと左に戻るボタンを置く。title・sub は文字列か、要素と文字列の配列（名前の要素を入れるとき）。
+  // 右に音のオン・オフのボタンを置く（W2、M12。opts.sound === false で外す）
   ui.head = function (title, sub, opts) {
     var children = [];
     if (opts && opts.back) {
@@ -140,6 +141,7 @@
         sub ? el('p', { class: 'head__sub' }, [].concat(sub)) : null,
       ]),
     );
+    if (!(opts && opts.sound === false) && ui.sound) children.push(ui.sound.toggleButton());
     return el('header', { class: 'head' }, children);
   };
 
@@ -246,9 +248,11 @@
   };
 
   // 上の帯：学年・所属・立場（M9：レギュラー・ベンチ入り・ベンチ外）
-  ui.statusBar = function (state) {
+  // 上の帯（レギュラー発表の画面）。右に音のオン・オフのボタン（W2、M12。opts.sound === false で外す）
+  ui.statusBar = function (state, opts) {
     var career = state.career;
-    if (!career) return el('div', { class: 'status' });
+    var sound = !(opts && opts.sound === false) && ui.sound ? ui.sound.toggleButton() : null;
+    if (!career) return el('div', { class: 'status' }, [sound]);
     // M9 の U11：上の帯の学年は短い形（社会人は「社1」）。長い形は読み上げに
     var grade = Dopa.view.gradeShortLabel(career.stage, career.year);
     var badges = [];
@@ -261,6 +265,7 @@
         el('span', { class: 'status__label', text: career.school.label }),
       ]),
       el('div', { class: 'status__badges' }, badges),
+      sound,
     ]);
   };
 

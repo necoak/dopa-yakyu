@@ -1,0 +1,401 @@
+// 自己テスト：改善の反映（M12）。?selftest のときだけ動く（検査用の1枚 dist/index.test.html にだけ入る。D-108）。
+// 規則は持たない。
+//
+// W2（T-1203、D-124。docs/api.md 13節 M12）
+// - Dopa.ui.soundButtonProblems(root)：見えている音のボタン（[data-action="sound"]）が1つでない、44px（--tap-min）未満、
+//   画面の外、ほかの押せるもの（ボタンなど）か文字と重なる、のどれかなら文の配列で返す
+// - 「音のボタンが全画面に1つ（M12）」（全画面・全見本）：上の口が空で、aria-pressed が音の設定と合う
+// - 「音のボタンを外すか重ねると気づく（M12）」（タイトル・プレイ）：いまの画面のボタンを外す・2つにする・ほかのボタンに
+//   重ねると、上の口が問題を返す（全画面の項目が本当に効いていることの確かめ）。終わったら元に戻す
+// - 「音の設定が画面をまたいで同じ（M12）」（タイトル）：ある画面で切り替えると、別の画面のボタンも同じ設定になる
+// - 「音の土台の復帰（M12）」（タイトル）：作りものの AudioContext で、'interrupted'・'suspended'・'closed'・resume() の失敗・
+//   止まったままの再開のどれからでも、次の操作（ui.sound.gesture）で 'running' に戻って鳴る。画面を離れたら suspend し、
+//   戻ったら印を立て、次の操作で消す。音を消しているときは戻っても鳴らさず、土台に触れない。プログラムの操作では再開しない
+(function () {
+  'use strict';
+  var Dopa = globalThis.Dopa;
+  var ui = Dopa.ui;
+
+  var EPSILON_PX = 1;
+  var MAX_LISTED = 5;
+  var SOUND_SELECTOR = '[data-action="sound"]';
+  var PRESS_SELECTOR = 'button, a[href], input:not([type="hidden"]), select, textarea, [role="button"], [data-tap]';
+
+  function isVisible(node) {
+    if (node.closest('[hidden]')) return false;
+    var style = getComputedStyle(node);
+    if (style.display === 'none' || style.visibility === 'hidden') return false;
+    var r = node.getBoundingClientRect();
+    return r.width > 0 && r.height > 0;
+  }
+
+  function describe(node) {
+    var s = node.tagName ? node.tagName.toLowerCase() : '#text';
+    if (typeof node.className === 'string' && node.className.trim()) s += '.' + node.className.trim().split(/\s+/).join('.');
+    var text = (node.textContent || '').replace(/\s+/g, ' ').trim();
+    if (text) s += ' "' + (text.length > 16 ? text.slice(0, 16) + '…' : text) + '"';
+    return s;
+  }
+
+  function tapMin() {
+    var v = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--tap-min'));
+    return isFinite(v) && v > 0 ? v : 44;
+  }
+
+  // 2つの箱が EPSILON_PX より深く重なっているか
+  function overlaps(a, b) {
+    return Math.min(a.right, b.right) - Math.max(a.left, b.left) > EPSILON_PX && Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top) > EPSILON_PX;
+  }
+
+  function listResult(bad, okDetail) {
+    if (!bad.length) return { ok: true, detail: okDetail };
+    var shown = bad.slice(0, MAX_LISTED).join(' / ');
+    if (bad.length > MAX_LISTED) shown += ' ほか' + (bad.length - MAX_LISTED) + '件';
+    return { ok: false, detail: shown };
+  }
+
+  // 音のボタンの問題の一覧（docs/api.md 13節 M12）
+  ui.soundButtonProblems = function (root) {
+    var bad = [];
+    if (!root) return ['画面がない'];
+    var all = root.querySelectorAll(SOUND_SELECTOR);
+    var shown = [];
+    for (var i = 0; i < all.length; i++) if (isVisible(all[i])) shown.push(all[i]);
+    if (shown.length !== 1) {
+      bad.push('見えている音のボタンが ' + shown.length + '個');
+      if (!shown.length) return bad;
+    }
+    var btn = shown[0];
+    var r = btn.getBoundingClientRect();
+    var min = tapMin();
+    if (r.width + EPSILON_PX < min || r.height + EPSILON_PX < min) bad.push('音のボタンが ' + Math.round(r.width) + '×' + Math.round(r.height) + '（' + min + 'px 未満）');
+    if (r.left < -EPSILON_PX || r.top < -EPSILON_PX || r.right > innerWidth + EPSILON_PX || r.bottom > innerHeight + EPSILON_PX) {
+      bad.push('音のボタンが画面の外 ' + Math.round(r.left) + ',' + Math.round(r.top) + '〜' + Math.round(r.right) + ',' + Math.round(r.bottom));
+    }
+    // ほかの押せるもの
+    var press = root.querySelectorAll(PRESS_SELECTOR);
+    for (var j = 0; j < press.length; j++) {
+      var p = press[j];
+      if (p === btn || btn.contains(p) || p.contains(btn) || !isVisible(p)) continue;
+      if (overlaps(r, p.getBoundingClientRect())) bad.push('音のボタンが ' + describe(p) + ' と重なる');
+    }
+    // 文字（見出し・帯・ロゴなど、画面のすべての見えている文字）
+    var walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+    var range = document.createRange();
+    var text;
+    while ((text = walker.nextNode())) {
+      if (!text.nodeValue || !text.nodeValue.trim()) continue;
+      var parent = text.parentElement;
+      if (!parent || btn.contains(parent) || !isVisible(parent)) continue;
+      if (parseFloat(getComputedStyle(parent).opacity) === 0) continue;
+      range.selectNodeContents(text);
+      var rects = range.getClientRects();
+      for (var k = 0; k < rects.length; k++) {
+        if (overlaps(r, rects[k])) {
+          bad.push('音のボタンが文字「' + text.nodeValue.trim().slice(0, 12) + '」（' + describe(parent) + '）と重なる');
+          break;
+        }
+      }
+    }
+    return bad;
+  };
+
+  ui.registerSelfTest('音のボタンが全画面に1つ（M12）', function (ctx) {
+    var bad = ui.soundButtonProblems(ctx.root);
+    var btn = ctx.root && ctx.root.querySelector(SOUND_SELECTOR);
+    if (btn && btn.getAttribute('aria-pressed') !== String(!ui.sound.muted())) bad.push('aria-pressed が音の設定と違う');
+    if (bad.length || !btn) return listResult(bad, '');
+    var r = btn.getBoundingClientRect();
+    var where = btn.parentElement ? describe(btn.parentElement).split(' ')[0] : '';
+    return { ok: true, detail: where + ' の中 ' + Math.round(r.left) + ',' + Math.round(r.top) + '（' + Math.round(r.width) + '×' + Math.round(r.height) + '）' };
+  });
+
+  // いまの画面の音のボタンを外す・2つにする・ほかのボタンに重ねると、soundButtonProblems が気づく
+  function breakCheck(ctx) {
+    var bad = [];
+    var root = ctx.root;
+    var btn = root.querySelector(SOUND_SELECTOR);
+    if (!btn) return '音のボタンがない';
+    if (ui.soundButtonProblems(root).length) return '壊す前から問題がある: ' + ui.soundButtonProblems(root)[0];
+    var parent = btn.parentNode;
+    var next = btn.nextSibling;
+    var notes = [];
+    // 外す
+    parent.removeChild(btn);
+    if (!ui.soundButtonProblems(root).length) bad.push('外しても気づかない');
+    else notes.push('外す');
+    parent.insertBefore(btn, next);
+    // 2つにする
+    var twin = btn.cloneNode(true);
+    parent.insertBefore(twin, btn);
+    if (!ui.soundButtonProblems(root).length) bad.push('2つにしても気づかない');
+    else notes.push('2つ');
+    twin.remove();
+    // ほかのボタン（いちばん下の主ボタンなど）に重ねる
+    var other = null;
+    var list = root.querySelectorAll('button');
+    for (var i = list.length - 1; i >= 0; i--) if (list[i] !== btn && isVisible(list[i])) { other = list[i]; break; }
+    if (other) {
+      var o = other.getBoundingClientRect();
+      var b = btn.getBoundingClientRect();
+      var was = btn.getAttribute('style');
+      // 祖先に transform があっても同じに動くよう、translate でずらす（transition があるとすぐには動かないので止める）
+      btn.style.transition = 'none';
+      btn.style.transform = 'translate(' + Math.round(o.left - b.left) + 'px, ' + Math.round(o.top - b.top) + 'px)';
+      if (!ui.soundButtonProblems(root).length) bad.push('重ねても気づかない');
+      else notes.push('重ねる');
+      // 戻すときも transition を止めたまま transform を外し、いったん測ってから元の style にする
+      btn.style.transform = '';
+      btn.getBoundingClientRect();
+      if (was === null) btn.removeAttribute('style');
+      else btn.setAttribute('style', was);
+    }
+    var after = ui.soundButtonProblems(root);
+    if (after.length) bad.push('元に戻らない: ' + after[0]);
+    return listResult(bad, notes.join('・') + ' に気づく');
+  }
+
+  ui.registerSelfTest('音のボタンを外すか重ねると気づく（M12）', breakCheck, { screen: 'title' });
+  ui.registerSelfTest('音のボタンを外すか重ねると気づく（M12、プレイ）', function (ctx) {
+    if (ui.params.preset) return { ok: true, detail: '見本では回さない' };
+    return breakCheck(ctx);
+  }, { screen: 'play' });
+
+  // ある画面で切り替えると、別の画面のボタンも同じ設定になる（確認用の URL なので保存はしない）
+  ui.registerSelfTest(
+    '音の設定が画面をまたいで同じ（M12）',
+    function (ctx) {
+      if (ui.params.preset) return { ok: true, detail: '見本では回さない' };
+      var bad = [];
+      var was = ui.sound.muted();
+      var saved = ui.currentContext();
+      var pressed = function () {
+        var b = document.getElementById('app').querySelector(SOUND_SELECTOR);
+        return b ? b.getAttribute('aria-pressed') : null;
+      };
+      try {
+        ui.show('howto');
+        var b1 = document.getElementById('app').querySelector(SOUND_SELECTOR);
+        if (!b1) bad.push('遊び方に音のボタンがない');
+        else b1.click();
+        if (ui.sound.muted() === was) bad.push('遊び方で切り替わらない');
+        ui.show('mode');
+        if (pressed() !== String(was)) bad.push('モード選びのボタンが ' + pressed());
+        ui.show('title');
+        if (pressed() !== String(was)) bad.push('タイトルのボタンが ' + pressed());
+        var b2 = document.getElementById('app').querySelector(SOUND_SELECTOR);
+        if (b2) b2.click();
+        if (ui.sound.muted() !== was) bad.push('タイトルで戻らない');
+        ui.show('howto');
+        if (pressed() !== String(!was)) bad.push('戻したあとの遊び方のボタンが ' + pressed());
+      } catch (e) {
+        bad.push('例外: ' + ((e && e.message) || e));
+      } finally {
+        ui.sound.setMuted(was, null);
+        ui.show(ctx.screen || 'title', saved || undefined);
+      }
+      return listResult(bad, '遊び方で切り替え→モード選び・タイトルも同じ、タイトルで戻す→遊び方も同じ');
+    },
+    { screen: 'title' },
+  );
+
+  // ---- 音の土台の復帰 ----
+
+  // 作りものの AudioContext。made に作った土台を溜める。behave(c) で resume の振る舞いを変える：
+  //   'ok'（既定）：'closed' 以外なら 'running' にして解決、'closed' なら失敗（本物と同じ）
+  //   'refuse'：失敗する（'interrupted' のまま）、'hang'：答えない、'throw'：その場で例外
+  function fakeAudio(made, count) {
+    function node(x) {
+      x = x || {};
+      x.connect = x.start = x.stop = function () {};
+      return x;
+    }
+    function param() {
+      return { setValueAtTime: function () {}, exponentialRampToValueAtTime: function () {} };
+    }
+    function make(x) {
+      count.n++;
+      return node(x);
+    }
+    return function FakeAudioContext() {
+      var self = this;
+      self.state = 'running';
+      self.behave = 'ok';
+      self.resumes = 0;
+      self.suspends = 0;
+      self.currentTime = 0;
+      self.sampleRate = 800;
+      self.destination = node();
+      self.resume = function () {
+        self.resumes++;
+        if (self.behave === 'throw') throw new Error('resume');
+        if (self.behave === 'hang') return new Promise(function () {});
+        if (self.behave === 'refuse' || self.state === 'closed') return Promise.reject(new Error('InvalidStateError'));
+        self.state = 'running';
+        return Promise.resolve();
+      };
+      self.suspend = function () {
+        self.suspends++;
+        if (self.state !== 'closed') self.state = 'suspended';
+        return Promise.resolve();
+      };
+      self.close = function () {
+        self.state = 'closed';
+        return Promise.resolve();
+      };
+      self.createGain = function () { return make({ gain: param() }); };
+      self.createOscillator = function () { return make({ frequency: param() }); };
+      self.createBiquadFilter = function () { return make({ frequency: param(), Q: {} }); };
+      self.createBuffer = function (c, len) { return { getChannelData: function () { return new Float32Array(len); } }; };
+      self.createBufferSource = function () { return make(); };
+      made.push(self);
+    };
+  }
+
+  function swap(list, obj, key, value) {
+    var desc = Object.getOwnPropertyDescriptor(obj, key);
+    Object.defineProperty(obj, key, { value: value, configurable: true, writable: true });
+    list.push(function () {
+      if (desc) Object.defineProperty(obj, key, desc);
+      else delete obj[key];
+    });
+  }
+
+  function later() {
+    return new Promise(function (resolve) { setTimeout(resolve, 0); });
+  }
+
+  // 本物の操作の形（isTrusted）。ui.sound.gesture は isTrusted が false のものを捨てる
+  var TAP = { isTrusted: true, type: 'pointerdown' };
+
+  ui.registerSelfTest(
+    '音の土台の復帰（M12）',
+    function () {
+      var g = globalThis;
+      var undo = [];
+      var bad = [];
+      var notes = [];
+      var made = [];
+      var count = { n: 0 };
+      var wasMuted = ui.sound.muted();
+      var mem = ui.memoryStorage();
+      var current = function () { return made[made.length - 1]; };
+      var state = function () { return ui.sound.status().state; };
+      // 鳴る：土台が 'running' で、play が true を返して部品を作る
+      var sounds = function () {
+        var n = count.n;
+        return state() === 'running' && ui.sound.play('homeRun') === true && count.n > n;
+      };
+      var setVisibility = function (v) {
+        swap(undo, document, 'visibilityState', v);
+        ui.sound.visibility();
+      };
+      // from の状態にしてから次の操作で鳴るか。made の数（作り直したか）も返す
+      function recover(label, from, behave) {
+        var c = current();
+        c.state = from;
+        c.behave = behave || 'ok';
+        var before = made.length;
+        if (sounds()) bad.push(label + '：操作の前から鳴る扱い');
+        ui.sound.gesture(TAP);
+        return later().then(function () {
+          // 失敗の答えで手放したら、もう1回の操作で作り直す（resume の失敗はあとから分かる）
+          if (state() !== 'running') ui.sound.gesture(TAP);
+          return later();
+        }).then(function () {
+          if (!sounds()) bad.push(label + '：次の操作で鳴らない（' + state() + '）');
+          else notes.push(label + (made.length > before ? '→作り直し' : '→再開'));
+        });
+      }
+
+      ui.sound.reset();
+      ui.sound.setMuted(false, null);
+      swap(undo, g, 'AudioContext', fakeAudio(made, count));
+      swap(undo, g, 'webkitAudioContext', undefined);
+
+      var chain = Promise.resolve().then(function () {
+        // 操作の前は作らない。プログラムの操作では作らない
+        ui.sound.gesture({ isTrusted: false, type: 'click' });
+        if (made.length) bad.push('プログラムの操作で土台を作った');
+        ui.sound.gesture(TAP);
+        if (made.length !== 1 || !sounds()) bad.push('最初の操作で鳴らない');
+        // プログラムの操作では再開しない
+        current().state = 'interrupted';
+        ui.sound.gesture({ isTrusted: false, type: 'click' });
+        if (current().resumes) bad.push('プログラムの操作で再開した');
+      })
+        .then(function () { return recover("'interrupted'", 'interrupted'); })
+        .then(function () { return recover("'suspended'", 'suspended'); })
+        .then(function () { return recover("'closed'", 'closed'); })
+        .then(function () { return recover('resume の失敗', 'interrupted', 'refuse'); })
+        .then(function () { return recover('resume の例外', 'interrupted', 'throw'); })
+        .then(function () {
+          // 再開を頼んだのに答えがないまま（iOS の中断が続く）：すぐの操作では作り直さず、時間がたってからの操作で作り直す
+          var c = current();
+          c.state = 'interrupted';
+          c.behave = 'hang';
+          var before = made.length;
+          ui.sound.gesture(TAP);
+          ui.sound.gesture({ isTrusted: true, type: 'touchend' });
+          if (made.length !== before) bad.push('同じタップの続きで作り直した');
+          var t = Date.now();
+          swap(undo, Date, 'now', function () { return t + 60000; });
+          ui.sound.gesture(TAP);
+          undo.pop()();
+          if (made.length === before || !sounds()) bad.push('止まったままの再開から戻らない（' + state() + '）');
+          else notes.push('止まったまま→作り直し');
+        })
+        .then(function () {
+          // 画面を離れると suspend、戻ると印。次の操作で印を消して鳴る
+          var c = current();
+          var s0 = c.suspends;
+          setVisibility('hidden');
+          if (c.suspends !== s0 + 1 || state() !== 'suspended') bad.push('離れても止めない（' + state() + '）');
+          if (ui.sound.status().wake) bad.push('離れたときに印を立てた');
+          c.state = 'interrupted';
+          setVisibility('visible');
+          if (!ui.sound.status().wake) bad.push('戻っても印が立たない');
+          ui.sound.gesture(TAP);
+          return later().then(function () {
+            if (ui.sound.status().wake) bad.push('操作のあとも印が残る');
+            if (!sounds()) bad.push('離れて戻ったあとの操作で鳴らない（' + state() + '）');
+            else notes.push('離れて戻る→再開');
+          });
+        })
+        .then(function () {
+          // 音を消しているとき：戻っても印を立てず、操作でも土台に触れず、鳴らない
+          ui.sound.setMuted(true, mem);
+          var c = current();
+          var r0 = c.resumes;
+          var before = made.length;
+          setVisibility('hidden');
+          c.state = 'interrupted';
+          setVisibility('visible');
+          if (ui.sound.status().wake) bad.push('音を消しているのに印が立つ');
+          ui.sound.gesture(TAP);
+          c.state = 'closed';
+          ui.sound.gesture(TAP);
+          if (c.resumes !== r0 || made.length !== before) bad.push('音を消しているのに再開・作り直しをした');
+          if (ui.sound.play('homeRun')) bad.push('音を消しているのに鳴る');
+          else notes.push('消している間は鳴らない');
+          // 戻すと（操作の中なら）作り直して鳴る
+          ui.sound.setMuted(false, mem);
+          ui.sound.gesture(TAP);
+          return later().then(function () {
+            if (!sounds()) bad.push('音を戻したあとの操作で鳴らない（' + state() + '）');
+          });
+        })
+        .catch(function (e) {
+          bad.push('例外: ' + ((e && e.message) || e));
+        })
+        .then(function () {
+          undo.reverse().forEach(function (f) { f(); });
+          ui.sound.reset();
+          ui.sound.setMuted(wasMuted, null);
+          return listResult(bad, notes.join('、') + '（作った土台 ' + made.length + '）');
+        });
+      return chain;
+    },
+    { screen: 'title' },
+  );
+})();
