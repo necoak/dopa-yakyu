@@ -998,6 +998,20 @@
   .play {
     flex: 1 0 auto;
   }
+  /* iPhone SE の Safari のバーが出ている高さ（375×553）でも、いちばん詰まった局面（学年2行・特殊能力5つ・出来事・印。見本 crowded）で
+     スクロールなしに収め、リールの能力名と伸びが枠で切れないようにする（T-1220。e2e の chromium-375x553 で切れていた）。
+     文字の大きさは変えず、枠の上下・部品の間・リールの余白・絵柄・ボタン（44px まで）を詰め、浮いた分をリールの高さに回す */
+  #app[data-screen="play"] {
+    padding-top: calc(var(--safe-top) + 6px);
+    padding-bottom: calc(var(--safe-bottom) + 6px);
+  }
+  .play,
+  .play__board {
+    gap: 4px;
+  }
+  .reel { padding: 0 2px; }
+  .reel__icon svg { width: 18px; height: 18px; }
+  .play__spin { min-height: var(--tap-min); }
 }
 
 /* 説明の札（tip.js）の中の「半減」「上限」の札（リールの外なので色を決める） */

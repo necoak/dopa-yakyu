@@ -361,7 +361,9 @@
       .then(waitBusy)
       .then(function () {
         var chain = Promise.resolve();
-        tests.forEach(function (t) {
+        // last を付けた項目（src/ui/selftest-clock.js の時計の見張りなど）は、ほかの項目がすべて走ったあとに回す
+        var ordered = tests.filter(function (t) { return !t.last; }).concat(tests.filter(function (t) { return t.last; }));
+        ordered.forEach(function (t) {
           if (t.screen && t.screen !== ctx.screen) return;
           chain = chain.then(function () {
             return Promise.resolve()

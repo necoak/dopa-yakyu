@@ -357,7 +357,11 @@
     var finished = false;
     var resolveDone;
     var done = new Promise(function (resolve) { resolveDone = resolve; });
-    var timer = null;
+    // 時計の番号。requestAnimationFrame の番号と setTimeout の番号は別々に 1, 2, 3… と振られるので、
+    // 取り違えて止めると関係のない時計（長押しの判定・自動で進むタイマーなど）が消える（T-1220）。
+    // そこで番号を入れ物ごとに分け、それぞれ自分の止め方だけで止める
+    var frame = null; // requestAnimationFrame の番号（止めるのは cancelAnimationFrame だけ）
+    var timer = null; // requestAnimationFrame がない環境の setTimeout の番号（止めるのは clearTimeout だけ）
     var started = null;
 
     // T-402：光・振動・音とドパゾーンの見た目
@@ -658,9 +662,9 @@
     }
 
     function stopClock() {
-      if (timer === null) return;
-      if (typeof cancelAnimationFrame === 'function') cancelAnimationFrame(timer);
-      clearTimeout(timer);
+      if (frame !== null) cancelAnimationFrame(frame);
+      if (timer !== null) clearTimeout(timer);
+      frame = null;
       timer = null;
     }
 
@@ -687,6 +691,7 @@
     }
 
     function tick() {
+      frame = null;
       timer = null;
       if (finished) return;
       apply(now() - started);
@@ -694,7 +699,8 @@
     }
 
     function schedule() {
-      timer = typeof requestAnimationFrame === 'function' ? requestAnimationFrame(tick) : setTimeout(tick, 16);
+      if (typeof requestAnimationFrame === 'function') frame = requestAnimationFrame(tick);
+      else timer = setTimeout(tick, 16);
     }
 
     reels.forEach(function (r, i) {

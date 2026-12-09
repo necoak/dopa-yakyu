@@ -261,3 +261,61 @@
     { screen: 'play' },
   );
 })();
+
+// ---- 自己テスト（?screen=play&selftest）：止まった瞬間に成績・伸びの文字の色だけが遅れて替わらない（T-1220） ----
+// 動きを減らす設定では base.css がすべての要素の transition を 1ms にし、transition-property の既定は all なので、
+// リールが止まった瞬間に成績・伸びの文字の色（回っている間の紺）だけが1コマ遅れ、止まった台の色（超特大の紫など）の上に
+// 残っていた（e2e の WebKit で 1.31:1）。fx.css で、成績と伸びの数字は色を --oc-ink から直接決め、transition を止めた。
+// 確かめ方：止まったリールを写した複製を同じ場所（.reels の中）に置き、回っている形（data-fx="spin"）で一度スタイルを決めてから
+// 止まった形に戻し、その直後（transition が進む前）の成績・伸びの文字の色が、止まっている本物のリールと同じかを見る。
+// 複製は同じ処理の中で取り除くので、画面には描かれない（スクリーンショットに響かない）。
+// ふつうの動きの設定では transition の長さが 0 で遅れが出ないので、動きを減らす設定のときだけ比べる
+(function () {
+  'use strict';
+  var Dopa = globalThis.Dopa;
+  var ui = Dopa.ui;
+  var TEXT = '.reel__face, .reel__face *, .reel__gain > .reel__num';
+  var REDUCE_QUERY = '(prefers-reduced-motion: reduce)';
+
+  function label(n) {
+    return typeof n.className === 'string' && n.className ? n.className.split(/\s+/)[0] : n.tagName.toLowerCase();
+  }
+
+  ui.registerSelfTest(
+    'リールの成績・伸びの文字の色は台の色と同じコマで替わる（T-1220）',
+    function (ctx) {
+      var reduced = !!(globalThis.matchMedia && globalThis.matchMedia(REDUCE_QUERY).matches);
+      if (!reduced) return { ok: true, detail: 'ふつうの動きの設定（transition の長さが 0 なので遅れは出ない）' };
+      var bad = [];
+      var count = 0;
+      var reels = ctx.root.querySelectorAll('.reels > .reel[data-outcome]');
+      Array.prototype.forEach.call(reels, function (reel) {
+        var fx = reel.getAttribute('data-fx');
+        if (fx !== null && fx !== 'land') return; // 回っている途中の見本は比べない
+        var want = Array.prototype.map.call(reel.querySelectorAll(TEXT), function (n) { return getComputedStyle(n).color; });
+        if (!want.length) return;
+        var copy = reel.cloneNode(true);
+        copy.setAttribute('aria-hidden', 'true');
+        copy.style.position = 'absolute';
+        copy.setAttribute('data-fx', 'spin');
+        reel.parentNode.appendChild(copy);
+        try {
+          var nodes = copy.querySelectorAll(TEXT);
+          Array.prototype.forEach.call(nodes, function (n) { getComputedStyle(n).color; }); // 回っている形のスタイルを決める
+          if (fx === null) copy.removeAttribute('data-fx');
+          else copy.setAttribute('data-fx', fx);
+          Array.prototype.forEach.call(nodes, function (n, i) {
+            count++;
+            var got = getComputedStyle(n).color;
+            if (got !== want[i]) bad.push(reel.getAttribute('data-stat') + ' の ' + label(n) + ' が止まった直後 ' + got + '（止まった形は ' + want[i] + '）');
+          });
+        } finally {
+          copy.remove();
+        }
+      });
+      if (bad.length) return { ok: false, detail: bad.slice(0, 5).join(' / ') + (bad.length > 5 ? ' ほか' + (bad.length - 5) + '件' : '') };
+      return { ok: true, detail: count ? '止まった直後の成績・伸びの文字 ' + count + '個が止まった形の色' : '止まったリールなし' };
+    },
+    { screen: 'play' },
+  );
+})();
