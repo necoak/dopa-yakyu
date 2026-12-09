@@ -1084,7 +1084,7 @@ M10 で dev-ui が足す見本（T-1002・T-1004。名前はこのとおり。�
 | `Dopa.ui.registerPreset(screen, name, fn)` | 見本を登録する。`?screen=画面名&preset=名前` で開くと、仮の状態（12節）を読み込んだあとに `fn(params)` を呼ぶ。`fn` はエンジンの `step` と `Dopa.fixtures` で状態を整え、画面に渡す ctx の追加分（なければ null）を返す。規則は持たない |
 | `Dopa.ui.listPresets()` | 登録した見本の `[{ screen, preset }]`（`画面名:見本名` の順） |
 | `Dopa.ui.currentContext()` | いまの画面に渡した ctx（自己テストが描き直すときに使う）。なければ null |
-| `Dopa.ui.fitProblems(root)` | 縦に1画面に収まっているかを調べ、問題の一覧（文字列の配列。空なら問題なし）を返す。検査のしかたは下の「縦の検査」 |
+| `Dopa.ui.fitProblems(root)` | 縦に1画面に収まっているかを調べ、問題の一覧（文字列の配列。空なら問題なし）を返す。検査のしかたは下の「縦の検査」。M12（T-1219）：`[data-fit-body]` の箱の中身が箱の下へはみ出す（下のボタンに重なる）ことも返す |
 | `Dopa.ui.nextStartSeed()` | タイトルの「はじめる」が `startNewGame` に渡す seed（T-309、D-043）。`?seed=N` で開いたページでは、呼ぶたびに N, N+1, N+2, … を返す（同じページの2回目以降は1つずつずらす。同じ seed だと同じ選手 id になり、2人目が1人目を置き換えるため）。`?seed` がなければ null（`startNewGame` がその場で乱数の seed を決める） |
 | `Dopa.ui.start()` | 起動。`src/ui/order.json` の最後の `boot.js` から呼ぶ |
 | `Dopa.ui.act(action, { stay, extra })` | 行動をエンジンの `step` に渡し、結果の局面の画面へ進む。`stay` に画面IDを渡すと、局面が変わってもその画面に残って結果を見せる（`extra` はそのときの ctx の追加分）。エンジンが例外を投げたら notice を出して `null` を返す（state は変えない）。`gameEnded` が出たら結果を名鑑に足して保存する（`ui.addPlayer`。下の「保存」）。M6：足すのは `gameEnded` の `saved` が true（`state.result` がある）ときだけ。引退は足さない（D-053・D-054） |
@@ -1113,11 +1113,12 @@ M10 で dev-ui が足す見本（T-1002・T-1004。名前はこのとおり。�
 | `pre#selftest-result` | 自己テストの結果の JSON（hidden）：`{ screen, viewport: { width, height }, passed, failed, results: [{ name, ok, detail }] }` |
 | `[data-allow-overflow]` | この要素と子孫を「はみ出しなし」の検査から外す |
 | `[data-allow-scroll]` | `#app` の中にあれば「縦に1画面に収まる」の検査を外す（名鑑、遊び方など） |
+| `[data-fit-body]` | M12（T-1219）。画面の本体の箱（大会の画面の `.tour__body`）。子がこの箱の下端を越えると「縦の検査」の問題になる（下のボタンに重なる） |
 | CSS 変数 `--tap-min` | タップ領域の最小値（px）。自己テストが読む |
 
-自己テストの項目は `Dopa.ui.registerSelfTest(name, fn, { screen })` で足す（`src/ui/selftest.js` の先頭の説明どおり）。
+自己テストの項目は `Dopa.ui.registerSelfTest(name, fn, { screen })` で足す（`src/ui/selftest.js` の先頭の説明どおり）。M12（T-1220）：`Dopa.ui.selfTests` に直接足した項目に `last: true` があると、`Dopa.ui.runSelfTest` はそれをほかの項目がすべて走ったあとに回す（時計の見張り `src/ui/selftest-clock.js`）。
 
-**縦の検査**（自己テスト「縦に1画面に収まる」と `Dopa.ui.fitProblems`）：`.app` は高さが表示領域ちょうどで `overflow: hidden` なので、`html` の `scrollHeight` だけでははみ出しが見えない。そこで `#app` の中の見えている要素の上端・下端を、`#app` の border の内側（と表示領域）を枠として比べる。`.scroll`（中だけが動く箱）の中の要素と、`[data-allow-overflow]` の中の要素は比べない（`.scroll` の箱そのものは比べる）。`#app` の中に `[data-allow-scroll]` があれば、この検査は外す。
+**縦の検査**（自己テスト「縦に1画面に収まる」と `Dopa.ui.fitProblems`）：`.app` は高さが表示領域ちょうどで `overflow: hidden` なので、`html` の `scrollHeight` だけでははみ出しが見えない。そこで `#app` の中の見えている要素の上端・下端を、`#app` の border の内側（と表示領域）を枠として比べる。`.scroll`（中だけが動く箱）の中の要素と、`[data-allow-overflow]` の中の要素は比べない（`.scroll` の箱そのものは比べる）。`#app` の中に `[data-allow-scroll]` があれば、この検査は外す。M12（T-1219）：あわせて、見えている `[data-fit-body]` の箱の子が箱の下端を越えたら問題にする（`#app` の枠の中でも、下のボタンとの重なりが分かる）。
 
 **`tools/shot.mjs` の見本**：画面名のかわりに `画面名:見本名` を渡すと、その見本だけを撮る（例 `node tools/shot.mjs create:reveal`）。画面名だけを渡したときと引数なしのときは、その画面の見本（`Dopa.ui.listPresets()`）も撮る（`--no-presets` で撮らない）。ファイル名は `<画面>-<見本>-<幅>x<高さ>.png`。
 
@@ -1364,7 +1365,7 @@ M10 で dev-ui が足す見本（T-1002・T-1004。名前はこのとおり。�
 
 企画書「画面構成・UI ＞ テストプレイの反映（M11）」の V1〜V10。**エンジンの約束（局面・行動・イベント）は変えない**（V2 の大会も、画面が `playTournament` を自動で送る）。
 
-- **成果物とビルド（D-108。T-1101）**：`node tools/build.mjs` が2枚を出す。本番の `dist/index.html` は `src/ui/selftest*.js` を含まない（`?selftest` は動かない）。自己テストとスクリーンショットと e2e が開くのは `dist/index.test.html`（git に入れない）。自己テストの登録口（`ui.registerSelfTest`）だけは本番の1枚にも入れ、`fx.js`・`hold.js`・`play-fx.js`・`screens/play.js`・`screens/sim.js` の登録が例外にならないようにする（登録はするが走らせない）。2枚の違いは自己テストの `<script>` だけで、それを取り除くと本番の1枚と一字一句一致する（`tests/build/` の回帰テスト）
+- **成果物とビルド（D-108。T-1101）**：`node tools/build.mjs` が2枚を出す。本番の `dist/index.html` は `src/ui/selftest*.js` を含まない（`?selftest` は動かない）。自己テストとスクリーンショットと e2e が開くのは `dist/index.test.html`（git に入れない）。自己テストの登録口（`ui.registerSelfTest`）だけは本番の1枚にも入れ、`fx.js`・`hold.js`・`play-fx.js`・`screens/play.js`・`screens/sim.js` の登録が例外にならないようにする（登録はするが走らせない）。（M12 の D-135 で、本番の1枚で登録口を呼ぶのは `screens/sim.js` だけになった。e2e も M12 の T-1216 から `index.test.html` を開く）2枚の違いは自己テストの `<script>` だけで、それを取り除くと本番の1枚と一字一句一致する（`tests/build/` の回帰テスト）
 - **(V1) いちばん下のボタンは主ボタン**：画面の縦の並びでいちばん下に出すボタンは、必ず「2回押しの確かめが要らない、その画面でふつうに進むボタン」にする。ドラフトで指名されたときは最下段を「入団する」（「指名を拒否して〇〇へ進む」は上段）、結果カードは最下段を「もう一度遊ぶ」（「選手名鑑」「タイトルへ」は上段）。並びを変えても `pending.options` の並び（`['join', 'refuse']`）と送る行動は変えない。結果カードに「同じ設定でもう一度」を置き、1タップで次の周回の抽選の結果まで進む（道は `ui.startWithLast(setup)` と同じ。前回の設定が読めないときはボタンを出さない）
     - 自己テストの口 `Dopa.ui.bottomActionProblems(root)`（`src/ui/selftest.js`）：いまの画面の見えているボタンのうち、いちばん下にあるものが「2回押しのボタン」（`[data-confirm]`）だったら、その内容を文の配列で返す（なければ空）。全画面・全見本で回す（自己テスト「いちばん下のボタンが主ボタン（M11）」）。2回押しのボタンには必ず `data-confirm` を付ける
 - **(V2) 大会の1タップ化**（T-1107）：大会のある年は、スピンの演出が終わったら画面が自分で `playTournament` を送り、続けて大会の画面の演出に入る（「大会へ」のボタンを出さない）。大会の結果は**必ず1タップ**見せてから次へ進む（タップ0にしない。D-107 (4)）。押し続け（`ui.hold`）の連続は大会を越える。止まるのは進学先・ドラフト・節目・ゲームの終わりのまま。大会に出られない年（`tournamentSkipped`）はいままでどおり
@@ -1376,7 +1377,7 @@ M10 で dev-ui が足す見本（T-1002・T-1004。名前はこのとおり。�
 - **(V10) 幅320pxの3件**（T-1104）：進学先の3枚目のカードが「ここに決める」の下に隠れないようにする、「半減」「上限」の札が伸びの数字に重ならないようにする、結果カードは経歴を能力より上に出す。確かめるのは `node tools/shot.mjs --sizes 320x568,360x560,360x640,390x844`（4サイズ）
 - **操作を増やさない**（D-107 (5)）：V1〜V10 で新しい設定・新しいモード・覚えることを増やさない
 
-### 改善の反映（M12、T-1203・T-1205・T-1208・T-1210・T-1212・T-1214。W1〜W6。D-112〜D-124）
+### 改善の反映（M12、T-1203・T-1205・T-1208・T-1210・T-1212・T-1214・T-1219・T-1220・T-1216。W1〜W6。D-112〜D-124・D-137〜D-141）
 
 企画書「画面構成・UI ＞ 改善の反映（M12。GitHub の Issue #9〜#14）」の W1〜W6。**エンジンの局面・行動・乱数は変えない**（足すのは表示の補助関数と、`zone` の end の `summary`・`career.zoneRun` だけ。D-113）。見た目の値（演出の時刻・色・言葉の一部）は UI に置く（D-122）。
 
@@ -1447,6 +1448,24 @@ M10 で dev-ui が足す見本（T-1002・T-1004。名前はこのとおり。�
         - 自己テスト（`src/ui/selftest-w6.js`。検査用の1枚だけ。口は `ui.w6`）：「W6：超接待だけ上乗せ（通常と接待は W5 のまま）」「W6：長さ・点滅・動きを減らす設定・振動」「W6：同時に出る見せ場は1つ」「W6：壊すと気づく」の**4件**。壊すと気づくのは**9つ**（接待にも上乗せ・接待の画面に上乗せの印・超接待の突入 3000ms・長い「特大！」・超接待の大が緑・動きを減らす設定の紙吹雪・速い点滅・超接待の振動・重なる「特大！」）。`selftest-playfx.js` の「回っているリールの色が役で違う」は超接待の大の青だけを比べから外す
         - QA の独立の確認：`tests/flow/eval/w6-modes.eval.js`・`w6-live.eval.js`・`w6-spoiler.eval.js`・`w6-timeline.eval.js`・`w6-overlap.eval.js`、`tests/static/w6-vx.test.js`
         - 本番の1枚は 617,590 バイト（回11のあとから +12,896。M12 の予算 650,000 バイトまで残り 32,410 バイト）
+- **(T-1219) 大会の画面の最後の形の収まり**（D-137。W3 の趣旨。前からあった不具合の直し）：大会の結果の最後の形（`fx=end beat=result`）で、道のり・結果（トロフィー・ベンチ入りや本番に弱いの札・一言）・能力の一覧が全部そろうと、低い画面で中身が下のボタンに重なり、高さ 560px 級では枠からはみ出していた。**エンジンと画面の局面は変えない**（`src/ui/screens/tournament.js` の印と見本、`src/styles/stages.css` だけ）
+    - 本体の印：大会の画面の本体 `div.body.tour__body` に **`data-fit-body`** を付ける。`Dopa.ui.fitProblems(root)` は、見えている `[data-fit-body]` の箱の子が箱の下端（＋許す誤差）を越えたら「（要素）が本体の下へ Npx はみ出す（下のボタンに重なる）」を返す（`#app` の枠の中に収まっていても、下のボタンとの重なりはこれで分かる）。`data-fit-body` はほかの画面でも同じ意味で付けてよい
+    - 詰め方（字は本文 14px・注 12px のまま。何も畳まない）：全国優勝の画面（`.tour[data-champion="1"]`）は高さ 760px 以下で道のり・段の間・能力の一覧の行の間・札と一言の上の余白・結果の箱の余白を詰める（幅 320px の一言は `text-wrap: balance`）。大会の結果の画面（`.tour[data-done]`）は高さ 620px 以下で同じく詰める。高さ 620px 以下（幅 360px 未満は 700px 以下）では、いちばん上の段のトロフィー（48px）を大会名と段の名前の左に並べ、見出し「全国優勝！」を `clamp(30px, 9.4vw, 38px)`（長い名前〔`.tres--long`。「前後期完全優勝！」など〕は `clamp(22px, 7vw, 30px)`）にする
+    - 見本（12節の形。名前はこのとおり）：**`tournament:champion-bench`**（トーナメントで、ベンチ入りで出ていちばん上の段〔全国優勝〕。伸びのある年）、**`tournament:league-champion-bench`**（リーグ戦で、ベンチ入りでいちばん上の段）。どちらも大会の画面でいちばん背の高い最後の形を必ず作る
+    - 自己テスト「大会の画面：中身がボタンに重なると気づく（T-1219）」（`src/ui/selftest-m12.js`。大会の結果の画面の見本で回る）：本体の高さを中身より 20px 低くすると `fitProblems` が「下のボタンに重なる」を返し、戻すと空になる
+    - QA の独立の確認：`tests/flow/eval/tournament-fit.eval.js`（エンジンで seed 5001〜5120 × 4通りを進めて大会の結果を全部描き、窓・本体・`fitProblems` の3つで測る。5サイズで計 16,040 画面、不合格0）
+- **(T-1220) e2e で見つかったゲーム側の不具合3つ**（D-138。T-1216 の e2e で見つかった）：
+    - **時計の番号**：`src/ui/play-fx.js` の演出の時計は、`requestAnimationFrame` の番号を `frame`（止めるのは `cancelAnimationFrame` だけ）、rAF のない環境の `setTimeout` の番号を `timer`（止めるのは `clearTimeout` だけ）に分けて持つ。**rAF の番号を `clearTimeout`・`clearInterval` に渡さない、rAF でない番号を `cancelAnimationFrame` に渡さない**（2つの番号は別々に 1, 2, 3… と振られるので、取り違えると長押しの判定・自動で進むタイマーなど関係のない時計が消える）。これは UI の全部の決まりとする
+    - **見張り** `src/ui/selftest-clock.js`（検査用の1枚だけ。`order.json` で `selftest.js` の次）：`?selftest` のときだけ、rAF の返す番号を 1,000,000,000 ずらして渡し、`clearTimeout`・`clearInterval` に rAF の番号が来た／`cancelAnimationFrame` に rAF でない番号が来た、を呼び出し元つきで記録する（取り違えのない呼び方の動きは変わらない）。口 **`Dopa.ui.clockWatch`** `{ watching(), misuses() }`（見張っているか、記録の写し）。項目「時計の番号を取り違えない（rAF の番号を clearTimeout に渡さない）」は `last` 付きで、ほかの項目がすべて走ったあとに調べる。本番の1枚には入らない（`clockWatch` は 0件）。静的な確かめは `tests/build/clock-ids.test.js`（2本：timer に rAF と setTimeout の番号の両方を入れない、rAF の番号を clearTimeout に渡さない）
+    - **リールの文字の色**：成績（`.reel__face` とその中）と伸びの数字（`.reel__gain > .reel__num`）の色はリール本体から受け継がず **`var(--oc-ink)` で直接決め**、その要素の `transition-property` だけ `none` にする（`src/styles/fx.css`）。動きを減らす設定の transition（1ms）で文字の色だけが1コマ遅れ、紺の字が超特大の紫の台に載るのを防ぐ。リール本体（`.reel`）と、枠や角の丸みのある部品（能力名の札・半減と上限の札・才の印）の transition は変えない（`.reel, .reel *` に広げると角の丸みが揺れる）。自己テスト「リールの成績・伸びの文字の色は台の色と同じコマで替わる（T-1220）」（`src/ui/selftest-playfx.js`。動きを減らす設定のときだけ比べる）
+    - **低いプレイ画面**：高さ 560px 未満（`src/styles/play.css` の既存の低い画面の範囲）で、プレイ画面の上下の余白を 6px、`.play`・`.play__board` の間を 4px、リールの左右の余白を 2px、絵柄を 18px、スピンのボタンを `--tap-min`（44px）まで詰め、浮いた分をリールの高さに回す。字の大きさは変えない。高さ 560px 以上は「1画面に収める」、それ未満は切れを減らす（320x553 の `play:velocity-miss` の約 6px は受け入れ。D-141）
+- **自己テストの順番**（T-1220）：`Dopa.ui.selfTests` の項目に `last: true` があれば、`Dopa.ui.runSelfTest` はほかの項目がすべて走ったあとに回す（`registerSelfTest` には `last` を渡す口がないので、`selftest-clock.js` は `ui.selfTests` に直接足す）。結果の JSON の形は変えない
+- **(T-1216) e2e**（D-105・D-106・D-139・D-140。持ち場は e2e）：
+    - 対象は **4環境**：`chromium-390x844`・`chromium-360x640`・**`chromium-375x553`**（iPhone SE の Safari のバーあり。M12 で足した）・`webkit-390x844`（`e2e.config.mjs`）。画面と見本の一覧 `tests/e2e/targets.json` は 192件、基準画像（`tests/e2e/screens.e2e.mjs-snapshots/` の `-linux.png`）は 833枚でリポジトリに入れる。1環境 195件（自己テストつきの撮影と、下ごしらえの確かめ）
+    - 開く1枚は自己テスト入りの `index.test.html`（`tests/e2e/support.mjs` の `path`。D-108 のあと本番の1枚を開いていたのを直した）。`npm run e2e`（`tools/e2e.mjs`）は、ビルドした2枚を `.e2e/app/` に写し、写しの `index.test.html` を環境変数 **`DOPA_E2E_APP`** で開かせ、開いた1枚の sha256 を出す（回している途中でほかのエージェントがビルドし直しても撮る1枚が変わらない）。`DOPA_E2E_APP` を先に付けると、その1枚（プロジェクトのフォルダの中）をそのまま開く。`e2e.config.mjs` は `DOPA_E2E_APP` がなければ `dist/index.test.html` を開く
+    - ブラウザの置き場は、使うブラウザが全部そろっている最初の場所：環境の `PLAYWRIGHT_BROWSERS_PATH` → `/opt/ms-playwright` → `/opt/pw-browsers` → Playwright の既定。なければ取得せずに止まる（D-140）
+    - WebKit は file:// のページの例外の中身を「Script error.」に隠す。`guard` は記録して合否を変えず、中身は trace.md の App log で見る
+- **M12 の終わりの値**（T-1217 の QA の実測。D-138〜D-141）：本番の `dist/index.html` 619,972 バイト（sha256 62319533…。M12 の予算 650,000 バイト〔D-130〕の内、上限 700KB）、検査用の `dist/index.test.html` 958,569 バイト（sha256 68fa626f…）。`node --test tests/` 814本、`tools/check.mjs` 全19項目、`tools/sim.mjs` の出力は M12 の起点（D-113）と同じ、`shot.mjs` の4サイズ 768枚と低い高さ 568枚、e2e 4環境 × 2回 各 195件、すべて合格
 
 ### 保存（`localStorage`、T-302・T-303）
 
@@ -1744,3 +1763,4 @@ M1 の各タスクで dev-engine が足す。名前はこのとおりにする�
 | 2026-12-09 | M12 の T-1210 の実装との照合（T-1211 の QA 合格のあと。PM。D-130・D-131）。13節 M12 の W4：`ui.share` の口（`button`・`press`〔戻り値 `{ mode, data, done }`〕・`prepare`・`prepared`・`drawCard`・`drawProblems`・`pageUrl`・`text`・`copy`・`canAttach`・`isAbort`・`available`・`canCopy`・`canSave`・`toast`・`openPanel`・`closePanel`・`preview`・`setEnv`・`getEnv`・`holdToast`・`release`・`WIDTH`・`HEIGHT`・`FILE_NAME`）、写す文は「文＋改行＋URL」、share に `title` を入れない、画像の保存は保存の窓の中だけ、画像に入れたもの・入れなかったもの、共有ボタンの置き場所、`ui.head` の `opts.extra`、`ui.resultView(state)`・`ui.careerDraftText(d, repeat)`、見本 `title:share`・`result:share-image`・`share-image-long`・`share-image-retired`・`share-copy`、自己テストの名前と既知の抜け、D-129 の直しと範囲外の2つ | PM |
 | 2026-12-09 | M12 の T-1212 の実装との照合（T-1213 の QA 合格のあと。PM。D-132〜D-135）。13節 M12 の W5：新しい部品 `ui.playShow`（`src/ui/play-show.js`・`src/styles/show.css`）の口、`ui.playFx` に足したもの（`expectColors(id, mode)`・`colorAt`・`landingShow`・`spinYears`・`zoneTease`・`zoneOpts`）、見本の止める時刻の名前、`ZONE_BANNER_MS` が演出の長さに変わったこと、`skip()`・`ui.fx.clear` が見せ場も消すこと、`ui.playHud.zoneFlag`、目印、見本の一覧、自己テストのファイルの移動。13節の目印の表：`.zone-banner` をなくした（D-133） |
 | 2026-12-09 | M12 の T-1214 の実装との照合（T-1215 の QA 合格のあと。PM。D-136・D-137）。13節 M12 の W6：上乗せの判断は `state.mode`（`ui.playShow.vx`・`VX_MODE`）、`ui.playShow` の `PRAISE`・`CONFETTI`・`MS.*.big`、`ui.playFx` の `expectColors` の超接待の大の青・`VX_GLOW_MS`・`timeline` の3つ目の引数と `glowFrom`・`vxShow`・`showsOver`（同時に出る見せ場は1つ）、音 `cheer`、目印、見本8つ、自己テスト `selftest-w6.js`（4件、壊すと気づく9つ）。大会の画面の前からあるはみ出し（T-1219）は約束を変えない | PM |
+| 2026-12-09 | M12 の仕上げ（T-1218。T-1217 の QA 合格のあと。PM。D-138〜D-141）。13節の土台の表・目印の表・「縦の検査」：`fitProblems` が `[data-fit-body]` の本体の下へのはみ出しを返す（T-1219）。自己テストの `last`（`runSelfTest` が最後に回す）。13節 M12：見出しに T-1219・T-1220・T-1216、(T-1219) 大会の画面の最後の形の収まり（`data-fit-body`、詰め方、見本 `tournament:champion-bench`・`league-champion-bench`、自己テスト）、(T-1220) 時計の番号の決まり・`selftest-clock.js` と `ui.clockWatch`・リールの文字の色（`var(--oc-ink)`）・高さ 560px 未満のプレイ画面、(T-1216) e2e の4環境（`chromium-375x553` を足した）・`index.test.html`・`DOPA_E2E_APP`・ブラウザの置き場、M12 の終わりの値。13節 M11 の成果物とビルドに D-135 の注 | PM |
