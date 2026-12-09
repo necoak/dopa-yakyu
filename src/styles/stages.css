@@ -739,13 +739,15 @@
   color: #8a35d6;
 }
 
-.yr__zone--enter {
+.yr__zone--enter,
+.yr__zone--reenter {
   background: linear-gradient(135deg, #5e24a0, var(--c-zone));
   color: #fff;
   box-shadow: 0 0 16px rgba(160, 70, 224, 0.55);
 }
 
-.yr__zone--enter .yr__zone-icon {
+.yr__zone--enter .yr__zone-icon,
+.yr__zone--reenter .yr__zone-icon {
   color: #fff3b0;
 }
 

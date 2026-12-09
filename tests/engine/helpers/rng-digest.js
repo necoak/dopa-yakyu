@@ -3,7 +3,7 @@
 // 決まった通しプレイ（seed・モード・成長ボーナス・学校の選び方・ポジションを変えた PLAYS 人）を最後まで進め、
 // 各 step の events と、そのあとの state.rng、最後の state を順に JSON にして sha256 に通す。
 // T-921 で足した項目（spin の multInfo.growthTypeRevealed、regularCheck の roleChances）と、M11 の T-1103 で
-// 足した項目（spin の playsGames。V6）は除いてから要約するので、前のコミットのエンジンで同じ関数を回した値と比べられる。
+// 足した項目（spin の playsGames。V6）と M12 の T-1201 で足した項目（spin の zoneYears。Z1）は除いてから要約するので、前のコミットのエンジンで同じ関数を回した値と比べられる。
 // config は呼ぶ側が渡す（T-916 で config の値が変わっても比べられるよう、比べるときの config を固定するため）。
 // M11（T-1103、V7）で変わった学校の名前と進学先の呼び名は、withM10Names で M10 の値に戻してから比べる。
 const crypto = require('node:crypto');
@@ -28,6 +28,7 @@ function stripT921(events) {
     if (e.type === 'spin' && e.multInfo) delete e.multInfo.growthTypeRevealed;
     if (e.type === 'regularCheck') delete e.roleChances;
     if (e.type === 'spin') delete e.playsGames; // M11（T-1103、V6）
+    if (e.type === 'spin') delete e.zoneYears; // M12（T-1201、Z1）
     return e;
   });
 }

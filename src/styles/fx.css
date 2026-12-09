@@ -268,8 +268,9 @@
   filter: saturate(1.6) brightness(0.97);
 }
 
-/* 突入の瞬間：背景が一度明るく弾む */
-.app:has(.zone-banner[data-zone-banner="enter"]:not([data-held]))::before {
+/* 突入（再突入も）の瞬間：背景が一度明るく弾む */
+.app:has(.zone-banner[data-zone-banner="enter"]:not([data-held]))::before,
+.app:has(.zone-banner[data-zone-banner="reenter"]:not([data-held]))::before {
   animation: zone-burst 1.2s ease-out;
 }
 
@@ -278,12 +279,10 @@
   100% { filter: none; }
 }
 
-/* 突入の年は、止まるまでゾーンの印を見せない */
-.play[data-zone-fx="off"] .flag--zone {
-  visibility: hidden;
-}
+/* M12（Z1）：回っている間の札はスピンした年の値で描く（play.js の .play[data-zone-hud="spin"]）ので、
+   突入の年に札を隠す決まりは要らなくなった */
 
-/* ---- ゾーンの帯（止まりきったあと台の上に短く出す。突入・継続 N年目・終了） ----
+/* ---- ゾーンの帯（止まりきったあと台の上に短く出す。突入・継続 N年目・終了・再突入。M12：play に入ったときも同じ帯） ----
    M9 の U10（T-919）：台の上の端（「〇〇の結果」の行）に細い帯で出し、リールの成績（.reel__metric・.reel__value）に重ねない */
 .play__machine {
   position: relative;
@@ -336,13 +335,15 @@
   text-shadow: 0 2px 0 rgba(60, 0, 110, 0.6), 0 0 16px rgba(255, 180, 255, 0.9);
 }
 
-.zone-banner[data-zone-banner="enter"] {
+.zone-banner[data-zone-banner="enter"],
+.zone-banner[data-zone-banner="reenter"] {
   padding: 3px 20px 4px;
   animation-name: zone-banner-enter;
   animation-duration: 1.7s;
 }
 
-.zone-banner[data-zone-banner="enter"] .zone-banner__sub {
+.zone-banner[data-zone-banner="enter"] .zone-banner__sub,
+.zone-banner[data-zone-banner="reenter"] .zone-banner__sub {
   font-size: 22px;
   color: #fff6b0;
 }
@@ -510,12 +511,14 @@
     transition-duration: 0.2s;
   }
 
-  .app:has(.zone-banner[data-zone-banner="enter"]:not([data-held]))::before {
+  .app:has(.zone-banner[data-zone-banner="enter"]:not([data-held]))::before,
+  .app:has(.zone-banner[data-zone-banner="reenter"]:not([data-held]))::before {
     animation: none;
   }
 
   .zone-banner,
-  .zone-banner[data-zone-banner="enter"] {
+  .zone-banner[data-zone-banner="enter"],
+  .zone-banner[data-zone-banner="reenter"] {
     animation-name: zone-banner-soft;
     animation-duration: 0.8s;
     /* T-919 の配置（台の上端、top: 2px）に合わせ、横の中央寄せだけにする */

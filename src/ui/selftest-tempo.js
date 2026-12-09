@@ -156,14 +156,15 @@
       var done = [];
       var seed = seedOf(ctx);
       var savedDwell = { dwellMs: ui.playAuto.AUTO.dwellMs, reduceDwellMs: ui.playAuto.AUTO.reduceDwellMs };
-      // 出来事の行があるか。背の低い画面は1行しか入らないので、先に出す読みどころ（超特大の才・ゾーン突入・大当たり）が
-      // あると大会の行は「ほか N件」に押し出される。その年の結果は大会の画面で見せているので、そのときは押し出しを認める
+      // 出来事の行があるか。背の低い画面は1行しか入らないので、先に出す読みどころ（超特大の才・ゾーン突入・大当たり）や
+      // ゾーンの行（M12）があると大会の行は「ほか N件」に押し出される。その年の結果は大会の画面で見せているので、そのときは押し出しを認める
       function newsHas(label, want) {
         var list = q('.pnews');
         var text = list ? list.textContent : '';
         if (text.indexOf(want) >= 0) return true;
-        if (list && list.querySelector('.pnews__item--hot') && text.indexOf('ほか') >= 0) {
-          done.push(label + 'は読みどころに譲って「ほか」に入った（' + text + '）');
+        // M12（Z2）：ゾーンの行は「ほか N件」に入れないので、1行の画面ではゾーンの行にも譲る
+        if (list && list.querySelector('.pnews__item--hot, .pnews__item--zone') && text.indexOf('ほか') >= 0) {
+          done.push(label + 'は読みどころ・ゾーンの行に譲って「ほか」に入った（' + text + '）');
           return true;
         }
         bad.push(label + 'に「' + want + '」がない（' + text + '）');
@@ -336,7 +337,8 @@
   // ---- U3：押しっぱなし（M11 の V2 で大会を越える） ----
   // スピンのボタンに作りものの pointer イベントを送る。待ち時間は短くして試す（ui.playAuto.AUTO・ui.hold.HOLD）
   var POINTER_ID = 31;
-  var TEST_AUTO = { dwellMs: 40, reduceDwellMs: 40, skipMs: 15, tourSkipMs: 15, tourWinSkipMs: 15 };
+  // zoneWaitMax（M12）：ゾーンの帯を待つ長さも短くする（帯の待ちを「止まった」と数えないように）
+  var TEST_AUTO = { dwellMs: 40, reduceDwellMs: 40, skipMs: 15, tourSkipMs: 15, tourWinSkipMs: 15, zoneWaitMax: 40 };
   var POLL_MS = 15;
   var STILL_MS = 240; // これだけ何も変わらなければ止まったとみなす（演出が動いている間は数えない）
   var HOLD_LIMIT_MS = 9000;

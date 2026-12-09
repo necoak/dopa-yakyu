@@ -392,6 +392,9 @@
     s.player = r.player;
     s.rng = r.rng;
     lastYear(lastRecord(s)).injured = r.events[0].injured;
+    // M12 の追加（T-1201、D-112。Z1）：spin イベントにスピンした年のドパゾーンの年数（ゾーン外は0）。
+    // スピンの前の career.zoneYears（スピンでは変わらない。次の年の判定は endYear のあとの startYear）。乱数は引かない
+    r.events[0].zoneYears = c.zoneYears;
     for (const e of r.events) events.push(e);
 
     const entry = core.tournament.entry({ schoolType: c.school.type, stage: c.stage, year: c.year, role: c.role }, C);
