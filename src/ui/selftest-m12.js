@@ -751,4 +751,27 @@
     if (after.length) bad.push('元に戻らない: ' + after[0]);
     return listResult(bad, notes.join('・') + ' に気づく');
   }, { screen: 'result' });
+
+  // T-1219（D-137）：大会の画面の本体（[data-fit-body]）の中身が下のボタンに重なったら、ui.fitProblems が気づく。
+  // 本体の高さを中身より 20px 低くして（#app の枠の中のまま）、重なりを数えるかを見る。終わったら元に戻す
+  ui.registerSelfTest('大会の画面：中身がボタンに重なると気づく（T-1219）', function (ctx) {
+    var root = ctx.root;
+    var body = root && root.querySelector('.tour[data-done] [data-fit-body]');
+    if (!body) return { ok: true, detail: '大会の結果の画面でない' };
+    if (ui.fitProblems(root).length) return { ok: true, detail: '壊す前から問題があるので回さない（「縦に1画面に収まる」が不合格）' };
+    var was = body.getAttribute('style');
+    var need = 0;
+    Array.prototype.forEach.call(body.children, function (c) { need = Math.max(need, c.getBoundingClientRect().bottom); });
+    body.style.transition = 'none';
+    body.style.flex = '0 0 auto';
+    body.style.height = Math.max(0, need - body.getBoundingClientRect().top - 20) + 'px';
+    var got = ui.fitProblems(root);
+    if (was === null) body.removeAttribute('style');
+    else body.setAttribute('style', was);
+    var after = ui.fitProblems(root);
+    var bad = [];
+    if (!got.some(function (t) { return t.indexOf('下のボタンに重なる') >= 0; })) bad.push('本体の下へのはみ出しに気づかない');
+    if (after.length) bad.push('元に戻らない: ' + after[0]);
+    return listResult(bad, '本体を 20px 低くすると「' + (got[0] || '') + '」');
+  }, { screen: 'tournament' });
 })();
