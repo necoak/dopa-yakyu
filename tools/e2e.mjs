@@ -10,9 +10,10 @@
 // e2e の利用統計と新しい版の確認は、ここで環境変数を付けて止める（設定ファイルでは止められない）。
 // パッケージとブラウザは入れない。クラウドでは環境のセットアップスクリプト（tools/cloud-setup.sh）が入れる。
 import { spawnSync } from 'node:child_process';
-import { existsSync, readFileSync } from 'node:fs';
+import { createHash } from 'node:crypto';
+import { copyFileSync, existsSync, mkdirSync, readFileSync } from 'node:fs';
 import { homedir } from 'node:os';
-import { dirname, join } from 'node:path';
+import { dirname, join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
@@ -41,10 +42,6 @@ if (!existsSync(cli)) {
 }
 
 const env = { ...process.env, E2E_TELEMETRY_DISABLED: '1', DO_NOT_TRACK: '1', NO_UPDATE_NOTIFIER: '1' };
-// クラウドでは、セットアップスクリプトがブラウザを /opt/ms-playwright に入れる
-if (!env.PLAYWRIGHT_BROWSERS_PATH && process.platform === 'linux' && existsSync('/opt/ms-playwright')) {
-  env.PLAYWRIGHT_BROWSERS_PATH = '/opt/ms-playwright';
-}
 
 let runArgs = ['run', ...args];
 if (writeTargets) {
@@ -53,8 +50,16 @@ if (writeTargets) {
 }
 
 // 使うブラウザがそろっているかを先に確かめる。e2e は足りないブラウザを実行のたびに自動で取得し、
-// それを止める設定がない（同梱の説明書 reference/web.mdx「Installing browsers」）。エージェントがブラウザを取得しないように、ここで止める
-const missing = missingBrowsers(runArgs);
+// それを止める設定がない（同梱の説明書 reference/web.mdx「Installing browsers」）。エージェントがブラウザを取得しないように、ここで止める。
+// ブラウザの置き場は、次の順に探して、使うブラウザが全部そろっている最初の場所にする（T-1216）：
+//   1. 環境にある PLAYWRIGHT_BROWSERS_PATH
+//   2. /opt/ms-playwright（セットアップスクリプト tools/cloud-setup.sh が入れる場所。D-106）
+//   3. /opt/pw-browsers（クラウドの環境にもとからあるブラウザの置き場。2026-12-09 の環境では、
+//      PLAYWRIGHT_BROWSERS_PATH=/opt/ms-playwright なのにそこは無く、同じ版のブラウザがここにあった）
+//   4. Playwright の既定の置き場（~/.cache/ms-playwright など）
+// どこにもそろっていなければ、取得せずに止まる
+const { cache, missing } = pickBrowsers(runArgs);
+if (cache) env.PLAYWRIGHT_BROWSERS_PATH = cache;
 if (missing.length) {
   console.error(`e2e: ブラウザがありません：${missing.join('、')}`);
   console.error('e2e: クラウドでは環境のセットアップスクリプト（tools/cloud-setup.sh）が入れます。エージェントは自分で取得せず、このことを報告してください。');
@@ -67,35 +72,65 @@ if (!noBuild) {
   if (b.status !== 0) process.exit(b.status ?? 1);
 }
 
+// 撮る1枚を .e2e/app/ に写して、それを開かせる（e2e.config.mjs の DOPA_E2E_APP）。作業ツリーを共有するほかのエージェントが
+// 回している途中で dist をビルドし直しても、撮る1枚が途中で変わらない（T-1216）。開いた1枚の sha256 を出しておく。
+// DOPA_E2E_APP がすでにあれば、その1枚をそのまま開く（例：HEAD から別の場所でビルドした1枚。プロジェクトのフォルダの中に置く）
+if (!env.DOPA_E2E_APP) {
+  const dir = join(root, '.e2e', 'app');
+  mkdirSync(dir, { recursive: true });
+  for (const f of ['index.html', 'index.test.html']) {
+    if (!existsSync(join(root, 'dist', f))) {
+      console.error(`e2e: dist/${f} がありません（ビルドしてください）`);
+      process.exit(2);
+    }
+    copyFileSync(join(root, 'dist', f), join(dir, f));
+  }
+  env.DOPA_E2E_APP = join(dir, 'index.test.html');
+}
+const opened = resolve(root, env.DOPA_E2E_APP);
+console.log(`e2e: 開く1枚 ${relative(root, opened)}（sha256 ${createHash('sha256').update(readFileSync(opened)).digest('hex')}）`);
+
 const r = spawnSync(process.execPath, [cli, ...runArgs], { cwd: root, stdio: 'inherit', env });
 process.exit(r.status ?? 1);
 
-// 選んだ環境（--target。なければ e2e.config.mjs の全部）のブラウザのうち、入っていないもの。
+// 選んだ環境（--target。なければ e2e.config.mjs の全部）のブラウザがそろっている置き場と、足りないもの。
 // 環境の名前は「ブラウザ名-幅x高さ」（e2e.config.mjs）。ブラウザの版は e2e が使う playwright-core の browsers.json から読む
-function missingBrowsers(list) {
+function pickBrowsers(list) {
   const targets = [];
   for (let i = 0; i < list.length; i++) {
     const a = list[i];
     if (a === '--target' && list[i + 1]) targets.push(...list[++i].split(','));
     else if (a.startsWith('--target=')) targets.push(...a.slice('--target='.length).split(','));
   }
-  const names = targets.length ? targets : ['chromium-390x844', 'chromium-360x640', 'webkit-390x844'];
+  const names = targets.length ? targets : configTargets();
   const browsers = [...new Set(names.map((n) => n.split('-')[0]))];
 
   const pwDir = [join(root, 'node_modules', '@e2e-dev', 'web', 'node_modules', 'playwright-core'), join(root, 'node_modules', 'playwright-core')]
     .find((d) => existsSync(join(d, 'browsers.json')));
-  if (!pwDir) return ['playwright-core の browsers.json が見つからない'];
+  if (!pwDir) return { cache: null, missing: ['playwright-core の browsers.json が見つからない'] };
   const rev = Object.fromEntries(JSON.parse(readFileSync(join(pwDir, 'browsers.json'), 'utf8')).browsers.map((b) => [b.name, b.revision]));
   const dirOf = { chromium: `chromium_headless_shell-${rev['chromium-headless-shell']}`, webkit: `webkit-${rev.webkit}`, firefox: `firefox-${rev.firefox}` };
 
-  const cache = env.PLAYWRIGHT_BROWSERS_PATH && env.PLAYWRIGHT_BROWSERS_PATH !== '0'
-    ? env.PLAYWRIGHT_BROWSERS_PATH
-    : process.platform === 'win32'
-      ? join(env.LOCALAPPDATA || join(homedir(), 'AppData', 'Local'), 'ms-playwright')
-      : process.platform === 'darwin'
-        ? join(homedir(), 'Library', 'Caches', 'ms-playwright')
-        : join(env.XDG_CACHE_HOME || join(homedir(), '.cache'), 'ms-playwright');
-  return browsers
-    .filter((b) => !dirOf[b] || !existsSync(join(cache, dirOf[b], 'INSTALLATION_COMPLETE')))
-    .map((b) => `${b}（${dirOf[b] || '不明な環境の名前'}、置き場 ${cache}）`);
+  const fallback = process.platform === 'win32'
+    ? join(env.LOCALAPPDATA || join(homedir(), 'AppData', 'Local'), 'ms-playwright')
+    : process.platform === 'darwin'
+      ? join(homedir(), 'Library', 'Caches', 'ms-playwright')
+      : join(env.XDG_CACHE_HOME || join(homedir(), '.cache'), 'ms-playwright');
+  const given = env.PLAYWRIGHT_BROWSERS_PATH && env.PLAYWRIGHT_BROWSERS_PATH !== '0' ? env.PLAYWRIGHT_BROWSERS_PATH : null;
+  const places = [...new Set([given, ...(process.platform === 'linux' ? ['/opt/ms-playwright', '/opt/pw-browsers'] : []), fallback].filter(Boolean))];
+
+  const lacking = (place) => browsers.filter((b) => !dirOf[b] || !existsSync(join(place, dirOf[b], 'INSTALLATION_COMPLETE')));
+  const found = places.find((p) => lacking(p).length === 0);
+  if (found) return { cache: found, missing: [] };
+  return {
+    cache: null,
+    missing: lacking(places[0]).map((b) => `${b}（${dirOf[b] || '不明な環境の名前'}、探した置き場 ${places.join('・')}）`),
+  };
+}
+
+// e2e.config.mjs の環境の名前（name: '...'）。設定を import すると e2e のパッケージを読み込むので、文字として読む
+function configTargets() {
+  const text = readFileSync(join(root, 'e2e.config.mjs'), 'utf8');
+  const names = [...text.matchAll(/name:\s*'([^']+)'/g)].map((m) => m[1]);
+  return names.length ? names : ['chromium', 'webkit'];
 }

@@ -97,6 +97,18 @@
  },
  {
   "screen": "draft",
+  "preset": "outlook-continue"
+ },
+ {
+  "screen": "draft",
+  "preset": "outlook-refuse"
+ },
+ {
+  "screen": "draft",
+  "preset": "outlook-silent"
+ },
+ {
+  "screen": "draft",
   "preset": "work-continue"
  },
  {
@@ -137,6 +149,10 @@
  },
  {
   "screen": "play",
+  "preset": "aftertour"
+ },
+ {
+  "screen": "play",
   "preset": "auto"
  },
  {
@@ -146,6 +162,10 @@
  {
   "screen": "play",
   "preset": "bench"
+ },
+ {
+  "screen": "play",
+  "preset": "bench-half"
  },
  {
   "screen": "play",
@@ -173,6 +193,34 @@
  },
  {
   "screen": "play",
+  "preset": "fx-chain"
+ },
+ {
+  "screen": "play",
+  "preset": "fx-color-blue"
+ },
+ {
+  "screen": "play",
+  "preset": "fx-color-gold"
+ },
+ {
+  "screen": "play",
+  "preset": "fx-color-green"
+ },
+ {
+  "screen": "play",
+  "preset": "fx-color-rainbow"
+ },
+ {
+  "screen": "play",
+  "preset": "fx-color-red"
+ },
+ {
+  "screen": "play",
+  "preset": "fx-dopa"
+ },
+ {
+  "screen": "play",
   "preset": "fx-flash-grandslam"
  },
  {
@@ -197,11 +245,59 @@
  },
  {
   "screen": "play",
+  "preset": "fx-stamp"
+ },
+ {
+  "screen": "play",
+  "preset": "fx-vx-blue"
+ },
+ {
+  "screen": "play",
+  "preset": "fx-vx-dopa"
+ },
+ {
+  "screen": "play",
+  "preset": "fx-vx-large"
+ },
+ {
+  "screen": "play",
+  "preset": "fx-vx-stamp"
+ },
+ {
+  "screen": "play",
+  "preset": "fx-vx-zone"
+ },
+ {
+  "screen": "play",
+  "preset": "fx-vx-zone-continue"
+ },
+ {
+  "screen": "play",
+  "preset": "fx-vx-zone-end"
+ },
+ {
+  "screen": "play",
+  "preset": "fx-vx-zone-enter"
+ },
+ {
+  "screen": "play",
+  "preset": "fx-zone-continue"
+ },
+ {
+  "screen": "play",
+  "preset": "fx-zone-continue-3"
+ },
+ {
+  "screen": "play",
   "preset": "fx-zone-end"
  },
  {
   "screen": "play",
   "preset": "fx-zone-enter"
+ },
+ {
+  "screen": "play",
+  "preset": "fx-zone-tease"
  },
  {
   "screen": "play",
@@ -229,6 +325,10 @@
  },
  {
   "screen": "play",
+  "preset": "nogames"
+ },
+ {
+  "screen": "play",
   "preset": "note"
  },
  {
@@ -241,6 +341,14 @@
  },
  {
   "screen": "play",
+  "preset": "outlook-univ"
+ },
+ {
+  "screen": "play",
+  "preset": "outlook-univ-reached"
+ },
+ {
+  "screen": "play",
   "preset": "outlook-work"
  },
  {
@@ -249,11 +357,27 @@
  },
  {
   "screen": "play",
+  "preset": "rank-down"
+ },
+ {
+  "screen": "play",
+  "preset": "rank-up"
+ },
+ {
+  "screen": "play",
   "preset": "stageend"
  },
  {
   "screen": "play",
   "preset": "totournament"
+ },
+ {
+  "screen": "play",
+  "preset": "velocity-junior"
+ },
+ {
+  "screen": "play",
+  "preset": "velocity-kids"
  },
  {
   "screen": "play",
@@ -329,6 +453,10 @@
  },
  {
   "screen": "result",
+  "preset": "again-last"
+ },
+ {
+  "screen": "result",
   "preset": "bonus"
  },
  {
@@ -345,6 +473,10 @@
  },
  {
   "screen": "result",
+  "preset": "poor-career"
+ },
+ {
+  "screen": "result",
   "preset": "refused"
  },
  {
@@ -354,6 +486,30 @@
  {
   "screen": "result",
   "preset": "retired"
+ },
+ {
+  "screen": "result",
+  "preset": "share-copy"
+ },
+ {
+  "screen": "result",
+  "preset": "share-image"
+ },
+ {
+  "screen": "result",
+  "preset": "share-image-long"
+ },
+ {
+  "screen": "result",
+  "preset": "share-image-retired"
+ },
+ {
+  "screen": "result",
+  "preset": "titles"
+ },
+ {
+  "screen": "result",
+  "preset": "titles-retired"
  },
  {
   "screen": "result",
@@ -408,6 +564,10 @@
   "preset": "nosave"
  },
  {
+  "screen": "roster",
+  "preset": "records"
+ },
+ {
   "screen": "school",
   "preset": null
  },
@@ -445,6 +605,10 @@
  },
  {
   "screen": "school",
+  "preset": "skip-summary"
+ },
+ {
+  "screen": "school",
   "preset": "warn"
  },
  {
@@ -470,6 +634,14 @@
  {
   "screen": "teammates",
   "preset": "empty"
+ },
+ {
+  "screen": "teammates",
+  "preset": "filter-empty"
+ },
+ {
+  "screen": "teammates",
+  "preset": "filter-infield"
  },
  {
   "screen": "teammates",
@@ -501,6 +673,10 @@
  },
  {
   "screen": "teammates",
+  "preset": "recommend"
+ },
+ {
+  "screen": "teammates",
   "preset": "seed"
  },
  {
@@ -520,6 +696,10 @@
   "preset": "nosave"
  },
  {
+  "screen": "title",
+  "preset": "share"
+ },
+ {
   "screen": "tournament",
   "preset": null
  },
@@ -530,6 +710,10 @@
  {
   "screen": "tournament",
   "preset": "champion"
+ },
+ {
+  "screen": "tournament",
+  "preset": "champion-bench"
  },
  {
   "screen": "tournament",
@@ -554,6 +738,10 @@
  {
   "screen": "tournament",
   "preset": "league-champion"
+ },
+ {
+  "screen": "tournament",
+  "preset": "league-champion-bench"
  },
  {
   "screen": "tournament",
