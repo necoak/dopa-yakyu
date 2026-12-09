@@ -112,7 +112,7 @@ test('M8 の経歴の段の名前・ルート名・終わり方の名前が引�
   // 古い形の ending（reason がない）は type から読む
   assert.equal(Dopa.view.endingLabel({ type: 'joined' }), C.draft.endingLabels.joined);
   assert.equal(Dopa.view.endingLabel({ type: 'retired' }), C.draft.endingLabels.retired);
-  assert.equal(Dopa.view.endingLabel({ type: 'retired', reason: 'released' }), '戦力外で引退');
+  assert.equal(Dopa.view.endingLabel({ type: 'retired', reason: 'released' }), C.draft.endingLabels.released);
   assert.equal(Dopa.view.endingLabel({ type: 'retired', reason: 'lastDraft' }), C.draft.endingLabels.lastDraft);
   assert.equal(Dopa.view.endingLabel({ type: 'retired', reason: 'quit' }), C.draft.endingLabels.quit);
   assert.equal(Dopa.view.roleLabel('regular'), 'レギュラー');
