@@ -837,6 +837,28 @@ button.pcard--same[data-picked] {
   }
 }
 
+/* さらに低い画面（iPhone SE の Safari でバーが出ている 553px など）：モード選択の札と注の余白を詰める
+   （T-1210 のゲートで、幅 320px・高さ 553px のモード選択が 1px あふれ、見出しの副題に札が重なっていた） */
+@media (max-height: 600px) {
+  .mode-list {
+    gap: 8px;
+  }
+
+  .mode-btn {
+    padding: 8px 12px;
+  }
+
+  .mode-note {
+    margin-top: 0;
+    padding: 6px 10px;
+  }
+
+  .mode-note__text {
+    gap: 2px;
+    line-height: 1.4;
+  }
+}
+
 /* 遊び方の特殊能力の一覧（M9 の U5） */
 .howto__abilities {
   display: flex;

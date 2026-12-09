@@ -44,7 +44,7 @@
   }
 
   ui.registerScreen('title', {
-    render: function (root) {
+    render: function (root, ctx) {
       // 回るボールの絵は、回転の角度によって箱からはみ出して測られるので、はみ出しの検査から外す（飾り）
       var art = el('div', { class: 'title__art', 'data-allow-overflow': true });
       art.innerHTML = FIELD_SVG;
@@ -75,7 +75,11 @@
       // 右上の隅に効果音のオン・オフ（fx.js。T-402）
       // 画面の下に小さくバージョン（D-061、Dopa.view.versionLabel）
       var version = el('p', { class: 'title__version', 'data-version': true, text: globalThis.Dopa.view.versionLabel() });
-      root.appendChild(el('section', { class: 'screen title' }, [ui.sound.toggleButton(), hero, menu, ui.saveNote({ compact: true }), version]));
+      // 共有（W4、M12。T-1210）：音のボタンと同じ並び（その左）。共有シートもコピーもできない環境では出さない
+      var shareBtn = ui.share.button('title');
+      root.appendChild(el('section', { class: 'screen title' }, [ui.sound.toggleButton(), shareBtn, hero, menu, ui.saveNote({ compact: true }), version]));
+      // 見本 title:share：共有シートのない環境で押した形（「コピーしました」）。自己テストが画面を描き直しても押した形に戻す
+      if (shareBtn && ctx && (ctx.sharePress || (ctx.params && ctx.params.preset === 'share'))) shareBtn.click();
     },
   });
 
@@ -85,6 +89,13 @@
   ui.registerPreset('title', 'last', function (params) {
     ui.lastPreset(params);
     return null;
+  });
+
+  // W4（M12、T-1210）：共有シートのない環境（作りもののクリップボード）で「共有」を押した形。知らせは消さずに残す
+  ui.registerPreset('title', 'share', function () {
+    ui.share.setEnv({ nav: { clipboard: { writeText: function () { return Promise.resolve(); } } }, loc: null });
+    ui.share.holdToast = true;
+    return { sharePress: true };
   });
 
   // この端末で保存できない（読み出しで例外を投げる見本の入れ物。localStorage には触らない）

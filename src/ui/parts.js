@@ -154,6 +154,8 @@
     text.style.setProperty('--head-len', String(textUnits(title)));
     if (sub) text.style.setProperty('--sub-len', String(textUnits(sub)));
     children.push(text);
+    // opts.extra：音のボタンの左に置くもの（結果カードの共有のボタン。W4、M12）
+    if (opts && opts.extra) children.push(opts.extra);
     if (!(opts && opts.sound === false) && ui.sound) children.push(ui.sound.toggleButton());
     return el('header', { class: 'head' }, children);
   };

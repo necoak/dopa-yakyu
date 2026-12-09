@@ -52,6 +52,12 @@
   overflow-wrap: anywhere;
 }
 
+/* 結果カードの「名鑑が上限を超えた」知らせは、消す操作を促す本文なので 14px（D-129。注にしない） */
+.result .warn {
+  font-size: 14px;
+  line-height: 1.4;
+}
+
 /* 保存の知らせ（storage.js の ui.saveNote）。控えめに、警告より弱い色で */
 .save-note {
   display: flex;
@@ -1781,8 +1787,9 @@
     font-size: 18px;
   }
 
+  /* 5段階の経歴（大卒社会人）・称号2段・チームメイトの継承が2行でも 844px に収まるよう 2px（T-1210） */
   .career__row {
-    padding: 3px 0;
+    padding: 2px 0;
   }
 
   .rcard .pips {
@@ -1862,6 +1869,13 @@
 
   .career__stage {
     font-size: 12px;
+  }
+}
+
+/* 553px などの低い画面（名鑑の詳しい表示）：カードの中の段の間を詰める（D-129。360x553 で 5px あふれていた） */
+@media (max-height: 620px) {
+  .screen[data-one-screen] .rcard {
+    gap: 4px;
   }
 }
 
@@ -2257,6 +2271,18 @@
 
   .scard__chance .scard__meter {
     justify-self: stretch;
+  }
+}
+
+/* 幅 360px 未満の低い画面：確認の知らせが3行になるので、カードの間と知らせの余白を詰める（D-129。320x553 で 10px あふれていた） */
+@media (max-height: 620px) and (max-width: 359px) {
+  .school__list {
+    gap: 5px;
+  }
+
+  .school__warn {
+    padding: 4px 8px;
+    line-height: 1.3;
   }
 }
 

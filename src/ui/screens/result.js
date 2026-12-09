@@ -56,6 +56,8 @@
     if (!d.drafted) return head + '指名漏れ';
     return head + Dopa.view.draftRankLabel(d.rank) + '指名' + (DECISION_TEXT[d.decision] || '');
   }
+  // 共有の画像（share.js）も同じ言い方で書く
+  ui.careerDraftText = draftText;
 
   // 経歴の1段階のドラフトの全部（古い順）。Dopa.save.careerDrafts が古いデータ（drafts なし）を [draft] か [] と読む
   function stageDrafts(c) {
@@ -289,6 +291,23 @@
     };
   }
 
+  // 結果カードに描く形（入団は state.result、引退は retiredView）。共有の画像（share.js）も使う。結果の局面でなければ null
+  ui.resultView = function (state) {
+    var ending = state && state.phase === 'result' ? state.ending : null;
+    if (!ending) return null;
+    if (ending.type === 'joined' && state.result) return state.result;
+    if (ending.type === 'retired' && state.player && state.career) return retiredView(state);
+    return null;
+  };
+
+  // 見出しの右（音のボタンの左）に置く共有のボタン（W4、M12。T-1210。D-121 (5)）。結果の画像はここで先に作っておく
+  // （押したらその場で navigator.share を呼ぶため。share.js）
+  function shareHead(ctx) {
+    var state = ctx.state;
+    if (ui.share.available('result')) ui.share.prepare(state);
+    return ui.share.button('result', function () { return state; });
+  }
+
   function fmtGain(v) {
     return ui.gainText(v);
   }
@@ -338,11 +357,11 @@
           : '名鑑に入れました（保存はできていません）';
     root.appendChild(
       el('section', { class: 'screen result', 'data-one-screen': true, 'data-ending': 'joined', 'data-reason': 'joined', 'data-drafted': '1', 'data-saved': saved && ui.isPersisted() ? '1' : '0' }, [
-        ui.head(Dopa.view.draftRankLabel(r.draftRank) + '指名で入団！', sub),
+        ui.head(Dopa.view.draftRankLabel(r.draftRank) + '指名で入団！', sub, { extra: shareHead(ctx) }),
         el('div', { class: 'body' }, [
           ui.saveNote(),
           over
-            ? el('p', { class: 'warn', role: 'status', 'data-note': true, text: '名鑑が' + max + '人を超えました。名鑑で古い選手を消してください' })
+            ? el('p', { class: 'warn', role: 'status', text: '名鑑が' + max + '人を超えました。名鑑で古い選手を消してください' })
             : null,
           ui.scrollBox([ui.resultCard(r, { gains: bonus ? bonus.gains : null, bonus: bonus, titles: marks.titles, updates: marks.updates })]),
         ]),
@@ -379,7 +398,7 @@
     var marks = ui.resultMarks(state);
     var section = root.appendChild(
       el('section', { class: 'screen result', 'data-one-screen': true, 'data-ending': 'retired', 'data-reason': ending.reason || null, 'data-drafted': '0', 'data-saved': '0' }, [
-        ui.head(released ? Dopa.view.endingLabel(ending) : '現役引退', 'この選手は名鑑に残りません'),
+        ui.head(released ? Dopa.view.endingLabel(ending) : '現役引退', 'この選手は名鑑に残りません', { extra: shareHead(ctx) }),
         el('div', { class: 'body' }, [
           released ? releaseBanner(released) : null,
           // V9（M11、T-1110）：称号と記録の小札をカードに足したぶん、ここは1行に畳む
@@ -401,9 +420,17 @@
       var state = ctx.state;
       var ending = state && state.phase === 'result' ? state.ending : null;
       if (!ending) return ui.show('title');
-      if (ending.type === 'joined' && state.result) return renderJoined(root, ctx, state.result);
-      if (ending.type === 'retired' && state.player && state.career) return renderRetired(root, ctx);
-      return ui.show('title');
+      var out;
+      if (ending.type === 'joined' && state.result) out = renderJoined(root, ctx, state.result);
+      else if (ending.type === 'retired' && state.player && state.career) out = renderRetired(root, ctx);
+      else return ui.show('title');
+      // 見本：共有の画像を画面いっぱいに出す（ctx.sharePreview）・共有シートのない環境で押した形（ctx.sharePress）
+      if (ctx.sharePreview) ui.share.preview(ui.share.prepared(state) || ui.share.prepare(state));
+      if (ctx.sharePress) {
+        var btn = root.querySelector('[data-action="share"]');
+        if (btn) btn.click();
+      }
+      return out;
     },
   });
 
@@ -548,6 +575,44 @@
     });
     return r ? resultScene(params, '称号の出た引退', function (st) { return st.ending.type === 'retired' && titleCount(st) >= 1; }) : null;
   });
+
+  // ---- 共有の見本（W4、M12。T-1210） ----
+  // share-image：結果の共有の画像（1080×1920）を画面いっぱいに出す（称号の出た入団）
+  ui.registerPreset('result', 'share-image', function (params) {
+    var r = resultScene(params, '称号の出た入団', function (st) { return joined(st) && titleCount(st) >= 1; }, TITLE_ELITE);
+    return withShare(r ? resultScene(params, '入団', joined) : null, { sharePreview: true });
+  });
+
+  // share-image-long：いちばん長い経歴（大卒社会人。5段階）・8文字の名前・天才型の画像。見つからなければ大卒
+  function longest(st) {
+    var stages = st.result ? st.result.career : st.career.stages;
+    return stages.length >= 5;
+  }
+  ui.registerPreset('result', 'share-image-long', function (params) {
+    ui.useLongNames('result', params);
+    var r = resultScene(params, '大卒社会人の経歴', longest, { policy: 'smart', mode: 'normal', withTeammates: true });
+    if (r) r = resultScene(params, '大卒社会人の経歴', longest, { policy: 'smart', mode: 'veryEasy', withTeammates: true });
+    return withShare(r ? university(params) : null, { sharePreview: true });
+  });
+
+  // share-image-retired：引退（指名漏れ）の画像
+  ui.registerPreset('result', 'share-image-retired', function (params) {
+    ui.setPlayers([]);
+    var r = resultScene(params, '称号の出た引退', function (st) { return st.ending.type === 'retired' && titleCount(st) >= 1; });
+    return withShare(r ? resultScene(params, '引退', function (st) { return st.ending.type === 'retired'; }) : null, { sharePreview: true });
+  });
+
+  // share-copy：共有シートのない環境で「共有」を押した形（文をコピーして、画像を保存の窓）。作りもののクリップボードを使う
+  ui.registerPreset('result', 'share-copy', function (params) {
+    ui.share.setEnv({ nav: { clipboard: { writeText: function () { return Promise.resolve(); } } }, loc: null });
+    return withShare(resultScene(params, '入団', joined), { sharePress: true });
+  });
+
+  function withShare(found, extra) {
+    if (!found) return extra;
+    Object.keys(extra).forEach(function (k) { found[k] = extra[k]; });
+    return found;
+  }
 
   // 超接待の天才型（モードの印と天才型の印）
   ui.registerPreset('result', 'genius', function (params) {
