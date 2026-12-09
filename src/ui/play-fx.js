@@ -32,7 +32,16 @@
 // - ドパゾーン：.play[data-zone-status]（play.js。その step の zone イベントの enter | continue | end）。
 //   回っている間は .play[data-zone-fx="on" | "off"] で、背景と台をスピンした年のゾーンの見た目にする（突入の年は止まるまで
 //   ゾーンにしない、終わる年は止まるまでゾーンのまま）。止まりきったら外し、背景は新しい年の見た目へ移る（CSS の transition）。
-//   続けて台の上に .zone-banner[data-zone-banner=状態]（突入・継続 N年目・終了）を短く出し、ゾーンの音を鳴らす
+//   続けて台の上に .zone-banner[data-zone-banner=状態]（突入・継続 N年目・終了・再突入）を短く出し、ゾーンの音を鳴らす
+// M12（T-1202、D-112。docs/api.md 13節 M12）：
+// - Z1：上の帯のゾーンと無名校の年の札・台の光（.play[data-zone-years]・[data-luck]）は、回っている間は spin イベントの
+//   スピンした年の値（play.js が .play[data-zone-hud="spin"] を付けて描く）。帯を出す時刻（止まりきったとき。帯がない年も
+//   同じ時刻）に ui.playHud.showNext で state（次の年）の値へ切り替える。早送り・中断でも finish を通るので終わりは次の年。
+//   見本で止めた絵は 'zone' だけ切り替える（'spin'・'landed' などはスピンした年のまま）
+// - Z2：どのゾーンの知らせを出すかは ui.playFx.zoneNotice(events) の1か所で決める。帯は ui.playFx.zoneBanner で出す
+//   （スピンのあとと、大会・進学先・ドラフトのあとに play に入ったとき〔play.js〕で同じ帯と音）。次の画面が年の始めの
+//   発表（regular）なら、スピンのあとに帯を出さない（発表の画面だけで見せる。2回出さない）。同じ events の知らせは1回だけ
+// - Z3：同じ年の「終了」→「大当たりで突入」は「ドパゾーン再突入！」1つ（status: 'reenter'）
 // - 効果はフレームの処理のあとに回し（setTimeout 0）、画面がもう外れていたら（離れたとき）何もしない。早送りでは出す
 // - 見本：info.freeze が 'flash' なら一番上の超特大以上が止まった直後で止め、光を止めたまま出す。'zone' なら止まりきった
 //   時刻でゾーンの帯を止めたまま出す。ほかの見本と自己テストでは、光・振動・音を出さない
@@ -61,11 +70,15 @@
   var TICK_MS = 85;
   var HOLD_TICK_MS = 150;
   var FLASH_SHOT_MS = 90;
-  var ZONE_BANNER_MS = { normal: { enter: 1700, continue: 1200, end: 1200 }, reduce: { enter: 1000, continue: 800, end: 800 } };
+  var ZONE_BANNER_MS = {
+    normal: { enter: 1700, reenter: 1700, continue: 1200, end: 1200 },
+    reduce: { enter: 1000, reenter: 1000, continue: 800, end: 800 },
+  };
   ui.playFx.ZONE_BANNER_MS = ZONE_BANNER_MS;
   // 超特大以上の先頭から上へ、光の名前（ui.fx.BIG）。これより上の役は最後の名前
   var BIG_FLASH = ['homeRun', 'grandSlam'];
-  var ZONE_SOUND = { enter: 'zoneEnter', continue: 'zoneContinue', end: 'zoneEnd' };
+  var ZONE_SOUND = { enter: 'zoneEnter', reenter: 'zoneEnter', continue: 'zoneContinue', end: 'zoneEnd' };
+  ui.playFx.ZONE_SOUND = ZONE_SOUND;
 
   var REDUCE_QUERY = '(prefers-reduced-motion: reduce)';
 
@@ -113,12 +126,88 @@
     return found;
   };
 
+  // M12（Z2・Z3）：見せるゾーンの知らせ（帯・年の始めの発表・出来事の行・.play[data-zone-status] が使う1か所）。
+  // events の最後の yearStarted よりあとの zone イベント（yearStarted がなければ全部）を見る。なければ null。
+  // 最後が大当たりの突入（enter・cause: 'jackpot'）で、その前に end があれば再突入 { status: 'reenter', years: 1 }。
+  // それ以外は最後の zone イベントの { status, years, cause }。規則は持たない（年数はエンジンの値のまま）
+  ui.playFx.zoneNotice = function (events) {
+    var list = events || [];
+    var from = 0;
+    for (var i = list.length - 1; i >= 0; i--) {
+      if (list[i] && list[i].type === 'yearStarted') {
+        from = i + 1;
+        break;
+      }
+    }
+    var zones = list.slice(from).filter(function (ev) { return ev && ev.type === 'zone'; });
+    if (!zones.length) return null;
+    var last = zones[zones.length - 1];
+    var ended = zones.slice(0, -1).some(function (ev) { return ev.status === 'end'; });
+    if (last.status === 'enter' && last.cause === 'jackpot' && ended) return { status: 'reenter', years: 1, cause: 'jackpot' };
+    return { status: last.status, years: last.years, cause: last.cause || null };
+  };
+
+  // 知らせの1行の文（出来事の行・年の始めの発表。ui.eventText の zone と同じ言い方に、再突入を足したもの）
+  ui.playFx.zoneText = function (n) {
+    if (!n) return null;
+    if (n.status === 'reenter') return 'ドパゾーン再突入！';
+    return ui.eventText({ type: 'zone', status: n.status, years: n.years, cause: n.cause });
+  };
+
   // ゾーンの帯の文字（状態と、続いている年数）
   function zoneBannerText(ev) {
     if (ev.status === 'enter') return ['ドパゾーン', '突入！'];
+    if (ev.status === 'reenter') return ['ドパゾーン', '再突入！'];
     if (ev.status === 'continue') return ['ドパゾーン継続', ev.years + '年目'];
     return ['ドパゾーン', '終了'];
   }
+
+  // 帯を出した記録（自己テストが「ちょうど1回」を数える。{ status, via: 'spin' | 'enter' }）。
+  // seen：知らせを見せ終えた events（ui.game.events の参照）。同じ events で描き直しても2回出さない
+  ui.playFx.zoneBanners = [];
+  var zoneSeen = null;
+  ui.playFx.zoneSeen = function (events) {
+    return !!events && zoneSeen === events;
+  };
+  ui.playFx.markZoneSeen = function (events) {
+    if (events) zoneSeen = events;
+  };
+
+  // 帯の長さ（ミリ秒。動きを減らす設定は短い）
+  ui.playFx.zoneBannerMs = function (status, mode) {
+    var m = mode === 'reduce' || mode === 'normal' ? mode : motion();
+    return ZONE_BANNER_MS[m][status] || 0;
+  };
+
+  // 台の上に帯を出し、音を鳴らす（M12：スピンのあとも、play に入ったときも同じ帯）。
+  // opts.held：見本で止めたまま出す（音なし・消さない）。opts.via：記録の種類。opts.mode：'normal' | 'reduce'。
+  // 帯の長さ（ミリ秒。止めたままなら0）を返す。帯はフレームの処理のあとに出し、画面がもう外れていたら出さない
+  ui.playFx.zoneBanner = function (section, notice, opts) {
+    var o = opts || {};
+    if (!section || !notice) return 0;
+    var held = !!o.held;
+    var ms = held ? 0 : ui.playFx.zoneBannerMs(notice.status, o.mode);
+    setTimeout(function () {
+      if (!section.isConnected) return;
+      var machine = section.querySelector('.play__machine');
+      if (!machine) return;
+      ui.playFx.zoneBanners.push({ status: notice.status, via: o.via || 'spin', held: held });
+      var text = zoneBannerText(notice);
+      var banner = el(
+        'div',
+        { class: 'zone-banner', 'data-zone-banner': notice.status, 'data-zone-via': o.via || 'spin', 'data-held': held ? '1' : null },
+        [el('span', { class: 'zone-banner__main', text: text[0] }), el('span', { class: 'zone-banner__sub', text: text[1] })],
+      );
+      if (!held) banner.style.animationDuration = ms + 'ms';
+      // 台と同じ大きさの層で切り、大きく出る動きが台の外へはみ出さないようにする
+      var layer = el('div', { class: 'zone-banner-layer', 'aria-hidden': 'true', 'data-allow-overflow': true }, [banner]);
+      machine.appendChild(layer);
+      if (held) return;
+      ui.sound.play(ZONE_SOUND[notice.status]);
+      setTimeout(function () { layer.remove(); }, ms);
+    }, 0);
+    return ms;
+  };
 
   // 時刻表。outcomes はリールの番号の順（左上から）の役。
   // 戻り値 { motion, reels: [{ index, outcome, level, holdFrom, stopAt }], end }
@@ -229,7 +318,9 @@
     // T-402：光・振動・音とドパゾーンの見た目
     var live = frozenAt === null; // 時計で進めている（見本で止めていない）
     var spinZone = !!(info && info.spin && info.spin.zone);
-    var zoneEv = ui.playFx.zoneEvent(info && info.events);
+    var zoneEv = ui.playFx.zoneNotice(info && info.events);
+    // M12（Z2）：次の画面が年の始めの発表なら、知らせはその画面だけで見せる（ここでは帯を出さない）
+    var zoneHere = !!zoneEv && !(info && info.next === 'regular');
     var nextTick = TICK_MS;
     var held = null; // 見本で止めた光
 
@@ -265,28 +356,18 @@
       });
     }
 
-    // 止まりきったあとのドパゾーン（背景を新しい年へ、帯と音）
+    // 止まりきったあとのドパゾーン（背景を新しい年へ、上の帯の札と台の光を次の年へ〔Z1〕、帯と音）
+    // 見本で止めた絵は 'zone' の時刻だけ次の年へ移す（'landed'・'flash' などは、止まった瞬間のスピンした年の見た目のまま）
     function zoneAfter() {
+      if (!(live || info.freeze === 'zone')) return;
       section.removeAttribute('data-zone-fx');
-      if (!zoneEv || !(live || info.freeze === 'zone')) return;
-      later(function () {
-        var machine = section.querySelector('.play__machine');
-        if (!machine) return;
-        var text = zoneBannerText(zoneEv);
-        var banner = el(
-          'div',
-          { class: 'zone-banner', 'data-zone-banner': zoneEv.status, 'data-held': live ? null : '1' },
-          [el('span', { class: 'zone-banner__main', text: text[0] }), el('span', { class: 'zone-banner__sub', text: text[1] })],
-        );
-        var ms = ZONE_BANNER_MS[tl.motion][zoneEv.status] || 0;
-        if (live) banner.style.animationDuration = ms + 'ms';
-        // 台と同じ大きさの層で切り、大きく出る動きが台の外へはみ出さないようにする
-        var layer = el('div', { class: 'zone-banner-layer', 'aria-hidden': 'true', 'data-allow-overflow': true }, [banner]);
-        machine.appendChild(layer);
-        if (!live) return;
-        ui.sound.play(ZONE_SOUND[zoneEv.status]);
-        setTimeout(function () { layer.remove(); }, ms);
-      });
+      if (ui.playHud && ui.playHud.showNext) ui.playHud.showNext(section, info.state);
+      // 同じ events の知らせは1回だけ（描き直しても2回出さない）。見本で止めた帯は毎回描く
+      var seen = live && ui.playFx.zoneSeen(info.source);
+      if (live && info.source) ui.playFx.markZoneSeen(info.source);
+      if (!zoneHere || seen) return;
+      var ms = ui.playFx.zoneBanner(section, zoneEv, { held: !live, via: 'spin', mode: tl.motion });
+      if (info.onZoneBanner) info.onZoneBanner(ms);
     }
 
     function dropHeld() {
@@ -683,10 +764,11 @@
       var status = section && section.getAttribute('data-zone-status');
       var years = c.state ? c.state.career.zoneYears : 0;
       // ドパゾーンの目印：状態は出来事の zone と合い、突入・継続ならゾーン中、終了ならゾーン外
-      var ev = ui.playFx.zoneEvent(c.events);
-      if (status && (!ev || ['enter', 'continue', 'end'].indexOf(status) < 0)) bad.push('ゾーンの状態 ' + status);
+      var ev = ui.playFx.zoneNotice(c.events);
+      if (status && (!ev || ev.status !== status || ['enter', 'reenter', 'continue', 'end'].indexOf(status) < 0)) bad.push('ゾーンの状態 ' + status);
       if (status && (status === 'end') === years > 0) bad.push('ゾーンの状態 ' + status + ' と年数 ' + years);
-      if (section && section.getAttribute('data-fx') === 'end' && section.hasAttribute('data-zone-fx')) bad.push('止まったあともスピンした年のゾーンの見た目');
+      // 止まりきったら次の年の見た目（見本で帯の前の時刻〔landed・flash〕に止めた絵はスピンした年のまま。M12 の Z1）
+      if (section && section.getAttribute('data-fx') === 'end' && section.hasAttribute('data-zone-fx') && !(frozen && frozen !== 'zone')) bad.push('止まったあともスピンした年のゾーンの見た目');
       if (frozen === 'flash') {
         // 見本：一番上の役の光が止めたまま1つ
         var sp = ui.findEvent(c.events, 'spin');
