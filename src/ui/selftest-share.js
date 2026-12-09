@@ -121,6 +121,8 @@
     if (!call.inClick) bad.push('share が押した処理の外で呼ばれた');
     var d = call.data || {};
     if (d.text !== expect.text) bad.push('text が shareText と違う（' + String(d.text).slice(0, 20) + '…）');
+    // 仕様は title を付けない（共有先で文が二重に出るのを避ける。D-130 (4)。T-1211 の QA の申し送り3）
+    if ('title' in d) bad.push('title を付けた（' + d.title + '）');
     if (expect.url === null && 'url' in d) bad.push('url を付けた（' + d.url + '）');
     if (expect.url !== null && d.url !== expect.url) bad.push('url が違う（' + d.url + '）');
     var n = d.files ? d.files.length : 0;
@@ -306,8 +308,22 @@
           return p.done.then(function () { return f.rec.clips.length === 1 ? [] : ['写していない']; });
         });
       }))
+      // share に title を付ける（T-1212 で足した検査。共有先で文が二重に出る）
+      .then(mustFail('title を付けた share', function () {
+        var f = fakeNav({ share: 'ok' });
+        var orig = f.nav.share;
+        f.nav.share = function (data) {
+          var d = { title: 'ドパ球' };
+          Object.keys(data || {}).forEach(function (k) { d[k] = data[k]; });
+          return orig(d);
+        };
+        var p = pressWith(root, { nav: f.nav, loc: fakeLoc('https:') }, f.rec);
+        return Promise.resolve(p.done).then(function () {
+          return ui.shareCallProblems(f.rec, { text: Dopa.view.shareText('title'), url: FAKE_ORIGIN + FAKE_PATH, files: 0 });
+        });
+      }))
       .then(function () {
-        return finish(root, saved, listResult(bad, '6つの壊し方すべてで不合格になった（後回し・自前の文・問い合わせ・file: の URL・AbortError・写さない）'));
+        return finish(root, saved, listResult(bad, '7つの壊し方すべてで不合格になった（後回し・自前の文・問い合わせ・file: の URL・AbortError・写さない・title を付ける）'));
       }, finishError(root, saved));
   }, { screen: 'title' });
 

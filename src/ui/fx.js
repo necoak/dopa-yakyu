@@ -9,7 +9,7 @@
 //   ui.fx.vibrate(name)         対応端末だけ短く振動させる。navigator.vibrate がない・例外・動きを減らす設定・まだ一度も
 //                               ユーザーが操作していない（navigator.userActivation）ときは何もしない。振動させたら true
 //   ui.fx.celebrate(name, opts) 光・振動・音をまとめて（超特大以上、全国優勝）。opts.zone でドパゾーンの音にする
-//   ui.fx.clear(all)            残っている光を消す（all でなければ、止めた光 [data-held] は残す）
+//   ui.fx.clear(all)            残っている光と見せ場（W5、play-show.js）を消す（all でなければ、止めた光 [data-held] は残す）
 //   ui.fx.reduced()             動きを減らす設定か
 //
 //   ui.sound.unlock()           AudioContext を作る・再開する。ユーザーの操作（isTrusted の pointerdown・pointerup・touchend・click・
@@ -94,6 +94,11 @@
 
   ui.fx.clear = function (all) {
     if (transient) transient.remove();
+    // W5：当たりとゾーンの見せ場（play-show.js）も消す（all でなければ、止めた見本は残す）
+    if (ui.playShow && ui.playShow.endAll) {
+      if (all) ui.playShow.clearAll();
+      else ui.playShow.endAll();
+    }
     if (typeof document === 'undefined') return;
     Array.prototype.forEach.call(document.querySelectorAll('.fx-flash' + (all ? '' : ':not([data-held])')), function (n) {
       n.parentNode.removeChild(n);
@@ -136,8 +141,12 @@
   var VOLUME = 0.2;
   var N = {
     G4: 392, C5: 523.25, D5: 587.33, E5: 659.25, Fs5: 739.99, G5: 783.99, A5: 880, B5: 987.77,
-    C6: 1046.5, D6: 1174.66, E6: 1318.51, G6: 1567.98,
+    C6: 1046.5, D6: 1174.66, E6: 1318.51, G6: 1567.98, A6: 1760,
   };
+  // W5（T-1212）：期待度の色の上昇音の高さ（色の段ごと。青 → 緑 → 赤 → 金 → 虹）と、ゾーン中の回る音（明るい5音を順に）
+  var COLOR_UP = [N.C5, N.E5, N.G5, N.C6, N.E6];
+  var ZONE_TICK = [N.C6, N.D6, N.E6, N.G6, N.A6];
+  var zoneTick = 0;
 
   var ctx = null;
   var master = null;
@@ -242,7 +251,25 @@
       noise(t, { d: 0.2, v: 0.16, f: 700, f2: z ? 3600 : 2400 });
     },
     tick: function (t, z) {
-      tone(t, z ? { f: N.A5 * 2, d: 0.035, type: 'square', v: 0.035 } : { f: N.E6, d: 0.03, type: 'triangle', v: 0.1 });
+      if (z) {
+        // ゾーン中は明るい音を順に（キラキラと回る）
+        var f = ZONE_TICK[zoneTick++ % ZONE_TICK.length];
+        tone(t, { f: f, d: 0.05, type: 'triangle', v: 0.09 });
+        tone(t, { f: f * 2, d: 0.03, type: 'square', v: 0.02 });
+      } else {
+        tone(t, { f: N.E6, d: 0.03, type: 'triangle', v: 0.1 });
+      }
+    },
+    // W5：期待度の色が上がる短い上昇音（lv は色の段。上がるほど高い。虹はきらめきを足す）
+    colorUp: function (t, z, lv) {
+      var f = COLOR_UP[Math.min(lv || 0, COLOR_UP.length - 1)];
+      tone(t, { f: f, f2: f * 1.5, d: 0.12, type: 'triangle', v: 0.14 });
+      if (lv >= 4) arp(t + 0.05, [N.E6, N.G6, N.A6], 0.04, { d: 0.12, type: 'triangle', v: 0.06 });
+    },
+    // W5：継続か終了かの煽りのランプ（lv はランプの番号）
+    zoneTease: function (t, z, lv) {
+      noise(t, { d: 0.04, v: 0.16, f: 3000 });
+      tone(t, { f: N.A5 * (1 + 0.12 * (lv || 0)), d: 0.16, type: 'triangle', v: 0.12 });
     },
     holdTick: function (t, z, lv) {
       var f = N.C5 * (1 + 0.25 * (lv || 1));
@@ -271,15 +298,24 @@
       arp(t + 0.5, [N.C5, N.E5, N.G5, N.C6], 0, { d: 1.2, type: 'triangle', v: 0.09 });
       arp(t + 0.5, [N.C6], 0, { d: 1.2, type: 'square', v: 0.03 });
     },
+    // W5：突入のファンファーレ（上がる音 → 分散和音 → 伸ばす和音）
     zoneEnter: function (t) {
-      tone(t, { f: 220, f2: 880, d: 0.45, type: 'sawtooth', v: 0.06 });
-      arp(t + 0.38, [N.D5, N.Fs5, N.A5, N.D6], 0.06, { d: 0.25, type: 'square', v: 0.05 });
+      noise(t, { d: 0.35, v: 0.1, f: 600, f2: 6000 });
+      arp(t, [N.D5, N.Fs5, N.A5, N.D6], 0.07, { d: 0.18, type: 'triangle', v: 0.18 });
+      arp(t + 0.3, [N.D6, N.Fs5 * 2, N.A6], 0, { d: 0.9, type: 'triangle', v: 0.09 });
+      arp(t + 0.3, [N.D5, N.A5], 0, { d: 0.9, type: 'square', v: 0.03 });
     },
-    zoneContinue: function (t) {
-      arp(t, [N.A5, N.D6], 0.09, { d: 0.2, type: 'square', v: 0.045 });
+    // W5：継続（lv は続いた年数。続くほど高く、長く）
+    zoneContinue: function (t, z, lv) {
+      var k = lv >= 3 ? 1.335 : 1;
+      arp(t, [N.A5 * k, N.D6 * k, N.Fs5 * 2 * k], 0.07, { d: 0.2, type: 'triangle', v: 0.17 });
+      arp(t + 0.22, [N.D6 * k, N.A6 * k], 0, { d: 0.5, type: 'triangle', v: 0.08 });
+      tone(t + 0.22, { f: N.D5 * k, d: 0.5, type: 'square', v: 0.03 });
     },
+    // 終了：下がる音のあと、成果を出す小さな音
     zoneEnd: function (t) {
       tone(t, { f: 660, f2: 196, d: 0.5, type: 'triangle', v: 0.13 });
+      arp(t + 0.45, [N.G5, N.C6], 0.08, { d: 0.25, type: 'triangle', v: 0.1 });
     },
     toggle: function (t) {
       tone(t, { f: N.A5, d: 0.08, type: 'triangle', v: 0.15 });
@@ -483,189 +519,4 @@
       if (e && e.persisted) onVisibility();
     });
   }
-})();
-
-// ---- 自己テスト（?screen=title&selftest）：使えない環境で例外を出さない・音を消す設定が効く ----
-(function () {
-  'use strict';
-  var Dopa = globalThis.Dopa;
-  var ui = Dopa.ui;
-
-  // 鳴らした部品を数える、作りものの AudioContext（fail で createOscillator が例外を投げる）
-  function fakeAudio(count, fail) {
-    function node(x) {
-      x = x || {};
-      x.connect = x.start = x.stop = function () {};
-      return x;
-    }
-    function param() {
-      return { setValueAtTime: function () {}, exponentialRampToValueAtTime: function () {} };
-    }
-    function make(x) {
-      count.n++;
-      return node(x);
-    }
-    return function () {
-      var p = function () { return Promise.resolve(); };
-      this.state = 'running';
-      this.currentTime = 0;
-      this.sampleRate = 800;
-      this.destination = node();
-      this.resume = this.suspend = this.close = p;
-      this.createGain = function () { return make({ gain: param() }); };
-      this.createOscillator = function () {
-        if (fail) throw new Error('fail');
-        return make({ frequency: param() });
-      };
-      this.createBiquadFilter = function () { return make({ frequency: param(), Q: {} }); };
-      this.createBuffer = function (c, len) { return { getChannelData: function () { return new Float32Array(len); } }; };
-      this.createBufferSource = function () { return make(); };
-    };
-  }
-
-  // obj[key] を一時的に差し替える。戻す関数を返す
-  function swap(list, obj, key, value) {
-    var desc = Object.getOwnPropertyDescriptor(obj, key);
-    Object.defineProperty(obj, key, { value: value, configurable: true, writable: true });
-    list.push(function () {
-      if (desc) Object.defineProperty(obj, key, desc);
-      else delete obj[key];
-    });
-  }
-
-  // fn() が例外を出さずに want を返すか（違えば label を bad に）
-  function expect(bad, label, fn, want) {
-    var got;
-    try {
-      got = fn();
-    } catch (e) {
-      got = '例外';
-    }
-    if (got !== want) bad.push(label + '：' + got);
-  }
-
-  // 振動（T-404）：headless では一度も操作していない（userActivation.hasBeenActive が false）ので、先に「操作したあと」に
-  // 差し替えてから、ない・例外・振動する・操作の前を試す。動きを減らす設定の分かれ道は ui.fx.reduced を差し替えて別に試す
-  function checkVibrate(bad) {
-    var nav = globalThis.navigator;
-    var undo = [];
-    var calls = 0;
-    var vib = function () { return ui.fx.vibrate('homeRun'); };
-    var works = function () { calls++; return true; };
-    try {
-      swap(undo, nav, 'userActivation', { hasBeenActive: true, isActive: false });
-      swap(undo, ui.fx, 'reduced', function () { return false; });
-      swap(undo, nav, 'vibrate', undefined);
-      expect(bad, '振動なし', vib, false);
-      swap(undo, nav, 'vibrate', function () { calls++; throw new Error('fail'); });
-      expect(bad, '振動が例外', vib, false);
-      if (calls !== 1) bad.push('例外の経路を通らない');
-      swap(undo, nav, 'vibrate', works);
-      expect(bad, '振動', vib, true);
-      expect(bad, '知らない名前の振動', function () { return ui.fx.vibrate('nope'); }, false);
-      swap(undo, ui.fx, 'reduced', function () { return true; });
-      expect(bad, '動きを減らす設定の振動', vib, false);
-      swap(undo, ui.fx, 'reduced', function () { return false; });
-      swap(undo, nav, 'userActivation', { hasBeenActive: false, isActive: false });
-      expect(bad, '操作の前の振動', vib, false);
-      if (calls !== 2) bad.push('振動の回数 ' + calls);
-    } finally {
-      undo.reverse().forEach(function (f) { f(); });
-    }
-  }
-
-  function checkSound(bad) {
-    var g = globalThis;
-    var undo = [];
-    var wasMuted = ui.sound.muted();
-    var mem = ui.memoryStorage();
-    var count = { n: 0 };
-    var key = ui.prefKeyOf('sound');
-    var play = function () { return ui.sound.play('homeRun'); };
-    try {
-      ui.sound.reset();
-      ui.sound.setMuted(false, null);
-      // Web Audio がない・作ると例外・部品を作ると例外
-      swap(undo, g, 'AudioContext', undefined);
-      swap(undo, g, 'webkitAudioContext', undefined);
-      expect(bad, 'Web Audio なし', ui.sound.unlock, false);
-      expect(bad, 'Web Audio なしで鳴らす', play, false);
-      ui.fx.celebrate('grandSlam');
-      ui.fx.clear(true);
-      swap(undo, g, 'AudioContext', function () { throw new Error('fail'); });
-      expect(bad, '作れない', ui.sound.unlock, false);
-      swap(undo, g, 'AudioContext', fakeAudio(count, true));
-      ui.sound.unlock();
-      expect(bad, '部品が作れない', play, false);
-      // 鳴る（unlock のあとだけ）
-      swap(undo, g, 'AudioContext', fakeAudio(count));
-      ui.sound.reset();
-      expect(bad, 'unlock の前', play, false);
-      ui.sound.unlock();
-      ui.sound.NAMES.forEach(function (name) {
-        var n = count.n;
-        if (!ui.sound.play(name, { zone: true, level: 2 }) || count.n === n) bad.push(name + ' が鳴らない');
-      });
-      // 音を消す設定（保存は writePref を通る）
-      var n = count.n;
-      ui.sound.setMuted(true, mem);
-      expect(bad, '消した設定', function () { return mem.raw(key); }, 'off');
-      expect(bad, '消して鳴らす', play, false);
-      ui.sound.reset();
-      expect(bad, '消して unlock', ui.sound.unlock, false);
-      if (count.n !== n) bad.push('消しても部品を作った');
-      ui.sound.setMuted(false, mem);
-      expect(bad, '戻した設定', function () { return ui.readPref('sound', mem); }, 'on');
-      expect(bad, '書けない入れ物', function () { return ui.sound.setMuted(true, ui.memoryStorage(null, { failSet: true })); }, false);
-      expect(bad, '読めない入れ物', function () { return ui.readPref('sound', ui.memoryStorage(null, { failGet: true })); }, null);
-      // 確認用の URL では localStorage を使わない
-      expect(bad, '設定の入れ物', ui.prefStorage, null);
-    } finally {
-      undo.reverse().forEach(function (f) { f(); });
-      ui.sound.reset();
-      ui.sound.setMuted(wasMuted, null);
-    }
-  }
-
-  function checkFlash(bad) {
-    ui.fx.clear(true);
-    var count = function () { return document.querySelectorAll('.fx-flash').length; };
-    expect(bad, '知らない光', function () { return ui.fx.flash('nope'); }, null);
-    ui.fx.flash('homeRun');
-    var f = ui.fx.flash('grandSlam');
-    expect(bad, '光が重ならない', count, 1);
-    expect(bad, '弱い光の印', function () { return f.node.hasAttribute('data-soft'); }, ui.fx.reduced());
-    var held = ui.fx.flash('champion', { hold: true });
-    ui.fx.clear();
-    expect(bad, 'clear() は止めた光だけ残す', count, 1);
-    // 画面全体に重なり、タップを止めない
-    var r = held.node.getBoundingClientRect();
-    if (r.width < innerWidth - 1 || r.height < innerHeight - 1 || getComputedStyle(held.node).pointerEvents !== 'none') bad.push('光の大きさ・タップ');
-    ui.fx.clear(true);
-    expect(bad, 'clear(true)', count, 0);
-  }
-
-  ui.registerSelfTest(
-    '光・振動・効果音（使えない環境で例外なし、音を消す設定）',
-    function (ctx) {
-      var bad = [];
-      // ページを開いただけ（操作の前）では AudioContext を作らない
-      if (ui.sound.ready()) bad.push('開いただけで AudioContext を作った');
-      checkVibrate(bad);
-      checkSound(bad);
-      checkFlash(bad);
-      // タイトルの音のボタン：押すと切り替わり、もう一度で戻る（確認用の URL なので保存しない）
-      var btn = ctx.root.querySelector('[data-action="sound"]');
-      var was = ui.sound.muted();
-      if (!btn) bad.push('音のボタンがない');
-      else {
-        btn.click();
-        expect(bad, '音のボタン', function () { return ui.sound.muted() !== was && btn.getAttribute('aria-pressed') === String(was); }, true);
-        btn.click();
-        expect(bad, '音のボタンで戻す', function () { return ui.sound.muted(); }, was);
-      }
-      return { ok: !bad.length, detail: bad.slice(0, 5).join(' / ') || (ui.fx.reduced() ? '動きを減らす設定：振動なし・弱い光' : '振動・光') + '、音 ' + ui.sound.NAMES.length + '種' };
-    },
-    { screen: 'title' },
-  );
 })();

@@ -208,6 +208,8 @@
       var badges = bar.querySelectorAll('.badge');
       if (check) ui.beats.mark(badges[0], 'check');
       var entering = zone && zone.status === 'enter';
+      // W5：この step のゾーンの出入りはここで見せたので、プレイ画面へ来たときに出し直さない（play-show.js）
+      if (zone && ui.playShow && ui.playShow.markSeen) ui.playShow.markSeen(ctx.events);
       if (entering) ui.beats.mark(badges[1], 'zone');
       var section = root.appendChild(
         el('section', { class: 'screen yr', 'data-mood': mood, 'data-role': role, 'data-fx-zone-wait': entering ? '1' : null }, [

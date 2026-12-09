@@ -268,8 +268,8 @@
   filter: saturate(1.6) brightness(0.97);
 }
 
-/* 突入の瞬間：背景が一度明るく弾む */
-.app:has(.zone-banner[data-zone-banner="enter"]:not([data-held]))::before {
+/* 突入の瞬間：背景が一度明るく弾む（W5：突入の演出が結果を出したとき。play-show.js） */
+.app:has(.fxo[data-show="enter"][data-step="on"]:not([data-held]))::before {
   animation: zone-burst 1.2s ease-out;
 }
 
@@ -283,99 +283,8 @@
   visibility: hidden;
 }
 
-/* ---- ゾーンの帯（止まりきったあと台の上に短く出す。突入・継続 N年目・終了） ----
-   M9 の U10（T-919）：台の上の端（「〇〇の結果」の行）に細い帯で出し、リールの成績（.reel__metric・.reel__value）に重ねない */
 .play__machine {
   position: relative;
-}
-
-.zone-banner-layer {
-  position: absolute;
-  inset: 0;
-  z-index: 3;
-  overflow: hidden;
-  border-radius: inherit;
-  pointer-events: none;
-}
-
-.zone-banner {
-  position: absolute;
-  left: 50%;
-  top: 2px;
-  display: flex;
-  flex-direction: row;
-  align-items: baseline;
-  justify-content: center;
-  gap: 8px;
-  padding: 3px 18px 4px;
-  border-radius: 16px;
-  background: linear-gradient(135deg, rgba(123, 44, 255, 0.94), rgba(208, 77, 255, 0.94));
-  box-shadow: 0 0 0 2px rgba(255, 255, 255, 0.5), 0 0 30px rgba(200, 90, 255, 0.85);
-  color: #fff;
-  text-align: center;
-  white-space: nowrap;
-  pointer-events: none;
-  transform: translateX(-50%);
-  transform-origin: 50% 0;
-  animation: zone-banner 1.2s ease-out both;
-  /* 台より広くならない（狭い画面で帯が切れないように） */
-  max-width: 96%;
-}
-
-.zone-banner__main {
-  font-size: 13px;
-  font-weight: 800;
-  letter-spacing: 0.08em;
-}
-
-.zone-banner__sub {
-  font-size: 20px;
-  font-weight: 900;
-  line-height: 1.1;
-  letter-spacing: 0.06em;
-  text-shadow: 0 2px 0 rgba(60, 0, 110, 0.6), 0 0 16px rgba(255, 180, 255, 0.9);
-}
-
-.zone-banner[data-zone-banner="enter"] {
-  padding: 3px 20px 4px;
-  animation-name: zone-banner-enter;
-  animation-duration: 1.7s;
-}
-
-.zone-banner[data-zone-banner="enter"] .zone-banner__sub {
-  font-size: 22px;
-  color: #fff6b0;
-}
-
-.zone-banner[data-zone-banner="end"] {
-  background: linear-gradient(135deg, rgba(40, 30, 80, 0.94), rgba(80, 60, 120, 0.94));
-  box-shadow: 0 0 0 2px rgba(255, 255, 255, 0.25);
-}
-
-.zone-banner[data-zone-banner="end"] .zone-banner__sub {
-  font-size: 18px;
-  color: #d9cff2;
-  text-shadow: none;
-}
-
-.zone-banner[data-held] {
-  animation: none;
-}
-
-@keyframes zone-banner {
-  0% { opacity: 0; transform: translateX(-50%) scale(0.85); }
-  15% { opacity: 1; transform: translateX(-50%) scale(1); }
-  80% { opacity: 1; }
-  100% { opacity: 0; }
-}
-
-/* 突入：横に大きく伸びてから落ち着く（縦には大きくしない。リールの成績に重ねない） */
-@keyframes zone-banner-enter {
-  0% { opacity: 0; transform: translateX(-50%) scaleX(1.8) scaleY(0.6); }
-  14% { opacity: 1; transform: translateX(-50%) scaleX(0.94) scaleY(1.05); }
-  24% { transform: translateX(-50%) scaleX(1.04); }
-  32%, 82% { opacity: 1; transform: translateX(-50%) scale(1); }
-  100% { opacity: 0; transform: translateX(-50%) scale(1); }
 }
 
 /* ---- 画面全体の光（超特大・ドパ級・全国優勝）。表示領域いっぱいに重ね、タップは通す ---- */
@@ -423,11 +332,12 @@
   100% { opacity: 0; }
 }
 
+/* 2度目の山は1度目から 333ms 以上あける（点滅は1秒に3回まで。D-122 (4)。1.25秒で 75ms と 575ms） */
 @keyframes fx-flash-gs {
   0% { opacity: 0; }
-  5% { opacity: 1; }
-  18% { opacity: 0.35; }
-  30% { opacity: 0.95; }
+  6% { opacity: 1; }
+  30% { opacity: 0.45; }
+  46% { opacity: 0.9; }
   100% { opacity: 0; }
 }
 
@@ -560,27 +470,9 @@
     transition-duration: 0.2s;
   }
 
-  .app:has(.zone-banner[data-zone-banner="enter"]:not([data-held]))::before {
+  .app:has(.fxo[data-show="enter"]:not([data-held]))::before {
     animation: none;
   }
-
-  .zone-banner,
-  .zone-banner[data-zone-banner="enter"] {
-    animation-name: zone-banner-soft;
-    animation-duration: 0.8s;
-    /* T-919 の配置（台の上端、top: 2px）に合わせ、横の中央寄せだけにする */
-    transform: translateX(-50%);
-  }
-
-  .zone-banner[data-held] {
-    animation: none;
-  }
-}
-
-@keyframes zone-banner-soft {
-  0% { opacity: 0; transform: translateX(-50%); }
-  15%, 75% { opacity: 1; transform: translateX(-50%); }
-  100% { opacity: 0; transform: translateX(-50%); }
 }
 
 /* ==== T-404：長押しの早送り（src/ui/hold.js） ==== */

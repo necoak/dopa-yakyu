@@ -1,0 +1,318 @@
+// 当たりとドパゾーンの演出（W5、T-1212。D-120・D-122）。play-fx.js（リールの演出）から呼ぶ、画面に重ねる短い見せ場。
+//
+// 見た目だけで、規則は持たない。役・伸び・ゾーンの出入り・成果（zone の end の summary）はエンジンのイベントの値を見せるだけ。
+// 時間・色・言葉は見た目の値なので、ここの SHOW_MS・COLORS・FINAL_BY_LEVEL・WORDS にまとめる（D-122 (1)）。
+//
+//   ui.playShow.COLORS            期待度の色の並び（青 → 緑 → 赤 → 金 → 虹）
+//   ui.playShow.FINAL_BY_LEVEL    溜めの段階（play-fx.js の holdLevel。特大 1・超特大 2・ドパ級 3）ごとの最後の色
+//   ui.playShow.MS                演出の時刻（normal・reduce〔動きを減らす設定〕・quick〔早送りのあと〕）
+//   ui.playShow.stamp(machine, o) 超特大（以上）の文字をリールの上に打ち込み、伸びを数え上げる（o: { label, gain, chain, held }）
+//   ui.playShow.dopa(root, o)     ドパ級：一瞬暗くしてから虹の光（ui.fx.celebrate）と大きな文字（o: { label, gain, chain, held, zone }）
+//   ui.playShow.zone(root, o)     ドパゾーンの突入・継続・終了（o: { status, years, summary, tease, quick, held, onReveal }）
+//                                 tease（継続か終了かの煽り）があれば、煽りのあとに結果を出す。onReveal は結果を出す瞬間に呼ぶ
+//                                 （背景と札を新しい年にする。早く終わらせたときも必ず1回呼ぶ）
+//   ui.playShow.endAll()          止めていない演出をすぐに終わらせる（早送り・自己テスト）。終わらせたものがあれば true
+//   ui.playShow.showing()         止めていない演出が出ているか
+//   ui.playShow.arrive(root, ctx, ev)  大会のあとなどに、スピンしないでプレイ画面へ来たときのゾーンの演出（1つの step で1回）
+//   ui.playShow.markSeen(events)  その step のゾーンの演出を見せたことにする（年の始めの画面・スピンの直後）
+//   ui.playShow.clock             時計（setTimeout の口）。自己テストが作りものの時計に差し替えて長さを測る
+//
+// 目印：#app の中の .fxo[data-show="stamp|dopa|enter|tease|continue|end"][data-step][data-soft][data-quick][data-held]。
+// 光・揺れ・暗転は [data-soft]（動きを減らす設定）で弱める。止めた見本は [data-held]（動かない）
+(function () {
+  'use strict';
+  var Dopa = globalThis.Dopa;
+  var ui = Dopa.ui;
+  var el = ui.el;
+
+  // 期待度の色（D-122 (2)）。いつも先頭から1段ずつ上げ、溜めの段階ごとの最後の色で止める
+  var COLORS = ['blue', 'green', 'red', 'gold', 'rainbow'];
+  var FINAL_BY_LEVEL = [null, 'red', 'gold', 'rainbow'];
+
+  // 時刻（ミリ秒）。total は暗転から消えるまで。上限：突入 2500・継続 1500（煽りを含む）・ドパ級 2000（D-122 (3)）
+  var SHOW_MS = {
+    normal: { stamp: 1100, count: 600, dopaDark: 180, dopa: 1900, enterDark: 260, enter: 2400, lamps: [0, 340], reveal: 680, cont: 800, end: 2200 },
+    reduce: { stamp: 700, count: 0, dopaDark: 0, dopa: 1000, enterDark: 0, enter: 1100, lamps: [0], reveal: 0, cont: 900, end: 1200 },
+    quick: { stamp: 0, count: 0, dopaDark: 0, dopa: 0, enterDark: 0, enter: 900, lamps: [0], reveal: 0, cont: 700, end: 1200 },
+  };
+
+  // 画面の言葉（実在の遊技機の言葉は使わない。D-122 (6)）
+  var WORDS = { enter: 'ドパゾーン突入!!', tease: 'ドパ継続…？', cont: 'ドパ継続!!', chainOf: '連目', end: 'ドパゾーン終了', chain: '連', years: '続いた年数', gain: '伸びの合計', more: '以上' };
+
+  ui.playShow = ui.playShow || {};
+  var S = ui.playShow;
+  S.COLORS = COLORS;
+  S.FINAL_BY_LEVEL = FINAL_BY_LEVEL;
+  S.MS = SHOW_MS;
+  S.WORDS = WORDS;
+
+  // 消える前に薄くする長さ（ミリ秒）
+  var FADE_MS = 250;
+
+  var REDUCE_QUERY = '(prefers-reduced-motion: reduce)';
+  function motion() {
+    return globalThis.matchMedia && globalThis.matchMedia(REDUCE_QUERY).matches ? 'reduce' : 'normal';
+  }
+  S.motion = motion;
+
+  // 時計（自己テストが差し替える）
+  S.clock = {
+    set: function (fn, ms) { return setTimeout(fn, ms); },
+    clear: function (id) { clearTimeout(id); },
+  };
+
+  var active = [];
+
+  function cfg() {
+    return Dopa.config;
+  }
+
+  function gainStr(v) {
+    return '+' + ui.gainText(v);
+  }
+
+  // 演出を1つ作る。steps：[[時刻, 関数]]、total で消える。held なら動かさず、最後の見た目の関数だけ呼ぶ
+  function show(node, host, o, steps, total, onEnd) {
+    var h = { node: node, timers: [], done: false, held: !!o.held, onEnd: onEnd || null };
+    h.end = function () {
+      if (h.done) return;
+      h.done = true;
+      h.timers.forEach(function (id) { S.clock.clear(id); });
+      h.timers = [];
+      if (node.parentNode) node.parentNode.removeChild(node);
+      var i = active.indexOf(h);
+      if (i >= 0) active.splice(i, 1);
+      if (h.onEnd) h.onEnd();
+    };
+    if (o.soft) node.setAttribute('data-soft', '1');
+    if (o.quick) node.setAttribute('data-quick', '1');
+    if (o.held) node.setAttribute('data-held', '1');
+    node.setAttribute('aria-hidden', 'true');
+    node.setAttribute('data-allow-overflow', '');
+    host.appendChild(node);
+    active.push(h);
+    if (o.held) return h;
+    steps.forEach(function (s) {
+      var run = function () {
+        if (h.done) return;
+        if (!node.isConnected) return h.end();
+        s[1](h);
+      };
+      if (s[0] <= 0) run();
+      else h.timers.push(S.clock.set(run, s[0]));
+    });
+    // 消える前に薄くする
+    if (total > FADE_MS * 2) h.timers.push(S.clock.set(function () { if (!h.done) setStep(node, 'out'); }, total - FADE_MS));
+    h.timers.push(S.clock.set(h.end, total));
+    return h;
+  }
+
+  S.endAll = function () {
+    var list = active.filter(function (h) { return !h.held; });
+    list.forEach(function (h) { h.end(); });
+    return list.length > 0;
+  };
+
+  S.showing = function () {
+    return active.some(function (h) { return !h.held && !h.done; });
+  };
+
+  // 止めた見本の演出も含めて全部消す（画面を離れる・描き直す）
+  S.clearAll = function () {
+    active.slice().forEach(function (h) { h.end(); });
+  };
+
+  function setStep(node, step) {
+    node.setAttribute('data-step', step);
+  }
+
+  // 伸びの数え上げ（0 から gain まで。表示は今の伸びと同じ小数1桁）
+  function counter(h, span, gain, ms) {
+    if (!(ms > 0)) {
+      span.textContent = gainStr(gain);
+      return;
+    }
+    var n = Math.max(1, Math.round(ms / 50));
+    for (var k = 1; k <= n; k++) {
+      (function (k) {
+        h.timers.push(S.clock.set(function () { if (!h.done) span.textContent = gainStr((gain * k) / n); }, (ms * k) / n));
+      })(k);
+    }
+    span.textContent = gainStr(0);
+  }
+
+  function chainNode(chain) {
+    return chain >= 2 ? el('span', { class: 'fxo__chain', 'data-chain': String(chain), text: chain + WORDS.chain }) : null;
+  }
+
+  function opts(o) {
+    o = o || {};
+    var m = o.motion || motion();
+    o.soft = m === 'reduce';
+    o.T = SHOW_MS[o.quick ? 'quick' : m];
+    return o;
+  }
+
+  // 超特大（以上）：リールの上（台の中）に役の名前を打ち込み、伸びを数え上げる
+  S.stamp = function (machine, o) {
+    o = opts(o);
+    var gain = el('span', { class: 'fxo__gain' });
+    var node = el('div', { class: 'fxo fxo--stamp', 'data-show': 'stamp' }, [
+      el('div', { class: 'fxo__card' }, [chainNode(o.chain), el('span', { class: 'fxo__title', text: o.label }), gain]),
+    ]);
+    setStep(node, 'on');
+    var h = show(node, machine, o, [], o.T.stamp || 1);
+    if (o.held) gain.textContent = gainStr(o.gain);
+    else counter(h, gain, o.gain, o.T.count);
+    return h;
+  };
+
+  // ドパ級：一瞬暗くしてから、虹の光と大きな文字
+  S.dopa = function (root, o) {
+    o = opts(o);
+    var gain = el('span', { class: 'fxo__gain' });
+    var node = el('div', { class: 'fxo fxo--dopa', 'data-show': 'dopa' }, [
+      el('div', { class: 'fxo__dark' }),
+      el('div', { class: 'fxo__rays' }),
+      el('div', { class: 'fxo__card' }, [chainNode(o.chain), el('span', { class: 'fxo__title fxo__title--rainbow', text: o.label }), gain]),
+    ]);
+    var T = o.T;
+    var lit = function (h) {
+      setStep(node, 'on');
+      if (!o.silent) ui.fx.celebrate('grandSlam', { zone: !!o.zone });
+      counter(h, gain, o.gain, T.count);
+    };
+    setStep(node, T.dopaDark > 0 && !o.held ? 'dark' : 'on');
+    var h = show(node, root, o, [[T.dopaDark, lit]], T.dopa || 1);
+    if (o.held) gain.textContent = gainStr(o.gain);
+    return h;
+  };
+
+  // 煽りのランプ（3つ。煽りの間に1つずつ灯し、結果で最後の1つ）
+  function lamps() {
+    return el('span', { class: 'fxo__lamps' }, [0, 1, 2].map(function () { return el('span', { class: 'fxo__lamp' }); }));
+  }
+
+  function lightLamp(node, k) {
+    var l = node.querySelectorAll('.fxo__lamp')[k];
+    if (l) l.setAttribute('data-on', '1');
+  }
+
+  // ゾーンの成果（zone の end の summary。数えない。summary が null なら値なし）
+  function summaryRows(sum) {
+    if (!sum) return null;
+    var big = (cfg().slot.outcomes.filter(function (x) { return x.id === cfg().slot.homeRunOrBetterFrom; })[0] || {}).label + WORDS.more;
+    var row = function (k, label, value) {
+      return el('span', { class: 'fxo__row', 'data-sum': k }, [el('span', { class: 'fxo__row-label', text: label }), el('span', { class: 'fxo__row-value', text: value })]);
+    };
+    return el('span', { class: 'fxo__sum' }, [row('years', WORDS.years, sum.years + '年'), row('bigHits', big, sum.bigHits + '本'), row('gain', WORDS.gain, gainStr(sum.gain))]);
+  }
+
+  // 結果の文字（継続：「ドパ継続!!」と「N連目」、終了：「ドパゾーン終了」と成果、突入：「ドパゾーン突入!!」）
+  function revealCard(card, o) {
+    card.textContent = '';
+    if (o.status === 'enter') {
+      card.appendChild(el('span', { class: 'fxo__title', text: WORDS.enter }));
+    } else if (o.status === 'continue') {
+      card.appendChild(el('span', { class: 'fxo__title', text: WORDS.cont }));
+      card.appendChild(el('span', { class: 'fxo__sub', text: o.years + WORDS.chainOf }));
+    } else {
+      card.appendChild(el('span', { class: 'fxo__title', text: WORDS.end }));
+      var rows = summaryRows(o.summary);
+      if (rows) card.appendChild(rows);
+    }
+  }
+
+  // ドパゾーンの演出。o.status：'enter' | 'continue' | 'end'。o.years：続いている年数（継続の「N連目」と色）。
+  // o.tone：煽りの間と終了の色（スピンした年の年数）。o.tease：煽りを入れるか（継続か終了かがまだ分からない年）。
+  // o.held：'tease'（煽りの途中）か、それ以外の真（結果）で止める
+  S.zone = function (root, o) {
+    o = opts(o);
+    var T = o.T;
+    var teasing = o.held === 'tease' || (!o.held && !!o.tease && !o.quick && T.reveal > 0);
+    var card = el('div', { class: 'fxo__card' });
+    var enter = o.status === 'enter';
+    var node = el('div', { class: 'fxo fxo--zone', 'data-show': enter ? 'enter' : teasing ? 'tease' : o.status, 'data-tone': String(o.tone || o.years || 1) }, [
+      enter ? el('div', { class: 'fxo__dark' }) : null,
+      enter ? el('div', { class: 'fxo__rays' }) : null,
+      card,
+    ]);
+    var revealed = false;
+    // 結果の瞬間（early：結果を見せずに早く終わった）。1回だけ onReveal を呼ぶ
+    function done(early) {
+      if (revealed) return false;
+      revealed = true;
+      if (o.onReveal) o.onReveal(early === true);
+      return true;
+    }
+    function reveal() {
+      if (!done(false)) return;
+      node.setAttribute('data-show', o.status);
+      node.setAttribute('data-tone', String(o.status === 'continue' ? o.years || 1 : o.tone || o.years || 1));
+      revealCard(card, o);
+      setStep(node, 'on');
+      if (o.held || o.silent) return;
+      if (enter) {
+        ui.sound.play('zoneEnter');
+        if (!o.quick) ui.fx.vibrate('homeRun');
+      } else {
+        ui.sound.play(o.status === 'continue' ? 'zoneContinue' : 'zoneEnd', { level: o.years || 0 });
+      }
+    }
+    var steps = [];
+    var total;
+    if (enter) {
+      revealCard(card, o);
+      setStep(node, T.enterDark > 0 && !o.held ? 'dark' : 'on');
+      steps.push([T.enterDark, reveal]);
+      total = T.enter;
+    } else if (teasing) {
+      card.appendChild(el('span', { class: 'fxo__title fxo__title--tease', text: WORDS.tease }));
+      card.appendChild(lamps());
+      setStep(node, 'tease');
+      T.lamps.forEach(function (at, k) {
+        steps.push([at, function () { lightLamp(node, k); if (!o.silent) ui.sound.play('zoneTease', { level: k }); }]);
+      });
+      steps.push([T.reveal, function () { lightLamp(node, 2); reveal(); }]);
+      total = T.reveal + (o.status === 'continue' ? T.cont : T.end);
+    } else {
+      steps.push([0, reveal]);
+      total = o.status === 'continue' ? T.cont : T.end;
+    }
+    var h = show(node, root, o, steps, total || 1, function () { done(true); });
+    if (o.held === 'tease') {
+      lightLamp(node, 0);
+      lightLamp(node, 1);
+    } else if (o.held) {
+      reveal();
+    }
+    h.total = total;
+    return h;
+  };
+
+  // ---- スピンしないでプレイ画面に来たとき（大会のあと）のゾーンの演出 ----
+  var seen = typeof WeakSet === 'function' ? new WeakSet() : null;
+
+  S.markSeen = function (events) {
+    if (seen && events && typeof events === 'object') seen.add(events);
+  };
+
+  // 確認用に開いたか（?preset・?selftest・?sim、またはタイトル以外の ?screen）。ふつうに開いたときの ui.params は
+  // parseParams('') の値で screen はタイトルなので、screen の有無では見分けない（T-1213 の差し戻し）
+  S.isPreview = function (p) {
+    if (!p) return false;
+    var home = ui.parseParams ? ui.parseParams('').screen : 'title';
+    return !!p.preset || !!p.selftest || (p.sim !== null && p.sim !== undefined) || (!!p.screen && p.screen !== home);
+  };
+
+  // 見せたら true。確認用に開いたときは動かさない（見本と自己テストの絵を変えない）
+  S.arrive = function (root, ctx, ev) {
+    var events = ctx && ctx.events;
+    if (!seen || !ev || !events || seen.has(events) || S.isPreview(ui.params) || ctx.fxFreeze) return false;
+    seen.add(events);
+    var st = ctx.state;
+    var years = st && st.career ? st.career.zoneYears : 0;
+    S.zone(root, { status: ev.status, years: ev.status === 'end' ? 0 : ev.years || years, tone: ev.status === 'end' && ev.summary ? ev.summary.years : years, summary: ev.summary || null });
+    return true;
+  };
+})();

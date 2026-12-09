@@ -1754,6 +1754,14 @@
   overflow-wrap: anywhere;
 }
 
+/* 5段階の経歴（大卒社会人）は、高さ 900px を超える画面でも行の上下を 1px ずつ詰める（T-1212。D-130 (3)：
+   430x932 の share-image-long の 9px のあふれ。5行で 10px） */
+@media (min-height: 901px) {
+  .career:has(> .career__row:nth-child(5)) > .career__row {
+    padding: 3px 0;
+  }
+}
+
 /* 結果カードを高さの低い画面だけ詰める（M12、W3。D-123 の2番目と3番目）。並べ方は上のまま、余白・字・札を小さくする。
    下限：本文 14px、注（data-note）11px、押すもの 44px */
 @media (max-height: 900px) {
