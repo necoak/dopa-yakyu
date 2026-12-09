@@ -983,6 +983,29 @@
     },
 
     // =====================================================================
+    // 企画書：画面構成・UI ＞ 改善の反映（M12）W4「SNS への共有」（D-121。docs/api.md 10節 shareText、16節 M12）
+    // 共有する文の言い回し。Dopa.view.shareText が埋めて、終わりに半角の空白と hashtag を付ける。
+    // URL は入れない（実行時の location から UI が足す。成果物に外部の URL の文字を入れない決まり）。
+    // resultTexts のキーは Ending.reason（joined・quit・lastDraft・released）。retired は reason のない古い形の引退。
+    // 埋める名前：{name} 選手名 / {position} 守備位置（player.positions の label）/ {route} 最後に受けたドラフトの区分
+    //   （draft.routeLabels。'高卒' など）/ {rank} 指名順位（'2位'）/ {age} 最後に受けたドラフトの年齢 /
+    //   {grade} 退団した学年（'社会人2年目'。released だけ）/ {overall} 総合（結果カードと同じ切り捨て）/
+    //   {overallRank} 総合のランク（結果カードと同じ）
+    // 入団しなかった3つの文は dev-engine の案（T-1206。PO の確認待ち）
+    // =====================================================================
+    share: {
+      titleText: '1タップで1年が進む育成スロット野球『ドパ球』',
+      resultTexts: {
+        joined: '{name}（{position}）が{route}{rank}指名で入団！ 総合{overall}（{overallRank}）',
+        quit: '{name}（{position}）は{age}歳で指名されず、引退を選んだ。 総合{overall}（{overallRank}）',
+        lastDraft: '{name}（{position}）は{age}歳の最後のドラフトでも指名されず、引退。 総合{overall}（{overallRank}）',
+        released: '{name}（{position}）は{grade}で退団して引退。 総合{overall}（{overallRank}）',
+        retired: '{name}（{position}）は引退。 総合{overall}（{overallRank}）',
+      },
+      hashtag: '#ドパ球',
+    },
+
+    // =====================================================================
     // 企画書：難易度モード（モードの表）
     // tripleOrBetterMult：特大以上の確率の倍率 / zoneEnterProb：ドパゾーンに入る確率 /
     // growthMult：成長の補正（スロット・大会とも） / statCap：能力の上限 / draftLineShift：指名ラインの補正

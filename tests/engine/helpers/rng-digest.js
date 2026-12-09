@@ -3,7 +3,7 @@
 // 決まった通しプレイ（seed・モード・成長ボーナス・学校の選び方・ポジションを変えた PLAYS 人）を最後まで進め、
 // 各 step の events と、そのあとの state.rng、最後の state を順に JSON にして sha256 に通す。
 // T-921 で足した項目（spin の multInfo.growthTypeRevealed、regularCheck の roleChances）と、M11 の T-1103 で
-// 足した項目（spin の playsGames。V6）は除いてから要約するので、前のコミットのエンジンで同じ関数を回した値と比べられる。
+// 足した項目（spin の playsGames。V6）と M12 の T-1206 で足した項目（zone の end の summary、career.zoneRun。W5）は除いてから要約するので、前のコミットのエンジンで同じ関数を回した値と比べられる。
 // config は呼ぶ側が渡す（T-916 で config の値が変わっても比べられるよう、比べるときの config を固定するため）。
 // M11（T-1103、V7）で変わった学校の名前と進学先の呼び名は、withM10Names で M10 の値に戻してから比べる。
 const crypto = require('node:crypto');
@@ -28,8 +28,16 @@ function stripT921(events) {
     if (e.type === 'spin' && e.multInfo) delete e.multInfo.growthTypeRevealed;
     if (e.type === 'regularCheck') delete e.roleChances;
     if (e.type === 'spin') delete e.playsGames; // M11（T-1103、V6）
+    if (e.type === 'zone') delete e.summary; // M12（T-1206、W5）
     return e;
   });
+}
+
+// M12（T-1206、W5）で足した state の項目（career.zoneRun）を除いた写し（入力は変えない）
+function stripM12State(state) {
+  const s = JSON.parse(JSON.stringify(state));
+  if (s.career) delete s.career.zoneRun;
+  return s;
 }
 
 // M11（T-1103、V7）で変わった学校の名前の材料と進学先の呼び名を、M10 の値に戻した config の写し（入力は変えない）。
@@ -70,9 +78,42 @@ function rngDigest(Dopa, config) {
       steps++;
     }
     if (state.phase !== 'result') throw new Error('通しプレイが終わらない: seed ' + opts.seed);
-    h.update(JSON.stringify(state));
+    h.update(JSON.stringify(stripM12State(state)));
   }
   return { hash: h.digest('hex'), steps, plays: PLAYS };
 }
 
-module.exports = { rngDigest, stripT921, withM10Names, playOptions, PLAYS };
+// M12（T-1206、W5・D-113・D-120）：乱数を引かない追加（zone の end の summary、career.zoneRun）の前後で、同じ seed・
+// 同じ行動の通しプレイが同じに進むことを確かめるための要約。rngDigest より強く、各 step の events（summary を除く）と、
+// 各 step のあとの state 全体（career.zoneRun を除く）を順に sha256 に通す。M11 までに足した項目は除かない
+// （比べる相手は M12 の起点のエンジン。そこにもある項目なので）。
+// 戻り値 { hash, steps, plays, zoneEnds }（zoneEnds は zone の end の数。通しプレイがゾーンを通ることの確かめ）
+function stepDigest(Dopa, config, plays) {
+  const E = Dopa.engine;
+  const SIM = Dopa.sim;
+  const h = crypto.createHash('sha256');
+  let steps = 0;
+  let zoneEnds = 0;
+  for (let i = 0; i < plays; i++) {
+    const opts = playOptions(i);
+    opts.seed = 91000 + i;
+    let state = E.newGame({ seed: opts.seed, now: 0, teammateBonus: opts.teammateBonus }, config).state;
+    for (let k = 0; k < 500 && state.phase !== 'result'; k++) {
+      const action = SIM.autoAction(state, opts, config);
+      const r = E.step(state, action, config);
+      const events = JSON.parse(JSON.stringify(r.events)).map((e) => {
+        if (e.type === 'zone' && e.status === 'end') zoneEnds++;
+        if (e.type === 'zone') delete e.summary;
+        return e;
+      });
+      h.update(JSON.stringify(events));
+      h.update(JSON.stringify(stripM12State(r.state)));
+      state = r.state;
+      steps++;
+    }
+    if (state.phase !== 'result') throw new Error('通しプレイが終わらない: seed ' + opts.seed);
+  }
+  return { hash: h.digest('hex'), steps, plays, zoneEnds };
+}
+
+module.exports = { rngDigest, stepDigest, stripT921, stripM12State, withM10Names, playOptions, PLAYS };
