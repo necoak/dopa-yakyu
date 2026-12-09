@@ -564,6 +564,23 @@
       // 企画書：チームメイト ＞ 接待・超接待で作った選手（D-006）
       // 伸びしろ補正が付くのはこのモードで作った選手だけ（それ以外は補正0）
       potentialAdjustModes: ['normal'],
+      // 企画書：画面構成・UI ＞ 改善の反映（M12）W1「守備位置の絞り込み」（T-1202、D-119。docs/api.md 16節 M12）。
+      // 絞り込みのボタンの並び。判定は view.teammateFilterMatch：
+      //   all … すべて（常に入る）／ same … 自分と同じポジション（teammateMatch の type が 'same'。投手どうしは
+      //   速球派・技巧派でも同じ）／ positions を持つ区分 … 選手の守備位置（position）が positions にあれば入る。
+      // 知らない区分は all として扱う。表示の区分だけで、ゲームの数値・乱数には関わらない（D-113）
+      filters: [
+        { id: 'all', label: 'すべて' },
+        { id: 'same', label: '同じ' },
+        { id: 'pitcher', label: '投手', positions: ['pitcher'] },
+        { id: 'catcher', label: '捕手', positions: ['catcher'] },
+        { id: 'infield', label: '内野', positions: ['first', 'second', 'third', 'short'] },
+        { id: 'outfield', label: '外野', positions: ['outfield'] },
+      ],
+      // 絞り込んだ結果が0人のときの文（W1）
+      filterEmpty: 'この守備位置の選手はいません',
+      // 「おすすめで選ぶ」のボタンの文字（W1。計算は engine.recommendTeammates）
+      recommendLabel: 'おすすめで選ぶ',
     },
 
     // =====================================================================
