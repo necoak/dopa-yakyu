@@ -17,7 +17,15 @@
 //   ui.playShow.markSeen(events)  その step のゾーンの演出を見せたことにする（年の始めの画面・スピンの直後）
 //   ui.playShow.clock             時計（setTimeout の口）。自己テストが作りものの時計に差し替えて長さを測る
 //
-// 目印：#app の中の .fxo[data-show="stamp|dopa|enter|tease|continue|end"][data-step][data-soft][data-quick][data-held]。
+// W6（T-1214。D-122 (5)）：超接待（state.mode が VX_MODE）だけの上乗せ。o.vx が真のときだけ足し、通常と接待は W5 のまま。
+//   ui.playShow.vx(mode)          上乗せするモードか（超接待だけ true）
+//   ui.playShow.PRAISE            ほめる文字（見せ場の種類ごと。実在の遊技機の言葉は使わない）
+//   ui.playShow.CONFETTI          紙吹雪の数（見せ場の種類ごと。0 は出さない）
+//   ui.playShow.stamp(machine, { big: true, ... })  特大の短い打ち込み（「特大！」。超接待だけ。長さは MS.big）
+//   上乗せの中身：[data-vx] の印、ほめる文字（.fxo__praise）、紙吹雪（.fxo__confetti。動きを減らす設定・早送りでは出さない）、
+//   超特大の放射状の光と金の文字、突入の虹の縁と輪、継続の大きな札。長さ（MS）と煽りの形は W5 と同じ
+//
+// 目印：#app の中の .fxo[data-show="stamp|big|dopa|enter|tease|continue|end"][data-step][data-soft][data-quick][data-held][data-vx]。
 // 光・揺れ・暗転は [data-soft]（動きを減らす設定）で弱める。止めた見本は [data-held]（動かない）
 (function () {
   'use strict';
@@ -30,14 +38,25 @@
   var FINAL_BY_LEVEL = [null, 'red', 'gold', 'rainbow'];
 
   // 時刻（ミリ秒）。total は暗転から消えるまで。上限：突入 2500・継続 1500（煽りを含む）・ドパ級 2000（D-122 (3)）
+  // big は W6 の特大の短い打ち込み（超接待だけ。スピンの終わりを待たせない。超特大の stamp より短い）
   var SHOW_MS = {
-    normal: { stamp: 1100, count: 600, dopaDark: 180, dopa: 1900, enterDark: 260, enter: 2400, lamps: [0, 340], reveal: 680, cont: 800, end: 2200 },
-    reduce: { stamp: 700, count: 0, dopaDark: 0, dopa: 1000, enterDark: 0, enter: 1100, lamps: [0], reveal: 0, cont: 900, end: 1200 },
-    quick: { stamp: 0, count: 0, dopaDark: 0, dopa: 0, enterDark: 0, enter: 900, lamps: [0], reveal: 0, cont: 700, end: 1200 },
+    normal: { stamp: 1100, big: 650, count: 600, dopaDark: 180, dopa: 1900, enterDark: 260, enter: 2400, lamps: [0, 340], reveal: 680, cont: 800, end: 2200 },
+    reduce: { stamp: 700, big: 500, count: 0, dopaDark: 0, dopa: 1000, enterDark: 0, enter: 1100, lamps: [0], reveal: 0, cont: 900, end: 1200 },
+    quick: { stamp: 0, big: 0, count: 0, dopaDark: 0, dopa: 0, enterDark: 0, enter: 900, lamps: [0], reveal: 0, cont: 700, end: 1200 },
   };
 
   // 画面の言葉（実在の遊技機の言葉は使わない。D-122 (6)）
   var WORDS = { enter: 'ドパゾーン突入!!', tease: 'ドパ継続…？', cont: 'ドパ継続!!', chainOf: '連目', end: 'ドパゾーン終了', chain: '連', years: '続いた年数', gain: '伸びの合計', more: '以上' };
+
+  // ---- W6（T-1214）：超接待だけの上乗せの値（見た目の値。D-122 (1)(5)） ----
+  // 上乗せするモード（state.mode。D-122 (5)）
+  var VX_MODE = 'veryEasy';
+  // ほめる文字（見せ場の種類ごと）。実在の遊技機の言葉・決めぜりふは使わない（D-122 (6)・D-134）
+  var PRAISE = { big: '接待中！', stamp: 'ナイスドパ！', dopa: 'ドパドパ！', enter: '接待中！', continue: 'ナイスドパ！', end: 'ナイスゾーン！' };
+  // 紙吹雪の数（0 は出さない）。超特大は台の中だけ、突入・継続・ドパ級は画面いっぱい
+  var CONFETTI = { big: 0, stamp: 14, dopa: 30, enter: 40, continue: 36, end: 0 };
+  // 紙吹雪の色（明るい色。1枚ずつ順に使う）
+  var CONFETTI_COLORS = ['#ff3b5c', '#ffb300', '#ffe14d', '#2fd16f', '#2f9bff', '#b04dff', '#ff7ad9', '#ffffff'];
 
   ui.playShow = ui.playShow || {};
   var S = ui.playShow;
@@ -45,6 +64,14 @@
   S.FINAL_BY_LEVEL = FINAL_BY_LEVEL;
   S.MS = SHOW_MS;
   S.WORDS = WORDS;
+  S.VX_MODE = VX_MODE;
+  S.PRAISE = PRAISE;
+  S.CONFETTI = CONFETTI;
+
+  // 上乗せするモードか（超接待だけ）
+  S.vx = function (mode) {
+    return mode === VX_MODE;
+  };
 
   // 消える前に薄くする長さ（ミリ秒）
   var FADE_MS = 250;
@@ -153,15 +180,57 @@
     return o;
   }
 
-  // 超特大（以上）：リールの上（台の中）に役の名前を打ち込み、伸びを数え上げる
+  // ---- W6：上乗せの部品 ----
+  function praiseNode(kind) {
+    return PRAISE[kind] ? el('span', { class: 'fxo__praise', 'data-praise': kind, text: PRAISE[kind] }) : null;
+  }
+
+  // 紙吹雪（n 枚）。位置・遅れ・回転は番号から決める（乱数を使わない。見本の絵が毎回同じ）。止めた見本は散った途中の形。
+  // pop は真ん中から弾ける形（短い見せ場。超特大・継続）、ほかは上から降る形
+  var CONFETTI_POP = { stamp: true, continue: true };
+  function confettiNode(n, pop) {
+    var kids = [];
+    for (var i = 0; i < n; i++) {
+      // 2つの無理数で x と y を散らす（偏らず、線に並ばない）
+      var x = (0.5 + i * 0.7548777) % 1;
+      var y = (0.5 + i * 0.5698403) % 1;
+      kids.push(
+        el('i', {
+          style:
+            '--x:' + (2 + x * 94).toFixed(1) + '%;--y:' + (4 + y * 80).toFixed(1) + '%;--r:' + ((i * 137) % 360) + 'deg;--dx:' + (((i % 5) - 2) * 9) + 'px;' +
+            '--d:' + ((i % 7) * 0.06).toFixed(2) + 's;background:' + CONFETTI_COLORS[i % CONFETTI_COLORS.length],
+        }),
+      );
+    }
+    return el('div', { class: 'fxo__confetti' + (pop ? ' fxo__confetti--pop' : '') }, kids);
+  }
+
+  // 超接待の印・ほめる文字・紙吹雪を付ける（kind は PRAISE・CONFETTI の名前）。紙吹雪は早送りのあとは作らない
+  function vxDecor(node, card, kind, o) {
+    if (!o.vx) return;
+    node.setAttribute('data-vx', '1');
+    var p = card.querySelector('.fxo__praise') ? null : praiseNode(kind);
+    if (p) card.insertBefore(p, card.firstChild);
+    if (CONFETTI[kind] > 0 && !o.quick && !node.querySelector('.fxo__confetti')) node.insertBefore(confettiNode(CONFETTI[kind], !!CONFETTI_POP[kind]), card);
+  }
+
+  function cheer(o) {
+    if (o.vx && !o.silent && !o.quick && !o.held) ui.sound.play('cheer');
+  }
+
+  // 超特大（以上）：リールの上（台の中）に役の名前を打ち込み、伸びを数え上げる。
+  // W6：超接待では放射状の光・金の文字・紙吹雪・ほめる文字を足す（長さは同じ）。o.big は特大の短い打ち込み（数え上げなし）
   S.stamp = function (machine, o) {
     o = opts(o);
-    var gain = el('span', { class: 'fxo__gain' });
-    var node = el('div', { class: 'fxo fxo--stamp', 'data-show': 'stamp' }, [
-      el('div', { class: 'fxo__card' }, [chainNode(o.chain), el('span', { class: 'fxo__title', text: o.label }), gain]),
-    ]);
+    var big = !!o.big;
+    var gain = big ? null : el('span', { class: 'fxo__gain' });
+    var card = el('div', { class: 'fxo__card' }, [chainNode(o.chain), el('span', { class: 'fxo__title', text: o.label }), gain]);
+    var node = el('div', { class: 'fxo fxo--stamp' + (big ? ' fxo--big' : ''), 'data-show': big ? 'big' : 'stamp' }, [o.vx && !big ? el('div', { class: 'fxo__rays' }) : null, card]);
+    vxDecor(node, card, big ? 'big' : 'stamp', o);
     setStep(node, 'on');
-    var h = show(node, machine, o, [], o.T.stamp || 1);
+    var h = show(node, machine, o, [], (big ? o.T.big : o.T.stamp) || 1);
+    if (!big) cheer(o);
+    if (big) return h;
     if (o.held) gain.textContent = gainStr(o.gain);
     else counter(h, gain, o.gain, o.T.count);
     return h;
@@ -171,15 +240,14 @@
   S.dopa = function (root, o) {
     o = opts(o);
     var gain = el('span', { class: 'fxo__gain' });
-    var node = el('div', { class: 'fxo fxo--dopa', 'data-show': 'dopa' }, [
-      el('div', { class: 'fxo__dark' }),
-      el('div', { class: 'fxo__rays' }),
-      el('div', { class: 'fxo__card' }, [chainNode(o.chain), el('span', { class: 'fxo__title fxo__title--rainbow', text: o.label }), gain]),
-    ]);
+    var card = el('div', { class: 'fxo__card' }, [chainNode(o.chain), el('span', { class: 'fxo__title fxo__title--rainbow', text: o.label }), gain]);
+    var node = el('div', { class: 'fxo fxo--dopa', 'data-show': 'dopa' }, [el('div', { class: 'fxo__dark' }), el('div', { class: 'fxo__rays' }), card]);
+    vxDecor(node, card, 'dopa', o);
     var T = o.T;
     var lit = function (h) {
       setStep(node, 'on');
       if (!o.silent) ui.fx.celebrate('grandSlam', { zone: !!o.zone });
+      cheer(o);
       counter(h, gain, o.gain, T.count);
     };
     setStep(node, T.dopaDark > 0 && !o.held ? 'dark' : 'on');
@@ -221,6 +289,9 @@
       var rows = summaryRows(o.summary);
       if (rows) card.appendChild(rows);
     }
+    // W6：超接待はほめる文字（結果を出すときだけ。煽りの間は継続と終了で同じ形のまま）
+    var p = o.vx ? praiseNode(o.status === 'enter' ? 'enter' : o.status === 'continue' ? 'continue' : 'end') : null;
+    if (p) card.insertBefore(p, card.firstChild);
   }
 
   // ドパゾーンの演出。o.status：'enter' | 'continue' | 'end'。o.years：続いている年数（継続の「N連目」と色）。
@@ -232,9 +303,10 @@
     var teasing = o.held === 'tease' || (!o.held && !!o.tease && !o.quick && T.reveal > 0);
     var card = el('div', { class: 'fxo__card' });
     var enter = o.status === 'enter';
-    var node = el('div', { class: 'fxo fxo--zone', 'data-show': enter ? 'enter' : teasing ? 'tease' : o.status, 'data-tone': String(o.tone || o.years || 1) }, [
+    var node = el('div', { class: 'fxo fxo--zone', 'data-show': enter ? 'enter' : teasing ? 'tease' : o.status, 'data-tone': String(o.tone || o.years || 1), 'data-vx': o.vx ? '1' : null }, [
       enter ? el('div', { class: 'fxo__dark' }) : null,
       enter ? el('div', { class: 'fxo__rays' }) : null,
+      enter && o.vx ? el('div', { class: 'fxo__burst' }) : null,
       card,
     ]);
     var revealed = false;
@@ -250,8 +322,11 @@
       node.setAttribute('data-show', o.status);
       node.setAttribute('data-tone', String(o.status === 'continue' ? o.years || 1 : o.tone || o.years || 1));
       revealCard(card, o);
+      // W6：突入と継続の結果で紙吹雪（煽りの間は出さない）
+      if (o.vx && (enter || o.status === 'continue')) vxDecor(node, card, enter ? 'enter' : 'continue', { vx: true, quick: o.quick });
       setStep(node, 'on');
       if (o.held || o.silent) return;
+      if (enter || o.status === 'continue') cheer(o);
       if (enter) {
         ui.sound.play('zoneEnter');
         if (!o.quick) ui.fx.vibrate('homeRun');
@@ -312,7 +387,7 @@
     seen.add(events);
     var st = ctx.state;
     var years = st && st.career ? st.career.zoneYears : 0;
-    S.zone(root, { status: ev.status, years: ev.status === 'end' ? 0 : ev.years || years, tone: ev.status === 'end' && ev.summary ? ev.summary.years : years, summary: ev.summary || null });
+    S.zone(root, { status: ev.status, years: ev.status === 'end' ? 0 : ev.years || years, tone: ev.status === 'end' && ev.summary ? ev.summary.years : years, summary: ev.summary || null, vx: S.vx(st && st.mode) });
     return true;
   };
 })();

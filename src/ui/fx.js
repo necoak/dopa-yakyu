@@ -317,6 +317,11 @@
       tone(t, { f: 660, f2: 196, d: 0.5, type: 'triangle', v: 0.13 });
       arp(t + 0.45, [N.G5, N.C6], 0.08, { d: 0.25, type: 'triangle', v: 0.1 });
     },
+    // W6（T-1214）：超接待だけの上乗せ。きらきらと上がる短い音（当たりの見せ場・突入・継続の結果に重ねる。音量は控えめ）
+    cheer: function (t) {
+      noise(t + 0.05, { d: 0.3, v: 0.05, f: 5000, f2: 9000 });
+      arp(t + 0.05, [N.E6, N.G6, N.A6, N.E6 * 2], 0.05, { d: 0.14, type: 'triangle', v: 0.07 });
+    },
     toggle: function (t) {
       tone(t, { f: N.A5, d: 0.08, type: 'triangle', v: 0.15 });
     },

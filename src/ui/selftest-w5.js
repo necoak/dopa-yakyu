@@ -30,6 +30,9 @@
 
   // 企画書 W5 の対応（役の名前 → 最後の色）。ここに書いた値で確かめる（UI の表と別に持つ）
   var SPEC_FINAL = { 特大: 'red', 超特大: 'gold', ドパ級: 'rainbow' };
+  // W6（T-1214。D-122 (2)）：超接待だけ大も青まで（ほかの役の最後の色はどのモードも上と同じ）
+  var SPEC_VX_MODE = 'veryEasy';
+  var SPEC_VX_FINAL = { 大: 'blue' };
   var SPEC_ORDER = ['blue', 'green', 'red', 'gold', 'rainbow'];
   // M11 の時刻表（ふつうの年はこれと同じ）と振動
   var M11_TIMING = {
@@ -44,7 +47,7 @@
   var SOFT_DARK_MAX = 0.3;
   // 新しい音の大きさの上限（今の効果音のいちばん大きい音の部品と同じ）
   var SOUND_MAX = 0.32;
-  var NEW_SOUNDS = ['colorUp', 'zoneTease', 'zoneEnter', 'zoneContinue', 'zoneEnd', 'tick'];
+  var NEW_SOUNDS = ['colorUp', 'zoneTease', 'zoneEnter', 'zoneContinue', 'zoneEnd', 'tick', 'cheer'];
   var SETTLE_MS = 150;
 
   function cfg() {
@@ -122,7 +125,7 @@
     modes().forEach(function (mode) {
       ids().forEach(function (id) {
         var got = ui.playFx.expectColors(id, mode);
-        var want = SPEC_FINAL[labelOf(id)] || null;
+        var want = SPEC_FINAL[labelOf(id)] || (mode === SPEC_VX_MODE ? SPEC_VX_FINAL[labelOf(id)] : null) || null;
         var last = got.length ? got[got.length - 1] : null;
         if (last !== want) bad.push(mode + ' の' + labelOf(id) + 'の最後の色 ' + last + '（' + want + ' のはず）');
         if (got.length && !same(got, SPEC_ORDER.slice(0, got.length))) bad.push(mode + ' の' + labelOf(id) + 'の色の上がり方 ' + got.join('→'));
@@ -161,16 +164,16 @@
   }
 
   // 見本で止めた溜めのリールの色が時刻表どおり
-  function frozenColorProblems(root, frozen) {
+  function frozenColorProblems(root, frozen, mode) {
     var bad = [];
     var nodes = Array.prototype.slice.call(root.querySelectorAll('.reel[data-reel]'));
-    var tl = ui.playFx.timeline(nodes.map(function (n) { return n.getAttribute('data-outcome'); }));
+    var tl = ui.playFx.timeline(nodes.map(function (n) { return n.getAttribute('data-outcome'); }), undefined, mode);
     var at = ui.playFx.freezeTime(tl, frozen);
     if (at === null) return bad;
     var top = null;
     tl.reels.forEach(function (x, i) {
-      var c = ui.playFx.colorAt(x, at);
-      var want = c >= 0 ? ui.playFx.expectColors(x.outcome)[c] : null;
+      var c = ui.playFx.colorAt(x, at, mode);
+      var want = c >= 0 ? ui.playFx.expectColors(x.outcome, mode)[c] : null;
       var got = nodes[i].getAttribute('data-fx-color');
       if (got !== want) bad.push(i + '本目の色 ' + got + '（' + want + ' のはず）');
       if (want) top = want;
@@ -179,6 +182,7 @@
     if (sec && sec.getAttribute('data-fx-color') !== top) bad.push('台の色 ' + sec.getAttribute('data-fx-color') + '（' + top + ' のはず）');
     var m = /^color-(\d)$/.exec(frozen);
     if (m && top !== P.COLORS[Number(m[1])]) bad.push('見本 ' + frozen + ' の色が ' + top);
+    if (frozen === 'vx-blue' && top !== 'blue') bad.push('見本 vx-blue の色が ' + top + '（超接待の大は blue のはず）');
     return bad;
   }
 
@@ -641,11 +645,12 @@
       var bad = colorProblems().concat(scheduleProblems());
       var section = ctx.root.querySelector('.play');
       var frozen = section && section.getAttribute('data-fx-frozen');
-      if (frozen && /^(color-\d|hold|spin|partial)$/.test(frozen)) bad = bad.concat(frozenColorProblems(ctx.root, frozen));
+      var st = (ui.currentContext() || {}).state;
+      if (frozen && /^(color-\d|hold|spin|partial|vx-blue)$/.test(frozen)) bad = bad.concat(frozenColorProblems(ctx.root, frozen, st && st.mode));
       var map = ids()
         .filter(function (id) { return ui.playFx.expectColors(id).length; })
         .map(function (id) { return labelOf(id) + '→' + ui.playFx.expectColors(id).slice(-1)[0]; });
-      return listResult(bad, map.join('・') + '（' + modes().length + 'モード同じ。青から1段ずつ）' + (frozen ? '、見本 ' + frozen + ' の色は時刻表どおり' : ''));
+      return listResult(bad, map.join('・') + '（' + modes().length + 'モード同じ。超接待だけ大→blue。青から1段ずつ）' + (frozen ? '、見本 ' + frozen + ' の色は時刻表どおり' : ''));
     },
     { screen: 'play' },
   );

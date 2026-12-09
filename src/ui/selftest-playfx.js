@@ -32,6 +32,8 @@
   // 出来事・タグ・倍率・ヒント・新しい特殊能力、止まっていない能力の UP と値（伸びる前の値、D-046）
   function hiddenProblems(root, spin) {
     var bad = [];
+    // W6：超接待の画面か（.play[data-vx]。play.js が state.mode から付ける）
+    var vx = !!root.querySelector('.play[data-vx]');
     var section = root.querySelector('.play');
     if (!section || section.getAttribute('data-fx') !== 'spin') return bad;
     var looks = {};
@@ -43,7 +45,8 @@
         if (x.parentNode === n && shown(x)) bad.push(stat + ' の ' + x.className.split(' ')[0] + ' が見える');
       });
       if (getComputedStyle(n, '::before').display !== 'none') bad.push(stat + ' の役の光が見える');
-      if (f === 'spin') looks[look(n)] = n.getAttribute('data-outcome');
+      // W6：超接待のときだけ、大が止まる直前の青（期待度の色。溜めの色と同じく役を示す見せ方）は比べない。通常・接待は全部比べる
+      if (f === 'spin' && !(vx && n.hasAttribute('data-fx-color'))) looks[look(n)] = n.getAttribute('data-outcome');
     });
     if (Object.keys(looks).length > 1) bad.push('回っているリールの色が役で違う');
     ['.pcap__tags', '.pcap__mult', '.pnews', '.pabil .chip--new', '.play__hint'].forEach(function (sel) {
@@ -138,7 +141,8 @@
         note = '（スピンの直後ではないので演出なし）';
       } else {
         var outcomes = attrs(root, reelSel, 'data-outcome');
-        var tl = ui.playFx.timeline(outcomes);
+        // W6：超接待の見本（'vx-blue'）は時刻表に止まる直前の青が付くので、モードを渡す（止まる時刻はどのモードも同じ）
+        var tl = ui.playFx.timeline(outcomes, undefined, c.state && c.state.mode);
         if (frozen) {
           // 見本で止めた時刻の見た目が時刻表どおり
           var at = ui.playFx.freezeTime(tl, frozen);
@@ -247,7 +251,7 @@
       } else if (frozen === 'zone' || frozen === 'zone-tease') {
         var want2 = frozen === 'zone' ? status : 'tease';
         if (!banner || banner.getAttribute('data-show') !== want2 || !banner.hasAttribute('data-held')) bad.push('見本のゾーンの演出 ' + (banner && banner.getAttribute('data-show')) + '（' + want2 + ' のはず）');
-      } else if (frozen && !/^(stamp|dopa|chain)$/.test(frozen) && (flashes.length || root.querySelector('.fxo'))) {
+      } else if (frozen && !/^(stamp|dopa|chain|big)$/.test(frozen) && (flashes.length || root.querySelector('.fxo'))) {
         bad.push('止めた見本 ' + frozen + ' に光・見せ場が出た');
       }
       // スクリーンショットのため、早送りで出た光と見せ場（止めていないもの）は消す

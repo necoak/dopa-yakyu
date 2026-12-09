@@ -401,6 +401,13 @@
         ['終了', function () { return ui.playShow.zone(root, { status: 'end', tone: 3, summary: big, held: true, silent: true }); }],
         ['超特大', function () { return ui.playShow.stamp(machine, { label: '超特大！', gain: 88.8, chain: 3, held: true }); }],
         ['ドパ級', function () { return ui.playShow.dopa(root, { label: 'ドパ級！！', gain: 188.8, chain: 3, held: true, silent: true }); }],
+        // W6（T-1214）：超接待の上乗せ（ほめる文字・大きな文字）も収まる
+        ['超接待の突入', function () { return ui.playShow.zone(root, { status: 'enter', years: 1, held: true, silent: true, vx: true }); }],
+        ['超接待の継続', function () { return ui.playShow.zone(root, { status: 'continue', years: 3, held: true, silent: true, vx: true }); }],
+        ['超接待の終了', function () { return ui.playShow.zone(root, { status: 'end', tone: 3, summary: big, held: true, silent: true, vx: true }); }],
+        ['超接待の超特大', function () { return ui.playShow.stamp(machine, { label: '超特大！', gain: 88.8, chain: 3, held: true, vx: true }); }],
+        ['超接待の特大', function () { return ui.playShow.stamp(machine, { label: '特大！', held: true, vx: true, big: true }); }],
+        ['超接待のドパ級', function () { return ui.playShow.dopa(root, { label: 'ドパ級！！', gain: 188.8, chain: 3, held: true, silent: true, vx: true }); }],
       ];
       tries.forEach(function (t) {
         var h = t[1]();

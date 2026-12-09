@@ -876,6 +876,8 @@
           // 見せる出来事のドパゾーンの出入り（enter | continue | end。なければ付けない）。演出（play-fx.js、T-402）が使う
           'data-zone-status': zoneStatus(events),
           'data-luck': state.career.luck,
+          // W6（T-1214）：超接待だけの上乗せの印（ゾーン中の背景をいちばん派手にする。通常と接待は付けない）
+          'data-vx': ui.playShow && ui.playShow.vx && ui.playShow.vx(state.mode) ? '1' : null,
           'data-fresh': ctx.fresh ? '1' : null,
           // 押しっぱなしで続けて回した年（U3）。離すと外す
           'data-auto': ctx.auto && (press || ctx.fxFreeze) ? '1' : null,
@@ -1189,9 +1191,10 @@
   // 光とドパゾーンの演出（T-402、play-fx.js と fx.js）の見本。演出の時計を止めて撮る。
   // fx-flash-homerun / fx-flash-grandslam：いちばん上の役が超特大・ドパ級のリールが3本目以降で止まった直後（画面全体の光）
   // fx-zone-enter / fx-zone-end：スピンのあと次の年にドパゾーンへ入る・ゾーンが終わる場面で、止まりきったあとの帯
-  function bigFreeze(params, outcome, freeze) {
+  function bigFreeze(params, outcome, freeze, play) {
     var extra = findScene(params, {
       position: 'third',
+      play: play,
       match: function (prev, r, a) {
         var sp = spinOf(r);
         if (a.type !== 'spin' || !sp || ui.screenFor(r.state, r.events) !== 'play' || bestOutcome(sp) !== outcome) return false;
@@ -1251,9 +1254,10 @@
   // ドパゾーンの見本：スピンのあと次の年にドパゾーンへ入る・続く・終わる場面で、止まりきったあとの演出を止めて出す。
   // fx-zone-enter（突入）、fx-zone-continue（「ドパ継続!!」2連目）、fx-zone-continue-3（3連目）、fx-zone-end（終了と成果）、
   // fx-zone-tease（継続か終了かの煽りの途中。ランプが2つ灯った形）
-  function zoneScene(params, test, freeze) {
+  function zoneScene(params, test, freeze, play) {
     var extra = findScene(params, {
       position: 'outfield',
+      play: play,
       match: function (prev, r, a) {
         var ev = ui.playFx.zoneEvent(r.events);
         return a.type === 'spin' && !!spinOf(r) && !!ev && ui.screenFor(r.state, r.events) === 'play' && test(ev, spinOf(r));
@@ -1273,6 +1277,51 @@
   ].forEach(function (z) {
     ui.registerPreset('play', 'fx-zone-' + z[0], function (params) {
       return zoneScene(params, z[1], z[2]);
+    });
+  });
+
+  // W6（T-1214）：超接待だけの上乗せの見本（同じ見せ方の W5 の見本と撮り比べる。止める時刻は W5 と同じ名前）。
+  // fx-vx-stamp（超特大。W5 の fx-stamp）、fx-vx-dopa（ドパ級。fx-dopa）、fx-vx-large（特大の「特大！」。W5 にはない）、
+  // fx-vx-blue（大が止まる直前の青。W5 にはない）、fx-vx-zone-enter・fx-vx-zone-continue・fx-vx-zone-end（fx-zone-…）、
+  // fx-vx-zone（ゾーン中の背景。W5 の zone と同じ探し方。2年目以上が続いている）
+  var VX_PLAY = { policy: 'smart', mode: 'veryEasy' };
+  var LARGE = outcomeList()[outcomeIndex(cfg().slot.homeRunOrBetterFrom) - 1].id;
+  var DOUBLE = outcomeList()[outcomeIndex(cfg().slot.homeRunOrBetterFrom) - 2].id;
+
+  ui.registerPreset('play', 'fx-vx-stamp', function (params) {
+    return bigFreeze(params, cfg().slot.homeRunOrBetterFrom, 'stamp', VX_PLAY);
+  });
+
+  ui.registerPreset('play', 'fx-vx-dopa', function (params) {
+    return bigFreeze(params, topOutcome(), 'dopa', VX_PLAY);
+  });
+
+  ui.registerPreset('play', 'fx-vx-large', function (params) {
+    return bigFreeze(params, LARGE, 'big', VX_PLAY);
+  });
+
+  ui.registerPreset('play', 'fx-vx-blue', function (params) {
+    return bigFreeze(params, DOUBLE, 'vx-blue', VX_PLAY);
+  });
+
+  [
+    ['enter', function (ev) { return ev.status === 'enter'; }],
+    ['continue', function (ev) { return ev.status === 'continue' && ev.years === 2; }],
+    ['end', function (ev) { return ev.status === 'end' && !!ev.summary && ev.summary.bigHits > 0; }],
+  ].forEach(function (z) {
+    ui.registerPreset('play', 'fx-vx-zone-' + z[0], function (params) {
+      return zoneScene(params, z[1], 'zone', VX_PLAY);
+    });
+  });
+
+  ui.registerPreset('play', 'fx-vx-zone', function (params) {
+    return findScene(params, {
+      position: 'outfield',
+      play: VX_PLAY,
+      match: function (prev, r, a) {
+        var sp = spinOf(r);
+        return a.type === 'spin' && sp && sp.zone && r.state.phase === 'spin' && r.state.career.zoneYears >= 2;
+      },
     });
   });
 

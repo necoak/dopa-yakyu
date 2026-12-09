@@ -46,6 +46,13 @@
 //   突入（暗転→中央に大きな文字と放射状の光）・煽り（ランプ）→継続（「ドパ継続!!」と「N連目」）か終了（成果）を出す。
 //   煽りのある年は結果を出すまで演出を終えない（Promise の解決を待つ。早送りですぐ結果）。当たりの見せ場の最中なら終わってから
 // - 見本の止める時刻：'color-k'（色 k の途中）、'stamp'・'dopa'・'chain'（止まった直後の見せ場）、'zone-tease'（煽りの途中）
+//
+// W6（T-1214。D-122 (2)(5)。超接待〔state.mode。ui.playShow.vx〕だけ。通常と接待は W5 のまま）：
+// - 期待度の色を大から：大（溜めのない役）は青まで。溜めの時間は足さず、止まる直前（VX_GLOW_MS）だけ青く光り、止まった瞬間に
+//   青い光の輪（.reel[data-vx-land="blue"]、1回だけ）。ほかの役の最後の色は W5 と同じ。時刻表（止まる時刻）はモードで変わらない
+// - 特大が止まったら「特大！」の短い打ち込み（ui.playShow.stamp の big。スピンの終わりもゾーンの演出も待たせない）
+// - 超特大・ドパ級・ゾーンの見せ場に o.vx を渡す（中身は play-show.js）。.play[data-vx]（play.js）でゾーン中の背景をいちばん派手に
+// - 見本の止める時刻：'big'（特大が止まった直後）、'vx-blue'（大が止まる直前の青）
 (function () {
   'use strict';
   var Dopa = globalThis.Dopa;
@@ -66,6 +73,15 @@
   var ROLL_OFFSET_S = 0.07;
   // 見本の「途中まで止まった」：この本数が止まったあと
   var PARTIAL_RATIO = 0.5;
+
+  // W6：超接待の大が止まる前に青く光る長さ（ミリ秒。溜めではないので時刻表は変えない。動きを減らす設定では短い）
+  var VX_GLOW_MS = { normal: 140, reduce: 40 };
+  ui.playFx.VX_GLOW_MS = VX_GLOW_MS;
+  // W6：超接待で期待度の色を付ける役を、溜めを始める役（特大）からこの数だけ下へ広げる（大）。その役の最後の色
+  var VX_COLOR_BELOW = 1;
+  var VX_COLOR_FINAL = 'blue';
+  // W6：「特大！」の打ち込みを出す溜めの段階（1 は特大）
+  var VX_BIG_LEVEL = 1;
 
   // 回る音の間隔（ミリ秒。溜めている間は長い）、見本 'flash' で止める時刻（止まってから）、ゾーンの帯を出す長さ
   var TICK_MS = 85;
@@ -122,12 +138,31 @@
   // 期待度の色が最後の色に着く時刻（溜めの長さに対する割合。溜めの長さそのものは変えない。D-122 (2)）
   var COLOR_RAMP = 0.6;
 
+  // W6：超接待で色を足す役か（溜めを始める役の VX_COLOR_BELOW 個下。大）
+  function vxColored(id, mode) {
+    if (!ui.playShow.vx(mode)) return false;
+    var ids = outcomeIds();
+    var from = ids.indexOf(Dopa.config.slot.homeRunOrBetterFrom);
+    return from >= 0 && ids.indexOf(id) === from - HOLD_FROM_BELOW - VX_COLOR_BELOW;
+  }
+
   // 止まる役の期待度の色の並び（青から1段ずつ、溜めの段階ごとの最後の色まで）。溜めない役は空。
-  // mode はモード（W5 ではどのモードも同じ。D-122 (2)）
+  // mode はモード（state.mode）。W6：超接待だけ大も青まで（D-122 (2)）。ほかの役はどのモードも同じ
   ui.playFx.expectColors = function (id, mode) {
     var P = ui.playShow;
-    var fin = P.FINAL_BY_LEVEL[holdLevel(id, FX_TIMING.normal.hold.length - 1)];
+    var fin = P.FINAL_BY_LEVEL[holdLevel(id, FX_TIMING.normal.hold.length - 1)] || (vxColored(id, mode) ? VX_COLOR_FINAL : null);
     return fin ? P.COLORS.slice(0, P.COLORS.indexOf(fin) + 1) : [];
+  };
+
+  // W6（T-1215 の差し戻し）：ほかの見せ場（超特大・ドパ級）が出ている間にも出してよい見せ場か。
+  // 「特大！」（'big'）は出さない（先の見せ場を優先し、重ねない。同時に出る見せ場は1つ）
+  ui.playFx.showsOver = function (kind) {
+    return kind !== 'big';
+  };
+
+  // W6：止まった瞬間の超接待だけの見せ場（特大の「特大！」は 'big'。ほかは null）
+  ui.playFx.vxShow = function (id, mode) {
+    return ui.playShow.vx(mode) && holdLevel(id, FX_TIMING.normal.hold.length - 1) === VX_BIG_LEVEL && !ui.playFx.landingShow(id) ? 'big' : null;
   };
 
   // 溜めの中で色 k に上がる時刻（時刻表のリール x）
@@ -135,10 +170,12 @@
     return n > 1 ? x.holdFrom + Math.floor(((x.stopAt - x.holdFrom) * COLOR_RAMP * k) / (n - 1)) : x.holdFrom;
   }
 
-  // 時刻 t のリール x の期待度の色の番号（溜めていなければ -1）
+  // 時刻 t のリール x の期待度の色の番号（溜めていなければ -1）。W6：溜めのない役（超接待の大）は x.glowFrom から止まるまで
   ui.playFx.colorAt = function (x, t, mode) {
     var n = ui.playFx.expectColors(x.outcome, mode).length;
-    if (!n || t < x.holdFrom || t >= x.stopAt) return -1;
+    var from = x.level > 0 ? x.holdFrom : x.glowFrom;
+    if (!n || typeof from !== 'number' || t < from || t >= x.stopAt) return -1;
+    if (x.level <= 0) return 0;
     var k = 0;
     while (k + 1 < n && t >= colorStart(x, k + 1, n)) k++;
     return k;
@@ -184,9 +221,10 @@
     return found;
   };
 
-  // 時刻表。outcomes はリールの番号の順（左上から）の役。
-  // 戻り値 { motion, reels: [{ index, outcome, level, holdFrom, stopAt }], end }
-  ui.playFx.timeline = function (outcomes, mode) {
+  // 時刻表。outcomes はリールの番号の順（左上から）の役。mode は動きの設定、gameMode はモード（state.mode）。
+  // 戻り値 { motion, reels: [{ index, outcome, level, holdFrom, stopAt, glowFrom? }], end }。
+  // 止まる時刻はモードで変わらない（W6 の超接待の大は glowFrom〔止まる前に青く光る時刻〕が付くだけ）
+  ui.playFx.timeline = function (outcomes, mode, gameMode) {
     var m = mode === 'reduce' || mode === 'normal' ? mode : motion();
     var T = FX_TIMING[m];
     var t = 0;
@@ -195,7 +233,9 @@
       var hold = T.hold[level] || 0;
       var stopAt = (i === 0 ? T.firstStop : t + T.step) + hold;
       t = stopAt;
-      return { index: i, outcome: outcome, level: level, holdFrom: stopAt - hold, stopAt: stopAt };
+      var x = { index: i, outcome: outcome, level: level, holdFrom: stopAt - hold, stopAt: stopAt };
+      if (level === 0 && vxColored(outcome, gameMode)) x.glowFrom = stopAt - VX_GLOW_MS[m];
+      return x;
     });
     return { motion: m, reels: reels, end: t + T.land };
   };
@@ -229,6 +269,15 @@
       if (k >= n) return null;
       var a = colorStart(top, k, n);
       return Math.floor((a + (k + 1 < n ? colorStart(top, k + 1, n) : top.stopAt)) / 2);
+    }
+    // W6：特大（'big'）が止まった直後、超接待の大が止まる直前の青（'vx-blue'。glowFrom のある時刻表だけ）
+    if (name === 'big') {
+      var bg = r.filter(function (x) { return x.level === VX_BIG_LEVEL && !ui.playFx.landingShow(x.outcome); })[0];
+      return bg ? Math.min(bg.stopAt + FLASH_SHOT_MS, tl.end) : null;
+    }
+    if (name === 'vx-blue') {
+      var gl = r.filter(function (x) { return typeof x.glowFrom === 'number'; })[0];
+      return gl ? Math.floor((gl.glowFrom + gl.stopAt) / 2) : null;
     }
     // W5：超特大の文字（'stamp'）・ドパ級（'dopa'）・2つ目の超特大以上（'chain'）が止まった直後
     if (name === 'stamp' || name === 'dopa' || name === 'chain') {
@@ -285,9 +334,13 @@
     var nodes = Array.prototype.slice.call(root.querySelectorAll('.reel[data-reel]'));
     nodes.sort(function (a, b) { return Number(a.getAttribute('data-reel')) - Number(b.getAttribute('data-reel')); });
     if (!section || !nodes.length) return null;
+    // W6：モード（超接待だけ上乗せ）。止まる時刻はモードで変わらない
+    var gameMode = info && info.state ? info.state.mode : null;
+    var vx = ui.playShow.vx(gameMode);
     var tl = ui.playFx.timeline(
       nodes.map(function (n) { return n.getAttribute('data-outcome'); }),
       motion(),
+      gameMode,
     );
     var before = {};
     if (info && info.spin && info.spin.reels) info.spin.reels.forEach(function (x) { before[x.stat] = x.before; });
@@ -334,13 +387,20 @@
       }, 0);
     }
 
-    // W5：止まった瞬間の見せ場（超特大の文字・ドパ級）。i は見せるリールの番号
+    // W5：止まった瞬間の見せ場（超特大の文字・ドパ級）。i は見せるリールの番号。
+    // W6：超接待は o.vx（上乗せ）。kind 'big' は特大の「特大！」（待たせない：showUntil を延ばさず、次の見せ場で消す）
+    var bigLive = null;
     function bigShow(i, kind, chain, held) {
-      var o = { label: outcomeLabel[tl.reels[i].outcome] + (kind === 'dopa' ? '！！' : '！'), gain: gains[i], chain: chain, zone: spinZone, held: held };
+      var o = { label: outcomeLabel[tl.reels[i].outcome] + (kind === 'dopa' ? '！！' : '！'), gain: gains[i], chain: chain, zone: spinZone, held: held, vx: vx, big: kind === 'big' };
       var machine = section.querySelector('.play__machine');
+      // W6：超特大・ドパ級の見せ場が出ている間は「特大！」を出さない（重ねない）
+      if (!held && now() < showUntil && !ui.playFx.showsOver(kind)) return null;
+      if (bigLive) bigLive.end();
+      bigLive = null;
       var h = kind === 'dopa' ? ui.playShow.dopa(root, o) : machine ? ui.playShow.stamp(machine, o) : null;
       if (h && held) heldShows.push(h);
-      if (h && !held) showUntil = Math.max(showUntil, now() + (kind === 'dopa' ? ui.playShow.MS[tl.motion].dopa : ui.playShow.MS[tl.motion].stamp));
+      if (h && !held && kind === 'big') bigLive = h;
+      else if (h && !held) showUntil = Math.max(showUntil, now() + (kind === 'dopa' ? ui.playShow.MS[tl.motion].dopa : ui.playShow.MS[tl.motion].stamp));
       return h;
     }
 
@@ -357,10 +417,14 @@
         if (ui.playFx.landingShow(o)) bigCount++;
       });
       var eff = ui.playFx.landingEffect(top);
-      var kind = ui.playFx.landingShow(top);
+      var kind = ui.playFx.landingShow(top) || ui.playFx.vxShow(top, gameMode);
       var chain = bigCount;
       var fz = info && info.freeze;
-      if (!live && kind && (fz === 'stamp' || fz === 'dopa' || fz === 'chain')) {
+      // W6：止まった瞬間の青い光の輪（超接待の大。1回だけの光）
+      list.forEach(function (i) {
+        if (typeof tl.reels[i].glowFrom === 'number') reels[i].node.setAttribute('data-vx-land', VX_COLOR_FINAL);
+      });
+      if (!live && kind && (fz === 'stamp' || fz === 'dopa' || fz === 'chain' || fz === 'big')) {
         later(function () { if (!(signal && signal.aborted)) bigShow(topAt, kind, chain, true); });
         return;
       }
@@ -369,6 +433,8 @@
         // W5：早送りしていなければ、超特大の文字・ドパ級の見せ場（ドパ級は暗転のあとに光と音）
         if (live && kind && !(signal && signal.aborted)) {
           if (kind === 'stamp') ui.fx.celebrate(eff.flash, { zone: spinZone });
+          // W6：特大の打ち込みは今の止まる音（bigStop）のまま
+          if (kind === 'big') ui.sound.play(eff.sound, { zone: spinZone });
           bigShow(topAt, kind, chain, false);
           return;
         }
@@ -418,6 +484,7 @@
 
     function zoneOpts(extra) {
       var o = ui.playFx.zoneOpts(zoneEv, spinYears);
+      o.vx = vx;
       Object.keys(extra).forEach(function (k) { o[k] = extra[k]; });
       return o;
     }
@@ -449,6 +516,9 @@
       var h = null;
       function start() {
         timer = null;
+        // W6：特大の打ち込みが残っていれば消してから（重ねない）
+        if (bigLive) bigLive.end();
+        bigLive = null;
         h = ui.playShow.zone(
           root,
           zoneOpts({
@@ -559,17 +629,17 @@
         var phase = t >= x.stopAt ? 'land' : t >= x.holdFrom && x.level > 0 ? 'hold' : 'spin';
         if (phase === 'land' && r.phase !== 'land') justLanded.push(i);
         setPhase(r, i, phase);
-        if (phase === 'hold') {
-          holding = Math.max(holding, x.level);
-          // W5：期待度の色（青から1段ずつ。上がったら短い上昇音）
-          var c = ui.playFx.colorAt(x, t);
+        if (phase === 'hold') holding = Math.max(holding, x.level);
+        if (phase !== 'land') {
+          // W5：期待度の色（青から1段ずつ。上がったら短い上昇音）。W6：超接待の大は止まる直前だけ青（回っている間）
+          var c = ui.playFx.colorAt(x, t, gameMode);
           if (c >= 0 && c !== r.color) {
-            var names = ui.playFx.expectColors(x.outcome);
+            var names = ui.playFx.expectColors(x.outcome, gameMode);
             r.node.setAttribute('data-fx-color', names[c]);
             if (live && c > (r.color === undefined ? -1 : r.color)) ui.sound.play('colorUp', { zone: spinZone, level: c });
             r.color = c;
           }
-          if (c >= 0) color = ui.playFx.expectColors(x.outcome)[c];
+          if (c >= 0) color = ui.playFx.expectColors(x.outcome, gameMode)[c];
         }
         if (phase !== 'land') spinning = true;
       });
