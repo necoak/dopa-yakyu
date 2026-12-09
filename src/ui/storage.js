@@ -276,11 +276,11 @@
     var el = ui.el;
     if (opts && opts.compact) {
       var text = list[0].kind === 'memory' ? '保存できない状態です（名鑑で詳しく）' : '名鑑に残せない選手がいました（名鑑で詳しく）';
-      return el('p', { class: 'save-note save-note--compact', role: 'status', 'data-save-note': list[0].kind }, [ui.icon('info'), el('span', { text: text })]);
+      return el('p', { class: 'save-note save-note--compact', role: 'status', 'data-save-note': list[0].kind, 'data-note': true }, [ui.icon('info'), el('span', { text: text })]);
     }
     return el(
       'div',
-      { class: 'save-note', role: 'status', 'data-save-note': list.map(function (x) { return x.kind; }).join(' ') },
+      { class: 'save-note', role: 'status', 'data-save-note': list.map(function (x) { return x.kind; }).join(' '), 'data-note': true },
       list.map(function (x) {
         return el('p', { class: 'save-note__line' }, [ui.icon('info'), el('span', { text: x.text })]);
       }),

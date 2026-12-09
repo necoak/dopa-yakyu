@@ -61,7 +61,7 @@
       if (typeof offer.growthBench === 'number') items.push(['ベンチ入り', offer.growthBench, 'bench']);
       if (typeof offer.growthOut === 'number') items.push(['ベンチ外', offer.growthOut, 'out']);
     }
-    return el('span', { class: 'scard__growth' }, [
+    return el('span', { class: 'scard__growth', 'data-note': true }, [
       el('span', { class: 'scard__growth-key', 'data-nowrap': true, text: '立場ごとの伸び' }),
       el('span', { class: 'scard__growth-list' }, items.map(function (x) {
         return el('span', { class: 'scard__growth-item', 'data-role': x[2], 'data-nowrap': true }, [
@@ -77,18 +77,18 @@
     var sure = offer.regularBase === null;
     var odds = roleOdds(offer);
     var chance = el('span', { class: 'scard__chance' + (sure ? ' scard__chance--sure' : '') }, [
-      el('span', { class: 'scard__chance-label', 'data-nowrap': true, text: 'レギュラー' }),
+      el('span', { class: 'scard__chance-label', 'data-nowrap': true, 'data-note': true, text: 'レギュラー' }),
       el('span', { class: 'scard__chance-value', 'data-nowrap': true, 'data-chance': sure ? null : 'regular', text: sure ? '確定' : ui.pct(odds.regular) }),
       sure ? null : ui.meter(odds.regular, 'scard__meter'),
       sure
         ? null
-        : el('span', { class: 'scard__chance-sub', 'data-nowrap': true }, [
+        : el('span', { class: 'scard__chance-sub', 'data-nowrap': true, 'data-note': true }, [
             el('span', { text: 'ベンチ入り以上 ' }),
             el('b', { 'data-chance': 'benchUp', text: ui.pct(odds.benchUp) }),
           ]),
     ]);
     var notes = offerNotes(offer).map(function (n) {
-      return el('span', { class: 'scard__note scard__note--' + n.cls, text: n.text });
+      return el('span', { class: 'scard__note scard__note--' + n.cls, 'data-note': true, text: n.text });
     });
     return el(
       'button',
@@ -105,13 +105,13 @@
           ui.icon(TYPE_ICON[s.type] || 'school', 'scard__icon'),
           el('span', { class: 'scard__id' }, [
             el('span', { class: 'scard__label', text: s.label }),
-            el('span', { class: 'scard__name', text: s.name }),
+            el('span', { class: 'scard__name', 'data-note': true, text: s.name }),
           ]),
           chance,
         ]),
         el(
           'span',
-          { class: 'scard__stars' },
+          { class: 'scard__stars', 'data-note': true },
           STAR_ROWS.map(function (r) {
             return el('span', { class: 'scard__row' }, [
               el('span', { class: 'scard__key' }, [ui.icon(r.icon), el('span', { 'data-nowrap': true, text: r.label })]),
@@ -130,9 +130,10 @@
     var state = ctx.state;
     var ended = ui.findEvent(ctx.events, 'stageEnded');
     var section = root.appendChild(
-      el('section', { class: 'screen school', 'data-step': 'summary' }, [
+      el('section', { class: 'screen school', 'data-step': 'summary', 'data-one-screen': true }, [
         ui.head(ui.stageLabel(ended.stage) + 'を終えて', ui.nameSub(state.player)),
-        el('div', { class: 'body body--center' }, [ui.stageEndSummary(ctx.events), ui.stageEndStats(state.player, ended.stage)]),
+        // M12（W3）：高さ 553px 未満で入りきらないときは、この箱の中だけが動く（.scroll。上が切れないよう中央寄せは余白で行う）
+        el('div', { class: 'body body--center scroll school__sum' }, [ui.stageEndSummary(ctx.events), ui.stageEndStats(state.player, ended.stage)]),
         ui.foot([
           ui.button(chooseTitle(state.pending.stage), function () {
             ui.show('school', ui.context({ summarySeen: true }));
@@ -243,14 +244,14 @@
     var p = state.player;
     var route = ui.findEvent(ctx.events, 'routeDecided');
     var lead = route
-      ? el('p', { class: 'school__lead school__lead--route' }, [
+      ? el('p', { class: 'school__lead school__lead--route', 'data-note': true }, [
           el('span', { class: 'school__lead-tag', 'data-nowrap': true, text: '進路' }),
           el('span', { text: ui.stageLabel(route.from) + (route.reason === 'refused' ? 'で指名を拒否。' : 'で指名漏れ。') + '総合 ' + Dopa.view.statValue(route.overall) + 'で' + ui.stageLabel(route.next) + 'へ' }),
         ])
-      : el('p', { class: 'school__lead' }, [el('span', { text: 'いまの能力（総合 ' + Dopa.view.statValue(Dopa.view.overall(p.stats)) + '）で入ったときの目安' })]);
+      : el('p', { class: 'school__lead', 'data-note': true }, [el('span', { text: 'いまの能力（総合 ' + Dopa.view.statValue(Dopa.view.overall(p.stats)) + '）で入ったときの目安' })]);
 
     root.appendChild(
-      el('section', { class: 'screen school', 'data-step': 'offers' }, [
+      el('section', { class: 'screen school', 'data-step': 'offers', 'data-one-screen': true }, [
         ui.head(chooseTitle(pending.stage), ui.nameEl('span', null, p.name, 'inline')),
         el('div', { class: 'body school__body' }, [lead, ui.scrollBox([el('div', { class: 'card-list school__list' }, cards)])]),
         ui.foot([warnBox, submit]),

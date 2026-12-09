@@ -590,4 +590,165 @@
     },
     { screen: 'teammates' },
   );
+
+  // ---- W3 1画面に収める（T-1208。D-123、docs/api.md 13節 M12） ----
+  // 画面の根（section.screen）に data-one-screen の付いた画面（結果カード・進学先・選手作成の抽選の結果・名鑑の詳しい表示）で、
+  // PO の決定（T-1208 の結果カードの残り。案 (a)）：結果カードは中身が多いので、全部が1画面に収まることは高さ 844px 以上で
+  // 確かめ、それより低い画面ではカードの中（スクロールの箱）のスクロールを認める。ただしどの高さでも、見出し・結果の段・
+  // 下のボタンの列（ONE_SCREEN.mustSee）はスクロールなしで見えていること（画面と箱の中に切れずにある）。画面ごとの高さは
+  // ONE_SCREEN.minHeightBy（なければ minHeight）。字と押すものの下限はどの高さでも調べる
+  // (1) 見える高さがその画面の下限（既定 553px。iPhone SE の Safari でバーが出ている高さ）以上なら、画面の根と
+  //     中のスクロールの箱（overflow-y が auto・scroll の要素。.scroll など）の scrollHeight が clientHeight + 1 以下。
+  //     どの高さでも、スクロールの箱の外の要素が #app の枠から切れていない（ui.fitProblems。低い画面では箱の中で見せる）
+  // (2) 見えている押すもの（ボタン・押せる札など）の高さが --tap-min（44px）以上
+  // (3) 見えている文字はすべて noteMin（11px）以上。[data-note]（小さな注）の中にない文字は bodyMin（14px）以上
+  // 対象でない画面では空の配列。値は見た目の決まりなので UI に置く（ゲームの数値ではない）
+  var ONE_SCREEN = (ui.ONE_SCREEN = {
+    minHeight: 553,
+    minHeightBy: { result: 844 },
+    mustSee: { result: ['.head', '.rcard__outcome', '.foot'] },
+    bodyMin: 14,
+    noteMin: 11,
+  });
+
+  // いまの画面の名前（#app[data-screen]）
+  function screenName() {
+    var app = document.getElementById('app');
+    return app ? app.getAttribute('data-screen') : null;
+  }
+
+  ui.oneScreenMinHeight = function () {
+    var by = ONE_SCREEN.minHeightBy[screenName()];
+    return typeof by === 'number' ? by : ONE_SCREEN.minHeight;
+  };
+
+  // node が画面の中と、それを囲むスクロールの箱の見えている所に切れずにあるか
+  function seenWhole(node) {
+    var r = node.getBoundingClientRect();
+    var app = document.getElementById('app');
+    var frames = [{ top: 0, bottom: window.innerHeight, left: 0, right: window.innerWidth }];
+    if (app) frames.push(app.getBoundingClientRect());
+    for (var p = node.parentElement; p && p !== app; p = p.parentElement) {
+      if (SCROLLY.test(getComputedStyle(p).overflowY)) frames.push(p.getBoundingClientRect());
+    }
+    return frames.every(function (f) {
+      return r.top >= f.top - EPSILON_PX && r.bottom <= f.bottom + EPSILON_PX && r.left >= f.left - EPSILON_PX && r.right <= f.right + EPSILON_PX;
+    });
+  }
+  var SCROLLY = /^(auto|scroll)$/;
+
+  function oneScreenRoot(root) {
+    if (!root) return null;
+    if (root.matches && root.matches('section.screen[data-one-screen]')) return root;
+    return root.querySelector('section.screen[data-one-screen]');
+  }
+
+  ui.oneScreenProblems = function (root) {
+    var bad = [];
+    var screen = oneScreenRoot(root);
+    if (!screen) return bad;
+    var vh = window.innerHeight;
+    var minH = ui.oneScreenMinHeight();
+    // (1) スクロールの箱
+    if (vh >= minH) {
+      var boxes = [screen];
+      Array.prototype.forEach.call(screen.querySelectorAll('*'), function (n) {
+        if (SCROLLY.test(getComputedStyle(n).overflowY)) boxes.push(n);
+      });
+      boxes.forEach(function (b) {
+        if (!isVisible(b)) return;
+        var over = b.scrollHeight - b.clientHeight;
+        if (over > EPSILON_PX) bad.push(describe(b).split(' ')[0] + ' の中身が ' + over + 'px あふれる（見える高さ ' + vh + 'px）');
+      });
+    }
+    // どの高さでもスクロールなしで見えているべきもの（結果カードの見出し・結果の段・下のボタンの列）
+    (ONE_SCREEN.mustSee[screenName()] || []).forEach(function (sel) {
+      var n = screen.querySelector(sel);
+      if (!n || !isVisible(n)) bad.push(sel + ' がない');
+      else if (!seenWhole(n)) bad.push(sel + ' がスクロールなしでは見えない（' + Math.round(n.getBoundingClientRect().top) + '〜' + Math.round(n.getBoundingClientRect().bottom) + '、見える高さ ' + vh + 'px）');
+    });
+    if (typeof ui.fitProblems === 'function') {
+      ui.fitProblems(root && root.id === 'app' ? root : document.getElementById('app')).forEach(function (t) { bad.push('切れている: ' + t); });
+    }
+    // (2) 押すもの
+    var min = tapMin();
+    Array.prototype.forEach.call(screen.querySelectorAll(PRESS_SELECTOR), function (n) {
+      if (!isVisible(n)) return;
+      var h = n.getBoundingClientRect().height;
+      if (h + 0.5 < min) bad.push('押すもの ' + describe(n) + ' の高さ ' + Math.round(h * 10) / 10 + 'px（' + min + 'px 未満）');
+    });
+    // (3) 文字の大きさ
+    var walker = document.createTreeWalker(screen, NodeFilter.SHOW_TEXT);
+    var text;
+    var seen = [];
+    while ((text = walker.nextNode())) {
+      if (!text.nodeValue || !text.nodeValue.trim()) continue;
+      var parent = text.parentElement;
+      if (!parent || seen.indexOf(parent) >= 0 || parent.closest('svg') || !isVisible(parent)) continue;
+      seen.push(parent);
+      var fs = parseFloat(getComputedStyle(parent).fontSize);
+      var note = !!parent.closest('[data-note]');
+      var low = note ? ONE_SCREEN.noteMin : ONE_SCREEN.bodyMin;
+      if (fs + 0.01 < low) bad.push((note ? '注' : '本文') + 'の文字 ' + describe(parent) + ' が ' + Math.round(fs * 10) / 10 + 'px（' + low + 'px 未満）');
+    }
+    return bad;
+  };
+
+  function oneScreenSummary(screen) {
+    var notes = screen.querySelectorAll('[data-note]').length;
+    var press = 0;
+    Array.prototype.forEach.call(screen.querySelectorAll(PRESS_SELECTOR), function (n) { if (isVisible(n)) press++; });
+    var minH = ui.oneScreenMinHeight();
+    var must = ONE_SCREEN.mustSee[screenName()];
+    return '見える高さ ' + window.innerHeight + 'px' + (window.innerHeight >= minH ? '（箱からあふれない）' : '（' + minH + 'px 未満なので箱の中で見せる' + (must ? '。' + must.join('・') + ' はスクロールなしで見える' : '') + '）') +
+      '、押すもの ' + press + '個、注の要素 ' + notes + '個';
+  }
+
+  ui.registerSelfTest('1画面に収める（M12）', function (ctx) {
+    var screen = oneScreenRoot(ctx.root);
+    if (!screen) return { ok: true, detail: '対象でない画面' };
+    return listResult(ui.oneScreenProblems(ctx.root), oneScreenSummary(screen));
+  });
+
+  // わざと壊すと気づく（結果カード）：カードを高くする・本文の字を小さくする・注の字を下限より小さくする・ボタンを低くする。
+  // 終わったら元に戻す（壊したあとに問題が残らないことも確かめる）
+  ui.registerSelfTest('1画面に収める：壊すと気づく（M12）', function (ctx) {
+    var root = ctx.root;
+    var screen = oneScreenRoot(root);
+    if (!screen) return { ok: true, detail: '対象でない画面' };
+    var before = ui.oneScreenProblems(root);
+    if (before.length) return { ok: true, detail: '壊す前から問題があるので回さない（「1画面に収める（M12）」が不合格）' };
+    var bad = [];
+    var notes = [];
+    // 動きを減らす設定でも transition（1ms）がかかり、変えた直後に測ると元の値が読めるので、壊す間と戻す間は transition を止める
+    function tryBreak(name, node, apply, want) {
+      if (!node) return;
+      var was = node.getAttribute('style');
+      node.style.transition = 'none';
+      apply(node);
+      var got = ui.oneScreenProblems(root);
+      if (!got.some(function (t) { return t.indexOf(want) >= 0; })) bad.push(name + 'に気づかない');
+      else notes.push(name);
+      node.setAttribute('style', (was || '') + ';transition:none');
+      node.getBoundingClientRect();
+      if (was === null) node.removeAttribute('style');
+      else node.setAttribute('style', was);
+    }
+    var card = screen.querySelector('.rcard');
+    if (window.innerHeight >= ui.oneScreenMinHeight()) {
+      tryBreak('カードを高くする', card, function (n) { n.style.paddingBottom = window.innerHeight + 'px'; }, 'あふれる');
+    }
+    // 結果の段をカードの下へ押し下げる（低い画面でも、結果の段は見えていなければならない）
+    tryBreak('結果の段を押し下げる', screen.querySelector('.rcard__outcome'), function (n) { n.style.marginTop = window.innerHeight + 'px'; }, '.rcard__outcome がスクロールなしでは見えない');
+    tryBreak('本文を12pxにする', screen.querySelector('.career__school'), function (n) { n.style.fontSize = '12px'; }, '本文の文字');
+    tryBreak('注を10pxにする', screen.querySelector('.career__reg, .career__type'), function (n) { n.style.fontSize = '10px'; }, '注の文字');
+    tryBreak('ボタンを30pxにする', screen.querySelector('.foot .btn'), function (n) {
+      n.style.minHeight = '0';
+      n.style.height = '30px';
+      n.style.padding = '0';
+    }, '押すもの');
+    var after = ui.oneScreenProblems(root);
+    if (after.length) bad.push('元に戻らない: ' + after[0]);
+    return listResult(bad, notes.join('・') + ' に気づく');
+  }, { screen: 'result' });
 })();

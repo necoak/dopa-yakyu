@@ -51,17 +51,21 @@
   font-size: max(12px, min(var(--name-size, 1em), calc(100cqi / (var(--name-len, 8) + 0.4))));
 }
 
+/* 見出しと副題は、入れ物の幅 ÷ 文字数（ui.head が渡す --head-len・--sub-len）まで字を小さくして1行に入れる
+   （M12、D-102 (b)。見出しは 14px、副題は 12px〔幅 360px 未満は 11px。fx.css〕が下限。--head-size・--sub-size より大きくしない） */
 .head__title {
+  --head-size: 20px;
   margin: 0;
-  font-size: 20px;
+  font-size: max(14px, min(var(--head-size), calc(100cqi / (var(--head-len, 1) + 0.3))));
   font-weight: 800;
   line-height: 1.3;
   overflow-wrap: anywhere;
 }
 
 .head__sub {
+  --sub-size: 13px;
   margin: 2px 0 0;
-  font-size: 13px;
+  font-size: max(var(--sub-min, 12px), min(var(--sub-size), calc(100cqi / (var(--sub-len, 1) + 0.3))));
   color: var(--c-text-dim);
   overflow-wrap: anywhere;
 }
@@ -83,6 +87,57 @@
   flex-direction: column;
   gap: 8px;
   margin-top: var(--gap);
+}
+
+/* ---- 1画面に収める（M12、W3。T-1208、D-123） ----
+   画面の根に data-one-screen の付いた画面（結果カード・進学先・選手作成の抽選の結果・名鑑の詳しい表示）は、
+   見える高さ 553px 以上でスクロールの箱からあふれないようにする。先に並べ方で減らし（各画面の CSS）、
+   高さの低い画面だけ余白と字を詰める。下限：押すもの 44px（--tap-min）、本文 14px、注（data-note）11px */
+.screen[data-one-screen] .chip {
+  font-size: 14px;
+}
+
+@media (max-height: 900px) {
+  .app:has(> .screen[data-one-screen]) {
+    padding-top: calc(var(--safe-top) + 10px);
+    padding-bottom: calc(var(--safe-bottom) + 10px);
+  }
+
+  .screen[data-one-screen] {
+    --gap: 8px;
+  }
+
+  .screen[data-one-screen] .foot {
+    gap: 6px;
+  }
+
+  /* ボタンは上下の余白だけ詰める（高さは --tap-min の 44px が下限） */
+  .screen[data-one-screen] .btn {
+    padding-top: 8px;
+    padding-bottom: 8px;
+  }
+
+  .screen[data-one-screen] .card {
+    padding: 8px 10px;
+  }
+
+  .screen[data-one-screen] .head__title {
+    --head-size: 18px;
+    line-height: 1.25;
+  }
+
+  .screen[data-one-screen] .head__sub {
+    --sub-size: 12px;
+    margin-top: 0;
+  }
+}
+
+/* 幅の狭い画面（320px など）では左右の余白も少し詰め、折り返しを減らす */
+@media (max-width: 340px) and (max-height: 900px) {
+  .app:has(> .screen[data-one-screen]) {
+    padding-left: calc(var(--safe-left) + 10px);
+    padding-right: calc(var(--safe-right) + 10px);
+  }
 }
 
 /* 長い中身の箱。この中だけ縦にスクロールする */

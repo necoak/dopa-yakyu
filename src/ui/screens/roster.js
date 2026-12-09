@@ -73,7 +73,7 @@
     // 下にあるのは確かめの要らない「名鑑へもどる」（左上の「‹」と同じ道。操作は増やさない）
     del.setAttribute('data-confirm', '');
     root.appendChild(
-      el('section', { class: 'screen roster', 'data-step': 'detail' }, [
+      el('section', { class: 'screen roster', 'data-step': 'detail', 'data-one-screen': true }, [
         ui.head(ui.nameEl('span', null, player.name, 'fit'), '選手名鑑', { back: back }),
         el('div', { class: 'body' }, [ui.scrollBox([ui.resultCard(player)], { allowScroll: true })]),
         ui.foot([del, ui.button('名鑑へもどる', back, { primary: true, action: 'back-list' })]),

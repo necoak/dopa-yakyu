@@ -380,6 +380,31 @@ html[data-keyboard] .create .head__sub {
   font-weight: 800;
 }
 
+/* W3（M12、T-1208。D-123）：抽選の結果を高さの低い画面で1画面に収める。余白と天才型の帯を詰める */
+@media (max-height: 700px) {
+  .reveal-box {
+    padding: 4px;
+  }
+
+  .reveal {
+    gap: 8px;
+  }
+
+  .reveal__banner,
+  .gorb {
+    min-height: 60px;
+    padding: 4px 8px;
+  }
+
+  .reveal__genius {
+    font-size: 26px;
+  }
+
+  .reveal__overall-value {
+    font-size: 24px;
+  }
+}
+
 .reveal--genius .reveal__name {
   color: var(--c-accent);
 }
