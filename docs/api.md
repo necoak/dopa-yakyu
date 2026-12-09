@@ -1,6 +1,6 @@
 # エンジンとUIの約束（API）
 
-更新日：2026-12-09（M12「改善 Issue の反映（#9〜#14）」の約束を足した〔T-1200、D-112〜D-124〕。T-1202・T-1203 の実装との照合〔D-125〕。それより前の更新は末尾の「変更の記録」）。
+更新日：2026-12-09（M12「改善 Issue の反映（#9〜#14）」の約束を足した〔T-1200、D-112〜D-124〕。T-1202・T-1203 の実装との照合〔D-125〕。T-1205・T-1206 の実装との照合〔D-126・D-127〕。それより前の更新は末尾の「変更の記録」）。
 
 この文書は、ゲームエンジン（dev-engine、`src/engine/`）と画面（dev-ui、`src/ui/`）のあいだの約束です。M1（本物のエンジン）と M2（仮のエンジン T-201 で作る画面）は、この文書だけを頼りに並行して進めます。
 
@@ -172,6 +172,7 @@ Career = {
   zoneYears: 0,              // ドパゾーンの続いている年数（0 はゾーン外、最大3）
   zoneRun: null,             // M12（W5、D-120）：ゾーン中は { years, bigHits, gain }（そのゾーンのスピンの年数・超特大以上のリールの数・スロットの伸びの和）、ゾーン外は null。
                              //   enter で { years: 0, bigHits: 0, gain: 0 } にし、ゾーン中のスピンのたびに足す。end の summary に写して null に戻す。乱数は引かない。保存データには入れない
+                             //   （T-1206：作る・足す・写すのはエンジン内部の core.zone.newRun・addSpin・summaryOf〔game.js から呼ぶ〕。UI は使わない）
   luck: null,                // 今年の貧乏校の当たり年（'jackpot' | 'normal' | 'bust'）。貧乏校以外は null
   stages: StageRecord[],     // 通った段階の記録。最後の要素がいまの段階
 }
@@ -774,7 +775,7 @@ RecommendResult = {          // M12、W1（D-119）
 | `sortTeammates(player, players, config?)`（M12、W1。D-119） | 並べ替えた新しい配列 | チームメイト選択の並び。相性のあとのボーナス（`teammateMatch(player, p).bonus`）の大きい順 → 評価（`teammateEval(p).score`）の高い順 → 新しい順（`createdAt` の大きい順）→ 元の並び。「同じ値」は差が 1e-9 未満。`player` が読めないときは `teammateMatch` と同じく Error。入力の配列を書き換えない。名鑑の `sortPlayers` は変えない。`createdAt` のない選手はいちばん古い扱い（どちらもなければ元の並び）。同じ `id` の選手も除かずに並べる（除くのは `recommendTeammates` だけ） |
 | `teammateFilters(config?)`（M12、W1） | `[{ id, label }]`（`config.teammates.filters` の並び。既定は `all` すべて／`same` 同じ／`pitcher` 投手／`catcher` 捕手／`infield` 内野／`outfield` 外野） | 絞り込みのボタンの並び |
 | `teammateFilterMatch(player, savedPlayer, filterId, config?)`（M12、W1。D-119） | 真偽 | その選手が絞り込みに入るか。`all` は常に true、`same` は `teammateMatch(player, savedPlayer).type === 'same'`（投手どうしは速球派・技巧派でも同じ）、ほかは `config.teammates.filters` のその区分の `positions` に `savedPlayer.position` があるか。知らない `filterId` は `all` として扱う。`positions` を持たない区分（`all`・`same` 以外）は true、`savedPlayer` が object でなければ false。0人のときの文は `config.teammates.filterEmpty` |
-| `shareText(kind, state, config?)`（M12、W4。D-121） | 共有する文（文字列。URL は含まない） | `kind` が `'title'` なら `config.share.titleText`（「1タップで1年が進む育成スロット野球『ドパ球』 #ドパ球」）。`'result'` なら `state.phase === 'result'` の結果の文：入団は「（名前）（守備位置）が（ルート）（順位）指名で入団！ 総合（切り捨て）（`overallRank`） #ドパ球」、入団しなかった終わり方（`ending.reason` の `quit`・`lastDraft`・`released`）はそれぞれの文（`config.share.resultTexts`）。名前・守備位置・ルート・順位は `state.player`・`state.ending` と既存の補助関数（`routeLabel`・`draftRankLabel`・`overallRank` など）から作る。`'result'` で `phase` が `'result'` でない、知らない `kind` は Error。乱数を引かず state に触らない | `'ドパ太郎（遊撃手）が高卒2位指名で入団！ 総合72（A） #ドパ球'` |
+| `shareText(kind, state, config?)`（M12、W4。D-121・D-126） | 共有する文（文字列。URL は含まない） | `kind` が `'title'` なら `config.share.titleText` に半角の空白と `config.share.hashtag` を付けた文（「1タップで1年が進む育成スロット野球『ドパ球』 #ドパ球」）。`'title'` は `state` を読まない（省いてよい）。`'result'` なら `state.phase === 'result'` の結果の文：`config.share.resultTexts` の型を埋め、終わりに半角の空白と `hashtag` を付ける（`titleText`・`resultTexts` の型にはハッシュタグを入れず、`shareText` が付ける）。型を選ぶキーは `ending.reason`（`joined`・`quit`・`lastDraft`・`released`）。`reason` がない（か `resultTexts` にない）古い形の Ending は `type` から選ぶ（`'joined'` → `joined`、それ以外 → `retired`）。埋める値：`{name}` 選手名（そのまま。置換の記号も文字として入る）、`{position}` 守備位置の名前（`config.player.positions` の `label`。投手は速球派・技巧派を付けず「投手」だけ）、`{route}` 最後に受けたドラフトの区分（`ending.route` の `draft.routeLabels`。「高卒」など）、`{rank}` 指名順位（`draftRankLabel`。「2位」）、`{age}` 最後に受けたドラフトの年齢（`ending.draftAge`）、`{grade}` 退団した学年（`released` だけ。`ending.release` の `gradeLabel`。「社会人2年目」）、`{overall}`・`{overallRank}` 総合とそのランク（**結果カードと同じ値**：入団は `state.result.overall`、引退は `overall(state.player.stats)` を `statValue`〔切り捨て〕と `rank` に通す）。読めない値は空の文字列。Error：`'result'` で `state` がない（「状態がありません」）、`phase` が `'result'` でないか `ending`・`player` がない（「結果の局面ではありません（phase: …）」）、知らない `kind`（「知らない共有の種類です: …」）。乱数を引かず state に触らない | `'ドパ太郎（遊撃手）が高卒2位指名で入団！ 総合72（A） #ドパ球'`、`'ドパ太郎（遊撃手）は23歳の最後のドラフトでも指名されず、引退。 総合61（B） #ドパ球'` |
 
 モード・段階・学校の種類・守備位置・成長型・役・大会の段の名前は、`Dopa.config` の各 `label` を UI が直接読む。
 
@@ -1380,6 +1381,11 @@ M10 で dev-ui が足す見本（T-1002・T-1004。名前はこのとおり。�
 企画書「画面構成・UI ＞ 改善の反映（M12。GitHub の Issue #9〜#14）」の W1〜W6。**エンジンの局面・行動・乱数は変えない**（足すのは表示の補助関数と、`zone` の end の `summary`・`career.zoneRun` だけ。D-113）。見た目の値（演出の時刻・色・言葉の一部）は UI に置く（D-122）。
 
 - **(W1) チームメイト選択**（T-1205）：並びは `Dopa.view.sortTeammates(state.player, players)`（`sortPlayers(…, 'eval')` から替える）。一覧の上に `Dopa.view.teammateFilters()` の絞り込みのボタン（押されている区分は `aria-pressed="true"`。印 `[data-filter="<id>"]`）。絞り込みは見せる札を選ぶだけで、選んだ枠（`ui` の選択）と合計は変えない（見えなくなった選手も選んだまま）。0人なら `config.teammates.filterEmpty` の文を出す。「おすすめで選ぶ」（印 `[data-action="recommend"]`）は `Dopa.engine.recommendTeammates(state.player, players)` の `ids` を枠に入れる（いまの選択を置き換える。押したあとも外したり選び直したりできる）。名鑑が空のときはボタンを出さないか押せなくする。絞り込みの区分は画面を開くたびに「すべて」に戻す（保存しない）。名鑑が0人・1〜2人・20人（`teammates:empty`・`teammates:many` など）で崩れない
+    - T-1205 の実装で決まった細部（T-1207 の QA 合格のあと PM が記入）：
+        - 「おすすめで選ぶ」は `Dopa.engine.recommendTeammates(state.player, players, state.pending.max)`（枠の数 `pending.max` を渡す）。押すと今の選択を捨て、`ids` の順に枠に入れる。ヒントの文は「おすすめのN人を入れました。押すと外せます」。名鑑が0人ならボタンを出さない。下の列は左に「おすすめで選ぶ」（`button.tm__recommend`、文字は `config.teammates.recommendLabel`）、右に「N人と始める」
+        - 絞り込みのボタンは `.seg.tm__filters`（`role="group"`、`aria-label="守備位置で絞り込む"`）の中の `button[data-filter="<id>"]`。判定は `Dopa.view.teammateFilterMatch(state.player, 選手, id)`。合わない札は `hidden`。0人のときは一覧を隠し、`p[data-filter-empty]`（`role="status"`、文字は `config.teammates.filterEmpty`）を出す。区分を変えたら一覧の箱を先頭へ戻す
+        - 見本（12節の形。名前はこのとおり）：`teammates:filter-infield`（自分は遊撃手、8人の名鑑、外野手と二塁手を選んで「内野」で絞り込んだ形。外野手は見えないが枠と合計はそのまま）、`teammates:filter-empty`（自分は投手、捕手のいない4人の名鑑、1人を選んで「捕手」で絞り込んだ形。0人の文が出て、選んだ1人と合計は残る）、`teammates:recommend`（8人の名鑑で「おすすめで選ぶ」を押した直後。押す処理は本物と同じ）。見本だけが画面に渡す ctx の追加分：`ctx.filter`（開いたときの区分の id。本物の画面では渡さず、いつも先頭の「すべて」）、`ctx.recommend`（true なら開いた直後に「おすすめで選ぶ」を押す）
+        - 自己テスト「チームメイトの並び・絞り込み・おすすめ（M12、W1）」（`src/ui/selftest-m12.js`。teammates の全見本で回る）：札の並びが `sortTeammates` と同じ、絞り込んでも枠と合計が変わらない、おすすめの `ids` が枠に入り外せる、0人の文が出る
 - **(W2) 音**（T-1203。D-124）：`ui.sound.unlock()` は状態が `'running'` 以外なら操作の中で `resume()`、失敗か `'closed'` なら土台を作り直す。`visibilitychange` で戻ったら次の操作で `unlock()`。オフの設定（`dopadama.v1.sound`）は守る。音のボタン（`[data-action="sound"]`、`aria-pressed` が音のオン）は全画面に1つ：`ui.head(title, sub, opts)` が見出しの右に置き（`opts.sound === false` で外す）、見出しのない画面は個別に置く。プレイ画面ではリールとスピンのボタンに重ならない所
     - 自己テストの口 `Dopa.ui.soundButtonProblems(root)`：見えている音のボタンが1つでない、44px 未満、画面の外、ほかのボタンか見出しの文字と重なる、のどれかなら文の配列で返す。全画面・全見本で回す。音の土台の復帰は作りものの AudioContext（`'interrupted'`・`'suspended'`・`'closed'`）で確かめる
     - T-1203 の実装で決まった細部（T-1204 の QA 合格のあと PM が記入）：
@@ -1388,7 +1394,8 @@ M10 で dev-ui が足す見本（T-1002・T-1004。名前はこのとおり。�
         - 音のボタンに `data-fx-pass="on"` を付ける（演出の途中に押しても早送りにならない。`beats.js` の `[data-fx-pass]` を通る）
         - 再開を頼む操作は `pointerdown`・`pointerup`・`touchend`・`click`・`keydown`（`isTrusted` のものだけ。スピンは押した瞬間に鳴らすので `pointerdown` を足した）。画面を離れたら（`visibilitychange` で hidden）土台を `suspend()` し、戻ったら（`visibilitychange`、または `pageshow` の `persisted`）印を立てて次の操作で `unlock()`。前の操作で頼んだ再開に 1.5秒（`fx.js` の `STUCK_MS`。演出の値なので UI に置く）答えがない、`resume()` が失敗・例外のときは土台を手放して作り直す（作り直しは1回の操作で1回まで）
         - 自己テストの口：`ui.sound.status()`（`{ state, wake }`。いまの土台の状態〔なければ null〕と戻ってきた印）、`ui.sound.gesture(e)`（作りものの操作を渡す）、`ui.sound.visibility()`（画面の出入りを渡す。`document.visibilityState` を読む）。自己テスト「音のボタンが全画面に1つ（M12）」「音のボタンを外すか重ねると気づく（M12）」「音の土台の復帰（M12）」（`src/ui/selftest-m12.js`）。復帰と「音の設定が画面をまたいで同じ」はタイトルでだけ回る
-        - 既知の課題（T-1205 で直す）：`ui.sound.play` は土台が `'suspended'` のあいだも鳴らしたことにする（`true` を返し音を積む）ため、戻る前に積まれた音が再開でまとめて鳴る恐れがある。`'running'` でないときは鳴らさない（積まない）ようにする
+        - ~~既知の課題~~ **解決済み（T-1205。T-1207 で合格）**：`ui.sound.play` は土台が `'suspended'` のあいだも鳴らしたことにしていた（`true` を返し音を積む）ため、戻る前に積まれた音が再開でまとめて鳴る恐れがあった。下の形に直した
+        - `ui.sound.play(name, opts)`（T-1205。D-127）：音を消している・土台がない・知らない名前のほか、土台が `'running'` でない（`'suspended'`・iOS の `'interrupted'`・`'closed'`）ときも鳴らさず、音を積まずに `false` を返す（`state` のない古い土台は動いている扱い）。**例外は1つだけ**：操作の中で `unlock()` が止まった土台に `resume()` を頼んでから `RESUME_PLAY_MS`（300ms。`fx.js` の定数。演出の値なので UI に置く）未満で、同じ土台で、`'closed'` でなければ、音を組んで `true` を返す（再開で鳴る。戻った最初のタップの音を鳴らすため）。画面を離れたとき（`visibilitychange` で hidden）と土台を手放したとき（`drop`）はこの例外を消す（離れているあいだと作り直しのあとは組まない）。自己テスト用に `ui.sound.RESUME_PLAY_MS` で長さを読める。自己テスト「音の土台の復帰（M12）」に、`'suspended'` のあいだは `false` で何も積まない・再開のあとは鳴る・例外の時間の内と外・`'closed'` には組まない・離れているあいだは組まない、を足した
 - **(W3) 1画面に収める**（T-1208。D-123）：対象の画面の根（`section.screen`）に `data-one-screen` を付ける（結果カード・進学先・選手作成の抽選の結果・名鑑の詳しい表示）。見える高さが 553px 以上なら、スクロールの箱（`.scroll`）と画面の根の `scrollHeight` が `clientHeight` + 1 以下。553px 未満ではスクロールの箱で見せ、重なったり切れたりしない。先に並べ方で高さを減らす（結果カードは上の帯とカードの中の「〇位指名で入団」を1か所に、経歴は1段階1行）。それでも足りない低い画面だけ `@media (max-height: …)` で余白と字を詰める
     - 自己テストの口 `Dopa.ui.oneScreenProblems(root)`：`data-one-screen` の画面で上の決まりと下限（押すものの高さ 44px 以上、見えている文字すべて 11px 以上、`data-note` の付いていない本文 14px 以上）を調べ、問題を文の配列で返す。対象でない画面では空。全画面・全見本で回す（自己テスト「1画面に収める（M12）」）
     - `tools/shot.mjs`：対象の画面（`result`・`school`・`create`・`roster`）の追加サイズ（`EXTRA_SIZES`）に 375x553・390x664 を足す。ゲートは `node tools/shot.mjs result school create roster --sizes 375x553,390x664`（D-117）
@@ -1643,7 +1650,7 @@ M1 の各タスクで dev-engine が足す。名前はこのとおりにする�
 | `draft.outlookSilentBelow`・`draft.outlookSilentLabel`（V8） | 「もう声はかからない」と言い切るしきい値（0.05）とその文 |
 | `result.titles`（V9） | 称号の表 `[{ id, label, note, … 条件 }]`。並びが画面の並び。最大10個（PM の暫定の案：ドラ1／高卒入団／全国3連覇／全国制覇／怪物〔能力90以上〕／オールラウンド〔全能力60以上〕／遅咲き〔社会人で入団〕／無名校から／才能の塊〔特殊能力5つ〕／弱点克服〔マイナス能力を克服〕。記録から読めない条件は dev-engine が報告して外す） |
 
-### M12（T-1202・T-1206。W1・W4。D-119・D-121）
+### M12（T-1202・T-1206。W1・W4。D-119・D-121・D-126）
 
 **調整の対象の値は変えない。** 下は表示の文と区分だけで、乱数の並びと sim の出力を変えない（D-113）。演出の見た目の値（色・時刻・ほめる文字）は UI に置く（D-122）。
 
@@ -1652,8 +1659,8 @@ M1 の各タスクで dev-engine が足す。名前はこのとおりにする�
 | `teammates.filters`（W1） | 絞り込みの区分の並び `[{ id, label, positions? }]`：`all` すべて／`same` 同じ／`pitcher` 投手 `['pitcher']`／`catcher` 捕手 `['catcher']`／`infield` 内野 `['first', 'second', 'third', 'short']`／`outfield` 外野 `['outfield']`。`all`・`same` は `positions` を持たない |
 | `teammates.filterEmpty`（W1） | 絞り込んだ結果が0人のときの文（「この守備位置の選手はいません」） |
 | `teammates.recommendLabel`（W1） | 「おすすめで選ぶ」 |
-| `share.titleText`（W4） | タイトルの共有の文（「1タップで1年が進む育成スロット野球『ドパ球』 #ドパ球」） |
-| `share.resultTexts`（W4） | 結果の共有の文の型 `{ joined, quit, lastDraft, released }`（`{name}`・`{position}`・`{route}`・`{rank}`・`{overall}`・`{overallRank}` などを埋める。入団は「{name}（{position}）が{route}{rank}指名で入団！ 総合{overall}（{overallRank}）」の形。入団しなかった3つの言い回しは dev-engine が案を作り、報告で PO に見せる） |
+| `share.titleText`（W4） | タイトルの共有の文（「1タップで1年が進む育成スロット野球『ドパ球』」。ハッシュタグは入れない。`shareText` が「 #ドパ球」を付ける。D-126） |
+| `share.resultTexts`（W4） | 結果の共有の文の型 `{ joined, quit, lastDraft, released, retired }`（キーは `Ending.reason`。`retired` は `reason` のない古い形の引退。ハッシュタグは入れない）。埋める名前は `{name}`・`{position}`・`{route}`・`{rank}`・`{age}`・`{grade}`・`{overall}`・`{overallRank}`（中身は10節 `shareText`）。文（D-126。入団しなかった4つは dev-engine の案を PO が採った）：joined「{name}（{position}）が{route}{rank}指名で入団！ 総合{overall}（{overallRank}）」、quit「{name}（{position}）は{age}歳で指名されず、引退を選んだ。 総合{overall}（{overallRank}）」、lastDraft「{name}（{position}）は{age}歳の最後のドラフトでも指名されず、引退。 総合{overall}（{overallRank}）」、released「{name}（{position}）は{grade}で退団して引退。 総合{overall}（{overallRank}）」、retired「{name}（{position}）は引退。 総合{overall}（{overallRank}）」。モードは文に入れない（画像にモードの印を入れる） |
 | `share.hashtag`（W4） | `'#ドパ球'`（文の終わりに半角の空白をはさんで付ける） |
 
 ## 17. 変更の記録
@@ -1691,3 +1698,4 @@ M1 の各タスクで dev-engine が足す。名前はこのとおりにする�
 | 2026-12-07 | M11「ストレスを減らす」（T-1100、D-107〜D-111。PM 承認）。**エンジンの局面・行動・イベントの流れは変えない**（V2 の大会も画面が `playTournament` を自動で送る）。8節：`spin` に `playsGames`（V6）。9節：`refuseOutlook`・`continueOutlook`（V8、D-110）。10節：`velocityKmh(v, stage?, config?)`（V5）、`reelLine` のランクずらし・`role: 'none'`・ベンチ入り半分（V4・V6）、`titles`・`recordUpdates`（V9、D-109）。11節：`Dopa.save.rosterRecords`（V9。新しい保存のキーは作らない）。13節：M11 の節（成果物の2枚〔D-108〕、V1 の最下段の主ボタンと `bottomActionProblems`、V2 の大会の1タップ化、V3 の空のまとめを飛ばす、V4〜V7 の画面、V8 の見込み、V9 の記録と称号、V10 の幅320px）。16節：M11 の config（`player.velocity.byStage`、`slot.reelStats.rankShift`・`countedStats`・`benchHalf`・ことばの直し、`schools.namePool.suffixesByType`、`draft.refuseOutlook`・`outlookSilentBelow`、`result.titles`）。調整の対象の値は変えず、`node tools/sim.mjs` の出力は M10 と同じに保つ | PM |
 | 2026-12-09 | M12「改善 Issue の反映（#9〜#14）」（T-1200、D-112〜D-124。PM 承認）。**エンジンの局面・行動・乱数は変えない**（sim の出力は M12 の前の HEAD と同じ）。4節：Career に `zoneRun`（W5）。8節：`zone` の end に `summary`（W5）。9節：`recommendTeammates`・RecommendResult（W1）。10節：`sortTeammates`・`teammateFilters`・`teammateFilterMatch`（W1）、`shareText`（W4）。13節：M12 の節（W1 の絞り込みとおすすめ、W2 の音の復帰と全画面の音のボタン・`soundButtonProblems`、W3 の `data-one-screen`・`oneScreenProblems`・低い高さの撮影、W4 の `ui.share`・共有の文と画像、W5・W6 の演出の決まり）。16節：M12 の config（`teammates.filters`・`filterEmpty`・`recommendLabel`、`share.titleText`・`resultTexts`・`hashtag`） | PM |
 | 2026-12-09 | M12 の T-1202・T-1203 の実装との照合（T-1204 の QA 合格のあと。PM）。9節：`recommendTeammates` の `inheritCount` を各人の min(候補の数, `teammates.inherit.maxPerTeammate`) の和に直す（D-125。D-119 の上書き）、引数の読み方（`max` の小数・数でない値、config は `max` の位置の object）、`abilities` のない自分、辞書順の短い列、同じ id の除外は `recommendTeammates` だけ、`TIE_EPS` の置き場所。10節：`sortTeammates` の `createdAt` のない選手と同じ id、`teammateFilterMatch` の `positions` のない区分と object でない選手。13節 M12 の W2：`ui.head`・`ui.statusBar(state, opts)` の `opts.sound`、プレイの立場の札が帯の2行目の左へ、音のボタンの `data-fx-pass="on"`、`pointerdown`・`pageshow`・離れたときの `suspend`、自己テストの口 `ui.sound.status()`・`gesture(e)`・`visibility()`、既知の課題（`ui.sound.play` が `'suspended'` でも鳴らしたことにする。T-1205 で直す） | PM |
+| 2026-12-09 | M12 の T-1205・T-1206 の実装との照合（T-1207 の QA 合格のあと。PM。D-126・D-127）。4節：`zoneRun` を作る・足す・写すのはエンジン内部の `core.zone.newRun`・`addSpin`・`summaryOf`（UI は使わない）。10節：`shareText` を実装に合わせた（`titleText`・`resultTexts` にハッシュタグを入れず `shareText` が「 」＋`hashtag` を付ける、`reason` のない古い形の `retired`、`{age}`・`{grade}`、総合とランクは結果カードと同じ値〔入団は `result.overall`、引退は `overall(stats)`、`statValue` と `rank`〕、守備位置は投手なら「投手」だけ、`'title'` は state を読まない、Error の文）。13節 M12 の W1：`recommendTeammates` に `pending.max` を渡す、`.tm__filters`・`[data-filter-empty]`・`.tm__recommend`、見本 `teammates:filter-infield`・`filter-empty`・`recommend` と見本だけの `ctx.filter`・`ctx.recommend`、自己テストの項目。13節 M12 の W2：`ui.sound.play` は `'running'` でない土台では鳴らさず積まない、例外（再開を頼んでから `RESUME_PLAY_MS` 300ms 未満・同じ土台・`'closed'` でない。離れたときと `drop` で消す。`ui.sound.RESUME_PLAY_MS`）、既知の課題を解決済みに。16節：`share.titleText`・`resultTexts`（`retired` を足し、5つの文） | PM |
