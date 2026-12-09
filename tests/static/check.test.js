@@ -242,6 +242,36 @@ test('通信API（fetch、XMLHttpRequest、WebSocket、import()）は失敗す�
   assertFails(run({ html: withScript("import('./a.js');") }), 'import(');
 });
 
+// T-1211（M12 の W4、D-118）：共有の API は外へ送る通信ではない（端末の共有シート・クリップボード・保存・ページの中だけの blob）ので許可。
+// 外のサーバーへ送る道と、外の URL の文字は、共有の API と一緒でも引き続き落とす。
+const SHARE_JS = `
+var data = { text: '文', url: location.origin + location.pathname };
+if (navigator.canShare && navigator.canShare({ files: [file] })) data.files = [file];
+navigator.share(data).then(function () {}, function (e) { if (e.name !== 'AbortError') copy(); });
+navigator.clipboard.writeText('文');
+var ta = document.createElement('textarea'); document.body.appendChild(ta); ta.select(); document.execCommand('copy');
+canvas.toBlob(function (blob) {
+  var file = new File([blob], 'dopadama.png', { type: 'image/png' });
+  var a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = 'dopadama.png'; a.click();
+  URL.revokeObjectURL(a.href);
+}, 'image/png');
+`;
+
+test('共有の API は通信APIとして数えない（navigator.share・clipboard・execCommand・<a download>・URL.createObjectURL）', () => {
+  assertPasses(run({ html: withScript(SHARE_JS) }));
+  assertPasses(run({ html: withScript(SHARE_JS), testHtml: withScript(SHARE_JS) }));
+});
+
+test('共有の API と一緒でも、外へ送る通信APIと外の URL は失敗する', () => {
+  assertFails(run({ html: withScript(SHARE_JS + "fetch('/log');") }), 'fetch(');
+  assertFails(run({ html: withScript(SHARE_JS + "navigator.sendBeacon('/log', 'x');") }), 'sendBeacon');
+  assertFails(run({ html: withScript(SHARE_JS + 'var w = new WebSocket(u);') }), 'WebSocket');
+  assertFails(run({ html: withScript(SHARE_JS + 'var x = new XMLHttpRequest();') }), 'XMLHttpRequest');
+  // 共有用の投稿の URL を直書きする作り（W4 が避けたもの）は、外部 URL の検査で落ちる
+  assertFails(run({ html: withScript(SHARE_JS + "var u = 'https://example.com/intent/post?text=1';") }), 'https://');
+  assertFails(run({ html: withScript(SHARE_JS), testHtml: withScript(SHARE_JS + "fetch('/log');") }), 'fetch(');
+});
+
 // ---- サイズ ----
 
 test('サイズの上限：ちょうどは合格、1バイト超えは不合格（--max-kb 4）', () => {

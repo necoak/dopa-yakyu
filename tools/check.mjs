@@ -22,6 +22,8 @@
 //                           別ファイルを参照しない / 外部URLがない / 通信APIがない / viewport / 禁止語 / 打球の名前がない
 //                           サイズは 700KB ではなく、見張りの上限（既定 1024KB）を当てる（理由は下の DEFAULT_MAX_TEST_KB）
 //   src : 外部URLがない / 別ファイルを参照しない（html と css）/ 禁止語がない
+//   「通信APIがない」の範囲：外のサーバーへ送る道（fetch など）だけ。端末の共有シート・クリップボード・保存・blob: の URL は
+//   通信ではないので許可（理由は NETWORK_APIS の上のコメント。M12 の W4、D-118、T-1211）
 //
 // 禁止語の考え方: 実在の大会・球団・球場・リーグ名、既存の野球ゲームの作品名と特殊能力名は使わない。
 // 日常語と衝突する語は、誤検知が少なくなるよう記号付き（チャンス○）や単独の語（ノビ）だけに絞る。
@@ -340,6 +342,16 @@ function findFileRefsInCss(css, label, lineAt) {
 }
 
 // JavaScript の通信API。ファイルを直接開く前提なので、使うと外部か別ファイルに触ることになる
+//
+// 共有の API は検査しない＝許可する（M12 の W4、D-118。T-1211 で決めた）。理由：次の5つは、ページから外へ何かを送る通信ではない。
+//   navigator.share           端末の共有シートを開く。渡した文・URL・画像を受け取って送るのは、ユーザーが選んだ端末側のアプリ
+//   navigator.clipboard / document.execCommand('copy')   端末のクリップボードへ写す（書くだけ。読まない）
+//   <a download href="blob:…">  端末への保存（ユーザーが押したとき）
+//   URL.createObjectURL        ページの中だけの blob: の URL（外の URL ではない）
+// ゲームから外のサーバーへ送る道（fetch・XMLHttpRequest・sendBeacon・WebSocket・EventSource・import()・Worker・serviceWorker）は、
+// 下の一覧のとおり引き続き禁止。外の URL の文字（http:// https://）の検査も変えない（共有の URL は実行時の location から作る。
+// 成果物には書かない）。許可の根拠の確認は tests/static/check.test.js の「共有の API は通信APIとして数えない」。
+// 共有の API を一覧に足して禁止にしてはいけない（W4 が作れなくなる）。足すなら PO の決定（D-118 の見直し）が要る
 const NETWORK_APIS = [
   /\bfetch\s*\(/,
   /\bXMLHttpRequest\b/,
