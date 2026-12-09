@@ -1,6 +1,6 @@
 # エンジンとUIの約束（API）
 
-更新日：2026-12-06（M10 の T-1001・T-1002 の実装との照合〔PM。PO が受け入れた細部 D-097：`randomName` の avoid、`parseLastSetup` の判定の順と文字列でない値、`lastSetupOf` の null、チームメイトの id の形、社会人の表、`[data-name]` の値〕。その前は M10 の計画 T-1000：おまかせの名前 `randomName`、前回の設定 LastSetup〔`dopadama.v1.last`〕と `Dopa.save` の4つ、`reelLine` の段階ごとの物差し〔`byStage`〕、名前の折れ〔`[data-name]`・`nameFitProblems`〕、M10 の見本と見本の名前。9・10・11・12・13・16節の「M10」と17節。その前は M9 の仕上げ T-915：12節に M9 の画面の口〔`Dopa.ui.tip`・`textSizeProblems`・`playAuto`・`schoolConfirm`・`draftLevelOf` など〕、13節に D-088〜D-092 の反映〔帯の位置と重なり、項目名は12px 以上で可、内訳の注、`tools/shot.mjs` の上限1800秒〕。M9 の PO の決定 D-084：成長型の伏せ方〔`multInfo.growthTypeRevealed`・内訳の行の `hidden`〕、`regularCheck` の `roleChances`、発表の確率とドラフト画面の「ライン」。M9 の追加：D-079 の T-910 の実装との違いの反映と、D-080・D-081 のテストプレイの反映〔伸びの内訳、注目度、ベンチ外のリール、ことばなど。「M9 の追加」の記述〕。M9：D-074〜D-078 の立場の3段階〔レギュラー・ベンチ入り・ベンチ外〕、高卒社会人の最長5年と毎年のドラフト、社会人の戦力外、チームメイトの選んだカードを押して外す。17節。その前は M8：D-067〜D-071 のチームメイトの重複の禁止とポジションの相性、明るい配色、始めるまでの「戻る」。その前は M7：D-061〜D-065 のバージョンの表示、役の格とリールの「今年の成績」、大学・社会人のリーグ戦など）。初版 2026-12-05（T-006）
+更新日：2026-12-09（M12「改善 Issue の反映（#9〜#14）」の約束を足した〔T-1200、D-112〜D-124〕。それより前の更新は末尾の「変更の記録」）。
 
 この文書は、ゲームエンジン（dev-engine、`src/engine/`）と画面（dev-ui、`src/ui/`）のあいだの約束です。M1（本物のエンジン）と M2（仮のエンジン T-201 で作る画面）は、この文書だけを頼りに並行して進めます。
 
@@ -170,6 +170,8 @@ Career = {
   regular: true,             // レギュラーか（一度取れば段階の終わりまで外れない）。M9：role === 'regular' と同じ値（互換のために残す）
   role: 'regular',           // M9（D-074）：今年の立場 'regular' | 'bench' | 'out'。確定の学校は常に 'regular'
   zoneYears: 0,              // ドパゾーンの続いている年数（0 はゾーン外、最大3）
+  zoneRun: null,             // M12（W5、D-120）：ゾーン中は { years, bigHits, gain }（そのゾーンのスピンの年数・超特大以上のリールの数・スロットの伸びの和）、ゾーン外は null。
+                             //   enter で { years: 0, bigHits: 0, gain: 0 } にし、ゾーン中のスピンのたびに足す。end の summary に写して null に戻す。乱数は引かない。保存データには入れない
   luck: null,                // 今年の貧乏校の当たり年（'jackpot' | 'normal' | 'bust'）。貧乏校以外は null
   stages: StageRecord[],     // 通った段階の記録。最後の要素がいまの段階
 }
@@ -523,7 +525,7 @@ SchoolOffer = {
 | `stageStarted` | `stage`、`school`（School） | 段階が始まった |
 | `yearStarted` | `stage`、`year`、`spin`、`grade`（`'小1'` など。10節 `gradeLabel`） | 年が始まった |
 | `regularCheck` | `chance`（0〜1）、`success`、`guaranteed`、M9：`role`（判定のあとの立場 `'regular' \| 'bench' \| 'out'`）、`benchChance`（ベンチ入りの判定の確率。レギュラーを取った・確定・ベンチ入りの判定がないときは null）、`benchSuccess`（ベンチ入りの判定の結果。判定しなかったら null）、M9 の追加（T-918、D-081）：`prevRole`（同じ段階の前の年の立場。段階の最初の年は null）、M9 の追加（T-921、D-084 (3)）：`roleChances`（判定の前のその年の立場の確率 `{ regular, bench, out }`。9節 `roleChances` にその年のスピンの前の総合を渡した値と同じ。`regular` は `chance` と同じ。確定の学校は `{ regular: 1, bench: 0, out: 0 }`。乱数は引かない。年の初めの発表の「レギュラー X%」「ベンチ入り以上 Y%」に使う） | 立場の判定（7節の条件。M9：小学でも出る）。年の初めの発表を出すかは 13節「テストプレイの反映」 |
-| `zone` | `status: 'enter' \| 'continue' \| 'end'`、`years`（続いている年数。end は 0）、`cause: 'roll' \| 'jackpot'`（enter のときだけ。ほかは null） | ドパゾーンに入った、続いた、終わった |
+| `zone` | `status: 'enter' \| 'continue' \| 'end'`、`years`（続いている年数。end は 0）、`cause: 'roll' \| 'jackpot'`（enter のときだけ。ほかは null）、M12（W5、D-120）：`summary`（end のときだけ `{ years, bigHits, gain }`。そのゾーンの成果：`years` 続いた年数〔ゾーン中のスピンの数。1〜`zone.maxYears`〕、`bigHits` ゾーン中のスピンで超特大以上〔`slot.homeRunOrBetterFrom` から上〕だったリールの数、`gain` ゾーン中のスピンのリールの `gain` の和〔小数のまま。大会の伸びは含めない〕。`career.zoneRun` のない古い state では null。enter・continue には付けない） | ドパゾーンに入った、続いた、終わった。end の `summary` は画面の「ドパゾーン終了」の成果（13節 M12 の W5） |
 | `poorLuck` | `luck`（`'jackpot' \| 'normal' \| 'bust'`）、`growthMult`、`zone`（大当たりでゾーン突入なら true） | 貧乏校のその年 |
 | `spin` | 下記 Reel の配列 `reels`、`injured`、`zone`、`mult`、`multParts`、M9 の追加（T-918、D-081）：`stage`・`year`・`grade`（スピンした年。`yearStarted` と同じ値）、`role`（その年の立場）、`multInfo`（倍率の内訳の元。下記） | スピンした。`stage`・`year`・`grade`・`role` は「スピンした年」の値（events の後ろに次の年の `yearStarted` が続いても、state はもう次の年なので、画面は結果を見せている間これを出す。U10） |
 | `tournamentSkipped` | `reason: 'notRegular' \| 'notYet'`（notYet は新設で公式戦にまだ出られない。M9：notRegular は「ベンチ外で出られない」の意味。id は変えない） | 大会の年なのに出られなかった |
@@ -628,6 +630,7 @@ SchoolOffer = {
 | `randomName(seed, avoid?, config?)`（M10、T-1001） | 文字列 | 選手作成の「おまかせ」の架空の名前（下記）。乱数は自分専用で、state に触らない |
 | `refuseOutlook(state, config?)`（M11、T-1106。V8・D-110 (1)） | RefuseOutlook（下記）か null | ドラフトのあとの選択で「指名を拒否して進む」を選んだ場合に、最後までに指名される見込み。`phase: 'draftChoice'` で `options` に `'refuse'` があるときだけ値を返し、ほかは null。乱数を引かず state に触らない |
 | `continueOutlook(state, config?)`（M11、T-1106。V8・D-110 (2)(3)） | ContinueOutlook（下記）か null | 高卒社会人の「続ける（社会人N年目へ）」の来年の見込みと、「もう声はかからない」と言い切るか。`phase: 'draftChoice'` で `options` に `'continue'` があり `pending.nextYear` があるときだけ値を返し、ほかは null。乱数を引かず state に触らない |
+| `recommendTeammates(player, savedPlayers, max?, config?)`（M12、W1。D-119） | RecommendResult（下記） | チームメイト選択の「おすすめで選ぶ」。成長ボーナスの合計（上限で切った値）がいちばん大きい組み合わせ（0〜`max` 人）。乱数を引かず state に触らない |
 | `kind` | `'real'` | 本物のエンジンの印（15節） |
 
 ```js
@@ -702,6 +705,15 @@ ContinueOutlook = {          // M11（T-1106。V8、D-110 (2)(3)）
 }
 ```
 
+- `recommendTeammates`（M12、W1。D-119）：`player` は自分（`state.player`。`kind`・`position`・`abilities` を読む。`kind`・`position` がなければ `teammateMatch` と同じく Error）。`savedPlayers` は名鑑の選手（SavedPlayer の配列。object でない要素は無視、同じ `id` は最初の1人だけ）。`max` は省くと `teammates.maxCount`（3）、0〜`maxCount` に収める（2番目か3番目の引数が object なら config として読む）。すべての組み合わせ（0〜`max` 人）から、次の順で1つ選ぶ：(1) 合計 `total`（`teammateBonusTotalFor(player, 組み合わせ)` と同じ。上限 `teammates.bonusCap` で切った値）の大きいもの、(2) 受け継げる特殊能力の数の和 `inheritCount`（各人について、その選手の特殊能力のうち継承の候補になるもの〔エンジン内部の `inheritCandidates` と同じ決まり：マイナス以外・知っている識別子・〇〇の才は自分の区分の能力・自分がまだ持っていない〕の数を足す。人をまたいだ重なりは除かない）の多いもの、(3) 評価の和 `evalSum`（`teammateEval(p).score` の和）の高いもの、(4) `sortTeammates(player, savedPlayers)` の並びで前にいる選手を含むもの（各組み合わせの並びの番号を小さい順に並べた列を辞書順で比べ、小さいほう）。(1)(3) の「同じ」は差が 1e-9 未満。名鑑が空か `max` が 0 なら `ids: []`。おすすめは UI が枠に入れるだけで、決めるのは今までどおり `chooseTeammates`
+```js
+RecommendResult = {          // M12、W1（D-119）
+  ids: ['p1a2b3c4', 'p9z8y7x6'],  // 選んだ選手の id。並びは sortTeammates の並び（UI はこの順に枠へ入れる）
+  total: 0.15,               // 成長ボーナスの合計（上限のあと。teammateBonusTotalFor と同じ値）
+  inheritCount: 3,           // 受け継げる特殊能力の数の和
+  evalSum: 141.2,            // 評価（score）の和
+}
+```
 - `refuseOutlook`・`continueOutlook`（M11、D-110）：どちらも**表示だけの目安**で、乱数を引かず、state も config の調整の対象の値も変えない（sim の出力は変わらない）。`chance` の意味は画面で言う（`continueOutlook.chance` は「いまの力のままなら」の目安）。`state` が null・object でないときは Error（ほかの補助関数と同じ）。`phase` が合わないときは例外ではなく null を返す
 - おまかせの名前は入力欄に入れるだけで、送るのはいままでどおり `createPlayer`（エンジンの行動は増やさない）。おまかせで入れた名前と自分で打った名前は区別しない（保存データにも印を付けない）
 
@@ -759,6 +771,10 @@ ContinueOutlook = {          // M11（T-1106。V8、D-110 (2)(3)）
 | --- | --- | --- |
 | `titles(state, config?)`（M11、T-1106。V9・D-109） | 称号の小札の配列 `[{ id, label, note }]`（条件を満たしたものだけ。並びは `config.result.titles` の順。満たすものがなければ空の配列）。`state.phase` が `'result'` でなければ空の配列。**入団した周回だけでなく、引退・指名漏れの周回でも条件を満たせば返す**（V9 の趣旨）。乱数を引かず state に触らない | `[{ id: 'draft1', label: 'ドラ1', note: '1位指名で入団' }]` |
 | `recordUpdates(state, records, config?)`（M11、T-1106。V9・D-109） | `{ bestOverall, bestRank, championship }`（それぞれ真偽）。`records` は `Dopa.save.rosterRecords(...)`（11節）。その周回の値が名鑑の記録を超えたら true。名鑑が空（`records.count === 0`）のときは、総合があれば `bestOverall: true`。`state.phase` が `'result'` でなければすべて false。**指名漏れ・引退の周回でも出す**（保存はしない） | 指名漏れでも `{ bestOverall: true, … }` なら画面に「最高総合更新！」 |
+| `sortTeammates(player, players, config?)`（M12、W1。D-119） | 並べ替えた新しい配列 | チームメイト選択の並び。相性のあとのボーナス（`teammateMatch(player, p).bonus`）の大きい順 → 評価（`teammateEval(p).score`）の高い順 → 新しい順（`createdAt` の大きい順）→ 元の並び。「同じ値」は差が 1e-9 未満。`player` が読めないときは `teammateMatch` と同じく Error。入力の配列を書き換えない。名鑑の `sortPlayers` は変えない |
+| `teammateFilters(config?)`（M12、W1） | `[{ id, label }]`（`config.teammates.filters` の並び。既定は `all` すべて／`same` 同じ／`pitcher` 投手／`catcher` 捕手／`infield` 内野／`outfield` 外野） | 絞り込みのボタンの並び |
+| `teammateFilterMatch(player, savedPlayer, filterId, config?)`（M12、W1。D-119） | 真偽 | その選手が絞り込みに入るか。`all` は常に true、`same` は `teammateMatch(player, savedPlayer).type === 'same'`（投手どうしは速球派・技巧派でも同じ）、ほかは `config.teammates.filters` のその区分の `positions` に `savedPlayer.position` があるか。知らない `filterId` は `all` として扱う。0人のときの文は `config.teammates.filterEmpty` |
+| `shareText(kind, state, config?)`（M12、W4。D-121） | 共有する文（文字列。URL は含まない） | `kind` が `'title'` なら `config.share.titleText`（「1タップで1年が進む育成スロット野球『ドパ球』 #ドパ球」）。`'result'` なら `state.phase === 'result'` の結果の文：入団は「（名前）（守備位置）が（ルート）（順位）指名で入団！ 総合（切り捨て）（`overallRank`） #ドパ球」、入団しなかった終わり方（`ending.reason` の `quit`・`lastDraft`・`released`）はそれぞれの文（`config.share.resultTexts`）。名前・守備位置・ルート・順位は `state.player`・`state.ending` と既存の補助関数（`routeLabel`・`draftRankLabel`・`overallRank` など）から作る。`'result'` で `phase` が `'result'` でない、知らない `kind` は Error。乱数を引かず state に触らない | `'ドパ太郎（遊撃手）が高卒2位指名で入団！ 総合72（A） #ドパ球'` |
 
 モード・段階・学校の種類・守備位置・成長型・役・大会の段の名前は、`Dopa.config` の各 `label` を UI が直接読む。
 
@@ -1359,6 +1375,24 @@ M10 で dev-ui が足す見本（T-1002・T-1004。名前はこのとおり。�
 - **(V10) 幅320pxの3件**（T-1104）：進学先の3枚目のカードが「ここに決める」の下に隠れないようにする、「半減」「上限」の札が伸びの数字に重ならないようにする、結果カードは経歴を能力より上に出す。確かめるのは `node tools/shot.mjs --sizes 320x568,360x560,360x640,390x844`（4サイズ）
 - **操作を増やさない**（D-107 (5)）：V1〜V10 で新しい設定・新しいモード・覚えることを増やさない
 
+### 改善の反映（M12、T-1203・T-1205・T-1208・T-1210・T-1212・T-1214。W1〜W6。D-112〜D-124）
+
+企画書「画面構成・UI ＞ 改善の反映（M12。GitHub の Issue #9〜#14）」の W1〜W6。**エンジンの局面・行動・乱数は変えない**（足すのは表示の補助関数と、`zone` の end の `summary`・`career.zoneRun` だけ。D-113）。見た目の値（演出の時刻・色・言葉の一部）は UI に置く（D-122）。
+
+- **(W1) チームメイト選択**（T-1205）：並びは `Dopa.view.sortTeammates(state.player, players)`（`sortPlayers(…, 'eval')` から替える）。一覧の上に `Dopa.view.teammateFilters()` の絞り込みのボタン（押されている区分は `aria-pressed="true"`。印 `[data-filter="<id>"]`）。絞り込みは見せる札を選ぶだけで、選んだ枠（`ui` の選択）と合計は変えない（見えなくなった選手も選んだまま）。0人なら `config.teammates.filterEmpty` の文を出す。「おすすめで選ぶ」（印 `[data-action="recommend"]`）は `Dopa.engine.recommendTeammates(state.player, players)` の `ids` を枠に入れる（いまの選択を置き換える。押したあとも外したり選び直したりできる）。名鑑が空のときはボタンを出さないか押せなくする。絞り込みの区分は画面を開くたびに「すべて」に戻す（保存しない）。名鑑が0人・1〜2人・20人（`teammates:empty`・`teammates:many` など）で崩れない
+- **(W2) 音**（T-1203。D-124）：`ui.sound.unlock()` は状態が `'running'` 以外なら操作の中で `resume()`、失敗か `'closed'` なら土台を作り直す。`visibilitychange` で戻ったら次の操作で `unlock()`。オフの設定（`dopadama.v1.sound`）は守る。音のボタン（`[data-action="sound"]`、`aria-pressed` が音のオン）は全画面に1つ：`ui.head(title, sub, opts)` が見出しの右に置き（`opts.sound === false` で外す）、見出しのない画面は個別に置く。プレイ画面ではリールとスピンのボタンに重ならない所
+    - 自己テストの口 `Dopa.ui.soundButtonProblems(root)`：見えている音のボタンが1つでない、44px 未満、画面の外、ほかのボタンか見出しの文字と重なる、のどれかなら文の配列で返す。全画面・全見本で回す。音の土台の復帰は作りものの AudioContext（`'interrupted'`・`'suspended'`・`'closed'`）で確かめる
+- **(W3) 1画面に収める**（T-1208。D-123）：対象の画面の根（`section.screen`）に `data-one-screen` を付ける（結果カード・進学先・選手作成の抽選の結果・名鑑の詳しい表示）。見える高さが 553px 以上なら、スクロールの箱（`.scroll`）と画面の根の `scrollHeight` が `clientHeight` + 1 以下。553px 未満ではスクロールの箱で見せ、重なったり切れたりしない。先に並べ方で高さを減らす（結果カードは上の帯とカードの中の「〇位指名で入団」を1か所に、経歴は1段階1行）。それでも足りない低い画面だけ `@media (max-height: …)` で余白と字を詰める
+    - 自己テストの口 `Dopa.ui.oneScreenProblems(root)`：`data-one-screen` の画面で上の決まりと下限（押すものの高さ 44px 以上、見えている文字すべて 11px 以上、`data-note` の付いていない本文 14px 以上）を調べ、問題を文の配列で返す。対象でない画面では空。全画面・全見本で回す（自己テスト「1画面に収める（M12）」）
+    - `tools/shot.mjs`：対象の画面（`result`・`school`・`create`・`roster`）の追加サイズ（`EXTRA_SIZES`）に 375x553・390x664 を足す。ゲートは `node tools/shot.mjs result school create roster --sizes 375x553,390x664`（D-117）
+- **(W4) 共有**（T-1210。D-118・D-121）：新しい部品 `src/ui/share.js`（`ui.share`）。タイトルと結果カードに「共有」のボタン（印 `[data-action="share"]`）。文は `Dopa.view.shareText('title' | 'result', state)`、URL は `location.protocol` が `'http:'`・`'https:'` のときだけ `location.origin + location.pathname`。結果は1080×1920の画像（`ui.share.drawCard(state, canvas)` のような描く関数。名前・ポジション・評価ランク・総合・結果・能力・特殊能力・経歴の要約・称号と記録の印・モードの印）を結果の画面を開いたときに作っておき、押したらその場で `navigator.share`（`canShare({ files })` が true のときだけ画像を添える）。共有シートがないときは「文をコピー」（`navigator.clipboard.writeText`）と「画像を保存」（`<a download>`）。`AbortError` は何も出さない。コピーもできない環境ではタイトルの共有ボタンを出さない。成果物に `http://`・`https://` の文字を入れない
+    - 見本：`title:share`（共有のボタン）、`result:share-image` など画像の見本（画像を画面に出して撮れる形。名前は dev-ui が決めて報告し、PM がここに書く）
+    - 自己テスト：作りものの `navigator.share`・`canShare`・`clipboard`・Canvas で、渡した文・URL・画像の大きさ（1080×1920）を調べる。すべての終わり方・長い名前・いちばん長い経歴・特殊能力5つで、画像の文字が枠からはみ出さない（描いた文字の幅を `measureText` で測って枠と比べる）
+- **(W5) 当たりとドパゾーンの演出**（T-1212。D-120・D-122）：期待度の色（溜めの間のリールの光。特大→赤、超特大→金、ドパ級→虹まで。青から1段ずつ上げる。溜めの長さは変えない）、超特大の文字の打ち込みと伸びの数え上げ、ドパ級の暗転と虹、1回のスピンで超特大以上が2つ以上なら「2連」「3連」、ゾーンの突入（暗転→中央に「ドパゾーン突入!!」→放射状の光）・ゾーン中の濃い色と台の枠の光の帯・継続（短い煽り→「ドパ継続!!」と「2連目」「3連目」。1年目紫・2年目赤・3年目金）・終了（「ドパゾーン終了」と `zone` の end の `summary` の3つの値。`summary` が null なら値なしで出す）。長さは突入2.5秒・継続1.5秒・ドパ級2秒まで。ふつうの年の時刻表は M11 と同じ。長押しの早送りで飛ばせる。点滅は1秒に3回まで。動きを減らす設定では光・揺れ・暗転を弱める。印（目印の属性）は dev-ui が決めて報告し、PM がここに書く
+    - 自己テスト：役ごとの最後の色の対応（全モード同じ）、演出の長さの上限、ふつうの年の時刻表が M11 と同じ、くり返す光の周期が 333ms 以上、動きを減らす設定、`summary` の3つの値がイベントと同じに出る
+- **(W6) 超接待だけの上乗せ**（T-1214。D-122）：`state.mode === 'veryEasy'` のときだけ、超特大でもドパ級に近い豪華さ、特大に「特大！」の文字、大にも期待度の色（青まで。時間を足さない）、突入は画面いっぱいの演出と紙吹雪、継続の祝い方をいちばん大きく、ほめる文字（「ナイスドパ！」「接待中！」など）。通常と接待は W5 のまま（同じ見た目）。長さは W5 の上限を超えない
+    - 自己テスト：同じ役・同じゾーンの見本で、超接待だけ上乗せの印が出て、通常と接待は同じ印になる。長さの上限
+
 ### 保存（`localStorage`、T-302・T-303）
 
 `localStorage` の読み書きは `src/ui/storage.js` だけが行い、すべて try/catch で包む。中身の形は `Dopa.save`（11節）に任せ、UI は「どこに書くか」と「書けたか」だけを持つ。
@@ -1602,6 +1636,19 @@ M1 の各タスクで dev-engine が足す。名前はこのとおりにする�
 | `draft.outlookSilentBelow`・`draft.outlookSilentLabel`（V8） | 「もう声はかからない」と言い切るしきい値（0.05）とその文 |
 | `result.titles`（V9） | 称号の表 `[{ id, label, note, … 条件 }]`。並びが画面の並び。最大10個（PM の暫定の案：ドラ1／高卒入団／全国3連覇／全国制覇／怪物〔能力90以上〕／オールラウンド〔全能力60以上〕／遅咲き〔社会人で入団〕／無名校から／才能の塊〔特殊能力5つ〕／弱点克服〔マイナス能力を克服〕。記録から読めない条件は dev-engine が報告して外す） |
 
+### M12（T-1202・T-1206。W1・W4。D-119・D-121）
+
+**調整の対象の値は変えない。** 下は表示の文と区分だけで、乱数の並びと sim の出力を変えない（D-113）。演出の見た目の値（色・時刻・ほめる文字）は UI に置く（D-122）。
+
+| 置き場所 | 中身 |
+| --- | --- |
+| `teammates.filters`（W1） | 絞り込みの区分の並び `[{ id, label, positions? }]`：`all` すべて／`same` 同じ／`pitcher` 投手 `['pitcher']`／`catcher` 捕手 `['catcher']`／`infield` 内野 `['first', 'second', 'third', 'short']`／`outfield` 外野 `['outfield']`。`all`・`same` は `positions` を持たない |
+| `teammates.filterEmpty`（W1） | 絞り込んだ結果が0人のときの文（「この守備位置の選手はいません」） |
+| `teammates.recommendLabel`（W1） | 「おすすめで選ぶ」 |
+| `share.titleText`（W4） | タイトルの共有の文（「1タップで1年が進む育成スロット野球『ドパ球』 #ドパ球」） |
+| `share.resultTexts`（W4） | 結果の共有の文の型 `{ joined, quit, lastDraft, released }`（`{name}`・`{position}`・`{route}`・`{rank}`・`{overall}`・`{overallRank}` などを埋める。入団は「{name}（{position}）が{route}{rank}指名で入団！ 総合{overall}（{overallRank}）」の形。入団しなかった3つの言い回しは dev-engine が案を作り、報告で PO に見せる） |
+| `share.hashtag`（W4） | `'#ドパ球'`（文の終わりに半角の空白をはさんで付ける） |
+
 ## 17. 変更の記録
 
 | 日付 | 変更 | 承認 |
@@ -1635,3 +1682,4 @@ M1 の各タスクで dev-engine が足す。名前はこのとおりにする�
 | 2026-12-06 | M10 の T-1001・T-1002 の実装との照合（T-1003 の QA 合格のあと。PM）。9節：`randomName` の乱数を引く順（姓 → 名）、avoid は前後の空白を除いて比べ、文字列でない値は無視する、`randomName(1)`〜`(5)` の例。11節：`parseLastSetup` は文字列でない値を `'shape'`、判定の順は「文字列か → JSON → object か → `v` → 中身」、チームメイトの id は `makeId` の形だけ、`lastSetupOf` は往復できないとき null。12節：おまかせの名前の例を9節へ。13節：`Dopa.ui.nameEl` と `data-name` の値（`clip`・`fit`・`inline`）、`nameFitProblems` の調べる中身。16節：社会人の表は `workHigh` と `workUniv` で同じ値。どれも PO が受け入れた細部（D-097） | PM |
 | 2026-12-07 | M10 の仕上げ（T-1006。T-1004 の実装と T-1005 の QA 合格、PO の決定 D-100〜D-104 の反映。PM）。12節：M10 の見本6つ（`create:omakase`・`title:last`・`create:last`・`teammates:last`・`play:kids-stats`・`play:work-stats`）の中身を実装に合わせた。13節：タイトルの中身の1行の形（チームメイト0人は「ひとり」）、壊れた `teammates` は `[]` として読んでボタンを「…・ひとり」で出す（「ボタンが出ない」を直した。D-100）、UI の口 `ui.readLastSetup`・`writeLastSetup`・`startWithLast`・`lastGame`・`lastRun`・`nameSeed`・`lastStorage` の表、自己テスト `selftest-m10.js` の4項目 | PM |
 | 2026-12-07 | M11「ストレスを減らす」（T-1100、D-107〜D-111。PM 承認）。**エンジンの局面・行動・イベントの流れは変えない**（V2 の大会も画面が `playTournament` を自動で送る）。8節：`spin` に `playsGames`（V6）。9節：`refuseOutlook`・`continueOutlook`（V8、D-110）。10節：`velocityKmh(v, stage?, config?)`（V5）、`reelLine` のランクずらし・`role: 'none'`・ベンチ入り半分（V4・V6）、`titles`・`recordUpdates`（V9、D-109）。11節：`Dopa.save.rosterRecords`（V9。新しい保存のキーは作らない）。13節：M11 の節（成果物の2枚〔D-108〕、V1 の最下段の主ボタンと `bottomActionProblems`、V2 の大会の1タップ化、V3 の空のまとめを飛ばす、V4〜V7 の画面、V8 の見込み、V9 の記録と称号、V10 の幅320px）。16節：M11 の config（`player.velocity.byStage`、`slot.reelStats.rankShift`・`countedStats`・`benchHalf`・ことばの直し、`schools.namePool.suffixesByType`、`draft.refuseOutlook`・`outlookSilentBelow`、`result.titles`）。調整の対象の値は変えず、`node tools/sim.mjs` の出力は M10 と同じに保つ | PM |
+| 2026-12-09 | M12「改善 Issue の反映（#9〜#14）」（T-1200、D-112〜D-124。PM 承認）。**エンジンの局面・行動・乱数は変えない**（sim の出力は M12 の前の HEAD と同じ）。4節：Career に `zoneRun`（W5）。8節：`zone` の end に `summary`（W5）。9節：`recommendTeammates`・RecommendResult（W1）。10節：`sortTeammates`・`teammateFilters`・`teammateFilterMatch`（W1）、`shareText`（W4）。13節：M12 の節（W1 の絞り込みとおすすめ、W2 の音の復帰と全画面の音のボタン・`soundButtonProblems`、W3 の `data-one-screen`・`oneScreenProblems`・低い高さの撮影、W4 の `ui.share`・共有の文と画像、W5・W6 の演出の決まり）。16節：M12 の config（`teammates.filters`・`filterEmpty`・`recommendLabel`、`share.titleText`・`resultTexts`・`hashtag`） | PM |
