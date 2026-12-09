@@ -4,6 +4,13 @@
 // 操作：カードを押すと空いている枠に入る。選んだカード（[data-picked]、aria-pressed）をもう一度押すか、上の枠を押すと
 // その選手が枠から外れ、そのカードをまた選べる（D-077）。
 // 左上の「‹」は抽選の結果へ戻る（エンジンは動かさない。create 画面を演出なしの止まった形で出す。D-070・D-071）。
+// M12（T-1205、W1。D-119・D-125。docs/api.md 13節 M12 の W1）：
+// - 並びは Dopa.view.sortTeammates（相性のあとのボーナス → 評価 → 新しい順。UI は並べ方を持たない）
+// - 一覧の上に絞り込みのボタン（Dopa.view.teammateFilters、[data-filter="<id>"]、押されている区分は aria-pressed="true"）。
+//   判定は Dopa.view.teammateFilterMatch。見せる札を選ぶだけで、選んだ枠と合計は変えない（見えなくなった選手も選んだまま）。
+//   0人なら config.teammates.filterEmpty の文。区分は画面を開くたびに先頭（すべて）に戻す（保存しない）
+// - 下の「おすすめで選ぶ」（[data-action="recommend"]、文字は config.teammates.recommendLabel）は
+//   Dopa.engine.recommendTeammates の ids で枠を置き換える（そのあとも外したり選び直したりできる）。名鑑が0人なら出さない
 (function () {
   'use strict';
   var Dopa = globalThis.Dopa;
@@ -24,8 +31,9 @@
       if (!ctx.state || !ctx.state.pending || !ctx.state.player) return ui.show('title');
       var me = ctx.state.player;
       var max = ctx.state.pending.max;
-      var cap = Dopa.config.teammates.bonusCap;
-      var players = Dopa.view.sortPlayers(ctx.players || [], 'eval');
+      var T = Dopa.config.teammates;
+      var cap = T.bonusCap;
+      var players = Dopa.view.sortTeammates(me, ctx.players || []);
       var evals = {};
       var matches = {};
       var byId = {};
@@ -130,6 +138,59 @@
         return card;
       });
 
+      // ---- 絞り込み（M12、W1） ----
+      var filters = Dopa.view.teammateFilters();
+      // 画面を開くたびに先頭の区分（すべて）。見本だけが ctx.filter で区分を決めて開く
+      var filterId = filters.length ? filters[0].id : null;
+      filters.forEach(function (f) { if (f.id === ctx.filter) filterId = f.id; });
+      var filterButtons = filters.map(function (f) {
+        return el('button', {
+          class: 'seg__btn tm__filter',
+          type: 'button',
+          'data-filter': f.id,
+          'aria-pressed': 'false',
+          onclick: function () {
+            if (filterId === f.id) return;
+            filterId = f.id;
+            applyFilter(true);
+          },
+          text: f.label,
+        });
+      });
+      var filterEmpty = el('p', { class: 'tm__filter-empty', 'data-filter-empty': true, role: 'status', text: T.filterEmpty });
+      var list = el('div', { class: 'card-list' }, cards);
+      var listBox = ui.scrollBox([list, filterEmpty]);
+
+      function applyFilter(scrollTop) {
+        var shown = 0;
+        cards.forEach(function (c) {
+          var on = Dopa.view.teammateFilterMatch(me, byId[c.getAttribute('data-player')], filterId);
+          c.hidden = !on;
+          if (on) shown++;
+        });
+        filterButtons.forEach(function (b) { b.setAttribute('aria-pressed', String(b.getAttribute('data-filter') === filterId)); });
+        filterEmpty.hidden = shown > 0;
+        list.hidden = shown === 0;
+        if (scrollTop) listBox.scrollTop = 0;
+      }
+
+      // ---- おすすめで選ぶ（M12、W1）。組み合わせはエンジンが決め、UI は枠に入れるだけ ----
+      var recommend = players.length
+        ? el('button', {
+          class: 'btn tm__recommend',
+          type: 'button',
+          'data-action': 'recommend',
+          onclick: function () {
+            if (busy) return;
+            var r = Dopa.engine.recommendTeammates(me, players, max);
+            picked = [];
+            r.ids.forEach(function (id) { pick(byId[id]); });
+            update();
+            hint.textContent = picked.length ? 'おすすめの' + picked.length + '人を入れました。押すと外せます' : HINT;
+          },
+        }, [ui.icon('spark', 'tm__recommend-icon'), el('span', { text: T.recommendLabel })])
+        : null;
+
       var submit = ui.button('', function () {
         if (busy) return;
         busy = true;
@@ -177,6 +238,9 @@
         submit.textContent = picked.length ? picked.length + '人と始める' : 'ひとりで始める';
       }
       update();
+      applyFilter(false);
+      // 見本（teammates:recommend）：「おすすめで選ぶ」を押した直後の形（押す処理は本物と同じ）
+      if (ctx.recommend && recommend) recommend.click();
       // 見本（teammates:unpick）：選んだカードのうち ctx.unpickIndex 番目を、もう一度押して外した形にする（押す処理は本物と同じ）
       if (typeof ctx.unpickIndex === 'number' && picked[ctx.unpickIndex]) {
         var target = picked[ctx.unpickIndex];
@@ -189,7 +253,8 @@
           el('div', { class: 'slots', role: 'group', 'aria-label': '選んだチームメイト' }, slots),
           bonus,
           hint,
-          ui.scrollBox([el('div', { class: 'card-list' }, cards)]),
+          el('div', { class: 'seg tm__filters', role: 'group', 'aria-label': '守備位置で絞り込む' }, filterButtons),
+          listBox,
         ]);
       } else {
         var art = el('div', { class: 'empty__art' });
@@ -207,6 +272,10 @@
         ]);
       }
 
+      // 下の列：おすすめ（左）と始める（右）。片手の親指が届く所に並べる
+      var footer = ui.foot(recommend ? [recommend, submit] : [submit]);
+      if (recommend) footer.classList.add('tm__foot');
+
       // 「‹」：抽選の結果へ（state は同じ。演出と音はくり返さない）
       function back() {
         if (busy) return;
@@ -223,7 +292,7 @@
           seedNote,
           missing > 0 ? el('p', { class: 'tm__seed tm__last-note', role: 'note', 'data-missing': String(missing) }, [ui.icon('info', 'tm__seed-icon'), el('span', null, [el('span', { text: '前回のチームメイトのうち' }), el('span', { text: missing + '人は名鑑にいません' })])]) : null,
           body,
-          ui.foot([submit]),
+          footer,
         ]),
       );
     },
@@ -283,9 +352,9 @@
     ui.game = { state: r.state, events: r.events };
   }
 
-  // 並べたカードの番号（評価順）で選ぶ（ids の選手を枠に入れる）
+  // 並べたカードの番号（画面と同じ sortTeammates の並び。自分は ui.game の選手）で選ぶ（ids の選手を枠に入れる）
   function picksOf(players, ids) {
-    var sorted = Dopa.view.sortPlayers(players, 'eval');
+    var sorted = Dopa.view.sortTeammates(ui.game.state.player, players);
     return ids.map(function (id) {
       for (var i = 0; i < sorted.length; i++) if (sorted[i].id === id) return i;
       return -1;
@@ -411,6 +480,51 @@
     ui.game = ui.lastGame(Dopa.engine.newGame({ seed: seedOf(params), now: 0 }).state, setup);
     ui.lastRun = { setup: setup };
     return null;
+  });
+
+  // ---- M12（T-1205、W1）：絞り込みとおすすめの見本 ----
+
+  // 内野で絞り込んだ形（自分は遊撃手）。選んだ2人のうち外野手は絞り込みで見えなくなるが、枠と合計はそのまま
+  var FILTER_ME = 'short';
+  ui.registerPreset('teammates', 'filter-infield', function (params) {
+    var seed = seedOf(params);
+    meAs(seed, FILTER_ME);
+    var players = samplesFor(seed, [
+      { position: FILTER_ME },
+      { position: 'outfield' },
+      { position: 'pitcher' },
+      { position: 'second' },
+      { position: 'catcher' },
+      { position: 'first' },
+      { position: 'outfield' },
+      { position: 'third' },
+    ]);
+    var extra = withPlayers(players, picksOf(players, [players[1].id, players[3].id]));
+    extra.filter = 'infield';
+    return extra;
+  });
+
+  // 絞り込んだ結果が0人（捕手のいない名鑑で「捕手」）。選んだ1人は見えないが枠と合計に残る
+  ui.registerPreset('teammates', 'filter-empty', function (params) {
+    var seed = seedOf(params);
+    meAs(seed, 'pitcher');
+    var players = samplesFor(seed, [
+      { position: 'pitcher' },
+      { position: 'short' },
+      { position: 'outfield' },
+      { position: 'first' },
+    ]);
+    var extra = withPlayers(players, [0]);
+    extra.filter = 'catcher';
+    return extra;
+  });
+
+  // 「おすすめで選ぶ」を押した直後（recommendTeammates の ids が枠に入る。押す処理は本物と同じ）
+  var RECOMMEND_COUNT = 8;
+  ui.registerPreset('teammates', 'recommend', function (params) {
+    var extra = withPlayers(samples(seedOf(params), RECOMMEND_COUNT));
+    extra.recommend = true;
+    return extra;
   });
 
   // 保存した選手が多い（20人）

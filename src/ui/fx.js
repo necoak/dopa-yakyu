@@ -18,7 +18,12 @@
 //                               resume() の失敗・再開の頼みが止まったままなら土台を手放して作り直す。画面を離れたら suspend し、
 //                               戻ったら（visibilitychange・pageshow）印を立てて次の操作で unlock する。音を消している間は何もしない
 //   ui.sound.play(name, opts)   その場で合成して鳴らす（SOUND の名前）。opts.zone でドパゾーンの音、opts.level で溜めの段階。
-//                               鳴らせない（音を消している・まだ unlock していない・Web Audio がない・例外）ときは false
+//                               鳴らせない（音を消している・まだ unlock していない・Web Audio がない・例外）ときは false。
+//                               T-1205（M12、PO の追加）：土台が 'running' でない（'suspended'・iOS の 'interrupted'・'closed'）
+//                               ときも鳴らさず、音を積まずに false（戻る前に積まれた音が再開でまとめて鳴るのを防ぐ）。
+//                               例外は1つだけ：unlock が止まった土台に再開を頼んでから RESUME_PLAY_MS の間（その操作の流れ）は、
+//                               'closed' でなければ組んで true（再開で鳴る。戻った最初のタップから鳴らすため。PO の決定）。
+//                               画面を離れたら・土台を手放したら、この例外は消える
 //   ui.sound.muted() / setMuted(v, storage?)  音を消す設定。localStorage は storage.js の writePref を通し（dopadama.v1.sound に
 //                               'off' / 'on'）、確認用の URL（?screen・?seed など）では読み書きしない
 //   ui.sound.toggleButton()     音のオン・オフのボタン（[data-action="sound"]、aria-pressed が音のオン）。W2（M12）で全画面に1つ：
@@ -143,6 +148,11 @@
   var STUCK_MS = 1500;
   // 画面に戻ってきた印（visibilitychange・pageshow）。次の操作で unlock して消す（ブラウザは操作なしでは鳴らさない）
   var wake = false;
+  // T-1205（PO の決定）：操作の中で止まった土台に再開を頼んだ直後、この時間（ミリ秒）までの play は、土台が
+  // まだ 'running' でなくても組む（再開で鳴る）。1回の操作の流れ（pointerdown〜click）が収まる目安。演出の値なので UI に置く
+  var RESUME_PLAY_MS = 300;
+  // 再開を頼んだ土台と時刻（{ c, at }）。上の例外に使う。離れたとき・手放したときに消す
+  var asked = null;
 
   function AudioCtor() {
     return globalThis.AudioContext || globalThis.webkitAudioContext || null;
@@ -301,6 +311,7 @@
     master = null;
     noiseBuf = null;
     resuming = null;
+    asked = null;
     if (!c || c.state === 'closed') return;
     try {
       if (typeof c.close === 'function') quiet(c.close());
@@ -335,7 +346,10 @@
       if (ctx && (ctx.state === 'closed' || (resuming && resuming.c === ctx && stopped(ctx) && Date.now() - resuming.at >= STUCK_MS))) drop();
       var c = ensure();
       if (!c) return false;
-      if (stopped(c)) resume(c);
+      if (stopped(c)) {
+        resume(c);
+        asked = { c: c, at: Date.now() };
+      }
     } catch (e) {
       drop();
       return retry ? wakeUp(false) : false;
@@ -351,7 +365,10 @@
 
   ui.sound.play = function (name, opts) {
     var fn = SOUND[name];
-    if (!fn || muted || !ctx || ctx.state === 'closed') return false;
+    // 'running' でない土台に音を組むと、再開したときにまとめて鳴るので組まない（state のない古い土台は動いている扱い）。
+    // ただし操作の中で再開を頼んだ直後（RESUME_PLAY_MS まで）は組む（その操作の音は再開で鳴る）
+    if (!fn || muted || !ctx) return false;
+    if (stopped(ctx) && !justAsked()) return false;
     opts = opts || {};
     try {
       fn(ctx.currentTime + 0.01, !!opts.zone, opts.level || 0);
@@ -360,6 +377,16 @@
       return false;
     }
   };
+
+  // 操作の中で再開を頼んだばかりか（'closed' は除く）
+  function justAsked() {
+    if (!asked || asked.c !== ctx || ctx.state === 'closed') return false;
+    var d = Date.now() - asked.at;
+    return d >= 0 && d < RESUME_PLAY_MS;
+  }
+
+  // 自己テスト用：上の例外の長さ
+  ui.sound.RESUME_PLAY_MS = RESUME_PLAY_MS;
 
   ui.sound.muted = function () {
     return muted;
@@ -428,6 +455,8 @@
   function onVisibility() {
     var hidden = typeof document !== 'undefined' && document.visibilityState === 'hidden';
     if (hidden) {
+      // 離れているあいだの音は、再開を頼んだ直後でも組まない
+      asked = null;
       if (ctx && ctx.state !== 'closed' && typeof ctx.suspend === 'function') {
         try {
           quiet(ctx.suspend());
