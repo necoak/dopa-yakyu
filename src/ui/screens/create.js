@@ -8,6 +8,7 @@
 // 結果から戻ったときは入力欄に前の名前と守備位置を入れておく。演出中（ui.screenBusy）は戻らない。
 // チームメイト選択から戻ったとき（ctx.still）は、抽選の結果を演出なしの止まった形で出す（演出と音をくり返さない）。
 // M10（T-1004）：名前の欄の横の「おまかせ」は Dopa.engine.randomName の名前を入力欄に入れるだけ（step は呼ばない）。
+// M12（T-1202。N1・N3）：avoid に「いまの入力欄の値 ＋ 名鑑の全選手の名前」の配列を渡す（ui.omakaseAvoid）。
 (function () {
   'use strict';
   var Dopa = globalThis.Dopa;
@@ -50,6 +51,23 @@
     if (ui.usesBrowserStorage(location.search)) return Math.floor(Math.random() * 4294967296);
     var n = ui.params && ui.params.seed !== null && ui.params.seed !== undefined ? ui.params.seed : 1;
     return n + omakaseCount++;
+  };
+
+  // M12（T-1202。N1・N3、docs/api.md 13節 M12）：おまかせに渡す avoid。いまの入力欄の値と、名鑑（ui.players()）の全選手の名前。
+  // 名鑑が読めない・空なら入力欄の値だけ（ui.players() は localStorage が使えなくてもメモリの名鑑を返す。念のため例外も包む）。
+  // 同じ名前を出さない・使われていない姓を先に選ぶのはエンジン（randomName）の決まりで、画面は名前を集めて渡すだけ
+  ui.omakaseAvoid = function (current) {
+    var list = [typeof current === 'string' ? current : ''];
+    var players = [];
+    try {
+      players = ui.players() || [];
+    } catch (e) {
+      players = [];
+    }
+    players.forEach(function (p) {
+      if (p && typeof p.name === 'string') list.push(p.name);
+    });
+    return list;
   };
 
   function renderForm(root, ctx) {
@@ -96,7 +114,7 @@
       type: 'button',
       'data-action': 'omakase',
       onclick: function () {
-        nameInput.value = Dopa.engine.randomName(ui.nameSeed(), nameInput.value);
+        nameInput.value = Dopa.engine.randomName(ui.nameSeed(), ui.omakaseAvoid(nameInput.value));
         update();
       },
     }, [ui.icon('dice'), el('span', { text: 'おまかせ' })]);
@@ -351,6 +369,28 @@
 
   // M10（T-1004）：「おまかせ」を押して名前が入った入力
   ui.registerPreset('create', 'omakase', function () {
+    return { omakase: true };
+  });
+
+  // M12（T-1202。N1・N3）：名鑑に20人いる状態で「おまかせ」を押した形。名鑑の名前は材料の名前（randomName）にして、
+  // 姓が20通り使われている形にする（おまかせはその名前と姓を避ける）。名鑑は見本の中だけ（保存しない）
+  ui.omakaseRoster = function (seed, count) {
+    var base = Dopa.fixtures.samplePlayers(seed, 2);
+    var names = [];
+    var list = [];
+    for (var i = 0; i < count; i++) {
+      var name = Dopa.engine.randomName(seed * 1000 + i, names);
+      names.push(name);
+      var p = JSON.parse(JSON.stringify(base[i % base.length]));
+      p.id = p.id + '-m12-' + i;
+      p.name = name;
+      list.push(p);
+    }
+    return list;
+  };
+  var ROSTER_COUNT = 20;
+  ui.registerPreset('create', 'omakase-roster', function (params) {
+    ui.setPlayers(ui.omakaseRoster(params.seed === null || params.seed === undefined ? 1 : params.seed, ROSTER_COUNT));
     return { omakase: true };
   });
 

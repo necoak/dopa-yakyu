@@ -8,13 +8,20 @@
 //   ui.playShow.MS                演出の時刻（normal・reduce〔動きを減らす設定〕・quick〔早送りのあと〕）
 //   ui.playShow.stamp(machine, o) 超特大（以上）の文字をリールの上に打ち込み、伸びを数え上げる（o: { label, gain, chain, held }）
 //   ui.playShow.dopa(root, o)     ドパ級：一瞬暗くしてから虹の光（ui.fx.celebrate）と大きな文字（o: { label, gain, chain, held, zone }）
-//   ui.playShow.zone(root, o)     ドパゾーンの突入・継続・終了（o: { status, years, summary, tease, quick, held, onReveal }）
+//   ui.playShow.zone(root, o)     ドパゾーンの突入・継続・終了・再突入（o: { status, years, summary, tease, quick, held, onReveal, via }）
 //                                 tease（継続か終了かの煽り）があれば、煽りのあとに結果を出す。onReveal は結果を出す瞬間に呼ぶ
 //                                 （背景と札を新しい年にする。早く終わらせたときも必ず1回呼ぶ）
 //   ui.playShow.endAll()          止めていない演出をすぐに終わらせる（早送り・自己テスト）。終わらせたものがあれば true
 //   ui.playShow.showing()         止めていない演出が出ているか
-//   ui.playShow.arrive(root, ctx, ev)  大会のあとなどに、スピンしないでプレイ画面へ来たときのゾーンの演出（1つの step で1回）
-//   ui.playShow.markSeen(events)  その step のゾーンの演出を見せたことにする（年の始めの画面・スピンの直後）
+//   ui.playShow.arrive(root, ctx, notice)  大会のあとなどに、スピンしないでプレイ画面へ来たときのゾーンの演出（1つの step で1回）。
+//                                 notice は ui.playFx.zoneNotice の知らせ。見せたら演出の長さ（ミリ秒）、見せなければ 0
+//   ui.playShow.markSeen(events)  その step のゾーンの知らせを見せたことにする（年の始めの画面・スピンの直後）
+//   ui.playShow.seen(events)      その step の知らせをもう見せたか（確認用に開いたときはいつも false）
+//   ui.playShow.zoneLog           ゾーンの知らせの演出を出した記録 { status, via: 'spin' | 'enter', held, at: 出した時刻 Date.now() }（自己テストが数える）
+//
+// M12（Z2・Z3。D-112）との合わせ方（T-1321）：知らせはどの道筋（スピンのあと・大会や進学先やドラフトのあと・押しっぱなしで
+//   大会を越えたとき）でも、この中央の演出で1回だけ見せる（seen・markSeen の1つの印）。同じ年の「終了」→「大当たりで突入」は
+//   status 'reenter'（「ドパゾーン再突入!!」）。煽りのある年は継続・終了と同じ煽りのあとに結果を出し、結果は突入と同じ見せ方
 //   ui.playShow.clock             時計（setTimeout の口）。自己テストが作りものの時計に差し替えて長さを測る
 //
 // W6（T-1314。D-124 (5)）：超接待（state.mode が VX_MODE）だけの上乗せ。o.vx が真のときだけ足し、通常と接待は W5 のまま。
@@ -25,7 +32,8 @@
 //   上乗せの中身：[data-vx] の印、ほめる文字（.fxo__praise）、紙吹雪（.fxo__confetti。動きを減らす設定・早送りでは出さない）、
 //   超特大の放射状の光と金の文字、突入の虹の縁と輪、継続の大きな札。長さ（MS）と煽りの形は W5 と同じ
 //
-// 目印：#app の中の .fxo[data-show="stamp|big|dopa|enter|tease|continue|end"][data-step][data-soft][data-quick][data-held][data-vx]。
+// 目印：#app の中の .fxo[data-show="stamp|big|dopa|enter|reenter|tease|continue|end"][data-step][data-soft][data-quick][data-held][data-vx]。
+// ゾーンの知らせは .fxo--zone[data-zone-via="spin|enter"]（どの道筋で出したか。煽りのあとに早送りで出し直す結果の文字には付けない）。
 // 光・揺れ・暗転は [data-soft]（動きを減らす設定）で弱める。止めた見本は [data-held]（動かない）
 (function () {
   'use strict';
@@ -46,7 +54,7 @@
   };
 
   // 画面の言葉（実在の遊技機の言葉は使わない。D-124 (6)）
-  var WORDS = { enter: 'ドパゾーン突入!!', tease: 'ドパ継続…？', cont: 'ドパ継続!!', chainOf: '連目', end: 'ドパゾーン終了', chain: '連', years: '続いた年数', gain: '伸びの合計', more: '以上' };
+  var WORDS = { enter: 'ドパゾーン突入!!', reenter: 'ドパゾーン再突入!!', tease: 'ドパ継続…？', cont: 'ドパ継続!!', chainOf: '連目', end: 'ドパゾーン終了', chain: '連', years: '続いた年数', gain: '伸びの合計', more: '以上' };
 
   // ---- W6（T-1314）：超接待だけの上乗せの値（見た目の値。D-124 (1)(5)） ----
   // 上乗せするモード（state.mode。D-124 (5)）
@@ -279,8 +287,8 @@
   // 結果の文字（継続：「ドパ継続!!」と「N連目」、終了：「ドパゾーン終了」と成果、突入：「ドパゾーン突入!!」）
   function revealCard(card, o) {
     card.textContent = '';
-    if (o.status === 'enter') {
-      card.appendChild(el('span', { class: 'fxo__title', text: WORDS.enter }));
+    if (o.status === 'enter' || o.status === 'reenter') {
+      card.appendChild(el('span', { class: 'fxo__title', text: WORDS[o.status] }));
     } else if (o.status === 'continue') {
       card.appendChild(el('span', { class: 'fxo__title', text: WORDS.cont }));
       card.appendChild(el('span', { class: 'fxo__sub', text: o.years + WORDS.chainOf }));
@@ -290,25 +298,42 @@
       if (rows) card.appendChild(rows);
     }
     // W6：超接待はほめる文字（結果を出すときだけ。煽りの間は継続と終了で同じ形のまま）
-    var p = o.vx ? praiseNode(o.status === 'enter' ? 'enter' : o.status === 'continue' ? 'continue' : 'end') : null;
+    var p = o.vx ? praiseNode(o.status === 'enter' || o.status === 'reenter' ? 'enter' : o.status === 'continue' ? 'continue' : 'end') : null;
     if (p) card.insertBefore(p, card.firstChild);
   }
 
-  // ドパゾーンの演出。o.status：'enter' | 'continue' | 'end'。o.years：続いている年数（継続の「N連目」と色）。
-  // o.tone：煽りの間と終了の色（スピンした年の年数）。o.tease：煽りを入れるか（継続か終了かがまだ分からない年）。
-  // o.held：'tease'（煽りの途中）か、それ以外の真（結果）で止める
+  // ゾーンの演出の長さ（ミリ秒。暗転・煽りから消えるまで）。突入（煽りのない再突入も）は enter、煽りのある年は煽り＋結果
+  // （再突入の結果は終了と同じ長さ。煽りを含めて終了の上限 3.0 秒まで）、ほかは結果だけ
+  function zoneTotal(o, teasing) {
+    var T = o.T;
+    if ((o.status === 'enter' || o.status === 'reenter') && !teasing) return T.enter;
+    return (teasing ? T.reveal : 0) + (o.status === 'continue' ? T.cont : T.end);
+  }
+
+  // S.zone(root, o) と同じ o で、出す前に長さを求める（押しっぱなしの続きを待つ長さ。play-fx.js）
+  S.zoneMs = function (o) {
+    var c = opts(Object.assign({}, o));
+    return zoneTotal(c, c.held === 'tease' || (!c.held && !!c.tease && !c.quick && c.T.reveal > 0));
+  };
+
+  // ドパゾーンの演出。o.status：'enter' | 'continue' | 'end' | 'reenter'（M12 の Z3）。o.years：続いている年数（継続の「N連目」と色）。
+  // o.tone：煽りの間と終了の色（スピンした年の年数）。o.tease：煽りを入れるか（継続か終了かがまだ分からない年。再突入も同じ煽り）。
+  // o.held：'tease'（煽りの途中）か、それ以外の真（結果）で止める。o.via：知らせの道筋（.fxo--zone[data-zone-via]・zoneLog）
   S.zone = function (root, o) {
     o = opts(o);
     var T = o.T;
     var teasing = o.held === 'tease' || (!o.held && !!o.tease && !o.quick && T.reveal > 0);
     var card = el('div', { class: 'fxo__card' });
-    var enter = o.status === 'enter';
-    var node = el('div', { class: 'fxo fxo--zone', 'data-show': enter ? 'enter' : teasing ? 'tease' : o.status, 'data-tone': String(o.tone || o.years || 1), 'data-vx': o.vx ? '1' : null }, [
+    // 突入の見せ方（暗転・放射状の光）。再突入は煽りのない年だけ暗転から（煽りのある年は、煽りのあとに光を足す）
+    var entering = o.status === 'enter' || o.status === 'reenter';
+    var enter = entering && !teasing;
+    var node = el('div', { class: 'fxo fxo--zone', 'data-show': enter ? o.status : teasing ? 'tease' : o.status, 'data-tone': String(o.tone || o.years || 1), 'data-vx': o.vx ? '1' : null, 'data-zone-via': o.via || null }, [
       enter ? el('div', { class: 'fxo__dark' }) : null,
       enter ? el('div', { class: 'fxo__rays' }) : null,
       enter && o.vx ? el('div', { class: 'fxo__burst' }) : null,
       card,
     ]);
+    if (o.via) S.zoneLog.push({ status: o.status, via: o.via, held: !!o.held, at: Date.now() });
     var revealed = false;
     // 結果の瞬間（early：結果を見せずに早く終わった）。1回だけ onReveal を呼ぶ
     function done(early) {
@@ -320,14 +345,19 @@
     function reveal() {
       if (!done(false)) return;
       node.setAttribute('data-show', o.status);
-      node.setAttribute('data-tone', String(o.status === 'continue' ? o.years || 1 : o.tone || o.years || 1));
+      node.setAttribute('data-tone', String(o.status === 'continue' || o.status === 'reenter' ? o.years || 1 : o.tone || o.years || 1));
       revealCard(card, o);
+      // 再突入（煽りのあと）：突入と同じ放射状の光を、結果の瞬間に足す
+      if (entering && !enter) {
+        node.insertBefore(el('div', { class: 'fxo__rays' }), card);
+        if (o.vx) node.insertBefore(el('div', { class: 'fxo__burst' }), card);
+      }
       // W6：突入と継続の結果で紙吹雪（煽りの間は出さない）
-      if (o.vx && (enter || o.status === 'continue')) vxDecor(node, card, enter ? 'enter' : 'continue', { vx: true, quick: o.quick });
+      if (o.vx && (entering || o.status === 'continue')) vxDecor(node, card, entering ? 'enter' : 'continue', { vx: true, quick: o.quick });
       setStep(node, 'on');
       if (o.held || o.silent) return;
-      if (enter || o.status === 'continue') cheer(o);
-      if (enter) {
+      if (entering || o.status === 'continue') cheer(o);
+      if (entering) {
         ui.sound.play('zoneEnter');
         if (!o.quick) ui.fx.vibrate('homeRun');
       } else {
@@ -335,12 +365,11 @@
       }
     }
     var steps = [];
-    var total;
+    var total = zoneTotal(o, teasing);
     if (enter) {
       revealCard(card, o);
       setStep(node, T.enterDark > 0 && !o.held ? 'dark' : 'on');
       steps.push([T.enterDark, reveal]);
-      total = T.enter;
     } else if (teasing) {
       card.appendChild(el('span', { class: 'fxo__title fxo__title--tease', text: WORDS.tease }));
       card.appendChild(lamps());
@@ -349,10 +378,8 @@
         steps.push([at, function () { lightLamp(node, k); if (!o.silent) ui.sound.play('zoneTease', { level: k }); }]);
       });
       steps.push([T.reveal, function () { lightLamp(node, 2); reveal(); }]);
-      total = T.reveal + (o.status === 'continue' ? T.cont : T.end);
     } else {
       steps.push([0, reveal]);
-      total = o.status === 'continue' ? T.cont : T.end;
     }
     var h = show(node, root, o, steps, total || 1, function () { done(true); });
     if (o.held === 'tease') {
@@ -365,11 +392,17 @@
     return h;
   };
 
-  // ---- スピンしないでプレイ画面に来たとき（大会のあと）のゾーンの演出 ----
+  // ---- 1回だけの印と、スピンしないでプレイ画面に来たとき（大会のあと）のゾーンの演出 ----
   var seen = typeof WeakSet === 'function' ? new WeakSet() : null;
+  S.zoneLog = [];
 
   S.markSeen = function (events) {
     if (seen && events && typeof events === 'object') seen.add(events);
+  };
+
+  // その step（events の参照）の知らせをもう見せたか。確認用に開いたとき（見本・自己テスト）は印を使わず、いつも false
+  S.seen = function (events) {
+    return !!seen && !!events && typeof events === 'object' && seen.has(events) && !S.isPreview(ui.params);
   };
 
   // 確認用に開いたか（?preset・?selftest・?sim、またはタイトル以外の ?screen）。ふつうに開いたときの ui.params は
@@ -380,14 +413,28 @@
     return !!p.preset || !!p.selftest || (p.sim !== null && p.sim !== undefined) || (!!p.screen && p.screen !== home);
   };
 
-  // 見せたら true。確認用に開いたときは動かさない（見本と自己テストの絵を変えない）
-  S.arrive = function (root, ctx, ev) {
+  // スピンしないで来た年の知らせ（notice は ui.playFx.zoneNotice）を見せ、演出の長さ（ミリ秒）を返す。見せなければ 0。
+  // 確認用に開いたときは動かさない（見本と自己テストの絵を変えない）。ctx.zoneHold（見本）は結果で止めたまま出す（印は付けない）
+  S.arrive = function (root, ctx, notice) {
     var events = ctx && ctx.events;
-    if (!seen || !ev || !events || seen.has(events) || S.isPreview(ui.params) || ctx.fxFreeze) return false;
-    seen.add(events);
+    if (!seen || !notice || !events) return 0;
     var st = ctx.state;
     var years = st && st.career ? st.career.zoneYears : 0;
-    S.zone(root, { status: ev.status, years: ev.status === 'end' ? 0 : ev.years || years, tone: ev.status === 'end' && ev.summary ? ev.summary.years : years, summary: ev.summary || null, vx: S.vx(st && st.mode) });
-    return true;
+    var o = {
+      status: notice.status,
+      years: notice.status === 'end' ? 0 : notice.years || years,
+      tone: notice.status === 'end' && notice.summary ? notice.summary.years : notice.years || years,
+      summary: notice.summary || null,
+      vx: S.vx(st && st.mode),
+      via: 'enter',
+    };
+    if (ctx.zoneHold) {
+      o.held = true;
+      S.zone(root, o);
+      return 0;
+    }
+    if (seen.has(events) || S.isPreview(ui.params) || ctx.fxFreeze) return 0;
+    seen.add(events);
+    return S.zone(root, o).total || 0;
   };
 })();

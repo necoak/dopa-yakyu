@@ -42,11 +42,12 @@ function lcg(seed) {
 // おまかせの名前（config.player.namePool・randomName）
 // ===========================================================================
 
-test('namePool（P3）：造語の姓30 × よくある名30 = 900通り。材料は空でない文字列で、重なり（姓どうし・名どうし・姓と名）がない', () => {
-  assert.equal(POOL.family.length, 30);
-  assert.equal(POOL.given.length, 30);
-  assert.equal(ALL_NAMES.length, 900);
-  assert.equal(new Set(ALL_NAMES).size, 900, '組み合わせがすべて違う');
+// M12（T-1201、D-112。N2）で材料は姓80 × 名60 = 4800通りになった（M10 の30と30は前に残っている。tests/engine/m12.test.js）
+test('namePool（P3・M12 の N2）：造語の姓80 × よくある名60 = 4800通り。材料は空でない文字列で、重なり（姓どうし・名どうし・姓と名）がない', () => {
+  assert.equal(POOL.family.length, 80);
+  assert.equal(POOL.given.length, 60);
+  assert.equal(ALL_NAMES.length, 4800);
+  assert.equal(new Set(ALL_NAMES).size, 4800, '組み合わせがすべて違う');
   for (const list of [POOL.family, POOL.given]) {
     assert.equal(new Set(list).size, list.length, '材料に同じものがない');
     for (const x of list) {
@@ -112,23 +113,24 @@ test('randomName：材料の組み合わせを返し、validateName を通る。
     famSeen.add(f);
     givSeen.add(name.slice(f.length));
   }
-  assert.equal(famSeen.size, 30, '全部の姓が出る');
-  assert.equal(givSeen.size, 30, '全部の名が出る');
+  assert.equal(famSeen.size, POOL.family.length, '全部の姓が出る');
+  assert.equal(givSeen.size, POOL.given.length, '全部の名が出る');
   // 負の数・小数・大きな数も seed として使える（newGame と同じく 0〜4294967295 に直す）
   for (const seed of [-1, 1.5, 4294967296 + 7, Number.MAX_SAFE_INTEGER]) assert.ok(ALL_NAMES.includes(E.randomName(seed)), String(seed));
   assert.equal(E.randomName(1.5), E.randomName(1));
 });
 
-test('randomName：avoid と同じ名前になったら、名の番号を1つ進めた名前（姓は同じ）。前後の空白は除いて比べる。同じ seed・同じ avoid なら同じ', () => {
+// M12（T-1201、D-112）：avoid の名前の姓は「使われた姓」になり、まだ使われていない姓から選ぶ（9節 M12 の 2）。
+// M10 の「名の番号を1つ進める（姓は同じ）」は、全部の姓が使われているときの探し方として残る（tests/engine/m12.test.js）
+test('randomName：avoid と同じ名前は出さず、avoid の姓とも違う姓になる。前後の空白は除いて比べる。同じ seed・同じ avoid なら同じ', () => {
   for (let seed = 1; seed <= 400; seed++) {
     const first = E.randomName(seed);
     const f = POOL.family.find((x) => first.startsWith(x) && POOL.given.includes(first.slice(x.length)));
-    const g = POOL.given.indexOf(first.slice(f.length));
-    const want = f + POOL.given[(g + 1) % POOL.given.length];
     for (const avoid of [first, ' ' + first + ' ', '　' + first]) {
       const again = E.randomName(seed, avoid);
       assert.notEqual(again, first, 'seed ' + seed);
-      assert.equal(again, want, 'seed ' + seed + ' avoid ' + JSON.stringify(avoid));
+      assert.ok(!again.startsWith(f), 'seed ' + seed + ' 姓が同じ: ' + again);
+      assert.equal(again, E.randomName(seed, first), 'seed ' + seed + ' avoid ' + JSON.stringify(avoid));
       assert.equal(E.randomName(seed, avoid), again);
     }
     // 違う名前・null・undefined・空文字・文字列でない値は、避けない（avoid なしと同じ）
@@ -143,7 +145,7 @@ test('randomName：avoid と同じ名前になったら、名の番号を1つ進
   }
 });
 
-test('randomName：2番目の引数が object なら config として読む。材料が1通りなら avoid と同じでも同じ名前、名が1つなら姓を進める', () => {
+test('randomName：2番目の引数が object なら config として読む。材料が1通りなら avoid と同じでも同じ名前、avoid の姓とは違う姓になる', () => {
   const X = Dopa.createConfig({ player: { namePool: { family: ['甲野', '乙川'], given: ['一', '二', '三'] } } });
   const names = ['甲野一', '甲野二', '甲野三', '乙川一', '乙川二', '乙川三'];
   for (let seed = 0; seed < 50; seed++) {
@@ -152,7 +154,7 @@ test('randomName：2番目の引数が object なら config として読む。�
     assert.equal(E.randomName(seed, null, X), a);
     assert.equal(E.randomName(seed, undefined, X), a);
     const b = E.randomName(seed, a, X);
-    assert.ok(names.includes(b) && b !== a && b.slice(0, 2) === a.slice(0, 2), a + ' → ' + b);
+    assert.ok(names.includes(b) && b !== a && b.slice(0, 2) !== a.slice(0, 2), a + ' → ' + b);
   }
   const one = Dopa.createConfig({ player: { namePool: { family: ['甲野'], given: ['一'] } } });
   assert.equal(E.randomName(3, one), '甲野一');
@@ -160,8 +162,8 @@ test('randomName：2番目の引数が object なら config として読む。�
   const famOnly = Dopa.createConfig({ player: { namePool: { family: ['甲野', '乙川', '丙山'], given: ['一'] } } });
   for (let seed = 0; seed < 30; seed++) {
     const a = E.randomName(seed, famOnly);
-    const fi = ['甲野', '乙川', '丙山'].indexOf(a.slice(0, 2));
-    assert.equal(E.randomName(seed, a, famOnly), ['甲野', '乙川', '丙山'][(fi + 1) % 3] + '一');
+    const b = E.randomName(seed, a, famOnly);
+    assert.ok(['甲野一', '乙川一', '丙山一'].includes(b) && b !== a, a + ' → ' + b);
   }
   // 材料が validateName を通らない config（9文字）はエラー（黙って長い名前を返さない）
   const bad = Dopa.createConfig({ player: { namePool: { family: ['あいうえお'], given: ['かきくけ'] } } });

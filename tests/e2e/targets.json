@@ -41,6 +41,10 @@
  },
  {
   "screen": "create",
+  "preset": "omakase-roster"
+ },
+ {
+  "screen": "create",
   "preset": "reveal"
  },
  {
@@ -397,7 +401,35 @@
  },
  {
   "screen": "play",
+  "preset": "zone-aftertour"
+ },
+ {
+  "screen": "play",
+  "preset": "zone-auto"
+ },
+ {
+  "screen": "play",
+  "preset": "zone-first"
+ },
+ {
+  "screen": "play",
+  "preset": "zone-first-spin"
+ },
+ {
+  "screen": "play",
+  "preset": "zone-last-landed"
+ },
+ {
+  "screen": "play",
+  "preset": "zone-last-spin"
+ },
+ {
+  "screen": "play",
   "preset": "zone-reel"
+ },
+ {
+  "screen": "play",
+  "preset": "zone-reenter"
  },
  {
   "screen": "regular",
@@ -446,6 +478,10 @@
  {
   "screen": "regular",
   "preset": "zone"
+ },
+ {
+  "screen": "regular",
+  "preset": "zone-reenter"
  },
  {
   "screen": "result",

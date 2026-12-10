@@ -414,6 +414,9 @@
     s.player = r.player;
     s.rng = r.rng;
     lastYear(lastRecord(s)).injured = r.events[0].injured;
+    // M12 の追加（T-1201、D-112。Z1）：spin イベントにスピンした年のドパゾーンの年数（ゾーン外は0）。
+    // スピンの前の career.zoneYears（スピンでは変わらない。次の年の判定は endYear のあとの startYear）。乱数は引かない
+    r.events[0].zoneYears = c.zoneYears;
     for (const e of r.events) events.push(e);
     // M13（W5、D-122）：ゾーン中のスピンの成果を足す（スロットの伸びだけ。大会の伸びは足さない）
     if (r.events[0].zone && c.zoneRun) c.zoneRun = core.zone.addSpin(c.zoneRun, r.events[0], C);

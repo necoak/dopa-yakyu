@@ -138,9 +138,10 @@
     ]);
   }
 
+  // ev は ui.playFx.zoneNotice の知らせ（M12：同じ年の「終了」→「大当たりで突入」は再突入の1つ）
   function zoneBlock(ev) {
     if (!ev) return null;
-    var text = ui.eventText(ev);
+    var text = ui.playFx.zoneText(ev);
     return ui.beats.mark(el('div', { class: 'yr__zone yr__zone--' + ev.status, 'data-zone-status': ev.status }, [
       ui.icon('spark', 'yr__zone-icon'),
       el('span', { class: 'yr__zone-text', text: text }),
@@ -155,7 +156,7 @@
   var LUCK_ROLL = [300, 600];
   var LUCK_AT = 900;
   var ZONE_GAP = 650;
-  var ZONE_SOUND = { enter: 'zoneEnter', continue: 'zoneContinue', end: 'zoneEnd' };
+  var ZONE_SOUND = { enter: 'zoneEnter', reenter: 'zoneEnter', continue: 'zoneContinue', end: 'zoneEnd' };
 
   function yearBeats(check, luck, zone, section) {
     var beats = [];
@@ -197,7 +198,8 @@
       var y = yearEvents(ctx.events);
       var check = ui.findEvent(y.rest, 'regularCheck');
       var luck = ui.findEvent(y.rest, 'poorLuck');
-      var zone = ui.findEvent(y.rest, 'zone');
+      // M12（Z2・Z3）：どの知らせを出すかは ui.playFx.zoneNotice の1か所で決める（再突入は1つにまとめる）
+      var zone = ui.playFx.zoneNotice(ctx.events);
       var grade = y.year ? y.year.grade : Dopa.view.gradeLabel(state.career.stage, state.career.year);
       var mood = check ? checkKind(check) : luck ? luck.luck : 'none';
       // 立場（M9）：発表の立場。発表がない年（貧乏校の年の運だけ）は state の立場
@@ -207,8 +209,8 @@
       var bar = ui.statusBar(state);
       var badges = bar.querySelectorAll('.badge');
       if (check) ui.beats.mark(badges[0], 'check');
-      var entering = zone && zone.status === 'enter';
-      // W5：この step のゾーンの出入りはここで見せたので、プレイ画面へ来たときに出し直さない（play-show.js）
+      var entering = zone && (zone.status === 'enter' || zone.status === 'reenter');
+      // W5・M12（Z2）：この step のゾーンの知らせはここで見せたので、プレイ画面へ来たときに出し直さない（play-show.js）
       if (zone && ui.playShow && ui.playShow.markSeen) ui.playShow.markSeen(ctx.events);
       if (entering) ui.beats.mark(badges[1], 'zone');
       var section = root.appendChild(
@@ -326,5 +328,13 @@
     return yearScene(params, 'ドパゾーン突入の年', function (rest) {
       return has(rest, 'regularCheck') && has(rest, 'zone', function (e) { return e.status === 'enter'; });
     });
+  });
+
+  // M12（Z3）：ゾーンが終わった年に、貧乏校の大当たり年でまた突入した（「ドパゾーン再突入！」1つにまとめる）
+  ui.registerPreset('regular', 'zone-reenter', function (params) {
+    return yearScene(params, 'ドパゾーン再突入の年', function (rest, r) {
+      var n = ui.playFx.zoneNotice(r.events);
+      return !!n && n.status === 'reenter';
+    }, { policy: 'smart', mode: 'normal', forcedSchools: { junior: 'poor', high: 'poor', university: 'poor', workHigh: 'poor', workUniv: 'poor' } });
   });
 })();

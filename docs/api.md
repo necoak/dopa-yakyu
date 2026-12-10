@@ -1,6 +1,6 @@
 # エンジンとUIの約束（API）
 
-更新日：2026-12-09（M13「改善 Issue の反映（#9〜#14）」の約束を足した〔T-1300、D-114〜D-126〕。T-1302・T-1303 の実装との照合〔D-127〕。T-1305・T-1306 の実装との照合〔D-128・D-129〕。それより前の更新は末尾の「変更の記録」）。
+更新日：2026-12-10（main の M12 のマージの e2e〔T-1326〕で見つかった直しを写した：`ui.playShow.zoneLog` の `at`、期待度の色の台の縁取り `--fx-ring`。D-145 (7)）。2026-12-09（main の M12 のマージ〔T-1324、D-145〕：M12 と M13 の節〔13節・16節・17節〕を両方残し、ドパゾーンの見せ方は M13 の W5 の中央の演出に寄せた〔T-1321 の実装から PM が記入：13節 M12 の Z1〜Z3 をマージのあとの形に書き直し、口と目印を「残した・変えた・なくした」で整理。`.zone-banner`・`ui.playFx.zoneBanner`・`zoneSeen` などと M13 の `[data-flag="zone-spin"]` はなくし、Z1 は `ui.playHud.spinZoneOf`・`showNext`、Z2 は `ui.playFx.zoneNotice`〈`summary` を足した〉と `ui.playShow.arrive(root, ctx, notice)`・`seen`・`markSeen`、Z3 は「ドパゾーン再突入!!」。8節 `zone` の注、12節 M12 の見本の説明、13節の土台の `ZONE_BANNER_MS`・`.play[data-zone-status]`・`.zone-banner` の行、M13 の W5 の口と目印も合わせた〕。その前はこのブランチの M13：M13「改善 Issue の反映（#9〜#14）」の約束を足した〔T-1300、D-114〜D-126〕。T-1302・T-1303 の実装との照合〔D-127〕。T-1305・T-1306 の実装との照合〔D-128・D-129〕。main の M12 とそれより前：M12 の記録 T-1204〔PM。T-1203 の QA 合格のあと、D-113〕：9節 `randomName` の引き方と順送り・M12 の材料の例、12節 M12 の見本9つ、13節 M12 の口と DOM の目印・発表へ進む年の帯は1回だけ。その前は M12 の計画 T-1200〔D-112〕：8節 `spin` の `zoneYears`、9節 `randomName` の `avoid` の配列、13節「ゲームの仕組みの再点検（M12）」〔Z1〜Z3・N1・N3、`playFx.zoneNotice`〕、16節 `player.namePool` の姓80×名60。その前は M11 の計画 T-1100〔17節〕。その前は M10 の T-1001・T-1002 の実装との照合〔PM。PO が受け入れた細部 D-097：`randomName` の avoid、`parseLastSetup` の判定の順と文字列でない値、`lastSetupOf` の null、チームメイトの id の形、社会人の表、`[data-name]` の値〕。その前は M10 の計画 T-1000：おまかせの名前 `randomName`、前回の設定 LastSetup〔`dopadama.v1.last`〕と `Dopa.save` の4つ、`reelLine` の段階ごとの物差し〔`byStage`〕、名前の折れ〔`[data-name]`・`nameFitProblems`〕、M10 の見本と見本の名前。9・10・11・12・13・16節の「M10」と17節。その前は M9 の仕上げ T-915：12節に M9 の画面の口〔`Dopa.ui.tip`・`textSizeProblems`・`playAuto`・`schoolConfirm`・`draftLevelOf` など〕、13節に D-088〜D-092 の反映〔帯の位置と重なり、項目名は12px 以上で可、内訳の注、`tools/shot.mjs` の上限1800秒〕。M9 の PO の決定 D-084：成長型の伏せ方〔`multInfo.growthTypeRevealed`・内訳の行の `hidden`〕、`regularCheck` の `roleChances`、発表の確率とドラフト画面の「ライン」。M9 の追加：D-079 の T-910 の実装との違いの反映と、D-080・D-081 のテストプレイの反映〔伸びの内訳、注目度、ベンチ外のリール、ことばなど。「M9 の追加」の記述〕。M9：D-074〜D-078 の立場の3段階〔レギュラー・ベンチ入り・ベンチ外〕、高卒社会人の最長5年と毎年のドラフト、社会人の戦力外、チームメイトの選んだカードを押して外す。17節。その前は M8：D-067〜D-071 のチームメイトの重複の禁止とポジションの相性、明るい配色、始めるまでの「戻る」。その前は M7：D-061〜D-065 のバージョンの表示、役の格とリールの「今年の成績」、大学・社会人のリーグ戦など）。初版 2026-12-05（T-006）
 
 この文書は、ゲームエンジン（dev-engine、`src/engine/`）と画面（dev-ui、`src/ui/`）のあいだの約束です。M1（本物のエンジン）と M2（仮のエンジン T-201 で作る画面）は、この文書だけを頼りに並行して進めます。
 
@@ -526,9 +526,9 @@ SchoolOffer = {
 | `stageStarted` | `stage`、`school`（School） | 段階が始まった |
 | `yearStarted` | `stage`、`year`、`spin`、`grade`（`'小1'` など。10節 `gradeLabel`） | 年が始まった |
 | `regularCheck` | `chance`（0〜1）、`success`、`guaranteed`、M9：`role`（判定のあとの立場 `'regular' \| 'bench' \| 'out'`）、`benchChance`（ベンチ入りの判定の確率。レギュラーを取った・確定・ベンチ入りの判定がないときは null）、`benchSuccess`（ベンチ入りの判定の結果。判定しなかったら null）、M9 の追加（T-918、D-081）：`prevRole`（同じ段階の前の年の立場。段階の最初の年は null）、M9 の追加（T-921、D-084 (3)）：`roleChances`（判定の前のその年の立場の確率 `{ regular, bench, out }`。9節 `roleChances` にその年のスピンの前の総合を渡した値と同じ。`regular` は `chance` と同じ。確定の学校は `{ regular: 1, bench: 0, out: 0 }`。乱数は引かない。年の初めの発表の「レギュラー X%」「ベンチ入り以上 Y%」に使う） | 立場の判定（7節の条件。M9：小学でも出る）。年の初めの発表を出すかは 13節「テストプレイの反映」 |
-| `zone` | `status: 'enter' \| 'continue' \| 'end'`、`years`（続いている年数。end は 0）、`cause: 'roll' \| 'jackpot'`（enter のときだけ。ほかは null）、M13（W5、D-122）：`summary`（end のときだけ `{ years, bigHits, gain }`。そのゾーンの成果：`years` 続いた年数〔ゾーン中のスピンの数。1〜`zone.maxYears`〕、`bigHits` ゾーン中のスピンで超特大以上〔`slot.homeRunOrBetterFrom` から上〕だったリールの数、`gain` ゾーン中のスピンのリールの `gain` の和〔小数のまま。大会の伸びは含めない〕。`career.zoneRun` のない古い state では null。enter・continue には付けない） | ドパゾーンに入った、続いた、終わった。end の `summary` は画面の「ドパゾーン終了」の成果（13節 M13 の W5） |
+| `zone` | `status: 'enter' \| 'continue' \| 'end'`、`years`（続いている年数。end は 0）、`cause: 'roll' \| 'jackpot'`（enter のときだけ。ほかは null）、M13（W5、D-122）：`summary`（end のときだけ `{ years, bigHits, gain }`。そのゾーンの成果：`years` 続いた年数〔ゾーン中のスピンの数。1〜`zone.maxYears`〕、`bigHits` ゾーン中のスピンで超特大以上〔`slot.homeRunOrBetterFrom` から上〕だったリールの数、`gain` ゾーン中のスピンのリールの `gain` の和〔小数のまま。大会の伸びは含めない〕。`career.zoneRun` のない古い state では null。enter・continue には付けない） | ドパゾーンに入った、続いた、終わった。end の `summary` は画面の「ドパゾーン終了」の成果（13節 M13 の W5）。画面の知らせ `ui.playFx.zoneNotice` の再突入（13節 M12 の Z3）は、終わったゾーンの end の `summary` を持つ（main のマージ。D-145） |
 | `poorLuck` | `luck`（`'jackpot' \| 'normal' \| 'bust'`）、`growthMult`、`zone`（大当たりでゾーン突入なら true） | 貧乏校のその年 |
-| `spin` | 下記 Reel の配列 `reels`、`injured`、`zone`、`mult`、`multParts`、M9 の追加（T-918、D-081）：`stage`・`year`・`grade`（スピンした年。`yearStarted` と同じ値）、`role`（その年の立場）、`multInfo`（倍率の内訳の元。下記） | スピンした。`stage`・`year`・`grade`・`role` は「スピンした年」の値（events の後ろに次の年の `yearStarted` が続いても、state はもう次の年なので、画面は結果を見せている間これを出す。U10） |
+| `spin` | 下記 Reel の配列 `reels`、`injured`、`zone`、`mult`、`multParts`、M9 の追加（T-918、D-081）：`stage`・`year`・`grade`（スピンした年。`yearStarted` と同じ値）、`role`（その年の立場）、`multInfo`（倍率の内訳の元。下記） | スピンした。`stage`・`year`・`grade`・`role` は「スピンした年」の値（events の後ろに次の年の `yearStarted` が続いても、state はもう次の年なので、画面は結果を見せている間これを出す。U10）。**M12 の追加（T-1201、D-112）**：`zoneYears`（スピンした年のドパゾーンの年数。スピンの前の `state.career.zoneYears` と同じ値で、ゾーン外は0。`zone` は `zoneYears > 0` と同じ。乱数は引かない）。画面は結果を見せている間、ゾーンの札と台の光をこれで出す（13節 M12 の Z1） |
 | `tournamentSkipped` | `reason: 'notRegular' \| 'notYet'`（notYet は新設で公式戦にまだ出られない。M9：notRegular は「ベンチ外で出られない」の意味。id は変えない） | 大会の年なのに出られなかった |
 | `tournament` | 下記 | 大会を戦った |
 | `milestone` | `stage` | 節目の抽選を始める（ひらめき・克服・継承の演出の区切り） |
@@ -587,6 +587,10 @@ SchoolOffer = {
   playsGames: true,           // その年、公式戦に出られるか。立場がベンチ外（role === 'out'）か、
                               //   その学校で公式戦に出られる学年より前（急成長新設の1・2年目。school.tournamentFromYear）なら false。
                               //   画面はこれが false の年のリールを「練習 ＜格＞」で出す（10節 reelLine の role: 'none'）
+  // M12 の追加（T-1201、D-112。乱数は引かない）
+  zoneYears: 2,               // スピンした年のドパゾーンの年数（スピンの前の state.career.zoneYears。ゾーン外は0、最大3）。
+                              //   zone === (zoneYears > 0)。events の後ろの zone イベントと state は次の年の値なので、
+                              //   画面は結果を見せている間これを出す（13節 M12 の Z1。無名校の年の札は multInfo.poorLuck）
 }
 
 // tournament イベント
@@ -684,8 +688,16 @@ ScoutOutlook = {             // M9 の追加（T-918、D-081）
 - `scoutBreakdown(state)` は、いまの段階（`state.career.stages` の最後）について計算する。段階の途中なら「その時点で一度も出ていなければ −3」として計算する（M9：高卒社会人の3・4年目のドラフトもこの値で判定する）
 - 伸びしろ補正は保存時に決まる（11節）。`teammateEval` は保存データの `potentialAdjust` をそのまま使う
 
-- `randomName(seed, avoid?, config?)`（M10、T-1001。PM 承認、D-095）：選手作成の「おまかせ」の架空の名前を1つ返す（文字列）。材料は `config.player.namePool`（16節。造語の姓 `family` とよくある名 `given` の組み合わせ。数と作り方は PO の決定 P3）。`seed` から自分専用の乱数（`Dopa.core.rng.create(seed)`）を作って引き、**state も `state.rng` も読まず書かない**（ゲームの乱数の並びと sim の値は変わらない）。同じ `seed`・同じ `avoid` なら必ず同じ名前。乱数は姓 → 名の順に1回ずつ引く。`avoid`（文字列か null。UI はいまの入力欄の値を渡す。前後の空白を除いて比べる。文字列でない値は無視する〔object なら config として読む〕。D-097）と同じ名前になったら、決まった手順（名の番号を1つ進める。名が1つしかなければ姓の番号）で別の名前にする（材料が1通りしかないときだけ同じでよい）。戻り値は必ず `validateName` を通り、整えたあとの形のまま（`config.player.nameMaxLength` 以内、制御文字なし、前後に空白なし）。`seed` が有限の number でなければ `Error`（`code: 'BAD_ACTION'`。`newGame` の seed と同じ扱い）。2番目の引数が object なら config として読む（`randomName(seed, config)` も動く）
-- 例（T-1001 の材料。`config.player.namePool` を変えれば変わる）：`randomName(1)`〜`randomName(5)` は「球森莉子」「円陣健太」「塁島蓮」「塁田湊」「熱球大和」。`randomName(1, '球森莉子')` は「球森花音」
+- `randomName(seed, avoid?, config?)`（M10、T-1001。PM 承認、D-095）：選手作成の「おまかせ」の架空の名前を1つ返す（文字列）。材料は `config.player.namePool`（16節。造語の姓 `family` とよくある名 `given` の組み合わせ。数と作り方は PO の決定 P3）。`seed` から自分専用の乱数（`Dopa.core.rng.create(seed)`）を作って引き、**state も `state.rng` も読まず書かない**（ゲームの乱数の並びと sim の値は変わらない）。同じ `seed`・同じ `avoid` なら必ず同じ名前。乱数は姓 → 名の順に1回ずつ引く。`avoid`（文字列か null。UI はいまの入力欄の値を渡す。前後の空白を除いて比べる。文字列でない値は無視する〔object なら config として読む〕。D-097）と同じ名前は出さない（材料が1通りしかないときだけ同じでよい）。別の名前にする手順は、M12 で下の「M12 の追加」の「引き方」「順送り」に置き換えた（T-1201。文字列1つの avoid は要素1つの配列と同じ）。戻り値は必ず `validateName` を通り、整えたあとの形のまま（`config.player.nameMaxLength` 以内、制御文字なし、前後に空白なし）。`seed` が有限の number でなければ `Error`（`code: 'BAD_ACTION'`。`newGame` の seed と同じ扱い）。2番目の引数が object なら config として読む（`randomName(seed, config)` も動く）
+- 例（M12 の T-1201 の材料〔姓80・名60〕。`config.player.namePool` を変えれば変わる）：`randomName(1)`〜`randomName(5)` は「捕川ひなた」「直球寺空」「捕野陸」「振川葵」「海球航平」。`randomName(1, '捕川ひなた')` は「捕沢ひなた」で、`randomName(1, ['捕川ひなた'])` と同じ（M10 の材料〔姓30・名30〕の例は「球森莉子」「円陣健太」「塁島蓮」「塁田湊」「熱球大和」、`randomName(1, '球森莉子')` は「球森花音」だった）
+- **M12 の追加（T-1201、D-112。N1〜N3。PM 承認）**：`avoid` に**文字列の配列**も渡せる（UI は「いまの入力欄の値 ＋ 名鑑の全選手の名前」を渡す。13節 M12）。いまの呼び方（文字列1つ・null・省略・`randomName(seed, config)`）はそのまま動く。**配列は config ではなく avoid として読む**（2番目の引数が配列でない object のときだけ config）。配列は集合として扱う：要素の並びと重複で結果を変えない、文字列でない要素は無視する、各要素は前後の空白を除いて比べる（文字列1つは要素1つの配列と同じ）。決まり：
+    1. avoid にある名前と同じ名前は出さない。材料の全組み合わせが avoid に入っているときだけ同じでよい
+    2. avoid の名前のうち材料の姓で始まるものの、その姓を「使われた姓」とする（材料の姓のうち長いものから先に当てる。どの姓でも始まらない名前は姓を数えない）。まだ使われていない姓があれば、その中から姓を選ぶ。全部の姓が使われていたら姓は問わず、1 だけを守る。これで「続けて押したとき直前と同じ姓を出さない」（N3）も満たす（いまの入力欄の値が avoid に入るため）
+    3. 同じ `seed`・同じ avoid（集合として）・同じ config なら必ず同じ名前
+    4. state と `state.rng` を読まず書かない（ゲームの乱数の並びと sim の値は変わらない）。戻り値は M10 のとおり `validateName` を通った形。`seed` の扱いも M10 のまま
+    - **引き方**（T-1201 の実装。T-1204 で PM が写した）：乱数はいつも2回引く（姓 → 名）。先に avoid の名前から「使われた姓」を求め（2 の当て方）、使われていない姓だけを候補にする（全部使われていたら全部の姓が候補）。姓は候補（材料の並びのまま）から `int(0, 候補の数−1)` 番目、名は全部の名から `int(0, 名の数−1)` 番目。avoid がない・使われた姓がないときは M10 と同じ番号になる（同じ seed なら M10 と同じ姓と名の番号）
+    - **順送り**：引いた名前が avoid にあったら、名の番号を1つずつ進める（最後の次は先頭）。その姓の名を一周したら、候補の次の姓（候補の並びで次。最後の次は先頭）へ移り、同じ名の番号（引いた番号）から探す（候補の中で回る）。候補の姓をすべて回っても見つからなければ、全部の姓で同じように探す（引いた姓から材料の並びで）。それでもなければ（材料の全組み合わせが avoid にある）引いた名前のまま返す
+    - 例は上の「例」（M12 の材料）。M10 の段落の「名の番号を1つ進める」はこの「順送り」に置き換えた
 
 ```js
 RefuseOutlook = {            // M11（T-1106。V8、D-110 (1)）
@@ -1069,6 +1081,22 @@ M10 で dev-ui が足す見本（T-1002・T-1004。名前はこのとおり。�
 - `?name=long` を付けて開くと、どの画面・見本でも上の長い名前にする。UI は `Dopa.fixtures.forScreen(id, seed, Dopa.createConfig({ sim: { autoPlayerName: 長い名前, sampleNames: 長い見本の名前 } }))` で作り、チームメイト画面の UI の見本の名前も差し替える（エンジンは変えない。名前のほかは `?name` なしと同じ状態）
 - おまかせの名前の例は固定の文字列で書かない（材料の値の例は9節の `randomName` に書いた）
 
+M12 で dev-ui が足した見本（T-1202。Z1〜Z3・N1・N3。名前はこのとおり。T-1204 で PM が実装から記入。**main のマージ〔T-1321、D-145〕で見せ方を M13 の W5 の中央の演出に合わせ、T-1324 で PM が説明を直した**。場面は `ui.findScene` と `step` で作り、規則は持たない。見つからなければ `presetMissing` の知らせを出してふつうの状態を描く）：
+
+| 見本 | 中身 | 見るもの |
+| --- | --- | --- |
+| `play:zone-last-spin` | ゾーンの最後の年（`spin.zoneYears` が2以上で、次の年は `zone` の `end`）に回し、リールが回っている時刻で止めた形（`fxFreeze: 'spin'`。外野手、発表を通らない年） | Z1：上の帯に「ドパゾーン N年目」の札と台の光が残る（スピンした年の値。`.play[data-zone-hud="spin"]`） |
+| `play:zone-last-landed` | 同じ場面で、全部のリールが止まった時刻（`fxFreeze: 'landed'`） | Z1：止まった時刻でもスピンした年の値のまま。結果を出すまで出来事の行を隠す（`.play[data-zone-wait]`）。結果の時刻の絵は既存の `play:fx-zone-end`（札が消えて中央に「ドパゾーン終了」と成果） |
+| `play:zone-first-spin` | ゾーンの1年目（`spin.zoneYears === 1`、次の年は `continue`）に回し、回っている時刻で止めた形（`fxFreeze: 'spin'`） | Z1：札は「ドパゾーン 1年目」（回る前から「2年目」と出ない） |
+| `play:zone-first` | 同じ場面で、ゾーンの演出が結果を出す時刻（`fxFreeze: 'zone'`。結果で止める） | Z1：札が次の年の「ドパゾーン 2年目」に変わり、中央に「ドパ継続!!」「2連目」 |
+| `play:zone-aftertour` | 大会（`playTournament`）のあと、年の始めの発表を通らずにプレイ画面に入った年で、ゾーンの中央の演出を結果で止めたまま出した形（`ctx.zoneHold`。投手。`continue` の場面を先に探し、なければどの知らせでもよい） | Z2：入ったときの中央の演出 `.fxo--zone[data-zone-via="enter"]`（`ui.playShow.arrive`） |
+| `play:zone-auto` | 同じ道筋（`enter` の場面を先に探す）を、押しっぱなしで大会を越えて次の年に入った形（`ctx.auto`。演出を出したまま、`.play[data-auto="1"]`） | Z2：押しっぱなしで大会を越えても演出を省かない |
+| `play:zone-reenter` | 無名校（全段階 `poor`）で、同じ年の始めに `zone` の `end` と `enter`（`cause: 'jackpot'`）が並んだ年の発表のあとのプレイ画面（`phase: 'spin'`） | Z3：出来事の行は「ドパゾーン再突入！」1つ、上の帯の札は「ドパゾーン 1年目」（知らせは発表の画面で見せたので、play では中央の演出を出さない） |
+| `regular:zone-reenter` | 同じ「再突入の年」の年の始めの発表 | Z3：発表の画面のゾーンの知らせが「ドパゾーン再突入！」1つ（`yr__zone--reenter`） |
+| `create:omakase-roster` | 名鑑に20人いる（見本の中だけ。保存しない）選手作成の入力で「おまかせ」を押した形。名鑑の名前は `ui.omakaseRoster(seed, 20)`（`randomName` で作った材料の名前。姓が20通り使われている） | N1・N3：おまかせの名前が名鑑の名前と姓を避ける |
+
+M12 で撮る画像が変わった既存の見本：上の帯の札と台の光（Z1）、出来事の行（Z2・Z3）、おまかせの名前（N2 の材料。`create:omakase` など）が出る見本。
+
 ## 13. 画面の土台（`Dopa.ui`）と自己テスト（`?selftest`）の DOM の約束
 
 `tools/shot.mjs`（T-005）と qa のテストが読む約束です。T-003 と T-005 で実装済みのものを正とします。
@@ -1096,7 +1124,7 @@ M10 で dev-ui が足す見本（T-1002・T-1004。名前はこのとおり。�
 | `Dopa.ui.playFx.freezeTime(timeline, name)` | 見本で止める時刻。`name` は `'spin'`（全部回っている）・`'partial'`（左上から半分止まった直後）・`'hold'`（一番上の溜めの途中）・`'landed'`（全部止まった）・`'flash'`（一番上の本塁打以上が止まった直後）・`'zone'`（止まりきった時刻。ゾーンの帯を止めたまま出す）。合わない（溜めるリールがないのに `'hold'` など）なら null |
 | `Dopa.ui.playFx.landingEffect(outcomeId)` | 止まった役の効果 `{ flash, sound }`。役の並び（`config.slot.outcomes`）と `homeRunOrBetterFrom` だけで決め、役の id を直書きしない。本塁打以上の先頭は `flash`・`sound` とも `'homeRun'`、それより上は `'grandSlam'`。それ以外は `flash: null`、溜めのある役（三塁打）は `sound: 'bigStop'`、ほかは `'stop'`。同じフレームで止まったリールのうち一番上の役の効果を出す |
 | `Dopa.ui.playFx.zoneEvent(events)` | events のうち最後の `zone` イベント（なければ null） |
-| `Dopa.ui.playFx.ZONE_BANNER_MS` | ドパゾーンの帯を出す長さ（ミリ秒）。`{ normal, reduce }` のそれぞれ `{ enter, continue, end }`（T-404。動きを減らす設定の自己テストが読む） |
+| `Dopa.ui.playFx.ZONE_BANNER_MS` | ドパゾーンの知らせを見せる長さ（ミリ秒）。`{ normal, reduce }` のそれぞれ `{ enter, continue, end, reenter }`（T-404。動きを減らす設定の自己テストが読む）。M11 までは帯の長さ、M13 の W5 から中央の演出の長さ（値は 13節 M13 の W5）。main のマージで `reenter` を足した（13節 M12 の Z3） |
 
 ### DOM の目印
 
@@ -1151,18 +1179,18 @@ M10 で dev-ui が足す見本（T-1002・T-1004。名前はこのとおり。�
 | `.play[data-fx]` | `'spin'`（演出中）→ `'end'`（終わった・早送りした） |
 | `.play[data-fx-hold]` | 溜めている間、その段階（1〜3）。溜めていなければ付けない |
 | `.play[data-fx-frozen]` | 見本で演出を止めているとき、その止める時刻の名前（`freezeTime` の name） |
-| `.play[data-zone-status]` | その step の最後の `zone` イベントの `status`（`enter`／`continue`／`end`）。なければ付けない（`play.js`） |
+| `.play[data-zone-status]` | その step のゾーンの知らせ（`ui.playFx.zoneNotice` の `status`：`enter`／`continue`／`end`／`reenter`）。なければ付けない（`play.js`）。M11 までは最後の `zone` イベントの `status`（M12 の Z3 で `reenter` を足した） |
 | `.play[data-zone-fx]` | 回っている間だけ `'on'`／`'off'`。背景と台を、スピンした年のゾーンの見た目にする（突入の年は止まるまでゾーンにしない、終わる年は止まるまでゾーンのまま）。止まりきったら外し、背景は新しい年の見た目へ移る |
 | `.reel[data-fx]` | `'spin'`（回っている）／`'hold'`（溜めている）／`'land'`（止まった） |
 | `.reel[data-fx-level]` | そのリールの溜めの段階（1以上のときだけ） |
 | `.reel > .reel__roll` | 回る絵柄の帯（`aria-hidden`、`[data-allow-overflow]`）。止まると外す。回っている間は役の絵柄・役名・伸び・印を CSS で隠す |
 | `.pstat[data-fx]` | 画面下の能力の行。`'wait'`（そのリールが止まるまで伸びと UP を見せない）→ `'land'`。`'wait'` の間は、数値・km/h・ランクの文字を伸びる前の値（spin イベントの `r.before`）にし、止まったら描いたときの値（伸びたあと）に戻す（D-046、T-404） |
 | `.phud__overall` | 上の帯の総合（ランク `.rank` と数値 `.phud__overall-value`）。回っている（`spin`／`hold` の）リールが1本でもある間は、伸びる前の総合（state の能力のうち、スピンした能力だけ `r.before` にして `Dopa.view.overall` で求める）にし、全リールが止まったら描いたときの総合（伸びたあと）に戻す。早送り・画面を離れたとき・動きを減らす設定でも、終わりは伸びたあと（D-049、T-404） |
-| `.zone-banner[data-zone-banner]`（**M13 でなくした**。W5 の中央の演出 `.fxo[data-show]` に替えた。D-135。13節 M13 の W5） | （M11 まで）止まりきったあと台の上に短く出すドパゾーンの帯（`enter`：突入！／`continue`：継続 N年目／`end`：終了）。`.zone-banner-layer`（台と同じ大きさ、`aria-hidden`、タップを止めない）の中。見本で止めているときは `[data-held]` |
+| `.zone-banner[data-zone-banner]`（**M13 でなくした**。W5 の中央の演出 `.fxo[data-show]` に替えた。D-135。13節 M13 の W5。main の M12 の帯〔`data-zone-via`・`reenter`〕もマージでなくした。D-145） | （M11 まで）止まりきったあと台の上に短く出すドパゾーンの帯（`enter`：突入！／`continue`：継続 N年目／`end`：終了）。`.zone-banner-layer`（台と同じ大きさ、`aria-hidden`、タップを止めない）の中。見本で止めているときは `[data-held]` |
 | `.fx-flash[data-fx-flash]` | 画面全体の光（`homeRun`／`grandSlam`／`champion`）。`position: fixed`・`pointer-events: none`・`aria-hidden`、同時に1枚まで（新しい光で置き換える）。`[data-held]` は見本で止めた光、`[data-soft]` は動きを減らす設定（弱く短く、点滅しない） |
 | `button.sound-toggle[data-action="sound"]` | タイトルの右上の効果音のオン・オフ。`aria-pressed="true"` が音あり |
 
-**見本**（`?screen=play&preset=…`。演出の時計を止めて撮る。光・振動・音は `fx-flash-*` の光と `fx-zone-*` の帯のほかは出さない）：`play:fx-spin`・`fx-partial`・`fx-hold`・`fx-landed`（本塁打以上が3本目以降のリールに出た野手のスピン）、`play:fx-flash-homerun`・`fx-flash-grandslam`（一番上の役が本塁打・満塁弾のリールが3本目以降で止まった直後）、`play:fx-zone-enter`・`fx-zone-end`（止まりきったあとの帯）。見本は画面に渡す ctx に `fxFreeze`（止める時刻の名前：`spin`・`partial`・`hold`・`landed`・`flash`・`zone`）を入れる。
+**見本**（`?screen=play&preset=…`。演出の時計を止めて撮る。光・振動・音は `fx-flash-*` の光と `fx-zone-*` の帯のほかは出さない）：`play:fx-spin`・`fx-partial`・`fx-hold`・`fx-landed`（本塁打以上が3本目以降のリールに出た野手のスピン）、`play:fx-flash-homerun`・`fx-flash-grandslam`（一番上の役が本塁打・満塁弾のリールが3本目以降で止まった直後）、`play:fx-zone-enter`・`fx-zone-end`（止まりきったあとの帯。M13 の W5 から中央の演出）。見本は画面に渡す ctx に `fxFreeze`（止める時刻の名前：`spin`・`partial`・`hold`・`landed`・`flash`・`zone`）を入れる。
 
 **光・振動・効果音**（`src/ui/fx.js`。例外は外に出さない）：
 
@@ -1233,7 +1261,7 @@ M10 で dev-ui が足す見本（T-1002・T-1004。名前はこのとおり。�
 - 早送りしなかった押し方（短押し）は、続く click を捨てない（タップのまま）
 - 長押しで早送りした間と演出中は `contextmenu` を出さない。演出中の画面（`.screen[data-beats][data-fx="run"]`、`.play[data-fx="spin"]`）は文字選択と端末の長押しメニューを止める（CSS）
 
-**動きを減らす設定**（`prefers-reduced-motion: reduce`）：リールは `TIMING.reduce`、光は `softMs`、ドパゾーンの帯は `ZONE_BANNER_MS.reduce`、画面の演出は時刻を `REDUCE` 倍にする。CSS はすべての animation・transition を 1ms にし、遅れ（delay）を 0 にする（`base.css`）。自己テスト用の差し口（`src/ui/selftest-motion.js`）：
+**動きを減らす設定**（`prefers-reduced-motion: reduce`）：リールは `TIMING.reduce`、光は `softMs`、ドパゾーンの知らせ（M13 から中央の演出）は `ZONE_BANNER_MS.reduce`、画面の演出は時刻を `REDUCE` 倍にする。CSS はすべての animation・transition を 1ms にし、遅れ（delay）を 0 にする（`base.css`）。自己テスト用の差し口（`src/ui/selftest-motion.js`）：
 
 | 名前 | 中身 |
 | --- | --- |
@@ -1337,7 +1365,7 @@ M10 で dev-ui が足す見本（T-1002・T-1004。名前はこのとおり。�
 
 企画書「選手作成 ＞ プレイヤーが決めるもの」「リールの見せ方」と、付録：T-1000（`docs/decisions.md`）の K10。規則は持たず、エンジンの値（`randomName`、`Dopa.save` の LastSetup、`reelLine` の段階）を描く。PO の決定 P1〜P7 は D-096 ですべて推奨どおり。T-1004 の実装に合わせて T-1006 で直した（D-100）。
 
-- **名前のおまかせ**（T-1004）：選手作成の入力の名前の欄の横に `button[data-action="omakase"]`（文字は「おまかせ」）。押すと `Dopa.engine.randomName(ui.nameSeed(), いまの入力欄の値)` を入力欄に入れ、文字数の表示と決定ボタンの状態も更新する（入れたあとに書き直せる）。`step` は呼ばない（押してもエンジンの state は変わらない）。`ui.nameSeed()`：確認用の URL・見本・自己テスト（`?seed=N`、`?screen=`）では N から決まる値（N + その画面で押した回数）、ふつうは乱数の種（`ui.startNewGame` の seed と同じ選び方。規則ではない）。抽選の結果から「‹」で戻ったとき、入力欄にはおまかせで入れた名前が残る（M8 のまま）
+- **名前のおまかせ**（T-1004。**M12 で `avoid` を配列にする**：下の「ゲームの仕組みの再点検（M12）」の N1・N3）：選手作成の入力の名前の欄の横に `button[data-action="omakase"]`（文字は「おまかせ」）。押すと `Dopa.engine.randomName(ui.nameSeed(), いまの入力欄の値)` を入力欄に入れ、文字数の表示と決定ボタンの状態も更新する（入れたあとに書き直せる）。`step` は呼ばない（押してもエンジンの state は変わらない）。`ui.nameSeed()`：確認用の URL・見本・自己テスト（`?seed=N`、`?screen=`）では N から決まる値（N + その画面で押した回数）、ふつうは乱数の種（`ui.startNewGame` の seed と同じ選び方。規則ではない）。抽選の結果から「‹」で戻ったとき、入力欄にはおまかせで入れた名前が残る（M8 のまま）
 - **前回の設定を書く**（T-1004。P5 の推奨）：`chooseTeammates` が通って1年目が始まった直後に、`Dopa.save.serializeLastSetup(Dopa.save.lastSetupOf(state))` を `ui.writePref('last', …)` で書く。書けなくても遊びは止めない。結果カードまで待たない
 - **タイトル**（T-1004。P2 の推奨）：`ui.readLastSetup()`（`ui.readPref('last')` を `parseLastSetup` に渡した `setup`、読めなければ null）が null でなければ、「はじめる」（主ボタンのまま）の下に `button[data-action="last"]`（文字は「前回と同じ設定で」）と中身の1行 `[data-last-summary]`（モードの名前・名前・ポジションの名前。P1 で含めるならチームメイトの人数）を出す。null ならボタンも知らせも出さない。中身の1行はボタンの中に置き、「モードの名前・名前・ポジションの名前・チームメイトN人」の形（例「接待・ゼンカイ球児・遊撃手・チームメイト2人」。名前は `ui.nameEl(…, 'inline')`）。チームメイトが0人なら最後を「ひとり」にする。**壊れた `teammates`**（文字列・数・欠けなど）は `parseLastSetup` が `[]` として読む（D-097）ので、ボタンは「…・ひとり」で出て、そのまま遊べる（D-100。遊んだあとは読める設定に上書きされる。開いただけでは書き換えない）。`mode`・`name`・`position`・`v` が壊れているとき、JSON でないときはボタンを出さない
 - **前回と同じ設定で始める**（T-1004）：`ui.startWithLast(setup)` は、`ui.startNewGame(ui.nextStartSeed())` のあと `step(chooseMode, setup.mode)`・`step(createPlayer, setup.name, setup.position)` を送り、選手作成の抽選の結果を演出ありで出す。途中の `step` が例外を投げたら、ふつうのモード選択から始める。チームメイト選択は、`Dopa.save.lastTeammates(ui.store, setup)` の選手を最初から選んだ形で出す（P1 の推奨。選び直せる。`[data-picked]`・`aria-pressed` は M9 のまま、`chooseTeammates` に同じ id を送らない）。前回のチームメイトのうち名鑑にいない人がいれば `.tm__last-note[data-missing="N"]` で「前回のチームメイトのうち N人は名鑑にいません」の形で知らせる。P1 で「含めない」なら最初から選んでおく形も知らせも出さない
@@ -1376,6 +1404,68 @@ M10 で dev-ui が足す見本（T-1002・T-1004。名前はこのとおり。�
 - **(V9) 記録と称号**（T-1110）：名鑑の先頭に `Dopa.save.rosterRecords(ui.store.players)` の4つ（入団人数・最高総合・最高順位・全国優勝の通算）を出す。結果カードに `Dopa.view.titles(state)` の小札を、条件を満たしたものだけ出す（0個なら何も出さない）。`Dopa.view.recordUpdates(state, records)` が true の項目は「最高総合更新！」などの印を出す（指名漏れ・引退の周回でも出す。保存はしない）
 - **(V10) 幅320pxの3件**（T-1104）：進学先の3枚目のカードが「ここに決める」の下に隠れないようにする、「半減」「上限」の札が伸びの数字に重ならないようにする、結果カードは経歴を能力より上に出す。確かめるのは `node tools/shot.mjs --sizes 320x568,360x560,360x640,390x844`（4サイズ）
 - **操作を増やさない**（D-107 (5)）：V1〜V10 で新しい設定・新しいモード・覚えることを増やさない
+
+### ゲームの仕組みの再点検（M12、T-1202。Z1〜Z3・N1・N3。D-112）
+
+企画書「画面構成・UI ＞ ゲームの仕組みの再点検（M12）」。**規則は変えない**（ゾーンの年数・突入の条件・おまかせの名前の決まりはエンジンのまま）。画面はエンジンの値（`spin.zoneYears`・`spin.multInfo.poorLuck`・`zone` イベント・`randomName`）を描くだけ。
+
+- **マージでの寄せ方（D-145、T-1321。T-1324 で PM が実装から記入）**：このブランチの M13 で、ドパゾーンの出入りは台の上端の帯ではなく画面中央の演出（`ui.playShow.zone`。下の「改善の反映（M13…）」の W5）で見せる。マージでは **W5 の見せ方を正とし、この節の Z1〜Z3 の決まりを W5 の演出の上で守る**形にした（企画書「M12 との合わせ方」）。M12 の台の上端の帯 `.zone-banner`・`ui.playFx.zoneBanner` などはなくした（下の「なくした口」）。Z1 の口は main の形（`ui.playHud.spinZoneOf`・`showNext`・`.play[data-zone-hud="spin"]`）に1つにまとめ、M13 の仮の札 `[data-flag="zone-spin"]` はなくした。知らせは `ui.playFx.zoneNotice` の1か所、「1回だけ」の印は `ui.playShow` の1つの印（`seen`・`markSeen`）。N1・N3 はそのまま。下の Z1〜Z3 の記述はマージのあとの形（M12 の時点の帯の記述は git の main の履歴にある）
+
+- **(Z1) 上の帯の札は、結果を見せている間はスピンした年の値**：プレイ画面でスピンした直後（`ctx.fresh`）は、ドパゾーンの札（`[data-flag="zone"]`。年数も）・台の光（`.play[data-zone-years]`）・無名校の年の札（`[data-flag="luck"]`・`.play[data-luck]`）を、`spin.zoneYears`・`spin.multInfo.poorLuck`（スピンした年）で出し、`.play[data-zone-hud="spin"]` を付ける（`ui.playHud.spinZoneOf`）。W5 のゾーンの演出が**結果を出す瞬間**（`play-fx.js` の `revealZone`。煽りのある年は煽りのあと、煽りのない年とゾーンの演出のない年は全部のリールが止まりきったとき）に、`ui.playHud.showNext` で state の値（次の年）へ切り替える。早送り・中断・画面を離れたとき・動きを減らす設定でも、終わりは state の値。`spin` のない描き直し（`regular` から戻ったときなど）は今までどおり state の値。大会のある年は step が大会の前で止まるので、もともとスピンした年の値と同じ
+    - 学年・立場（U10）の切り替えの時刻は変えない（年の初めの発表のあと、発表を出さない年は次のスピンを始めたとき）。Z1 で切り替えるのはゾーンと無名校の年の札と台の光だけ
+    - ゾーンの札はゾーン中はいつも「ドパゾーン N年目」（1年目も「ドパゾーン 1年目」。`ui.playHud.zoneFlag(years)`。M12 の年数なしの「ドパゾーン」はなくした）
+    - 見本で止めた絵（`fxFreeze`）は、結果の時刻 `'zone'` だけ次の年の値へ切り替える（`'spin'`・`'landed'`・`'zone-tease'` などはスピンした年の値のまま）。`'landed'` で止めた絵も、本物と同じく結果を出すまで出来事の行を隠す（`.play[data-zone-wait]`）
+- **(Z2) ゾーンの知らせは、どの道筋でも同じ中央の演出で1回だけ**：ある年の始めのゾーンの出入り（突入・継続・終了・再突入）は、ちょうど1回、W5 の中央の演出（`ui.playShow.zone`。`.fxo--zone`）と音で見せる。1回だけの印は `ui.playShow` の1つの WeakSet（`markSeen(events)`・`seen(events)`。events は `ui.game.events` の参照）
+    - 大会のない年のスピン：止まりきったあとに中央の演出（`.fxo--zone[data-zone-via="spin"]`）。次の画面が年の始めの発表（`info.next === 'regular'`）なら出さない（`zoneHere`）。同じ events で描き直しても出さない（`zoneAgain`。`ui.playShow.seen`）。スピンの演出を始めたら `markSeen`
+    - 大会のあと（`playTournament`）・進学先を選んだあと（`chooseSchool`）・ドラフトのあと（`decideDraft` の `continue`）など、スピンでない step のあとにプレイ画面に入るとき：`play.js` が `ui.playShow.arrive(root, ctx, notice)`（`notice` は `zoneNotice`）で同じ中央の演出を出す（`.fxo--zone[data-zone-via="enter"]`。リールは回さない）。`ui.screenFor(state, events) === 'regular'` のときは呼ばない
+    - 年の始めの発表（`regular`。D-032 の条件）を通るとき：その画面（`regular.js` の `zoneBlock`）だけで見せ、`markSeen` を付ける。スピンのあとに発表へ進む年も、スピンの演出の終わりには出さず、発表のあとプレイ画面に入っても出さない（2回出さない。D-113 (1)）
+    - 押しっぱなしの連続で大会を越えるとき（`ui.playAuto.afterTournament` → `autoResume`）：`arrive` の演出を出し、演出が消えるまで待ってから次のスピンに入る（上限は `AUTO.zoneWaitMax`。省かない）。スピンのあとの演出も、消えるまで待つ（`play-fx.js` が `info.onZoneShow(消える時刻)` で `play.js` に知らせる）
+    - 確認用の URL（`?screen=`・`?preset=`・`?selftest`・`?sim`）では、印と `arrive` を動かさない（`seen` はいつも false。見本と自己テストの絵を変えない。D-134 (1)(a)）。見本の `ctx.zoneHold` は `arrive` が結果で止めて出す（印は付けない）
+    - 出来事の行（`news`）：ゾーンの行は「ほか N件」に入れない（表示する行に必ず残す。並べる行が足りなければほかの行を押し出す）。結果を出すまでは隠す（`.play[data-zone-wait]`。W5）
+- **(Z3) 再突入**：同じ年の始めに `zone`（`end`）と `zone`（`enter`、`cause: 'jackpot'`）が並んだら（`school.rollPoorLuck`。events は [zone end, poorLuck, zone enter]）、1つにまとめて見せる（年数は1年目から）。中央の演出は「ドパゾーン再突入!!」（`ui.playShow.WORDS.reenter`、`.fxo[data-show="reenter"]`）：煽りのある年（スピンした年がゾーン中で最長の年でない。`ui.playFx.zoneTease`）は継続・終了と同じ規則と形で煽り、煽りのあとに結果と放射状の光、煽りのない年は突入と同じく暗転から。音と振動は突入と同じ、超接待（W6）の上乗せも突入と同じ。長さは煽りあり 2,880ms（煽り＋結果。終了と同じ）・煽りなし 2,400ms（突入と同じ。`ui.playShow.zoneMs`）。`ZONE_BANNER_MS.reenter` はその長いほう（ふつう 2,880・動きを減らす設定 1,200）。年の始めの発表の画面と出来事の行の文は「ドパゾーン再突入！」（`zoneText`。`yr__zone--reenter`）。`.play[data-zone-status]` も `'reenter'`
+- **どの知らせを出すか**：`Dopa.ui.playFx.zoneNotice(events)` の1か所で決める（`src/ui/play-fx.js`）。`events` の最後の `yearStarted` よりあとの `zone` イベント（`yearStarted` がなければ全部）を見て、なければ null、最後が `enter`（`cause: 'jackpot'`）でその前に `end` があれば `{ status: 'reenter', years: 1, cause: 'jackpot', summary }`（`summary` は終わったゾーンの `end` の成果）、それ以外は最後の `zone` イベントの `{ status, years, cause, summary }`（`summary` は `end` のときだけ。ほかは null）。中央の演出（スピンのあとも `arrive` も）・`regular` の `zoneBlock`・出来事の行・`.play[data-zone-status]` はこれを使う。`zoneEvent(events)`（最後の `zone` イベント）は残した
+- **(N1・N3) おまかせに名鑑の名前を渡す**：選手作成の「おまかせ」は `Dopa.engine.randomName(ui.nameSeed(), avoid)` を呼び、`avoid` は「いまの入力欄の値」と「名鑑（`ui.store.players`）の全選手の名前」の配列（9節 M12）。名鑑が読めない・空なら入力欄の値だけ。`ui.nameSeed()` の決まりと、入れたあとに書き直せることは M10 のまま
+- **自己テストと見本（T-1202。マージで T-1321 が W5 に合わせた）**：Z1（ゾーン最後の年・ゾーン1年目・無名校の年に回した見本で、`spin`・`landed` の時刻はスピンした年の値、`zone` の時刻と早送りのあとは次の年の値）、Z2（大会のない年のスピンのあと・大会のあと・進学先のあと・ドラフトのあと・押しっぱなしで大会を越えたとき、演出がちょうど1回〔`ui.playShow.zoneLog` と `.fxo--zone[data-zone-via]` で数える〕。同じ events で描き直しても増えない。`regular` を通るときは play で出さない。ゾーンの行が「ほか N件」に入らない）、Z3（再突入が1つで、演出は「ドパゾーン再突入!!」、煽りは継続・終了と同じ形）、N1・N3（名鑑に20人いる見本で続けて押す）。見本の名前（`?preset=`）は 12節の「M12 で dev-ui が足した見本」の表。自己テストは `src/ui/selftest-m12.js` の4項目「Z1：札と台の光はスピンした年、結果の時刻に次の年（M12）」「Z2：ゾーンの知らせはどの道筋でも1回（M12）」「Z3：再突入は1つにまとまる（M12）」「N1・N3：おまかせは名鑑の名前と直前の姓を避ける（M12）」（タイトルの画面で回す。Z2 は確認用の URL では印と `arrive` が動かないので、ふつうに開いたときの params に差し替えて回す）。main の `play-fx.js`・`screens/play.js` の末尾にあった M12 の自己テスト（上の帯の札と台の光など）は `src/ui/selftest-playfx.js`・`selftest-play.js` に移した（M13 の D-137 の形）。上の帯の自己テストは Z1 に合わせ、スピンの直後で結果より前の時刻で止めた見本はスピンした年の値、それ以外は state の値と比べる（`.play[data-zone-hud="spin"]` が付くのは前者のときだけ）
+- **`fx.css` の「突入の年は止まるまで札を隠す」**（`.play[data-zone-fx="off"] .flag--zone`）は外した（Z1 で回っている間の札がスピンした年の値になったので要らない）
+- **期待度の色の台の縁取り（e2e〔T-1326〕のあと。T-1321 の続き、D-145 (7)）**：溜めの間の台の縁取り（W5 の期待度の色）は `src/styles/show.css` で色ごとに変数 `--fx-ring` にまとめた（`.play[data-fx-color="blue|green|red|gold|rainbow"]` が `--fx-ring` を決め、`.play[data-fx][data-fx-color] .play__machine` がそれを `box-shadow` に使う）。Z1 で回っている間はスピンした年の値になったため、ゾーンでない年は `fx.css` の「役の色の台は止まるまで出さない」に当たって縁取りが消えていた。**ゾーンでない年（`.play[data-fx="spin"]` で `data-zone-years` なし、または `data-zone-fx="off"`）も、溜めの間は台を期待度の色で縁取る**。ゾーン中の台（`data-zone-fx="on"`）の見た目は変えない。見本 `play:fx-hold` の台に金色の縁取りが出るのはこのため（PO が受け入れた）
+
+M12 で dev-ui が足した口と DOM の目印（T-1202。T-1204 で PM が実装から記入。**マージ〔T-1321、D-145〕のあとの形**に T-1324 で PM が直した。自己テストと `tests/flow/eval` が使う。本物の操作の流れは変えない。規則は持たず、エンジンの値を読むだけ）：
+
+**残した口**（中身はマージのあとの形）：
+
+| 口・目印 | 中身 |
+| --- | --- |
+| `Dopa.ui.playFx.zoneNotice(events)`（`src/ui/play-fx.js`） | 見せるゾーンの知らせ `{ status: 'enter' \| 'continue' \| 'end' \| 'reenter', years, cause, summary }` か null（上の「どの知らせを出すか」）。**マージで `summary` を足した**（`end` の成果。再突入は終わったゾーンの成果）。中央の演出・`regular` の `zoneBlock`・出来事の行・`.play[data-zone-status]` が使う。`zoneEvent(events)`（最後の `zone` イベント）は残した |
+| `Dopa.ui.playFx.zoneText(notice)` | 知らせの1行の文（出来事の行・年の始めの発表）。`reenter` は「ドパゾーン再突入！」、ほかは `ui.eventText` の `zone` と同じ言い方。null なら null |
+| `Dopa.ui.playFx.ZONE_BANNER_MS` | ゾーンの演出の長さ（13節の土台の表）。**マージで `reenter` を足した**（ふつう 2,880・動きを減らす設定 1,200） |
+| `Dopa.ui.playHud.spinZoneOf(spinEvent, fresh)`（`src/ui/screens/play.js`） | Z1：スピンの結果を見せている間の札と台の光の元 `{ zoneYears: spin.zoneYears, luck: spin.multInfo.poorLuck }`。`fresh` でない・`spin` がない・`zoneYears` のない古い `spin` は null（state の値で描く） |
+| `Dopa.ui.playHud.showNext(section, state)` | Z1：札（`.phud__flags` の箱は空にせず、ゾーンと無名校の年の札〔`[data-flag="zone"]`・`[data-flag="luck"]`〕だけ入れ替える。立場の札は残す）・`.play[data-zone-years]`・`.play[data-luck]` を state（次の年）の値へ切り替え、`data-zone-hud` を外す。`data-zone-hud="spin"` がなければ何もしない。切り替えたら true。`play-fx.js` の `revealZone`（W5 の演出が結果を出す瞬間。演出のない年は止まりきったとき）が呼ぶ |
+| `Dopa.ui.playHud.zoneFlag(years)` | ゾーンの札（`span.flag.flag--zone[data-flag="zone"][data-years]`、「ドパゾーン N年目」）を作る（M13 で足した口。Z1 の札もこれで作る） |
+| `Dopa.ui.playHud.news(events, extra?, tail?, maxRows?)` | 出来事の行（`ul.pnews`）を作る。ゾーンの行は `zoneNotice` の知らせ1つ（`li.pnews__item--zone[data-zone-status]`。`enter`・`reenter` は `--hot`）で、「ほか N件」に入れない（入りきらない位置なら入る最後の位置へ移し、ほかの行を押し出す）。`maxRows` は自己テストが行の数を変えて試す口（省けば画面の高さで1か2） |
+| `Dopa.ui.playAuto.AUTO.zoneWaitMax` | 押しっぱなしの連続で、ゾーンの演出を待つ長さの上限（ミリ秒。既定 null＝演出が消えるまで待つ）。大会を越えて play に入ったときの演出（`afterTournament` → `autoResume`。`arrive` の戻り値）と、スピンのあとの演出（`onZoneShow` で知らされた消える時刻）の両方。自己テストが短くして試す |
+| `Dopa.ui.omakaseAvoid(current)`（`src/ui/screens/create.js`） | おまかせに渡す avoid：`[いまの入力欄の値, …名鑑（ui.players()）の全選手の名前]`。名鑑が読めない・空なら入力欄の値だけ（例外も包む） |
+| `Dopa.ui.omakaseRoster(seed, count)` | 見本 `create:omakase-roster` の名鑑（`samplePlayers(seed, 2)` を写して名前を `randomName(seed×1000+i, それまでの名前)` にした `count` 人。保存しない） |
+| `Dopa.ui.playShow.markSeen(events)`（`src/ui/play-show.js`） | その step（events の参照）のゾーンの知らせを見せたことにする（1つの WeakSet。年の始めの発表の画面・スピンの演出を始めたとき・`arrive`） |
+| `.play[data-zone-hud="spin"]` | 上の帯の札と台の光を、スピンした年の値（`spinZoneOf`）で描いている間だけ付く。`showNext` で外れる |
+
+**変えた口・足した口**（マージで足したか、形を変えたもの）：
+
+| 口・目印 | 中身 |
+| --- | --- |
+| `Dopa.ui.playShow.arrive(root, ctx, notice)` | スピンでない step のあとにプレイ画面へ来たときのゾーンの演出（Z2。`.fxo--zone[data-zone-via="enter"]`）。**3つ目の引数は `zoneNotice` の知らせ**（M13 では zone イベント）。戻り値は演出の長さ（ミリ秒。見せなければ 0）。1つの events で1回（`seen`・`markSeen` の印）。確認用の URL・`ctx.fxFreeze` では出さない。`ctx.zoneHold`（見本）なら結果で止めて出す（印は付けない、戻り値 0）。`play.js` は `ui.screenFor(state, events) === 'regular'` のときは呼ばない |
+| `Dopa.ui.playShow.seen(events)` | その step の知らせをもう見せたか。確認用の URL（`isPreview`）ではいつも false（D-134 (1)(a)） |
+| `Dopa.ui.playShow.zoneLog` | ゾーンの知らせの演出を出した記録の配列 `{ status, via: 'spin' \| 'enter', held, at }`（自己テストが「ちょうど1回」を数える。M12 の `zoneBanners` に当たる）。`at` は演出を出した時刻（`Date.now()`。e2e〔T-1326〕のあとに足した。自己テスト Z2 が、押しっぱなしで大会を越えたときに演出の長さを待ったかを実際の時刻で測る。WebKit ではタイマーが遅れるため） |
+| `Dopa.ui.playShow.zoneMs(o)` | `ui.playShow.zone(root, o)` と同じ `o` で、出す前に演出の長さ（ミリ秒）を求める（押しっぱなしの続きを待つ長さ） |
+| `Dopa.ui.playShow.zone(root, o)` の `o.status: 'reenter'`・`o.via` | Z3 の再突入の演出（上の Z3）と、知らせの道筋（`'spin'` \| `'enter'`。`.fxo--zone[data-zone-via]`・`zoneLog`。煽りのあとに早送りで出し直す結果の文字には付けない） |
+| `Dopa.ui.playShow.WORDS.reenter` | 「ドパゾーン再突入!!」 |
+| `Dopa.ui.playFx.zoneTease(ev, years)` | 煽るか。**`reenter` も煽る**（継続・終了と同じ規則。3年目は煽らない） |
+| `Dopa.ui.playFx.spinYears(spin, ev, state)` | スピンした年のゾーンの年数。**`spin.zoneYears` があればその値**（ない古い events は今までの求め方） |
+| `.fxo--zone[data-zone-via="spin\|enter"]` | ゾーンの知らせの中央の演出の道筋。`'spin'`（大会のない年のスピンのあと）か `'enter'`（大会・進学先・ドラフトなどのあとに play に入ったとき。`arrive`） |
+| `.fxo[data-show="reenter"]` | 再突入の演出（結果の見せ方は突入と同じ。煽りの間は `"tease"`） |
+| `.play[data-zone-wait]` | W5 の印（煽りの間、結果の前に出来事の行などを見せない）。**マージで、`'landed'` で止めた見本の絵にも付く**（結果を出すまで出来事の行を隠す） |
+| `play-fx.js` の info の `onZoneShow(消える時刻)`（内部） | M13 の `onZoneBanner(ms)`・`source` に替えた。ゾーンの演出が消える時刻を `play.js` に知らせる（押しっぱなしの待ち） |
+
+**なくした口**（マージで、W5 の中央の演出と1つの印にまとめたため）：`ui.playFx.zoneBanner`・`zoneBanners`・`zoneBannerMs`・`zoneSeen`・`markZoneSeen`・`ZONE_SOUND`（M12）、`.zone-banner`・`.zone-banner[data-zone-banner]`・`.zone-banner[data-zone-via]`・`.zone-banner-layer`（M12 の台の上端の帯。M13 の W5 でもなくしていた。D-135）、`[data-flag="zone-spin"]` と `spinFlag`（M13 の仮のスピンした年の札。Z1 の `spinZoneOf`・`showNext` にまとめた）、札の年数なしの「ドパゾーン」（M12 のゾーン1年目の札。1年目も「ドパゾーン 1年目」）
 
 ### 改善の反映（M13、T-1303・T-1305・T-1308・T-1310・T-1312・T-1314・T-1319・T-1320・T-1316。W1〜W6。D-114〜D-126・D-139〜D-143）
 
@@ -1428,12 +1518,13 @@ M10 で dev-ui が足す見本（T-1002・T-1004。名前はこのとおり。�
 - **(W5) 当たりとドパゾーンの演出**（T-1312。D-122・D-124）：期待度の色（溜めの間のリールの光。特大→赤、超特大→金、ドパ級→虹まで。青から1段ずつ上げる。溜めの長さは変えない）、超特大の文字の打ち込みと伸びの数え上げ、ドパ級の暗転と虹、1回のスピンで超特大以上が2つ以上なら「2連」「3連」、ゾーンの突入（暗転→中央に「ドパゾーン突入!!」→放射状の光）・ゾーン中の濃い色と台の枠の光の帯・継続（短い煽り→「ドパ継続!!」と「2連目」「3連目」。1年目紫・2年目赤・3年目金）・終了（「ドパゾーン終了」と `zone` の end の `summary` の3つの値。`summary` が null なら値なしで出す）。長さは突入2.5秒・継続1.5秒・ドパ級2秒まで。ふつうの年の時刻表は M11 と同じ。長押しの早送りで飛ばせる。点滅は1秒に3回まで。動きを減らす設定では光・揺れ・暗転を弱める。印（目印の属性）は dev-ui が決めて報告し、PM がここに書く
     - 自己テスト：役ごとの最後の色の対応（全モード同じ）、演出の長さの上限、ふつうの年の時刻表が M11 と同じ、くり返す光の周期が 333ms 以上、動きを減らす設定、`summary` の3つの値がイベントと同じに出る
     - T-1312 の実装で決まった細部（T-1313 の QA 合格のあと PM が記入。D-134〜D-137）：
-        - 新しい部品 `ui.playShow`（`src/ui/play-show.js`、`src/styles/show.css`）：`COLORS`（期待度の色の並び `['blue','green','red','gold','rainbow']`）、`FINAL_BY_LEVEL`（溜めの段階ごとの最後の色 `[null,'red','gold','rainbow']`。特大 1・超特大 2・ドパ級 3）、`MS`（演出の時刻。`normal`・`reduce`〔動きを減らす設定〕・`quick`〔早送りのあと〕）、`WORDS`（画面の言葉。「ドパゾーン突入!!」「ドパ継続…？」「ドパ継続!!」「N連目」「ドパゾーン終了」「N連」など）、`stamp(machine, o)`（超特大の文字の打ち込みと伸びの数え上げ）、`dopa(root, o)`（ドパ級の暗転と虹と大きな文字）、`zone(root, o)`（突入・煽り・継続・終了。`o.onReveal` は結果を出す瞬間に必ず1回呼ぶ）、`endAll()`（止めていない演出をすぐ終わらせ、終わらせたものがあれば true）、`showing()`、`clearAll()`、`arrive(root, ctx, ev)`（スピンでない step のあとに来たときのゾーンの演出。1つの step で1回）、`markSeen(events)`、`clock`（時計の口。自己テストが差し替える）、`isPreview(params)`（確認用の URL か。`?screen=`・`?preset=`・`?selftest`・`?sim` なら true、URL なし・`?seed=` だけ・`?name=` なら false。D-134 (1)(a)）
-        - `ui.playFx` に足したもの：`expectColors(id, mode)`（役 id の期待度の色の列。**`mode` を受け取る形**〔W6 の超接待の大の青のため〕）、`colorAt(x, t, mode)`、`landingShow(id)`（止まったときの見せ場の種類）、`spinYears(spin, ev, state)`（スピンした年のゾーンの年数）、`zoneTease(ev, years)`（煽るか。3年目は煽らない）、`zoneOpts(ev, spinYears)`（`ui.playShow.zone` に渡す形）
+        - 新しい部品 `ui.playShow`（`src/ui/play-show.js`、`src/styles/show.css`）：`COLORS`（期待度の色の並び `['blue','green','red','gold','rainbow']`）、`FINAL_BY_LEVEL`（溜めの段階ごとの最後の色 `[null,'red','gold','rainbow']`。特大 1・超特大 2・ドパ級 3）、`MS`（演出の時刻。`normal`・`reduce`〔動きを減らす設定〕・`quick`〔早送りのあと〕）、`WORDS`（画面の言葉。「ドパゾーン突入!!」「ドパ継続…？」「ドパ継続!!」「N連目」「ドパゾーン終了」「N連」など）、`stamp(machine, o)`（超特大の文字の打ち込みと伸びの数え上げ）、`dopa(root, o)`（ドパ級の暗転と虹と大きな文字）、`zone(root, o)`（突入・煽り・継続・終了。`o.onReveal` は結果を出す瞬間に必ず1回呼ぶ）、`endAll()`（止めていない演出をすぐ終わらせ、終わらせたものがあれば true）、`showing()`、`clearAll()`、`arrive(root, ctx, ev)`（スピンでない step のあとに来たときのゾーンの演出。1つの step で1回。**マージで3つ目の引数を `ui.playFx.zoneNotice` の知らせに変えた**。上の M12 の節の「変えた口」）、`markSeen(events)`（マージで `seen(events)`・`zoneLog`・`zoneMs(o)`・`WORDS.reenter` を足した。上の M12 の節）、`clock`（時計の口。自己テストが差し替える）、`isPreview(params)`（確認用の URL か。`?screen=`・`?preset=`・`?selftest`・`?sim` なら true、URL なし・`?seed=` だけ・`?name=` なら false。D-134 (1)(a)）
+        - `ui.playFx` に足したもの：`expectColors(id, mode)`（役 id の期待度の色の列。**`mode` を受け取る形**〔W6 の超接待の大の青のため〕）、`colorAt(x, t, mode)`、`landingShow(id)`（止まったときの見せ場の種類）、`spinYears(spin, ev, state)`（スピンした年のゾーンの年数。マージで `spin.zoneYears` があればその値）、`zoneTease(ev, years)`（煽るか。3年目は煽らない。マージで `reenter` も煽る）、`zoneOpts(ev, spinYears)`（`ui.playShow.zone` に渡す形）
         - 見本の止める時刻（`info.freeze`）の名前：`'color-k'`（色 k の途中）、`'stamp'`・`'dopa'`・`'chain'`（止まった直後の見せ場）、`'zone-tease'`（煽りの途中）。今までの `'flash'`・`'zone'` などはそのまま
-        - 値の変化：`ui.playFx.ZONE_BANNER_MS` は帯の長さから**演出の長さ**に変わった（normal `{ enter: 2400, continue: 1480, end: 2880 }`、reduce `{ enter: 1100, continue: 900, end: 1200 }`。継続・終了は煽り込み）。上限は突入 2.5 秒・継続 1.5 秒・ドパ級 2 秒・**終了 3.0 秒**（D-134 (2)）。`ui.playFx.skip()` は見せ場も消して true を返す。`ui.fx.clear` も見せ場を消す。`ui.playHud.zoneFlag(years)` を足した（上の帯のゾーンの札をスピンした年の年数で作る）
-        - 目印：`.reel[data-fx-color]`・`.play[data-fx-color]`（期待度の色）、`.play[data-zone-tone]`（回っている間と煽りの間の、スピンした年の年数の見た目）、`.play[data-zone-wait]`（煽りの間。結果の前に出来事の行などを見せない）、`.flag--zone[data-years]`、`[data-flag="zone-spin"]`（スピンした年の札）、`.fxo[data-show="stamp|dopa|enter|tease|continue|end"][data-step][data-tone][data-soft][data-quick][data-held]`（見せ場の層。`data-soft` は動きを減らす設定、`data-quick` は早送りのあと、`data-held` は見本で止めた形）、`.fxo__chain`（「N連」）、`.fxo__lamp[data-on]`（煽りのランプ）、`[data-sum]`（終了の成果の値）
+        - 値の変化：`ui.playFx.ZONE_BANNER_MS` は帯の長さから**演出の長さ**に変わった（normal `{ enter: 2400, continue: 1480, end: 2880 }`、reduce `{ enter: 1100, continue: 900, end: 1200 }`。継続・終了は煽り込み。マージで `reenter`〔normal 2880・reduce 1200〕を足した）。上限は突入 2.5 秒・継続 1.5 秒・ドパ級 2 秒・**終了 3.0 秒**（D-134 (2)）。`ui.playFx.skip()` は見せ場も消して true を返す。`ui.fx.clear` も見せ場を消す。`ui.playHud.zoneFlag(years)` を足した（上の帯のゾーンの札「ドパゾーン N年目」を作る。マージのあとは Z1 の札〔スピンした年も次の年も〕をこれで作る）
+        - 目印：`.reel[data-fx-color]`・`.play[data-fx-color]`（期待度の色。`.play[data-fx-color]` は台の縁取りの変数 `--fx-ring` も決める。ゾーンでない年も溜めの間は台を縁取る〔マージのあとの e2e の直し。13節 M12 の「期待度の色の台の縁取り」〕）、`.play[data-zone-tone]`（回っている間と煽りの間の、スピンした年の年数の見た目）、`.play[data-zone-wait]`（煽りの間。結果の前に出来事の行などを見せない）、`.flag--zone[data-years]`、`[data-flag="zone-spin"]`（スピンした年の札。**マージでなくした**：Z1 の `.play[data-zone-hud="spin"]` と `[data-flag="zone"]` にまとめた）、`.fxo[data-show="stamp|dopa|enter|reenter|tease|continue|end"][data-step][data-tone][data-soft][data-quick][data-held]`（見せ場の層。`data-soft` は動きを減らす設定、`data-quick` は早送りのあと、`data-held` は見本で止めた形）、`.fxo__chain`（「N連」）、`.fxo__lamp[data-on]`（煽りのランプ）、`[data-sum]`（終了の成果の値）
         - なくしたもの：`.zone-banner`・`.zone-banner-layer`（台の上端の帯。W5 の中央の演出に替えた。D-135）
+        - **マージでの寄せ方（D-145、T-1321）**：main の M12（上の「ゲームの仕組みの再点検（M12）」）は帯 `.zone-banner` を残したまま Z1〜Z3 を入れていた。マージでは W5 の中央の演出を正とし、Z1〜Z3 をこの演出の上で守る形にした（帯は戻さない）。Z1 は main の `spinZoneOf`・`showNext`・`.play[data-zone-hud="spin"]` で、W5 の結果を出す瞬間（`revealZone`）に次の年へ切り替える。Z2 は `zoneNotice` の知らせを `playShow.zone`（スピンのあと）と `playShow.arrive`（スピンでない step のあと）で1回だけ出す（`seen`・`markSeen`）。Z3 は `status: 'reenter'` の「ドパゾーン再突入!!」。残した口・変えた口・なくした口の一覧は上の M12 の節
         - 見本（12節の形。名前はこのとおり）：`play:fx-color-blue`・`fx-color-green`・`fx-color-red`・`fx-color-gold`・`fx-color-rainbow`（ドパ級のリールを溜めている途中で、その色の時刻）、`play:fx-stamp`（超特大の打ち込み）、`play:fx-dopa`（ドパ級）、`play:fx-chain`（「2連」）、`play:fx-zone-continue`（「ドパ継続!!」2連目）、`play:fx-zone-continue-3`（3連目）、`play:fx-zone-tease`（煽りの途中。ランプが2つ灯った形）。見た目が変わったもの：`play:fx-zone-enter`・`play:fx-zone-end`・`play:zone-reel`
         - 自己テストのファイル：`fx.js`・`hold.js`・`play-fx.js`・`screens/play.js` の末尾の自己テストを `src/ui/selftest-fx.js`・`selftest-hold.js`・`selftest-playfx.js`・`selftest-play.js` へ移した。W5 の自己テストは `src/ui/selftest-w5.js`（「W5：長さの上限・点滅の周期…」「W5：煽り」など）。本番の1枚で登録口を呼ぶのは `testapi.js` の定義と `screens/sim.js` だけ（D-137）
 - **(W6) 超接待だけの上乗せ**（T-1314。D-124）：`state.mode === 'veryEasy'` のときだけ、超特大でもドパ級に近い豪華さ、特大に「特大！」の文字、大にも期待度の色（青まで。時間を足さない）、突入は画面いっぱいの演出と紙吹雪、継続の祝い方をいちばん大きく、ほめる文字（「ナイスドパ！」「接待中！」など）。通常と接待は W5 のまま（同じ見た目）。長さは W5 の上限を超えない
@@ -1710,6 +1801,14 @@ M1 の各タスクで dev-engine が足す。名前はこのとおりにする�
 | `draft.outlookSilentBelow`・`draft.outlookSilentLabel`（V8） | 「もう声はかからない」と言い切るしきい値（0.05）とその文 |
 | `result.titles`（V9） | 称号の表 `[{ id, label, note, … 条件 }]`。並びが画面の並び。最大10個（PM の暫定の案：ドラ1／高卒入団／全国3連覇／全国制覇／怪物〔能力90以上〕／オールラウンド〔全能力60以上〕／遅咲き〔社会人で入団〕／無名校から／才能の塊〔特殊能力5つ〕／弱点克服〔マイナス能力を克服〕。記録から読めない条件は dev-engine が報告して外す） |
 
+### M12（T-1201。N2。D-112）
+
+**調整の対象の値は変えない。** 乱数の並びと sim の出力は M11 と同じ。
+
+| 置き場所 | 中身 |
+| --- | --- |
+| `player.namePool`（N2） | おまかせの名前の材料を**造語の姓80・よくある名60**（4800通り）に。いまの姓30・名30は残して足す（名鑑にある名前の姓を「使われた姓」として当てられるように。9節 M12 の 2）。作り方は M10 のまま：姓と名で合わせて6文字以内（`validateName` を通る）、姓は野球の言葉からの造語、カタカナを使わない、実在の人物・既存の作品（野球ゲーム・漫画など）の登場人物と同じ名前にしない、実在の大会名・球団名・既存の能力名、`tools/check.mjs` の禁止語を含まない。姓どうし・名どうしに重複を置かない（qa が T-1203 で全組み合わせを確かめる） |
+
 ### M13（T-1302・T-1306。W1・W4。D-121・D-123・D-128）
 
 **調整の対象の値は変えない。** 下は表示の文と区分だけで、乱数の並びと sim の出力を変えない（D-115）。演出の見た目の値（色・時刻・ほめる文字）は UI に置く（D-124）。
@@ -1756,6 +1855,8 @@ M1 の各タスクで dev-engine が足す。名前はこのとおりにする�
 | 2026-12-06 | M10 の T-1001・T-1002 の実装との照合（T-1003 の QA 合格のあと。PM）。9節：`randomName` の乱数を引く順（姓 → 名）、avoid は前後の空白を除いて比べ、文字列でない値は無視する、`randomName(1)`〜`(5)` の例。11節：`parseLastSetup` は文字列でない値を `'shape'`、判定の順は「文字列か → JSON → object か → `v` → 中身」、チームメイトの id は `makeId` の形だけ、`lastSetupOf` は往復できないとき null。12節：おまかせの名前の例を9節へ。13節：`Dopa.ui.nameEl` と `data-name` の値（`clip`・`fit`・`inline`）、`nameFitProblems` の調べる中身。16節：社会人の表は `workHigh` と `workUniv` で同じ値。どれも PO が受け入れた細部（D-097） | PM |
 | 2026-12-07 | M10 の仕上げ（T-1006。T-1004 の実装と T-1005 の QA 合格、PO の決定 D-100〜D-104 の反映。PM）。12節：M10 の見本6つ（`create:omakase`・`title:last`・`create:last`・`teammates:last`・`play:kids-stats`・`play:work-stats`）の中身を実装に合わせた。13節：タイトルの中身の1行の形（チームメイト0人は「ひとり」）、壊れた `teammates` は `[]` として読んでボタンを「…・ひとり」で出す（「ボタンが出ない」を直した。D-100）、UI の口 `ui.readLastSetup`・`writeLastSetup`・`startWithLast`・`lastGame`・`lastRun`・`nameSeed`・`lastStorage` の表、自己テスト `selftest-m10.js` の4項目 | PM |
 | 2026-12-07 | M11「ストレスを減らす」（T-1100、D-107〜D-111。PM 承認）。**エンジンの局面・行動・イベントの流れは変えない**（V2 の大会も画面が `playTournament` を自動で送る）。8節：`spin` に `playsGames`（V6）。9節：`refuseOutlook`・`continueOutlook`（V8、D-110）。10節：`velocityKmh(v, stage?, config?)`（V5）、`reelLine` のランクずらし・`role: 'none'`・ベンチ入り半分（V4・V6）、`titles`・`recordUpdates`（V9、D-109）。11節：`Dopa.save.rosterRecords`（V9。新しい保存のキーは作らない）。13節：M11 の節（成果物の2枚〔D-108〕、V1 の最下段の主ボタンと `bottomActionProblems`、V2 の大会の1タップ化、V3 の空のまとめを飛ばす、V4〜V7 の画面、V8 の見込み、V9 の記録と称号、V10 の幅320px）。16節：M11 の config（`player.velocity.byStage`、`slot.reelStats.rankShift`・`countedStats`・`benchHalf`・ことばの直し、`schools.namePool.suffixesByType`、`draft.refuseOutlook`・`outlookSilentBelow`、`result.titles`）。調整の対象の値は変えず、`node tools/sim.mjs` の出力は M10 と同じに保つ | PM |
+| 2026-12-08 | M12「ゲームの仕組みの再点検」（T-1200、D-112。PM 承認）。**エンジンの局面・行動・イベントの流れと規則は変えない**。8節：`spin` に `zoneYears`（スピンした年のゾーンの年数。乱数を引かない）。9節：`randomName` の `avoid` に文字列の配列（集合として扱う。同じ名前を出さない・使われていない姓を先に選ぶ・同じ seed と avoid なら同じ名前・state に触らない。配列は config として読まない。引き方の細部は T-1201 のあと T-1204 で書く）。13節：M12 の節（Z1 札と台の光はスピンした年の値で、帯の時刻に次の年へ、Z2 ゾーンの知らせはどの道筋でも同じ帯で1回、Z3 再突入、`playFx.zoneNotice`、N1・N3 おまかせの avoid に名鑑の名前）。16節：`player.namePool` を姓80・名60。`node tools/sim.mjs` の出力は M11 と同じに保つ | PM |
+| 2026-12-09 | M12 の T-1201・T-1202 の実装との照合（T-1204。T-1203 の QA 合格のあと。PM）。9節：`randomName` の引き方（乱数はいつも2回、姓は「使われていない姓」の候補から、名は全部から）と順送り（名の番号を進め、一周したら候補の次の姓、なければ全部の姓、それでもなければ引いた名前のまま）。M10 の段落の「名の番号を1つ進める」をこれに置き換えた（文字列1つの avoid は要素1つの配列と同じ）。例を M12 の材料に（`randomName(1)`〜`(5)` は「捕川ひなた」「直球寺空」「捕野陸」「振川葵」「海球航平」、`randomName(1, '捕川ひなた')` は「捕沢ひなた」）。12節：M12 の見本9つ（`play:zone-last-spin`・`zone-last-landed`・`zone-first-spin`・`zone-first`・`zone-aftertour`・`zone-auto`・`zone-reenter`、`regular:zone-reenter`、`create:omakase-roster`）。13節：M12 の口（`ui.playFx.zoneText`・`zoneBanner`・`zoneBanners`・`zoneBannerMs`・`zoneSeen`・`markZoneSeen`、`ui.playHud.spinZoneOf`・`showNext`・`news`、`ui.playAuto.AUTO.zoneWaitMax`、`ui.omakaseAvoid`・`ui.omakaseRoster`）と DOM の目印（`.play[data-zone-hud]`・`.zone-banner[data-zone-via]`）、自己テスト `selftest-m12.js` の4項目、発表の画面へ進む年はスピンのあとに帯を出さない（M11 までは2回出ていた。PO の判断 D-113 (1)） | PM |
 | 2026-12-09 | M13「改善 Issue の反映（#9〜#14）」（T-1300、D-114〜D-126。PM 承認）。**エンジンの局面・行動・乱数は変えない**（sim の出力は M13 の前の HEAD と同じ）。4節：Career に `zoneRun`（W5）。8節：`zone` の end に `summary`（W5）。9節：`recommendTeammates`・RecommendResult（W1）。10節：`sortTeammates`・`teammateFilters`・`teammateFilterMatch`（W1）、`shareText`（W4）。13節：M13 の節（W1 の絞り込みとおすすめ、W2 の音の復帰と全画面の音のボタン・`soundButtonProblems`、W3 の `data-one-screen`・`oneScreenProblems`・低い高さの撮影、W4 の `ui.share`・共有の文と画像、W5・W6 の演出の決まり）。16節：M13 の config（`teammates.filters`・`filterEmpty`・`recommendLabel`、`share.titleText`・`resultTexts`・`hashtag`） | PM |
 | 2026-12-09 | M13 の T-1302・T-1303 の実装との照合（T-1304 の QA 合格のあと。PM）。9節：`recommendTeammates` の `inheritCount` を各人の min(候補の数, `teammates.inherit.maxPerTeammate`) の和に直す（D-127。D-121 の上書き）、引数の読み方（`max` の小数・数でない値、config は `max` の位置の object）、`abilities` のない自分、辞書順の短い列、同じ id の除外は `recommendTeammates` だけ、`TIE_EPS` の置き場所。10節：`sortTeammates` の `createdAt` のない選手と同じ id、`teammateFilterMatch` の `positions` のない区分と object でない選手。13節 M13 の W2：`ui.head`・`ui.statusBar(state, opts)` の `opts.sound`、プレイの立場の札が帯の2行目の左へ、音のボタンの `data-fx-pass="on"`、`pointerdown`・`pageshow`・離れたときの `suspend`、自己テストの口 `ui.sound.status()`・`gesture(e)`・`visibility()`、既知の課題（`ui.sound.play` が `'suspended'` でも鳴らしたことにする。T-1305 で直す） | PM |
 | 2026-12-09 | M13 の T-1305・T-1306 の実装との照合（T-1307 の QA 合格のあと。PM。D-128・D-129）。4節：`zoneRun` を作る・足す・写すのはエンジン内部の `core.zone.newRun`・`addSpin`・`summaryOf`（UI は使わない）。10節：`shareText` を実装に合わせた（`titleText`・`resultTexts` にハッシュタグを入れず `shareText` が「 」＋`hashtag` を付ける、`reason` のない古い形の `retired`、`{age}`・`{grade}`、総合とランクは結果カードと同じ値〔入団は `result.overall`、引退は `overall(stats)`、`statValue` と `rank`〕、守備位置は投手なら「投手」だけ、`'title'` は state を読まない、Error の文）。13節 M13 の W1：`recommendTeammates` に `pending.max` を渡す、`.tm__filters`・`[data-filter-empty]`・`.tm__recommend`、見本 `teammates:filter-infield`・`filter-empty`・`recommend` と見本だけの `ctx.filter`・`ctx.recommend`、自己テストの項目。13節 M13 の W2：`ui.sound.play` は `'running'` でない土台では鳴らさず積まない、例外（再開を頼んでから `RESUME_PLAY_MS` 300ms 未満・同じ土台・`'closed'` でない。離れたときと `drop` で消す。`ui.sound.RESUME_PLAY_MS`）、既知の課題を解決済みに。16節：`share.titleText`・`resultTexts`（`retired` を足し、5つの文） | PM |
@@ -1764,3 +1865,5 @@ M1 の各タスクで dev-engine が足す。名前はこのとおりにする�
 | 2026-12-09 | M13 の T-1312 の実装との照合（T-1313 の QA 合格のあと。PM。D-134〜D-137）。13節 M13 の W5：新しい部品 `ui.playShow`（`src/ui/play-show.js`・`src/styles/show.css`）の口、`ui.playFx` に足したもの（`expectColors(id, mode)`・`colorAt`・`landingShow`・`spinYears`・`zoneTease`・`zoneOpts`）、見本の止める時刻の名前、`ZONE_BANNER_MS` が演出の長さに変わったこと、`skip()`・`ui.fx.clear` が見せ場も消すこと、`ui.playHud.zoneFlag`、目印、見本の一覧、自己テストのファイルの移動。13節の目印の表：`.zone-banner` をなくした（D-135） |
 | 2026-12-09 | M13 の T-1314 の実装との照合（T-1315 の QA 合格のあと。PM。D-138・D-139）。13節 M13 の W6：上乗せの判断は `state.mode`（`ui.playShow.vx`・`VX_MODE`）、`ui.playShow` の `PRAISE`・`CONFETTI`・`MS.*.big`、`ui.playFx` の `expectColors` の超接待の大の青・`VX_GLOW_MS`・`timeline` の3つ目の引数と `glowFrom`・`vxShow`・`showsOver`（同時に出る見せ場は1つ）、音 `cheer`、目印、見本8つ、自己テスト `selftest-w6.js`（4件、壊すと気づく9つ）。大会の画面の前からあるはみ出し（T-1319）は約束を変えない | PM |
 | 2026-12-09 | M13 の仕上げ（T-1318。T-1317 の QA 合格のあと。PM。D-140〜D-143）。13節の土台の表・目印の表・「縦の検査」：`fitProblems` が `[data-fit-body]` の本体の下へのはみ出しを返す（T-1319）。自己テストの `last`（`runSelfTest` が最後に回す）。13節 M13：見出しに T-1319・T-1320・T-1316、(T-1319) 大会の画面の最後の形の収まり（`data-fit-body`、詰め方、見本 `tournament:champion-bench`・`league-champion-bench`、自己テスト）、(T-1320) 時計の番号の決まり・`selftest-clock.js` と `ui.clockWatch`・リールの文字の色（`var(--oc-ink)`）・高さ 560px 未満のプレイ画面、(T-1316) e2e の4環境（`chromium-375x553` を足した）・`index.test.html`・`DOPA_E2E_APP`・ブラウザの置き場、M13 の終わりの値。13節 M11 の成果物とビルドに D-137 の注 | PM |
+| 2026-12-09 | main の M12「ゲームの仕組みの再点検」のマージ（T-1324、D-145。PM 承認。T-1321 の実装から PM が記入）。M12 の約束（8節 `spin` の `zoneYears`、9節 `randomName` の `avoid` の配列と引き方、12節 M12 の見本、13節「ゲームの仕組みの再点検（M12）」、16節 `player.namePool` の姓80・名60）と M13 の約束を両方残した。**ドパゾーンの見せ方は M13 の W5 の中央の演出を正とし、M12 の Z1〜Z3 をその上で守る形に寄せた**（企画書「M12 との合わせ方」）。13節 M12：Z1 の口は main の形（`ui.playHud.spinZoneOf`・`showNext`・`.play[data-zone-hud="spin"]`）に1つにまとめ、切り替えの時刻は W5 の結果を出す瞬間（`revealZone`。演出のない年は止まりきったとき）、見本は `'zone'` の時刻だけ次の年、`'landed'` の絵も出来事の行を隠す（`data-zone-wait`）、札は1年目も「ドパゾーン 1年目」。Z2 は `ui.playFx.zoneNotice`（`summary` を足した）の1か所と `ui.playShow` の1つの印（`seen`・`markSeen`）で、スピンのあとは中央の演出（次が `regular` なら出さない・同じ events で出さない）、スピンでない step のあとは `ui.playShow.arrive(root, ctx, notice)`（3つ目は知らせ、戻り値は演出の長さ、`ctx.zoneHold`、`regular` のときは呼ばない）、押しっぱなしは演出が消えるまで待つ（`AUTO.zoneWaitMax`）、確認用の URL では印と arrive を動かさない（D-134 (1)(a)）。Z3 は `status: 'reenter'` の「ドパゾーン再突入!!」（煽りは継続・終了と同じ、音と振動と超接待の上乗せは突入と同じ。長さは煽りあり 2,880ms・なし 2,400ms。`ZONE_BANNER_MS.reenter` normal 2880・reduce 1200）。発表の画面と出来事の行の文は「ドパゾーン再突入！」のまま。口の一覧を「残した・変えた・なくした」で整理：足した・変えた口 `ui.playShow.arrive`・`seen`・`zoneLog`・`zoneMs`・`WORDS.reenter`、`.fxo--zone[data-zone-via]`・`.fxo[data-show="reenter"]`、`ui.playFx.zoneTease`（reenter も煽る）・`spinYears`（`spin.zoneYears` を使う）、play-fx の info の `onZoneShow`（内部）。なくした口 `ui.playFx.zoneBanner`・`zoneBanners`・`zoneBannerMs`・`zoneSeen`・`markZoneSeen`・`ZONE_SOUND`、`.zone-banner`・`[data-zone-via]` の帯、`[data-flag="zone-spin"]`、年数なしの「ドパゾーン」の札。自己テストは `selftest-m12.js` の4項目（Z1・Z2 の題名を W5 に合わせた）、main の末尾の自己テストは `selftest-play.js`・`selftest-playfx.js` へ。8節 `zone` の注（再突入の知らせの summary）、12節 M12 の見本の説明、13節の土台の表（`ZONE_BANNER_MS`・`.play[data-zone-status]`・`.zone-banner`）、動きを減らす設定の文、M13 の W5 の口と目印（`arrive` の引数、`zone-spin` をなくした）も合わせた | PM |
+| 2026-12-10 | main のマージの e2e（T-1326）で見つかったゲーム側の直し（T-1321 の続き、D-145 (7)。PM 承認）を写した。13節 M12：`Dopa.ui.playShow.zoneLog` の記録に `at`（演出を出した時刻）を足した。期待度の色の台の縁取りを `--fx-ring` にまとめ、ゾーンでない年も溜めの間は台を縁取る（ゾーン中の台は変えない）。13節 M13 の W5 の目印に注 | PM |

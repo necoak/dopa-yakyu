@@ -74,8 +74,24 @@
       if (!reg || reg.getAttribute('data-role') !== role || reg.textContent !== Dopa.view.roleLabel(role) || reg.getAttribute('data-regular') !== (role === 'regular' ? '1' : '0')) {
         bad.push('立場の表示 ' + (reg ? reg.getAttribute('data-role') + '「' + reg.textContent + '」' : 'なし') + '（' + (useSpin ? 'spin' : 'state') + ' は ' + role + '）');
       }
-      if ((state.career.zoneYears > 0) !== !!root.querySelector('[data-flag="zone"]')) bad.push('ドパゾーンの表示が state と違う');
-      if (!!state.career.luck !== !!root.querySelector('[data-flag="luck"]')) bad.push('貧乏校のその年の表示が state と違う');
+      // M12（Z1）：ゾーンと無名校の年の札・台の光（[data-zone-years]・[data-luck]）。スピンの直後で演出の途中
+      // （回っている・煽りの間・結果より前の時刻で止めた見本）だけスピンした年の値（spin.zoneYears・multInfo.poorLuck）、
+      // それ以外（結果を出した・止まりきった・スピンのない描画）は state（次の年）の値。札の文字は W5 の「ドパゾーン N年目」
+      var sec = root.querySelector('.play');
+      var frozenName = sec && sec.getAttribute('data-fx-frozen');
+      var hudSpin = !!(sec && sec.getAttribute('data-zone-hud') === 'spin');
+      var midFx = !!(c.fresh && spin && typeof spin.zoneYears === 'number' && sec && (sec.getAttribute('data-fx') === 'spin' || sec.hasAttribute('data-zone-wait') || (frozenName && frozenName !== 'zone')));
+      if (hudSpin !== midFx) bad.push(midFx ? '演出の途中なのに札が次の年の値' : '止まりきったあとも札がスピンした年の値');
+      var zy = midFx ? spin.zoneYears : state.career.zoneYears;
+      var lk = (midFx ? spin.multInfo && spin.multInfo.poorLuck : state.career.luck) || null;
+      var zf = root.querySelector('[data-flag="zone"]');
+      var zWant = zy > 0 ? 'ドパゾーン ' + zy + '年目' : null;
+      var hudFrom = midFx ? 'スピンした年' : 'state';
+      if ((zf ? zf.textContent : null) !== zWant) bad.push('ドパゾーンの札「' + (zf && zf.textContent) + '」（' + hudFrom + ' は「' + zWant + '」）');
+      if (sec && sec.getAttribute('data-zone-years') !== (zy > 0 ? String(zy) : null)) bad.push('台の光 data-zone-years=' + sec.getAttribute('data-zone-years') + '（' + hudFrom + ' は ' + zy + '）');
+      var lf = root.querySelector('[data-flag="luck"]');
+      if (!!lf !== !!lk || (lf && !lf.classList.contains('flag--' + lk))) bad.push('貧乏校のその年の札（' + hudFrom + ' は ' + lk + '）');
+      if (sec && sec.getAttribute('data-luck') !== lk) bad.push('data-luck=' + sec.getAttribute('data-luck') + '（' + hudFrom + ' は ' + lk + '）');
       var staleSpin = false;
       for (var s2 = 0; s2 < from; s2++) if (events[s2] && events[s2].type === 'spin') staleSpin = true;
       if (!spin && root.querySelector('.reel[data-outcome]')) {
@@ -150,7 +166,7 @@
             (spin
               ? '（役・伸び・半減・上限・ゼロ・才・UP が spin と一致。UP ' + marks.up + '・才 ' + marks.talent + '・上限 ' + marks.capped + '・半減 ' + marks.halved + '・ゼロ ' + marks.zero + '）'
               : staleSpin ? '（前の年のスピンは出さず、まだ回していない）' : '（まだ回していない）') +
-            '、能力' + keys.length + '行、帯は ' + (useSpin ? 'spin の年' : 'state') + ' と一致（' + grade + '・立場 ' + role + '、総合 ' + ovWant + (spinningNow ? '、回っている間は伸びる前' : '') + '）',
+            '、能力' + keys.length + '行、帯は ' + (useSpin ? 'spin の年' : 'state') + ' と一致（' + grade + '・立場 ' + role + '、総合 ' + ovWant + (spinningNow ? '、回っている間は伸びる前' : '') + '、ゾーンと運の札は ' + hudFrom + '）',
       };
     },
     { screen: 'play' },

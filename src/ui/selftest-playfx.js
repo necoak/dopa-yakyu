@@ -236,11 +236,13 @@
       var banner = root.querySelector('.fxo--zone');
       var status = section && section.getAttribute('data-zone-status');
       var years = c.state ? c.state.career.zoneYears : 0;
-      // ドパゾーンの目印：状態は出来事の zone と合い、突入・継続ならゾーン中、終了ならゾーン外
-      var ev = ui.playFx.zoneEvent(c.events);
-      if (status && (!ev || ['enter', 'continue', 'end'].indexOf(status) < 0)) bad.push('ゾーンの状態 ' + status);
+      // ドパゾーンの目印：状態はゾーンの知らせ（M12：ui.playFx.zoneNotice。再突入は reenter）と合い、
+      // 突入・継続・再突入ならゾーン中、終了ならゾーン外
+      var ev = ui.playFx.zoneNotice(c.events);
+      if (status && (!ev || ev.status !== status || ['enter', 'reenter', 'continue', 'end'].indexOf(status) < 0)) bad.push('ゾーンの状態 ' + status);
       if (status && (status === 'end') === years > 0) bad.push('ゾーンの状態 ' + status + ' と年数 ' + years);
-      if (section && section.getAttribute('data-fx') === 'end' && section.hasAttribute('data-zone-fx') && frozen !== 'zone-tease') bad.push('止まったあともスピンした年のゾーンの見た目');
+      // 止まりきったら次の年の見た目（見本で結果より前の時刻〔landed・zone-tease など〕に止めた絵はスピンした年のまま。M12 の Z1）
+      if (section && section.getAttribute('data-fx') === 'end' && section.hasAttribute('data-zone-fx') && !(frozen && frozen !== 'zone')) bad.push('止まったあともスピンした年のゾーンの見た目');
       if (frozen === 'flash') {
         // 見本：一番上の役の光が止めたまま1つ
         var sp = ui.findEvent(c.events, 'spin');

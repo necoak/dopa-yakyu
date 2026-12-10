@@ -158,15 +158,20 @@
     return JSON.parse(JSON.stringify(p));
   }
 
-  // 選手作成の「おまかせ」の架空の名前（M10、T-1001、D-095。docs/api.md 9節 randomName）。
-  // randomName(seed, avoid?, config?)。2番目の引数が object なら config として読む。
+  // 選手作成の「おまかせ」の架空の名前（M10、T-1001、D-095。M12、T-1201、D-112。docs/api.md 9節 randomName）。
+  // randomName(seed, avoid?, config?)。2番目の引数が配列でない object なら config として読む。
   // 材料は config.player.namePool（造語の姓 family × よくある名 given）。seed から自分専用の乱数を作って
-  // 姓 → 名の順に1回ずつ引く（state と state.rng は読まず書かない。ゲームの乱数の並びと sim の値は変わらない）。
-  // avoid（いまの入力欄の値。前後の空白は除いて比べる）と同じ名前になったら、名の番号を1つ進める
-  // （名が1つしかなければ姓の番号を1つ進める。材料が1通りしかなければ同じでよい）。
+  // 姓 → 名の順に1回ずつ（いつも2回）引く（state と state.rng は読まず書かない。ゲームの乱数の並びと sim の値は変わらない）。
+  // avoid：文字列1つか文字列の配列（M12。集合として扱う。文字列でない要素は無視、前後の空白は除いて比べる）。
+  //   1. avoid の名前の姓（材料の姓のうち長いものから先に当てる）を「使われた姓」とし、まだ使われていない姓だけを
+  //      候補にする（全部使われていたら全部の姓が候補）。姓は候補の中から引き、名は全部の名から引く
+  //   2. 引いた名前が avoid にあれば、名の番号を1つずつ進め、その姓の名を一周したら候補の次の姓（同じ名の番号から）へ。
+  //      候補の姓をすべて回っても見つからなければ全部の姓で同じように探し、それでもなければ（材料の全組み合わせが avoid に
+  //      ある）引いた名前のまま
+  //   avoid がない・使われた姓がないときの引き方は M10 と同じ（同じ seed なら M10 と同じ番号）。
   // 戻り値は validateName を通った、整えたあとの形。seed が有限の number でなければ BAD_ACTION
   function randomName(seed, avoid, config) {
-    if (avoid !== null && typeof avoid === 'object') {
+    if (avoid !== null && typeof avoid === 'object' && !Array.isArray(avoid)) {
       config = avoid;
       avoid = null;
     }
@@ -177,17 +182,60 @@
     const pool = C.player.namePool;
     const family = pool.family;
     const given = pool.given;
+
+    const avoidSet = avoidNameSet(avoid);
+    const usedFamily = usedFamilies(avoidSet, family);
+    const allIdx = family.map((_, i) => i);
+    const fresh = allIdx.filter((i) => !usedFamily.has(i));
+    const candidates = fresh.length > 0 ? fresh : allIdx;
+
     const r = core.rng.stream(core.rng.create(seed));
-    let f = r.int(0, family.length - 1);
-    let g = r.int(0, given.length - 1);
-    const avoidName = typeof avoid === 'string' ? avoid.trim() : null;
-    if (avoidName !== null && family[f] + given[g] === avoidName) {
-      if (given.length > 1) g = (g + 1) % given.length;
-      else if (family.length > 1) f = (f + 1) % family.length;
-    }
-    const checked = validateName(family[f] + given[g], C);
+    const f0 = candidates[r.int(0, candidates.length - 1)];
+    const g0 = r.int(0, given.length - 1);
+
+    const pick =
+      searchName(candidates, f0, g0, family, given, avoidSet) ||
+      (candidates === allIdx ? null : searchName(allIdx, f0, g0, family, given, avoidSet)) ||
+      family[f0] + given[g0];
+    const checked = validateName(pick, C);
     if (!checked.ok) throw new Error('config.player.namePool の名前が validateName を通りません: ' + checked.name);
     return checked.name;
+  }
+
+  // avoid（文字列1つ・文字列の配列・それ以外）を、前後の空白を除いた名前の集合にする（文字列でない要素は無視）
+  function avoidNameSet(avoid) {
+    const list = Array.isArray(avoid) ? avoid : [avoid];
+    const set = new Set();
+    for (const a of list) if (typeof a === 'string') set.add(a.trim());
+    return set;
+  }
+
+  // avoid の名前の「使われた姓」（材料の姓の番号の集合）。長い姓から先に当て、どの姓でも始まらない名前は数えない
+  function usedFamilies(avoidSet, family) {
+    const order = family.map((_, i) => i).sort((a, b) => family[b].length - family[a].length || a - b);
+    const used = new Set();
+    for (const name of avoidSet) {
+      for (const i of order) {
+        if (name.startsWith(family[i])) {
+          used.add(i);
+          break;
+        }
+      }
+    }
+    return used;
+  }
+
+  // 姓の候補 list を f0 の位置から順に、各姓で名を g0 から順に見て、avoid にない最初の名前（なければ null）
+  function searchName(list, f0, g0, family, given, avoidSet) {
+    const start = Math.max(0, list.indexOf(f0));
+    for (let k = 0; k < list.length; k++) {
+      const f = list[(start + k) % list.length];
+      for (let j = 0; j < given.length; j++) {
+        const name = family[f] + given[(g0 + j) % given.length];
+        if (!avoidSet.has(name)) return name;
+      }
+    }
+    return null;
   }
 
   core.player = { validateName, makeId, create, clonePlayer, randomName };

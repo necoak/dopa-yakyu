@@ -231,11 +231,11 @@
         if (kind === 'stamp') h = P.stamp(machine, { motion: m, label: '超特大！', gain: 9.9 });
         else if (kind === 'dopa') h = P.dopa(box, { motion: m, silent: true, label: 'ドパ級！！', gain: 9.9 });
         else {
-          o.status = kind === 'tease-end' ? 'end' : kind === 'tease' ? 'continue' : kind;
+          o.status = kind === 'tease-end' ? 'end' : kind === 'tease' ? 'continue' : kind === 'tease-reenter' ? 'reenter' : kind;
           o.years = 2;
           o.tone = 1;
           o.summary = { years: 1, bigHits: 0, gain: 1 };
-          o.tease = kind === 'tease' || kind === 'tease-end';
+          o.tease = kind === 'tease' || kind === 'tease-end' || kind === 'tease-reenter';
           h = P.zone(box, o);
         }
         var lights = [];
@@ -258,7 +258,8 @@
     }
   }
 
-  var KINDS = { enter: 'enter', tease: 'continue', 'tease-end': 'end', continue: 'continue', end: 'end', dopa: 'dopa', stamp: 'stamp' };
+  // M12 の Z3（T-1321）：再突入は煽りのない年は突入の上限、煽りのある年は終了と同じ上限（煽り＋結果 3.0 秒）
+  var KINDS = { enter: 'enter', tease: 'continue', 'tease-end': 'end', continue: 'continue', end: 'end', reenter: 'enter', 'tease-reenter': 'end', dopa: 'dopa', stamp: 'stamp' };
 
   function durationProblems(root) {
     var bad = [];
@@ -277,7 +278,7 @@
       });
     });
     var Z = ui.playFx.ZONE_BANNER_MS.normal;
-    if (Z.enter > CAP.enter || Z.continue > CAP.continue) bad.push('ZONE_BANNER_MS ' + JSON.stringify(Z));
+    if (Z.enter > CAP.enter || Z.continue > CAP.continue || Z.end > CAP.end || Z.reenter > CAP.end) bad.push('ZONE_BANNER_MS ' + JSON.stringify(Z));
     return { bad: bad, notes: notes };
   }
 
@@ -537,27 +538,29 @@
     return bad;
   }
 
-  // ---- 煽り：(I) 最長の年は煽らない、(K) 継続と終了で煽りの形が同じ、(J) 結果の前は出来事の行が隠れる ----
+  // ---- 煽り：(I) 最長の年は煽らない、(K) 継続と終了（と M12 の再突入）で煽りの形が同じ、(J) 結果の前は出来事の行が隠れる ----
+  // 再突入は ui.playFx.zoneNotice の知らせの形（years 1、終わったゾーンの成果）
   function zev(status, y, sum) {
+    if (status === 'reenter') return { status: 'reenter', years: 1, cause: 'jackpot', summary: sum };
     return { type: 'zone', status: status, years: status === 'end' ? 0 : y + 1, summary: status === 'end' ? sum : undefined };
   }
 
   function teaseProblems(root) {
     var bad = [];
     var max = cfg().zone.maxYears;
-    ['continue', 'end'].forEach(function (status) {
+    ['continue', 'end', 'reenter'].forEach(function (status) {
       for (var y = 1; y <= max; y++) {
         var o = ui.playFx.zoneOpts(zev(status, y, { years: y, bigHits: 0, gain: 1 }), y);
         if (o.tease !== y < max) bad.push(status + ' のスピンした年 ' + y + '（最長 ' + max + '）の煽り ' + o.tease);
       }
     });
     if (ui.playFx.zoneTease({ type: 'zone', status: 'enter', years: 1 }, 1)) bad.push('突入に煽りが付く');
-    // 同じスピンした年なら、継続と終了の煽り（run が渡すのと同じ値で作る）は文字・ランプ・色・印まで同じ
+    // 同じスピンした年なら、継続と終了と再突入の煽り（run が渡すのと同じ値で作る）は文字・ランプ・色・印まで同じ
     var box = sandbox(root);
     try {
       withClock(function () {
         for (var y = 1; y < max; y++) {
-          var looks = ['continue', 'end'].map(function (status) {
+          var looks = ['continue', 'end', 'reenter'].map(function (status) {
             var o = ui.playFx.zoneOpts(zev(status, y, { years: y, bigHits: 2, gain: 9 }), y);
             o.motion = 'normal';
             o.silent = true;
@@ -568,6 +571,7 @@
             return look;
           });
           if (looks[0] !== looks[1]) bad.push('スピンした年 ' + y + ' の煽りの形が継続と終了で違う');
+          if (looks[0] !== looks[2]) bad.push('スピンした年 ' + y + ' の煽りの形が継続と再突入で違う');
           if (looks[0].indexOf('tease') !== 0) bad.push('スピンした年 ' + y + ' に煽りがない');
         }
       });

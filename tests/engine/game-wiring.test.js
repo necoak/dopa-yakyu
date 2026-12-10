@@ -225,7 +225,9 @@ function checkSpin(ctx, label) {
     before.rng,
     C
   );
-  deq(events.slice(0, exp.events.length), exp.events, label + '：spin の events（slot.spin）');
+  // M12（T-1201、Z1）：game の spin は slot.spin の spin イベントにスピンの前の career.zoneYears を足す（乱数は引かない）
+  exp.events[0] = Object.assign({}, exp.events[0], { zoneYears: c.zoneYears });
+  deq(events.slice(0, exp.events.length), exp.events, label + '：spin の events（slot.spin ＋ zoneYears）');
   // 念のため：倍率の内訳にモードとチームメイトが入っている
   assert.equal(exp.events[0].multParts.teammates, 1 + BONUS, label);
   assert.equal(exp.events[0].multParts.mode, C.modes[mode].growthMult, label);
@@ -601,6 +603,7 @@ test('配線：チームメイトなし（成長ボーナス0）でも同じよ�
           state.rng,
           C
         );
+        exp.events[0] = Object.assign({}, exp.events[0], { zoneYears: c.zoneYears }); // M12（T-1201、Z1）
         deq(r.events.slice(0, exp.events.length), exp.events, 'seed ' + seed);
         assert.equal(exp.events[0].multParts.teammates, 1);
       }

@@ -266,6 +266,11 @@
   color: var(--c-text-dim);
 }
 
+/* ドパ級の台（ゾーンでない年の桃色）の上では、見出しを本文の色にして文字の濃さを保つ（M12：ゾーン外の年のドパ級で見つかった） */
+.play[data-best="grandSlam"] .pcap__title {
+  color: var(--c-text);
+}
+
 /* 目立つ当たりのタグ（「肩力 バックホーム刺殺20回！！」など）が長くて入らないときは、タグの塊ごと次の行へ送る（M7） */
 .pcap__tags {
   display: flex;
