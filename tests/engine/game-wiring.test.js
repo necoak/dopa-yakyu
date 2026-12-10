@@ -119,9 +119,30 @@ function checkYearStart(ctx, y, label) {
   const prevRole = y.prevRole === undefined ? null : y.prevRole;
   // M9 の追加（T-921）：regularCheck には roleChances（engine.roleChances にスピンの前の総合を渡した値）も足される
   const roleChances = core.school.roleChances(overallOf(y.player), y.schoolType, y.stage, C);
-  const expected = res.events.map((e) => (e.type === 'regularCheck' ? Object.assign({}, e, { prevRole, roleChances }) : e));
+  // M13 の追加（T-1306、W5・D-122）：zone の end には summary（そのゾーンの成果 career.zoneRun の写し）が足される。
+  // enter で成果を新しくし、end で null に戻す
+  let run = zoneRunBefore(ctx);
+  const expected = res.events.map((e) => {
+    if (e.type === 'regularCheck') return Object.assign({}, e, { prevRole, roleChances });
+    if (e.type === 'zone' && e.status === 'enter') run = core.zone.newRun();
+    if (e.type === 'zone' && e.status === 'end') {
+      const summary = core.zone.summaryOf(run);
+      run = null;
+      return Object.assign({}, e, { summary });
+    }
+    return e;
+  });
   deq(ctx.events.slice(y.at + 1, y.at + 1 + res.events.length), expected, label + '：年の始めの events（school.yearStart）');
+  if (ctx.after.phase === 'spin') deq(ctx.after.career.zoneRun, run, label + '：ゾーンの成果（career.zoneRun）');
   return res;
+}
+
+// 年の始めの前のゾーンの成果（M13、W5）：操作の前の career.zoneRun に、スピンならそのスピンの分を足した値
+function zoneRunBefore(ctx) {
+  const c = ctx.before.career;
+  const run = c && c.zoneRun ? c.zoneRun : null;
+  if (run && ctx.action.type === 'spin' && c.zoneYears > 0) return core.zone.addSpin(run, ctx.events[0], C);
+  return run;
 }
 
 // スピンか大会のあと、同じ段階の次の年に進んだとき：年の始めと、操作のあとの state

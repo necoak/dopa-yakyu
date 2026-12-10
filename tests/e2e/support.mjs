@@ -23,7 +23,8 @@ export function loadTargets() {
   return JSON.parse(readFileSync(TARGETS_FILE, 'utf8')).map((t) => ({
     ...t,
     name: t.preset ? `${t.screen}-${t.preset}` : t.screen,
-    path: `index.html?screen=${encodeURIComponent(t.screen)}${t.preset ? `&preset=${encodeURIComponent(t.preset)}` : ''}&selftest`,
+    // 自己テスト入りの1枚（D-108）。index.html（本番）は ?selftest が動かず、自己テストの結果を待ったまま30秒で落ちる（T-1316 で直した）
+    path: `index.test.html?screen=${encodeURIComponent(t.screen)}${t.preset ? `&preset=${encodeURIComponent(t.preset)}` : ''}&selftest`,
   }));
 }
 
@@ -42,7 +43,9 @@ export async function guard(browser, { active = false } = {}) {
   await browser.addInitScript((act) => {
     const w = window;
     w.__dopaProblems = [];
-    addEventListener('error', (e) => w.__dopaProblems.push(`例外: ${e.message || e}`));
+    // WebKit は file:// のページの例外の中身を隠し、message を「Script error.」にする（T-1316 で確かめた）。
+    // 記録は残るので合否は変わらない。中身は trace.md の「App log」（uncaught error）にある
+    addEventListener('error', (e) => w.__dopaProblems.push(`例外: ${e.message || e}${e.message === 'Script error.' ? '（中身は trace.md の App log）' : ''}`));
     addEventListener('unhandledrejection', (e) => w.__dopaProblems.push(`Promise の拒否: ${String(e.reason)}`));
     const original = console.error.bind(console);
     console.error = (...a) => {

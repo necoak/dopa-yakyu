@@ -117,6 +117,17 @@
         bad.push(describe(node) + ' 縦位置 ' + Math.round(r.top) + '〜' + Math.round(r.bottom) + '（枠 ' + Math.round(top) + '〜' + Math.round(bottom) + '）');
       }
     }
+    // T-1319（D-139）：[data-fit-body] の箱（大会の画面の本体）は、中身がその箱の下へはみ出さない（はみ出すと下のボタンに重なる。
+    // #app の枠の中に収まっていても重なりは見えないので、箱の下端と比べる）
+    Array.prototype.forEach.call(root.querySelectorAll('[data-fit-body]'), function (b) {
+      if (!isVisible(b)) return;
+      var edge = b.getBoundingClientRect().bottom + EPSILON_PX;
+      Array.prototype.forEach.call(b.children, function (c) {
+        if (!isVisible(c)) return;
+        var cr = c.getBoundingClientRect();
+        if (cr.bottom > edge) bad.push(describe(c) + ' が本体の下へ ' + Math.round(cr.bottom - edge + EPSILON_PX) + 'px はみ出す（下のボタンに重なる）');
+      });
+    });
     return bad;
   };
 
@@ -350,7 +361,9 @@
       .then(waitBusy)
       .then(function () {
         var chain = Promise.resolve();
-        tests.forEach(function (t) {
+        // last を付けた項目（src/ui/selftest-clock.js の時計の見張りなど）は、ほかの項目がすべて走ったあとに回す
+        var ordered = tests.filter(function (t) { return !t.last; }).concat(tests.filter(function (t) { return t.last; }));
+        ordered.forEach(function (t) {
           if (t.screen && t.screen !== ctx.screen) return;
           chain = chain.then(function () {
             return Promise.resolve()

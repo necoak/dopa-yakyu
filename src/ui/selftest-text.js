@@ -380,37 +380,51 @@
     return a.left < b.right - 0.5 && b.left < a.right - 0.5 && a.top < b.bottom - 0.5 && b.top < a.bottom - 0.5;
   }
 
-  // ゾーンの帯（出ていれば出ているもの。なければ突入・継続・終了の3つを同じ形で台に置いて）がリールの成績に重ならない
+  // U10 → W5（T-1312）：ゾーンの帯は、台の上端の細い帯から、画面の中央に大きく出す短い演出（play-show.js）に替わった。
+  // 演出の文字（突入・煽り・継続〔3連目〕・終了と成果、超特大の文字、ドパ級と「3連」）が #app の幅に収まり、折れず、
+  // 音のボタンに重ならないことを見る（演出はタップを通し、音のボタンは演出の上に見える）
   ui.registerSelfTest(
-    'U10：ゾーンの帯とリールの成績（指標・成績）が重ならない',
+    'W5：ゾーンと当たりの演出の文字が画面に収まる',
     function (ctx) {
       var root = ctx.root;
       var machine = q(root, '.play__machine');
-      var stats = root.querySelectorAll('.reel__metric, .reel__value');
-      if (!machine || !stats.length) return { ok: true, detail: 'リールの成績なし（まだ回していない・回っている）' };
-      var rects = Array.prototype.map.call(stats, function (n) { return n.getBoundingClientRect(); });
+      if (!machine || !ui.playShow) return { ok: true, detail: 'プレイ画面の台なし' };
+      var app = root.getBoundingClientRect();
+      var sound = q(root, '[data-action="sound"]');
+      var sr = sound ? sound.getBoundingClientRect() : null;
       var bad = [];
-      function check(banner, what) {
-        var b = banner.getBoundingClientRect();
-        if (!(b.width > 0)) return;
-        rects.forEach(function (r, i) {
-          if (overlaps(b, r) && bad.length < 5) bad.push(what + ' が ' + stats[i].className + '「' + stats[i].textContent + '」に重なる');
-        });
-      }
-      var shown = root.querySelectorAll('.zone-banner');
-      Array.prototype.forEach.call(shown, function (n) { check(n, '出ている帯（' + n.getAttribute('data-zone-banner') + '）'); });
-      var tries = [['enter', 'ドパゾーン', '突入！'], ['continue', 'ドパゾーン継続', '3年目'], ['end', 'ドパゾーン', '終了']];
+      var big = { years: 3, bigHits: 12, gain: 123.45 };
+      var tries = [
+        ['突入', function () { return ui.playShow.zone(root, { status: 'enter', years: 1, held: true, silent: true }); }],
+        ['煽り', function () { return ui.playShow.zone(root, { status: 'end', tone: 2, held: 'tease', silent: true }); }],
+        ['継続', function () { return ui.playShow.zone(root, { status: 'continue', years: 3, held: true, silent: true }); }],
+        ['終了', function () { return ui.playShow.zone(root, { status: 'end', tone: 3, summary: big, held: true, silent: true }); }],
+        ['超特大', function () { return ui.playShow.stamp(machine, { label: '超特大！', gain: 88.8, chain: 3, held: true }); }],
+        ['ドパ級', function () { return ui.playShow.dopa(root, { label: 'ドパ級！！', gain: 188.8, chain: 3, held: true, silent: true }); }],
+        // W6（T-1314）：超接待の上乗せ（ほめる文字・大きな文字）も収まる
+        ['超接待の突入', function () { return ui.playShow.zone(root, { status: 'enter', years: 1, held: true, silent: true, vx: true }); }],
+        ['超接待の継続', function () { return ui.playShow.zone(root, { status: 'continue', years: 3, held: true, silent: true, vx: true }); }],
+        ['超接待の終了', function () { return ui.playShow.zone(root, { status: 'end', tone: 3, summary: big, held: true, silent: true, vx: true }); }],
+        ['超接待の超特大', function () { return ui.playShow.stamp(machine, { label: '超特大！', gain: 88.8, chain: 3, held: true, vx: true }); }],
+        ['超接待の特大', function () { return ui.playShow.stamp(machine, { label: '特大！', held: true, vx: true, big: true }); }],
+        ['超接待のドパ級', function () { return ui.playShow.dopa(root, { label: 'ドパ級！！', gain: 188.8, chain: 3, held: true, silent: true, vx: true }); }],
+      ];
       tries.forEach(function (t) {
-        var banner = ui.el('div', { class: 'zone-banner', 'data-zone-banner': t[0], 'data-held': '1' }, [ui.el('span', { class: 'zone-banner__main', text: t[1] }), ui.el('span', { class: 'zone-banner__sub', text: t[2] })]);
-        var layer = ui.el('div', { class: 'zone-banner-layer', 'aria-hidden': 'true', 'data-allow-overflow': true }, [banner]);
-        machine.appendChild(layer);
+        var h = t[1]();
         try {
-          check(banner, '帯（' + t[0] + '）');
+          Array.prototype.forEach.call(h.node.querySelectorAll('.fxo__card span'), function (n) {
+            var r = n.getBoundingClientRect();
+            if (!(r.width > 0)) return;
+            if (r.left < app.left - 1 || r.right > app.right + 1) bad.push(t[0] + 'の「' + n.textContent + '」が画面の外');
+            if (n.scrollWidth > n.clientWidth + 1 && n.clientWidth > 0) bad.push(t[0] + 'の「' + n.textContent + '」が入らない');
+            if (n.children.length === 0 && n.getClientRects().length === 1 && r.height > parseFloat(getComputedStyle(n).fontSize) * 2) bad.push(t[0] + 'の「' + n.textContent + '」が折れた');
+            if (sr && overlaps(r, sr)) bad.push(t[0] + 'の「' + n.textContent + '」が音のボタンに重なる');
+          });
         } finally {
-          layer.remove();
+          h.end();
         }
       });
-      return { ok: bad.length === 0, detail: bad.length ? bad.join(' / ') : '帯（出ている ' + shown.length + '・突入・継続・終了）は成績 ' + rects.length + '個に重ならない' };
+      return { ok: bad.length === 0, detail: bad.length ? bad.slice(0, 5).join(' / ') : tries.length + '種の演出の文字は幅 ' + Math.round(app.width) + 'px に収まり、音のボタンに重ならない' };
     },
     { screen: 'play' },
   );

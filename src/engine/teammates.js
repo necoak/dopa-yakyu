@@ -37,6 +37,13 @@
 //   - 当たったら、候補から等確率で1つ（チームメイトの特殊能力の並び順の中から pick）
 //   - 自分が5つ持っていたら abilityMissed（reason: 'full'）。その場合は受け継いだことにならない（inherited は null のまま）
 //   乱数を引く順番：チームメイトの並び順に、当たりの判定（float 1つ）→（当たれば）どれか（float 1つ）
+//
+// チームメイト選択を選びやすくする（M13、W1。T-1302、D-121）：乱数を引かず state に触らない表示・おすすめの補助
+//   sortFor（view.sortTeammates）：相性のあとのボーナス → 評価 → 新しい順 → 元の並び（「同じ」は差 1e-9 未満）
+//   filterList・filterMatch（view.teammateFilters・teammateFilterMatch）：config.teammates.filters の6区分
+//   recommend（engine.recommendTeammates）：0〜max 人のすべての組み合わせから、合計（上限で切る）→ 継承の数の和
+//     （各人 min(受け継げる候補の数, inherit.maxPerTeammate) の和。2026-12-09 の PO 判断：実際の効き目に合わせる）
+//     → 評価の和 → sortFor の並びの番号の列の辞書順 で1つ選ぶ
 (function (Dopa) {
   'use strict';
 
@@ -281,7 +288,164 @@
     };
   }
 
+  // ---------------------------------------------------------------------------
+  // チームメイト選択を選びやすくする（M13、W1。T-1302、D-121。docs/api.md 9節 recommendTeammates、
+  // 10節 sortTeammates・teammateFilters・teammateFilterMatch）。どれも乱数を引かず、state にも触らない
+  // （sim の出力は変わらない。D-115）
+  // ---------------------------------------------------------------------------
+
+  // 「同じ値」とみなす差（D-121。ゲームの数値ではなく、小数の誤差を吸収するための幅）
+  const TIE_EPS = 1e-9;
+
+  // a と b の大きい順の比較（差が TIE_EPS 未満なら同じ＝0）。大きいほうが前（負の値）
+  function descByValue(a, b) {
+    const d = b - a;
+    if (Math.abs(d) < TIE_EPS) return 0;
+    return d;
+  }
+
+  function createdAtOf(saved) {
+    return isFiniteNumber(saved.createdAt) ? saved.createdAt : -Infinity;
+  }
+
+  // docs/api.md 10節 sortTeammates（view.sortTeammates）：相性のあとのボーナスの大きい順 → 評価（score）の
+  // 高い順 → 新しい順（createdAt の大きい順）→ 元の並び。入力の配列は書き換えない
+  function sortFor(player, players, config) {
+    const C = cfg(config);
+    checkSelf(player);
+    const list = (players || []).map((p, i) => {
+      const match = matchOf(player, p, C);
+      return { p, i, bonus: match.bonus, score: evalOf(p, C).score, createdAt: createdAtOf(p) };
+    });
+    list.sort((a, b) => {
+      const byBonus = descByValue(a.bonus, b.bonus);
+      if (byBonus !== 0) return byBonus;
+      const byScore = descByValue(a.score, b.score);
+      if (byScore !== 0) return byScore;
+      // createdAt のない選手（-Infinity）はいちばん古い扱い。どちらもなければ同じ
+      if (a.createdAt !== b.createdAt) {
+        const byNew = descByValue(a.createdAt, b.createdAt);
+        if (byNew !== 0) return byNew;
+      }
+      return a.i - b.i;
+    });
+    return list.map((x) => x.p);
+  }
+
+  // docs/api.md 10節 teammateFilters：絞り込みのボタンの並び [{ id, label }]
+  function filterList(config) {
+    return cfg(config).teammates.filters.map((f) => ({ id: f.id, label: f.label }));
+  }
+
+  // docs/api.md 10節 teammateFilterMatch：その選手が絞り込み filterId に入るか。
+  // all（と知らない区分）は常に true、same は相性の type が 'same'、ほかは区分の positions に守備位置があるか
+  function filterMatch(player, saved, filterId, config) {
+    const C = cfg(config);
+    const row = C.teammates.filters.find((f) => f.id === filterId) || null;
+    if (!row || row.id === 'all') return true;
+    if (row.id === 'same') return matchType(player, saved) === 'same';
+    if (!Array.isArray(row.positions)) return true;
+    if (!saved || typeof saved !== 'object') return false;
+    return row.positions.includes(saved.position);
+  }
+
+  // 受け継げる特殊能力の数（inheritCandidates と同じ決まり。自分の abilities がなければ何も持っていない扱い）
+  function inheritCountOf(player, saved, config) {
+    const self = Array.isArray(player.abilities) ? player : Object.assign({}, player, { abilities: [] });
+    const entry = { abilities: Array.isArray(saved.abilities) ? saved.abilities : [] };
+    return inheritCandidates(self, entry, config).length;
+  }
+
+  // おすすめで数える継承の数（1人あたり）：受け継げる候補の数を teammates.inherit.maxPerTeammate で切った値。
+  // 実際の継承は1人から maxPerTeammate つまでなので、候補をそれより多く持っていても効き目は上限まで
+  function inheritEffectOf(player, saved, config) {
+    const max = cfg(config).teammates.inherit.maxPerTeammate;
+    return Math.max(0, Math.min(inheritCountOf(player, saved, config), max));
+  }
+
+  // 番号の列の辞書順（短いほうが前の一部なら短いほうが小さい）。a が小さければ負の値
+  function compareIndexLists(a, b) {
+    const n = Math.min(a.length, b.length);
+    for (let k = 0; k < n; k++) {
+      if (a[k] !== b[k]) return a[k] - b[k];
+    }
+    return a.length - b.length;
+  }
+
+  // 組み合わせ x が y より良ければ true（D-121 の4段：合計 → 継承の数 → 評価の和 → 並びの番号の辞書順）
+  function betterCombo(x, y) {
+    const byTotal = descByValue(x.total, y.total);
+    if (byTotal !== 0) return byTotal < 0;
+    if (x.inheritCount !== y.inheritCount) return x.inheritCount > y.inheritCount;
+    const byEval = descByValue(x.evalSum, y.evalSum);
+    if (byEval !== 0) return byEval < 0;
+    return compareIndexLists(x.idx, y.idx) < 0;
+  }
+
+  // docs/api.md 9節 recommendTeammates（engine.recommendTeammates）。戻り値 RecommendResult
+  // { ids（sortFor の並び）, total（上限のあと）, inheritCount（各人の inheritEffectOf の和）, evalSum }。
+  // max は省くと teammates.maxCount。0〜maxCount に収める（小数は切り捨て）。3番目の引数が object なら config として読む
+  function recommend(player, savedPlayers, max, config) {
+    if (max !== null && typeof max === 'object' && !Array.isArray(max) && config === undefined) {
+      config = max;
+      max = undefined;
+    }
+    const C = cfg(config);
+    checkSelf(player);
+    const limit = C.teammates.maxCount;
+    const count = isFiniteNumber(max) ? Math.max(0, Math.min(limit, Math.floor(max))) : limit;
+    // object でない要素は無視し、同じ id は最初の1人だけ
+    const seen = new Set();
+    const pool = [];
+    for (const s of Array.isArray(savedPlayers) ? savedPlayers : []) {
+      if (!s || typeof s !== 'object' || Array.isArray(s)) continue;
+      if (seen.has(s.id)) continue;
+      seen.add(s.id);
+      pool.push(s);
+    }
+    const sorted = sortFor(player, pool, C);
+    const info = sorted.map((s) => ({
+      id: s.id,
+      bonus: matchOf(player, s, C).bonus,
+      inherit: inheritEffectOf(player, s, C),
+      score: evalOf(s, C).score,
+    }));
+    const make = (idx) => {
+      // 足す順は並びの順（teammateBonusTotalFor に並びの順で渡したときと同じ値になる）
+      const bonuses = idx.map((k) => info[k].bonus);
+      return {
+        idx,
+        total: capTotal(bonuses, C),
+        inheritCount: idx.reduce((a, k) => a + info[k].inherit, 0),
+        evalSum: idx.reduce((a, k) => a + info[k].score, 0),
+      };
+    };
+    let best = make([]);
+    const n = info.length;
+    const walk = (start, idx) => {
+      for (let k = start; k < n; k++) {
+        const next = idx.concat(k);
+        const cand = make(next);
+        if (betterCombo(cand, best)) best = cand;
+        if (next.length < count) walk(k + 1, next);
+      }
+    };
+    if (count > 0) walk(0, []);
+    return {
+      ids: best.idx.map((k) => info[k].id),
+      total: best.total,
+      inheritCount: best.inheritCount,
+      evalSum: best.evalSum,
+    };
+  }
+
   core.teammates = {
+    sortFor,
+    filterList,
+    filterMatch,
+    inheritCountOf,
+    inheritEffectOf,
+    recommend,
     rankOf,
     potentialAdjustOf,
     evalOf,

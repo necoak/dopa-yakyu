@@ -113,6 +113,9 @@ test('M8 の経歴の段の名前・ルート名・終わり方の名前が引�
   assert.equal(Dopa.view.endingLabel({ type: 'joined' }), C.draft.endingLabels.joined);
   assert.equal(Dopa.view.endingLabel({ type: 'retired' }), C.draft.endingLabels.retired);
   assert.equal(Dopa.view.endingLabel({ type: 'retired', reason: 'released' }), C.draft.endingLabels.released);
+  // D-111 (2)（M11 の V7）：アマチュアに契約はないので、社会人の終わり方は「退団して引退」（「戦力外」の語は使わない）
+  assert.ok(C.draft.endingLabels.released.includes('退団'), '終わり方（released）は「退団」の言い方: ' + C.draft.endingLabels.released);
+  assert.ok(!/戦力外/.test(C.draft.endingLabels.released));
   assert.equal(Dopa.view.endingLabel({ type: 'retired', reason: 'lastDraft' }), C.draft.endingLabels.lastDraft);
   assert.equal(Dopa.view.endingLabel({ type: 'retired', reason: 'quit' }), C.draft.endingLabels.quit);
   assert.equal(Dopa.view.roleLabel('regular'), 'レギュラー');

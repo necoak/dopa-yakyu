@@ -1,0 +1,717 @@
+/* W5（T-1312）：期待度の色、当たりの見せ場、ドパゾーンの突入・煽り・継続・終了（src/ui/play-show.js・play-fx.js）。
+   目印：.reel[data-fx-color]、.play[data-fx-color]、.play[data-zone-tone]、.flag--zone[data-years]、
+   .fxo[data-show][data-step][data-tone][data-soft][data-quick][data-held]。
+   派手な色は溜め・当たり・ゾーンの間だけ。ふだんの明るい配色は変えない。点滅（くり返す光）は周期 333ms 以上 */
+
+/* ---- 期待度の色：溜めているリールの光を青 → 緑 → 赤 → 金 → 虹と上げる（なめらかに移り、点滅しない） ---- */
+.reel[data-fx="hold"] {
+  transition: border-color 0.12s, background-color 0.12s;
+}
+
+.reel[data-fx="hold"][data-fx-color="blue"] { --fx-hold-c: #2f7bff; background: linear-gradient(180deg, #cfe0ff, #f4f8ff 50%, #cfe0ff); }
+.reel[data-fx="hold"][data-fx-color="green"] { --fx-hold-c: #18a957; background: linear-gradient(180deg, #c9f0d8, #f3fcf6 50%, #c9f0d8); }
+.reel[data-fx="hold"][data-fx-color="red"] { --fx-hold-c: #f0384f; background: linear-gradient(180deg, #ffd0d7, #fff5f6 50%, #ffd0d7); }
+.reel[data-fx="hold"][data-fx-color="gold"] { --fx-hold-c: #ffb300; background: linear-gradient(180deg, #ffe7a0, #fffaea 50%, #ffe7a0); }
+
+.reel[data-fx="hold"][data-fx-color="rainbow"] {
+  --fx-hold-c: #ff4fc8;
+  border-color: transparent;
+  background:
+    linear-gradient(180deg, #ffe3f6, #fffaff 50%, #e9e0ff) padding-box,
+    linear-gradient(135deg, #ff3b5c, #ffb300, #2fd16f, #2f9bff, #b04dff) border-box;
+  box-shadow: 0 0 0 2px #ff3b5c, 0 0 0 4px #ffb300, 0 0 0 6px #2f9bff, 0 0 18px #b04dff;
+  animation-name: fx-hold-rainbow;
+}
+
+/* 虹：色の輪を重ねて、明るさだけを溜めと同じ周期（0.72秒）でゆっくり変える */
+@keyframes fx-hold-rainbow {
+  from { box-shadow: 0 0 0 2px #ff3b5c, 0 0 0 4px #ffb300, 0 0 0 6px #2f9bff, 0 0 8px #b04dff; }
+  to { box-shadow: 0 0 0 2px #ff3b5c, 0 0 0 4px #ffb300, 0 0 0 6px #2f9bff, 0 0 24px #b04dff; }
+}
+
+/* 台も溜めの色で縁取る（どの役の色かは溜めの色そのもの。役の色の台〔data-best〕は止まるまで出さないまま） */
+.play[data-fx-color="blue"] { --fx-ring: 0 0 0 2px #2f7bff, 0 0 16px rgba(47, 123, 255, 0.45); }
+.play[data-fx-color="green"] { --fx-ring: 0 0 0 2px #18a957, 0 0 16px rgba(24, 169, 87, 0.45); }
+.play[data-fx-color="red"] { --fx-ring: 0 0 0 2px #f0384f, 0 0 18px rgba(240, 56, 79, 0.5); }
+.play[data-fx-color="gold"] { --fx-ring: 0 0 0 2px #ffb300, 0 0 20px rgba(255, 179, 0, 0.6); }
+.play[data-fx-color="rainbow"] { --fx-ring: 0 0 0 2px #ff4fc8, 0 0 14px #ffb300, 0 0 26px rgba(176, 77, 255, 0.7); }
+.play[data-fx][data-fx-color] .play__machine { transition: box-shadow 0.12s; box-shadow: var(--fx-ring); }
+/* T-1321：ゾーンでない年（fx.css の「役の色の台は止まるまで出さない」。M12 の Z1 で回っている間はスピンした年の値なので、
+   ゾーンでない年はいつもこれに当たる）でも、溜めの間は台を期待度の色で縁取る。ゾーン中の台（data-zone-fx="on"）は変えない */
+.play[data-fx="spin"]:not([data-zone-years]):not([data-zone-fx="on"])[data-fx-color] .play__machine,
+.play[data-fx="spin"][data-zone-fx="off"][data-fx-color] .play__machine { box-shadow: var(--fx-ring); }
+
+/* ---- ドパゾーン中の色：年数で上げる（1年目 紫・2年目 赤・3年目 金）。回っている間と煽りの間はスピンした年（data-zone-tone） ---- */
+.play,
+.app {
+  --zt: #8a35d6;
+  --zt2: #d08bff;
+  --zt-bg: #e6d4ff;
+}
+
+.play[data-zone-years="2"]:not([data-zone-fx]),
+.play[data-zone-fx="on"][data-zone-tone="2"],
+.app:has(.play[data-zone-years="2"]:not([data-zone-fx])),
+.app:has(.play[data-zone-fx="on"][data-zone-tone="2"]) {
+  --zt: #e0314f;
+  --zt2: #ff9aaa;
+  --zt-bg: #ffd9e0;
+}
+
+.play[data-zone-years="3"]:not([data-zone-fx]),
+.play[data-zone-fx="on"][data-zone-tone="3"],
+.app:has(.play[data-zone-years="3"]:not([data-zone-fx])),
+.app:has(.play[data-zone-fx="on"][data-zone-tone="3"]) {
+  --zt: #e39200;
+  --zt2: #ffd65c;
+  --zt-bg: #ffecb3;
+}
+
+/* 背景：今より濃く（文字の色は濃い紺のまま。どの色でも本文 4.5:1 以上） */
+.app::before {
+  background:
+    radial-gradient(90% 50% at 50% -5%, var(--zt-bg), transparent 70%),
+    radial-gradient(110% 55% at 50% 108%, var(--zt-bg), transparent 70%),
+    linear-gradient(180deg, var(--zt-bg), #f6efff 60%, var(--zt-bg));
+  box-shadow: inset 0 0 0 3px var(--zt), inset 0 0 44px var(--zt2);
+}
+
+.play[data-zone-years]:not([data-zone-fx="off"]) .phud,
+.play[data-zone-fx="on"] .phud {
+  background: linear-gradient(90deg, var(--zt-bg), var(--c-surface) 70%);
+}
+
+.play[data-zone-years]:not([data-zone-fx="off"]) .play__machine,
+.play[data-zone-fx="on"] .play__machine {
+  border-color: var(--zt);
+  background:
+    repeating-linear-gradient(135deg, rgba(255, 255, 255, 0.5) 0 10px, transparent 10px 20px),
+    linear-gradient(180deg, #fffaff, var(--zt-bg));
+  box-shadow: 0 0 20px var(--zt2);
+}
+
+/* 台の枠に光の帯を流す（2.4秒でひと回り。動きを減らす設定では止まった帯） */
+.play[data-zone-years]:not([data-zone-fx="off"]) .play__machine::after,
+.play[data-zone-fx="on"] .play__machine::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  padding: 3px;
+  border-radius: 16px;
+  background: linear-gradient(90deg, var(--zt) 0%, var(--zt2) 18%, #fff 25%, var(--zt2) 32%, var(--zt) 50%, var(--zt2) 68%, #fff 75%, var(--zt2) 82%, var(--zt) 100%);
+  background-size: 200% 100%;
+  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+  -webkit-mask-composite: xor;
+  mask-composite: exclude;
+  pointer-events: none;
+  animation: zone-band 2.4s linear infinite;
+}
+
+@keyframes zone-band {
+  from { background-position: 0 0; }
+  to { background-position: 200% 0; }
+}
+
+.play[data-zone-years]:not([data-zone-fx="off"]) .play__lower,
+.play[data-zone-fx="on"] .play__lower {
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.2), var(--zt-bg));
+}
+
+/* ゾーンの札（2年目 赤・3年目 金。白い文字は 4.5:1 以上、金は濃い文字） */
+.flag--zone[data-years="2"] {
+  background: linear-gradient(90deg, #b8163a, #d42a4c);
+  box-shadow: 0 0 8px rgba(224, 49, 79, 0.6);
+}
+
+.flag--zone[data-years="3"] {
+  background: linear-gradient(90deg, #ffd34d, #ffb000);
+  color: #3a2200;
+  box-shadow: 0 0 8px rgba(255, 176, 0, 0.7);
+}
+
+/* 突入・継続・終了の結果を出すまでは、出来事の行（「ドパゾーン終了」など）を見せない（play-fx.js の data-zone-wait） */
+.play[data-zone-wait] .pnews {
+  visibility: hidden;
+}
+
+/* 演出の重なりの上でも、音のボタンは見えて押せる */
+.phud > .sound-toggle {
+  position: relative;
+  z-index: 45;
+}
+
+/* ---- 見せ場の層（.fxo）。タップは通す。消える前に data-step="out" で薄くなる ---- */
+.fxo {
+  position: absolute;
+  inset: 0;
+  z-index: 40;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  pointer-events: none;
+  --fxo-ink: #3b0d6e;
+  --fxo-glow: rgba(214, 139, 255, 0.9);
+  --fxo-tone: #c27bff;
+}
+
+.fxo[data-step="out"] {
+  opacity: 0;
+  transition: opacity 0.25s;
+}
+
+.fxo[data-tone="2"] { --fxo-tone: #ff5c78; --fxo-glow: rgba(255, 92, 120, 0.9); --fxo-ink: #6e0a22; }
+.fxo[data-tone="3"] { --fxo-tone: #ffc629; --fxo-glow: rgba(255, 198, 41, 0.95); --fxo-ink: #5a3000; }
+
+.fxo__dark {
+  position: absolute;
+  inset: 0;
+  background: rgba(14, 6, 34, 0.68);
+  transition: opacity 0.4s;
+}
+
+.fxo[data-step="on"] .fxo__dark,
+.fxo[data-step="out"] .fxo__dark {
+  opacity: 0.45;
+}
+
+.fxo__rays {
+  position: absolute;
+  left: 50%;
+  top: 46%;
+  width: 220vmax;
+  height: 220vmax;
+  margin: -110vmax 0 0 -110vmax;
+  opacity: 0;
+  background: repeating-conic-gradient(rgba(255, 255, 255, 0.5) 0deg 6deg, transparent 6deg 20deg);
+}
+
+.fxo[data-step="on"] .fxo__rays {
+  opacity: 0.75;
+  animation: fxo-rays 2.4s linear both;
+}
+
+@keyframes fxo-rays {
+  from { transform: rotate(0deg) scale(0.5); }
+  to { transform: rotate(50deg) scale(1); }
+}
+
+.fxo__card {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  max-width: 94%;
+  text-align: center;
+}
+
+.fxo[data-step="dark"] .fxo__card {
+  visibility: hidden;
+}
+
+.fxo[data-step="on"]:not([data-held]) .fxo__card {
+  animation: fxo-slam 0.42s cubic-bezier(0.2, 1.5, 0.4, 1) both;
+}
+
+@keyframes fxo-slam {
+  from { opacity: 0; transform: scale(2.1); }
+  to { opacity: 1; transform: scale(1); }
+}
+
+.fxo__title {
+  font-size: min(42px, 10.5vw);
+  font-weight: 900;
+  line-height: 1.15;
+  letter-spacing: 0.02em;
+  white-space: nowrap;
+  color: #fff;
+  text-shadow:
+    2px 0 0 var(--fxo-ink), -2px 0 0 var(--fxo-ink), 0 2px 0 var(--fxo-ink), 0 -2px 0 var(--fxo-ink),
+    2px 2px 0 var(--fxo-ink), -2px 2px 0 var(--fxo-ink), 2px -2px 0 var(--fxo-ink), -2px -2px 0 var(--fxo-ink),
+    0 4px 0 var(--fxo-ink), 0 0 22px var(--fxo-glow);
+}
+
+.fxo__gain,
+.fxo__sub {
+  font-size: 30px;
+  font-weight: 900;
+  line-height: 1.1;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+  color: #fff;
+  text-shadow: 2px 0 0 var(--fxo-ink), -2px 0 0 var(--fxo-ink), 0 2px 0 var(--fxo-ink), 0 -2px 0 var(--fxo-ink), 0 3px 0 var(--fxo-ink);
+}
+
+.fxo__chain {
+  padding: 1px 14px;
+  border-radius: 999px;
+  background: linear-gradient(90deg, #d4143c, #e85d00);
+  box-shadow: 0 0 0 2px #fff, 0 0 12px rgba(255, 120, 40, 0.8);
+  color: #fff;
+  font-size: 20px;
+  font-weight: 900;
+  letter-spacing: 0.08em;
+  white-space: nowrap;
+}
+
+/* 超特大（以上）の文字：リールの上に斜めに打ち込む */
+.fxo--stamp {
+  z-index: 5;
+  border-radius: inherit;
+  background: radial-gradient(closest-side, rgba(255, 196, 40, 0.5), transparent);
+  --fxo-ink: #7a3300;
+  --fxo-glow: rgba(255, 190, 40, 0.95);
+}
+
+.fxo--stamp .fxo__card {
+  transform: rotate(-6deg);
+}
+
+.fxo--stamp[data-step="on"]:not([data-held]) .fxo__card {
+  animation-name: fxo-stamp;
+}
+
+@keyframes fxo-stamp {
+  from { opacity: 0; transform: rotate(-6deg) scale(2.3); }
+  to { opacity: 1; transform: rotate(-6deg) scale(1); }
+}
+
+.fxo--stamp .fxo__title {
+  font-size: min(46px, 12vw);
+  color: #fff4c2;
+}
+
+/* ドパ級：暗転のあと虹の文字（文字は縁取りの影で読みやすく） */
+.fxo--dopa .fxo__title--rainbow {
+  font-size: min(60px, 15vw);
+  background: linear-gradient(90deg, #ff3b5c, #ffb300, #ffe14d, #2fd16f, #2f9bff, #b04dff);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  text-shadow: none;
+  filter: drop-shadow(2px 0 0 #2a0a4a) drop-shadow(-2px 0 0 #2a0a4a) drop-shadow(0 3px 0 #2a0a4a) drop-shadow(0 0 14px rgba(255, 255, 255, 0.9));
+}
+
+.fxo--dopa .fxo__rays {
+  background: repeating-conic-gradient(rgba(255, 90, 180, 0.45) 0deg 6deg, transparent 6deg 14deg, rgba(255, 220, 80, 0.45) 14deg 20deg, transparent 20deg 28deg);
+}
+
+/* ドパゾーン突入：暗転のあと、画面全体の光と放射状の光 */
+.fxo--zone[data-show="enter"]::before,
+.fxo--zone[data-show="reenter"]::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  background: radial-gradient(circle at 50% 46%, rgba(255, 255, 255, 0.95), rgba(214, 139, 255, 0.7) 35%, rgba(90, 20, 170, 0.35) 75%);
+}
+
+.fxo--zone[data-show="enter"][data-step="on"]::before,
+.fxo--zone[data-show="reenter"][data-step="on"]::before {
+  animation: fxo-glow 1.6s ease-out both;
+}
+
+@keyframes fxo-glow {
+  0% { opacity: 0; }
+  10% { opacity: 0.9; }
+  100% { opacity: 0.25; }
+}
+
+.fxo--zone[data-show="enter"] .fxo__rays,
+.fxo--zone[data-show="reenter"] .fxo__rays {
+  background: repeating-conic-gradient(rgba(255, 236, 140, 0.55) 0deg 5deg, transparent 5deg 15deg, rgba(220, 160, 255, 0.5) 15deg 20deg, transparent 20deg 30deg);
+}
+
+/* 煽り・継続・終了：台の上に札（画面全体は光らせない） */
+.fxo--zone:not([data-show="enter"], [data-show="reenter"]) .fxo__card {
+  padding: 14px 20px 16px;
+  border-radius: 20px;
+  background: rgba(28, 10, 58, 0.9);
+  box-shadow: 0 0 0 3px var(--fxo-tone), 0 0 26px var(--fxo-glow);
+}
+
+/* M12 の Z3（T-1321）：再突入は突入と同じ見せ方。文字が長いので少し小さく（幅320pxでも1行） */
+.fxo--zone[data-show="reenter"] .fxo__title {
+  font-size: min(38px, 8.6vw);
+}
+
+.fxo--zone[data-show="tease"] .fxo__title--tease {
+  font-size: 28px;
+}
+
+.fxo__lamps {
+  display: flex;
+  gap: 14px;
+  margin-top: 6px;
+}
+
+.fxo__lamp {
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  background: #4a3a6a;
+  box-shadow: inset 0 0 0 2px rgba(255, 255, 255, 0.2);
+  transition: background-color 0.12s, box-shadow 0.12s;
+}
+
+.fxo__lamp[data-on] {
+  background: radial-gradient(circle at 40% 35%, #fff, var(--fxo-tone) 60%);
+  box-shadow: 0 0 12px var(--fxo-glow);
+}
+
+.fxo--zone[data-show="continue"] .fxo__title {
+  font-size: min(44px, 11vw);
+}
+
+.fxo--zone[data-show="continue"] .fxo__sub {
+  color: var(--fxo-tone);
+  font-size: 34px;
+}
+
+.fxo--zone[data-show="end"] .fxo__title {
+  font-size: min(30px, 8vw);
+}
+
+.fxo__sum {
+  display: grid;
+  grid-template-columns: auto auto;
+  gap: 2px 16px;
+  margin-top: 6px;
+}
+
+.fxo__row {
+  display: contents;
+}
+
+.fxo__row-label {
+  color: #e8dcff;
+  font-size: 15px;
+  font-weight: 700;
+  text-align: left;
+  white-space: nowrap;
+}
+
+.fxo__row-value {
+  color: #fff;
+  font-size: 20px;
+  font-weight: 900;
+  line-height: 1.2;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+/* 動きを減らす設定（[data-soft]）と早送りのあと（[data-quick]）：暗転・放射状の光・画面全体の光を弱め、文字と色で伝える */
+.fxo[data-soft] .fxo__dark {
+  background: rgba(14, 6, 34, 0.22);
+}
+
+.fxo[data-quick] .fxo__dark,
+.fxo[data-soft] .fxo__rays,
+.fxo[data-quick] .fxo__rays,
+.fxo--zone[data-soft]::before,
+.fxo--zone[data-quick]::before {
+  display: none;
+}
+
+.fxo[data-soft]:not([data-held]) .fxo__card,
+.fxo[data-quick]:not([data-held]) .fxo__card {
+  animation: none;
+}
+
+/* 暗転を弱めた分、文字の後ろに札を敷いて読みやすくする（台の上の煽り・継続・終了の札と同じ） */
+.fxo[data-soft] .fxo__card,
+.fxo[data-quick] .fxo__card {
+  padding: 10px 16px 12px;
+  border-radius: 20px;
+  background: rgba(28, 10, 58, 0.86);
+  box-shadow: 0 0 0 3px var(--fxo-tone), 0 0 18px var(--fxo-glow);
+}
+
+.fxo--stamp[data-soft] .fxo__card {
+  --fxo-tone: #ffb300;
+}
+
+/* 止めた見本：動かさず、光の途中の見た目 */
+.fxo[data-held] .fxo__rays {
+  animation: none;
+  transform: rotate(12deg) scale(0.9);
+}
+
+.fxo--zone[data-show="enter"][data-held]::before,
+.fxo--zone[data-show="reenter"][data-held]::before {
+  animation: none;
+  opacity: 0.5;
+}
+
+/* ==== W6（T-1314。D-124）：超接待だけの上乗せ（[data-vx]。play-show.js・play-fx.js・play.js）。通常と接待は上の W5 のまま。
+   派手さは色・光・文字の大きさ・紙吹雪で出し、長さは W5 と同じ。くり返す光は周期 333ms 以上で、不透明度を点滅させない。
+   動きを減らす設定（[data-soft]）と早送りのあと（[data-quick]）は、紙吹雪・放射状の光・輪・虹の縁を出さない ==== */
+
+/* ---- 期待度の色を大から：止まる直前だけ青（回っている間。溜めではない）、止まった瞬間に青い光の輪を1回 ---- */
+.reel[data-fx="spin"][data-fx-color="blue"] {
+  border-color: #2f7bff;
+  background: linear-gradient(180deg, #cfe0ff, #f4f8ff 50%, #cfe0ff);
+  box-shadow: inset 0 -4px 0 rgba(20, 50, 90, 0.14), 0 0 0 2px #2f7bff, 0 0 14px rgba(47, 123, 255, 0.7);
+  transition: border-color 0.08s, background-color 0.08s, box-shadow 0.08s;
+}
+
+.reel[data-fx="land"][data-vx-land="blue"] {
+  animation: vx-land-blue 0.6s ease-out;
+}
+
+@keyframes vx-land-blue {
+  from { box-shadow: 0 0 0 3px #2f7bff, 0 0 22px rgba(47, 123, 255, 0.85); }
+  to { box-shadow: 0 0 0 0 rgba(47, 123, 255, 0), 0 0 0 rgba(47, 123, 255, 0); }
+}
+
+/* ---- ほめる文字（白い札に濃い字。どの見せ場の上でも読める） ---- */
+.fxo__praise {
+  padding: 2px 14px 3px;
+  border-radius: 999px;
+  background: #fff;
+  box-shadow: 0 0 0 2px #ff3b8d, 0 0 0 4px #ffb300, 0 0 14px rgba(255, 120, 200, 0.8);
+  color: #a3004f;
+  font-size: min(20px, 5.4vw);
+  font-weight: 900;
+  line-height: 1.25;
+  letter-spacing: 0.06em;
+  white-space: nowrap;
+}
+
+/* 打ち込み（台の中で斜め）の札の中では水平に戻す */
+.fxo--stamp .fxo__praise {
+  transform: rotate(6deg);
+}
+
+.fxo[data-step="on"]:not([data-held]):not([data-soft]):not([data-quick]) .fxo__praise {
+  animation: vx-praise 0.5s cubic-bezier(0.2, 1.6, 0.4, 1) 0.12s both;
+}
+
+@keyframes vx-praise {
+  from { scale: 0.2; }
+  to { scale: 1; }
+}
+
+/* ---- 紙吹雪（1回だけ。番号で位置・遅れ・回転を変える。play-show.js が --x・--y・--r・--dx・--d を入れる）。
+   降らせる形（突入・ドパ級）と、真ん中から弾ける形（.fxo__confetti--pop。短い超特大と継続） ---- */
+.fxo__confetti {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.fxo__confetti > i {
+  position: absolute;
+  left: var(--x);
+  top: -6%;
+  width: 8px;
+  height: 13px;
+  border-radius: 2px;
+  transform: rotate(var(--r));
+}
+
+.fxo__confetti > i:nth-child(3n) {
+  width: 11px;
+  height: 7px;
+}
+
+.fxo__confetti > i:nth-child(4n + 1) {
+  border-radius: 50%;
+  width: 9px;
+  height: 9px;
+}
+
+.fxo[data-step="on"]:not([data-held]) .fxo__confetti > i,
+.fxo[data-step="out"]:not([data-held]) .fxo__confetti > i {
+  animation-name: vx-confetti;
+  animation-duration: 1.7s;
+  animation-timing-function: cubic-bezier(0.3, 0.5, 0.55, 1);
+  animation-delay: var(--d);
+  animation-fill-mode: both;
+}
+
+.fxo[data-step]:not([data-held]) .fxo__confetti > i:nth-child(2n) {
+  animation-duration: 2.1s;
+}
+
+@keyframes vx-confetti {
+  from { top: -6%; transform: translateX(0) rotate(var(--r)) rotateY(0deg); }
+  to { top: 106%; transform: translateX(var(--dx)) rotate(calc(var(--r) + 540deg)) rotateY(720deg); }
+}
+
+.fxo[data-step="on"]:not([data-held]) .fxo__confetti--pop > i,
+.fxo[data-step="out"]:not([data-held]) .fxo__confetti--pop > i {
+  animation-name: vx-pop;
+  animation-duration: 0.75s;
+  animation-timing-function: ease-out;
+  animation-delay: calc(var(--d) * 0.3);
+}
+
+.fxo[data-step]:not([data-held]) .fxo__confetti--pop > i:nth-child(2n) {
+  animation-duration: 0.85s;
+}
+
+@keyframes vx-pop {
+  0% { left: 50%; top: 46%; transform: rotate(var(--r)) scale(0.4); }
+  60% { left: var(--x); top: var(--y); transform: rotate(calc(var(--r) + 260deg)) scale(1); }
+  100% { left: calc(var(--x) + var(--dx)); top: calc(var(--y) + 14%); transform: rotate(calc(var(--r) + 420deg)) scale(1); }
+}
+
+/* 止めた見本：散った途中の形 */
+.fxo[data-held] .fxo__confetti > i {
+  top: var(--y);
+}
+
+.fxo[data-soft] .fxo__confetti,
+.fxo[data-quick] .fxo__confetti {
+  display: none;
+}
+
+/* ---- 超特大（超接待）：台の中でドパ級に近い豪華さ（放射状の光・金の文字・紙吹雪）。長さは W5 と同じ ---- */
+.fxo--stamp[data-vx] {
+  background: radial-gradient(closest-side, rgba(255, 226, 120, 0.85), rgba(255, 170, 20, 0.45) 60%, rgba(255, 120, 0, 0.12));
+}
+
+.fxo--stamp[data-vx] .fxo__rays {
+  background: repeating-conic-gradient(rgba(255, 255, 255, 0.6) 0deg 6deg, transparent 6deg 16deg, rgba(255, 214, 80, 0.55) 16deg 22deg, transparent 22deg 30deg);
+}
+
+.fxo--stamp[data-vx] .fxo__title {
+  font-size: min(54px, 13.5vw);
+  background: linear-gradient(180deg, #fffbe0 0%, #ffe066 38%, #ffab00 52%, #fff1a8 70%, #ffc400 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  text-shadow: none;
+  filter: drop-shadow(2px 0 0 #6a2a00) drop-shadow(-2px 0 0 #6a2a00) drop-shadow(0 3px 0 #6a2a00) drop-shadow(0 0 12px rgba(255, 255, 255, 0.95));
+}
+
+.fxo--stamp[data-vx] .fxo__gain {
+  font-size: 34px;
+}
+
+/* ---- 特大（超接待だけ）：「特大！」の短い打ち込み。台の中、赤（特大の期待度の色と同じ） ---- */
+.fxo--big {
+  background: radial-gradient(closest-side, rgba(255, 120, 140, 0.55), transparent);
+  --fxo-ink: #7a0c22;
+  --fxo-glow: rgba(255, 80, 110, 0.95);
+  --fxo-tone: #f0384f;
+}
+
+.fxo--big .fxo__title {
+  font-size: min(40px, 10.5vw);
+  color: #fff;
+}
+
+.fxo--big[data-step="on"]:not([data-held]) .fxo__card {
+  animation-duration: 0.3s;
+}
+
+/* ---- ドパ級（超接待）：紙吹雪とほめる文字を足す（暗転・虹・長さは W5 のまま） ---- */
+
+/* ---- 突入（超接待）：画面いっぱいの虹の縁と、広がる光の輪、紙吹雪。文字は金と虹の縁取り ---- */
+.fxo--zone[data-vx][data-show="enter"]::after,
+.fxo--zone[data-vx][data-show="reenter"]::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  padding: 7px;
+  background: linear-gradient(135deg, #ff3b5c, #ffb300, #ffe14d, #2fd16f, #2f9bff, #b04dff, #ff3b5c);
+  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+  -webkit-mask-composite: xor;
+  mask-composite: exclude;
+  pointer-events: none;
+}
+
+.fxo--zone[data-vx][data-show="enter"][data-step="dark"]::after,
+.fxo--zone[data-vx][data-show="reenter"][data-step="dark"]::after {
+  visibility: hidden;
+}
+
+.fxo__burst {
+  position: absolute;
+  left: 50%;
+  top: 46%;
+  width: 120vmax;
+  height: 120vmax;
+  margin: -60vmax 0 0 -60vmax;
+  border-radius: 50%;
+  background: radial-gradient(circle, transparent 38%, rgba(255, 255, 255, 0.9) 44%, rgba(255, 214, 80, 0.7) 48%, rgba(214, 139, 255, 0.4) 54%, transparent 62%);
+  opacity: 0;
+  transform: scale(0.1);
+}
+
+.fxo[data-step="on"]:not([data-held]) .fxo__burst {
+  animation: vx-burst 0.9s ease-out both;
+}
+
+@keyframes vx-burst {
+  0% { opacity: 1; transform: scale(0.1); }
+  100% { opacity: 0; transform: scale(1.3); }
+}
+
+.fxo[data-held] .fxo__burst {
+  opacity: 0.6;
+  transform: scale(0.75);
+}
+
+.fxo--zone[data-vx][data-show="enter"] .fxo__title,
+.fxo--zone[data-vx][data-show="reenter"] .fxo__title {
+  color: #fff6c8;
+  text-shadow:
+    2px 0 0 #4a0f86, -2px 0 0 #4a0f86, 0 2px 0 #4a0f86, 0 -2px 0 #4a0f86,
+    2px 2px 0 #4a0f86, -2px 2px 0 #4a0f86, 2px -2px 0 #4a0f86, -2px -2px 0 #4a0f86,
+    0 4px 0 #ff3b8d, 0 0 26px #ffd23f, 0 0 40px rgba(255, 110, 210, 0.9);
+}
+
+/* ---- 継続（超接待）：いちばん大きな祝い方（大きな札・虹の縁・紙吹雪） ---- */
+.fxo--zone[data-vx][data-show="continue"] .fxo__card {
+  padding: 16px 26px 18px;
+  box-shadow: 0 0 0 3px #fff, 0 0 0 6px var(--fxo-tone), 0 0 0 9px #ffd23f, 0 0 44px var(--fxo-glow);
+  background: radial-gradient(120% 90% at 50% 0%, rgba(110, 40, 190, 0.95), rgba(28, 10, 58, 0.94));
+}
+
+.fxo--zone[data-vx][data-show="continue"] .fxo__title {
+  font-size: min(52px, 12.5vw);
+}
+
+.fxo--zone[data-vx][data-show="continue"] .fxo__sub {
+  font-size: 42px;
+}
+
+/* ---- 動きを減らす設定・早送りのあと：輪と虹の縁も出さない ---- */
+.fxo[data-soft] .fxo__burst,
+.fxo[data-quick] .fxo__burst,
+.fxo--zone[data-soft]::after,
+.fxo--zone[data-quick]::after {
+  display: none;
+}
+
+/* ---- ゾーン中の背景（超接待）：いちばん派手に。きらきらの粒と虹の帯。文字の地は明るい色だけ（本文 4.5:1 以上） ---- */
+.app:has(.play[data-vx][data-zone-years]:not([data-zone-fx]))::before,
+.app:has(.play[data-vx][data-zone-fx="on"])::before {
+  background:
+    radial-gradient(circle at 30% 30%, rgba(255, 255, 255, 0.95) 0 1.6px, transparent 2.6px) 0 0 / 38px 38px,
+    radial-gradient(circle at 70% 70%, rgba(255, 255, 255, 0.85) 0 1.2px, transparent 2.2px) 0 0 / 27px 27px,
+    radial-gradient(90% 50% at 50% -5%, var(--zt-bg), transparent 70%),
+    radial-gradient(110% 55% at 50% 108%, var(--zt-bg), transparent 70%),
+    linear-gradient(160deg, var(--zt-bg), #fff3fb 30%, var(--zt-bg) 55%, #fffbe8 78%, var(--zt-bg));
+  box-shadow: inset 0 0 0 4px var(--zt), inset 0 0 0 7px rgba(255, 255, 255, 0.9), inset 0 0 0 10px var(--zt2), inset 0 0 52px var(--zt2);
+}
+
+.play[data-vx][data-zone-years]:not([data-zone-fx="off"]) .play__machine,
+.play[data-vx][data-zone-fx="on"] .play__machine {
+  box-shadow: 0 0 0 2px #fff, 0 0 22px var(--zt2), 0 0 40px var(--zt);
+}
+
+/* 台の枠の帯：虹色で太く、少し速く流す（1.6秒でひと回り。不透明度は変えない） */
+.play[data-vx][data-zone-years]:not([data-zone-fx="off"]) .play__machine::after,
+.play[data-vx][data-zone-fx="on"] .play__machine::after {
+  padding: 4px;
+  background: linear-gradient(90deg, #ff3b5c 0%, #ffb300 8%, #ffe14d 16%, #2fd16f 25%, #2f9bff 33%, #b04dff 42%, #ff3b5c 50%, #ffb300 58%, #ffe14d 66%, #2fd16f 75%, #2f9bff 83%, #b04dff 92%, #ff3b5c 100%);
+  background-size: 200% 100%;
+  animation-duration: 1.6s;
+}

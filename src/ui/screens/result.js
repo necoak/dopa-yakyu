@@ -48,13 +48,16 @@
   // 経歴の各ドラフト（decision は M6。'refuse' なら拒否、'join' なら入団。古いデータは parse が読み替える）。
   // M9（D-075）：高卒社会人は1段階に最大3回。年齢（age）があれば添える（古いデータにはない）
   var DECISION_TEXT = { join: '・入団', refuse: '・拒否' };
-  function draftText(d) {
+  // M13（W3）：同じ段階の2回目からは会議の名前を省く（「ドラフト会議（21歳）：指名漏れ　（22歳）：指名漏れ」。1行に入れば続ける）
+  function draftText(d, repeat) {
     if (!d) return null;
     // M11（V7、T-1109）：「高卒ドラフト」のように種類を付けず、config の言い方を使う（左の段に段階が出ている）
-    var head = ui.draftMeetingLabel() + (typeof d.age === 'number' ? '（' + d.age + '歳）' : '') + '：';
+    var head = (repeat ? '' : ui.draftMeetingLabel()) + (typeof d.age === 'number' ? '（' + d.age + '歳）' : '') + '：';
     if (!d.drafted) return head + '指名漏れ';
     return head + Dopa.view.draftRankLabel(d.rank) + '指名' + (DECISION_TEXT[d.decision] || '');
   }
+  // 共有の画像（share.js）も同じ言い方で書く
+  ui.careerDraftText = draftText;
 
   // 経歴の1段階のドラフトの全部（古い順）。Dopa.save.careerDrafts が古いデータ（drafts なし）を [draft] か [] と読む
   function stageDrafts(c) {
@@ -66,12 +69,16 @@
   function stageCell(stage) {
     var label = ui.stageLabel(stage);
     var m = /^(.+?)[（(](.+)[）)]$/.exec(label);
-    return el('span', { class: 'career__stage', title: label }, [
+    return el('span', { class: 'career__stage', title: label, 'data-note': true }, [
       el('span', { class: 'career__stage-main', 'data-nowrap': true, text: m ? m[1] : label }),
       m ? el('span', { class: 'career__stage-sub', 'data-nowrap': true, text: m[2] }) : null,
     ]);
   }
 
+  // M13（W3、T-1308。D-125）：1段階を2行ほどにまとめる。左の段の右に、1行目は学校・種類・年ごとの印、2行目は最高成績と
+  // レギュラー（大会の結果とレギュラーの年を同じ行に）。入るなら1行に続け、入らなければ折り返す。ドラフトはその下の行に並べ、
+  // 同じ段階の2回目からは続けて置く（入らなければ折り返す）。
+  // 小さな文字（段の名前・種類・成績・レギュラー・ドラフト）は data-note（小さな注。幅 360px 未満の低い画面だけ 11px、ほかは 12px 以上）
   function careerList(r) {
     return el(
       'ol',
@@ -81,42 +88,50 @@
         var drafts = stageDrafts(c);
         return el('li', { class: 'career__row', 'data-stage': c.stage, 'data-drafts': drafts.length ? String(drafts.length) : null }, [
           stageCell(c.stage),
-          el('span', { class: 'career__school', text: c.school.name }),
-          el('span', { class: 'career__type career__type--' + c.school.type, 'data-nowrap': true, text: schoolTypeLabel(c.school.type) }),
-          el('span', { class: 'career__res' }, [
-            tierPips(c.tiers, c.stage, roles),
-            ui.tierText(c.bestTier, 'career__tier' + (c.bestTier > 0 ? ' career__tier--good' : ''), c.stage),
+          el('span', { class: 'career__body' }, [
+            el('span', { class: 'career__head' }, [
+              el('span', { class: 'career__school', text: c.school.name }),
+              el('span', { class: 'career__type career__type--' + c.school.type, 'data-nowrap': true, 'data-note': true, text: schoolTypeLabel(c.school.type) }),
+              tierPips(c.tiers, c.stage, roles),
+            ]),
+            el('span', { class: 'career__res', 'data-note': true }, [
+              ui.tierText(c.bestTier, 'career__tier' + (c.bestTier > 0 ? ' career__tier--good' : ''), c.stage),
+              // 小学：M8 までは全員が出たのでレギュラーの表示を出さなかった（D-033）。M9（D-074）から小学も立場の判定があるので、
+              // 立場の記録（roles）がある選手だけ出す（古い選手は出さない）
+              c.stage === 'elementary' && !roles
+                ? null
+                : el('span', { class: 'career__reg', 'data-nowrap': true, text: c.regularYear ? 'レギュラー' + c.regularYear + '年〜' : 'レギュラーなし' }),
+            ]),
+            drafts.length
+              ? el('span', { class: 'career__drafts', 'data-note': true }, drafts.map(function (d, i) {
+                  return el('span', {
+                    class: 'career__draft' + (d.drafted ? ' career__draft--yes' : '') + (d.decision === 'refuse' ? ' career__draft--refused' : ''),
+                    'data-year': typeof d.year === 'number' ? String(d.year) : null,
+                    'data-nowrap': true,
+                    text: draftText(d, i > 0 && typeof d.age === 'number'),
+                  });
+                }))
+              : null,
           ]),
-          // 小学：M8 までは全員が出たのでレギュラーの表示を出さなかった（D-033）。M9（D-074）から小学も立場の判定があるので、
-          // 立場の記録（roles）がある選手だけ出す（古い選手は出さない）
-          c.stage === 'elementary' && !roles
-            ? null
-            : el('span', { class: 'career__reg', 'data-nowrap': true, text: c.regularYear ? 'レギュラー' + c.regularYear + '年〜' : 'レギュラーなし' }),
-        ].concat(drafts.map(function (d) {
-          return el('span', {
-            class: 'career__draft' + (d.drafted ? ' career__draft--yes' : '') + (d.decision === 'refuse' ? ' career__draft--refused' : ''),
-            'data-year': typeof d.year === 'number' ? String(d.year) : null,
-            text: draftText(d),
-          });
-        })));
+        ]);
       }),
     );
   }
 
+  // チームメイト（M13、W3）：1人1枠を横に並べる（最大3人で1段）。評価ランクと名前を1行に（名前は枠に入らなければ「…」で省く。
+  // 全文は title）。受け継いだ特殊能力は名前の下に小さく出す。顔の絵は幅を空けるため出さない
   function teammateList(r) {
     if (!r.teammates || r.teammates.length === 0) return null;
     return el('div', { class: 'rcard__mates' }, [
-      el('p', { class: 'rcard__section', text: 'チームメイト' }),
+      el('p', { class: 'rcard__section', 'data-note': true, text: 'チームメイト' }),
       el(
         'ul',
-        { class: 'mates' },
+        { class: 'mates', 'data-count': String(r.teammates.length) },
         r.teammates.map(function (t) {
           return el('li', { class: 'mate' }, [
-            ui.face(t.name),
-            ui.nameEl('span', 'mate__name', t.name),
-            ui.rankBadge(t.evalRank),
+            el('span', { class: 'mate__line' }, [ui.rankBadge(t.evalRank), ui.nameEl('span', 'mate__name', t.name)]),
             t.inherited
-              ? el('span', { class: 'chip chip--' + (Dopa.view.abilityKind(t.inherited) || 'talent') + ' mate__inh', text: '継承：' + Dopa.view.abilityLabel(t.inherited) })
+              ? el('span', { class: 'mate__inh chip--' + (Dopa.view.abilityKind(t.inherited) || 'talent'), 'data-note': true, text: '継承：' + Dopa.view.abilityLabel(t.inherited) })
               : null,
           ]);
         }),
@@ -130,27 +145,35 @@
     return Dopa.view.gradeLabel(rc.stage, rc.year) + 'の終わり・総合 ' + Dopa.view.statValue(rc.overall) + '（基準 ' + rc.threshold + '）';
   }
 
-  function outcomeBox(r) {
+  // M13（W3、T-1308。D-125）：結果の段は1か所にまとめる。入団したときの伸び（draftBonus。D-056）は、もとはカードの上の
+  // 別の帯（「〇位指名で入団／全能力 +2」）だったが、カードの中の「〇位指名・入団」と同じことを言っていたので、この段に入れた
+  // （.rbonus。光は控えめ）。並びは「〇位指名・入団　高卒・18歳」の1行と、伸びの値（右）・総合の変化（下の行）
+  function outcomeBox(r, bonus) {
     var ending = r.ending || null;
     if (ending && ending.type === 'retired') {
       // M9（D-078）：終わり方の文は endingLabel（戦力外で引退・引退を選んだ・指名されず引退）
       var released = ending.reason === 'released' && ending.release;
       return el('div', { class: 'rcard__outcome rcard__outcome--retired', 'data-reason': ending.reason || null }, [
-        el('p', { class: 'rcard__outcome-main' }, [el('span', { class: 'rcard__rank', 'data-nowrap': true, text: Dopa.view.endingLabel(ending) })]),
-        el('p', {
-          class: 'rcard__route',
-          // M11（V7）：会議の名前に種類を付けず、選手の区分（高卒・大卒）は入団の行と同じ形で先に出す
-          text: released
-            ? releaseLine(ending.release)
-            : Dopa.view.routeLabel(ending.route, true) + '・' + ending.draftAge + '歳で指名漏れ',
-        }),
+        el('p', { class: 'rcard__outcome-main' }, [
+          el('span', { class: 'rcard__rank', 'data-nowrap': true, text: Dopa.view.endingLabel(ending) }),
+          el('span', {
+            class: 'rcard__route',
+            'data-note': true,
+            // M11（V7）：会議の名前に種類を付けず、選手の区分（高卒・大卒）は入団の行と同じ形で先に出す
+            text: released
+              ? releaseLine(ending.release)
+              : Dopa.view.routeLabel(ending.route, true) + '・' + ending.draftAge + '歳で指名漏れ',
+          }),
+        ]),
       ]);
     }
-    return el('div', { class: 'rcard__outcome rcard__outcome--yes' }, [
+    return el('div', { class: 'rcard__outcome rcard__outcome--yes' + (bonus ? ' rbonus' : ''), role: bonus ? 'status' : null, 'data-rank': bonus ? String(bonus.rank) : null }, [
       el('p', { class: 'rcard__outcome-main' }, [
         el('span', { class: 'rcard__rank', 'data-nowrap': true, text: Dopa.view.draftRankLabel(r.draftRank) + '指名・入団' }),
+        el('span', { class: 'rcard__route', 'data-nowrap': true, 'data-note': true, text: Dopa.view.routeLabel(r.route, true) + '・' + r.draftAge + '歳' }),
       ]),
-      el('p', { class: 'rcard__route', text: Dopa.view.routeLabel(r.route, true) + '・' + r.draftAge + '歳' }),
+      bonus ? el('span', { class: 'rbonus__value', 'data-nowrap': true, text: '全能力 +' + fmtGain(bonus.growth) }) : null,
+      bonus ? bonusSub(bonus) : null,
     ]);
   }
 
@@ -175,7 +198,7 @@
       }));
     });
     if (kids.length === 0) return null;
-    return el('div', { class: 'rcard__marks', 'data-marks': String(kids.length) }, kids);
+    return el('div', { class: 'rcard__marks', 'data-marks': String(kids.length), 'data-note': true }, kids);
   }
 
   // その周回の称号と記録の更新（V9）。名鑑と比べる記録は、この周回の選手を除いた名鑑から出す
@@ -197,7 +220,8 @@
   };
 
   // r は SavedPlayer（入団）か、引退の見た目用の形（retiredView）。opts.gains：入団したときの伸び（能力の一覧に +値）。
-  // opts.titles・opts.updates：V9 の小札（結果カードの画面だけが渡す。名鑑の詳しい表示では出さない）
+  // opts.titles・opts.updates：V9 の小札（結果カードの画面だけが渡す。名鑑の詳しい表示では出さない）。
+  // opts.bonus：入団したときの伸び（draftBonus のイベント。結果カードの画面だけが渡す。結果の段に入れる）
   ui.resultCard = function (r, opts) {
     opts = opts || {};
     var gt = cfg().growthTypes[r.growthType];
@@ -211,19 +235,20 @@
         ]),
         el('div', { class: 'rcard__id' }, [
           ui.nameEl('p', 'rcard__name', r.name, 'fit'),
-          el('p', { class: 'rcard__meta', text: ui.positionLabel(r.position) + (style ? '（' + style + '）' : '') }),
-          el('div', { class: 'rcard__tags' }, [
+          // M13（W3）：ポジションは印と同じ行に置く（1行減らす）
+          el('div', { class: 'rcard__tags', 'data-note': true }, [
+            el('span', { class: 'rcard__meta', 'data-nowrap': true, text: ui.positionLabel(r.position) + (style ? '（' + style + '）' : '') }),
             ui.modeMark(r.mode, { always: true }),
             el('span', { class: 'mini-tag mini-tag--growth', 'data-nowrap': true, text: '成長型 ' + (gt ? gt.label : '') }),
             r.genius ? el('span', { class: 'mini-tag mini-tag--gold', 'data-nowrap': true, text: '天才型' }) : null,
           ]),
         ]),
       ]),
-      outcomeBox(r),
+      outcomeBox(r, opts.bonus || null),
       // V9（M11、T-1110）：記録の更新と称号。指名漏れ・引退の周回でも出す（保存はしない）
       marksRow(opts.updates, opts.titles),
       // V10（M11、T-1104）：経歴をいちばんの読みどころとして能力より上に置く（幅320pxでも最初の画面に入る）
-      el('div', { class: 'rcard__career' }, [el('p', { class: 'rcard__section', text: '経歴' }), careerList(r)]),
+      el('div', { class: 'rcard__career' }, [el('p', { class: 'rcard__section', 'data-note': true, text: '経歴' }), careerList(r)]),
       ui.statList(r.stats, r.kind, { compact: true, gains: opts.gains || null }),
       ui.abilityChips(r.abilities, { emptyText: '特殊能力なし' }),
       teammateList(r),
@@ -266,22 +291,35 @@
     };
   }
 
+  // 結果カードに描く形（入団は state.result、引退は retiredView）。共有の画像（share.js）も使う。結果の局面でなければ null
+  ui.resultView = function (state) {
+    var ending = state && state.phase === 'result' ? state.ending : null;
+    if (!ending) return null;
+    if (ending.type === 'joined' && state.result) return state.result;
+    if (ending.type === 'retired' && state.player && state.career) return retiredView(state);
+    return null;
+  };
+
+  // 見出しの右（音のボタンの左）に置く共有のボタン（W4、M13。T-1310。D-123 (5)）。結果の画像はここで先に作っておく
+  // （押したらその場で navigator.share を呼ぶため。share.js）
+  function shareHead(ctx) {
+    var state = ctx.state;
+    if (ui.share.available('result')) ui.share.prepare(state);
+    return ui.share.button('result', function () { return state; });
+  }
+
   function fmtGain(v) {
     return ui.gainText(v);
   }
 
-  // 入団したときの伸び（draftBonus。D-056）の帯。小さく、光は控えめ（CSS の rbonus）
-  function bonusBand(ev) {
+  // 入団したときの伸び（draftBonus。D-056）の総合の変化と注（結果の段の下の行。小さな注）
+  function bonusSub(ev) {
     var notes = [];
     if (ev.halved && ev.halved.length) notes.push('80以上の能力は半分');
     if (ev.capped && ev.capped.length) notes.push('上限で止まった能力あり');
-    return el('div', { class: 'rbonus', role: 'status', 'data-rank': String(ev.rank) }, [
-      el('span', { class: 'rbonus__label', 'data-nowrap': true, text: Dopa.view.draftRankLabel(ev.rank) + '指名で入団' }),
-      el('span', { class: 'rbonus__value', 'data-nowrap': true, text: '全能力 +' + fmtGain(ev.growth) }),
-      el('span', { class: 'rbonus__sub' }, [
-        el('span', { 'data-nowrap': true, text: '総合 ' + Dopa.view.statValue(ev.overallBefore) + ' → ' + Dopa.view.statValue(ev.overallAfter) }),
-        notes.length ? el('span', { class: 'rbonus__note', text: '（' + notes.join('・') + '）' }) : null,
-      ]),
+    return el('span', { class: 'rbonus__sub', 'data-note': true }, [
+      el('span', { 'data-nowrap': true, text: '総合 ' + Dopa.view.statValue(ev.overallBefore) + ' → ' + Dopa.view.statValue(ev.overallAfter) }),
+      notes.length ? el('span', { class: 'rbonus__note', text: '（' + notes.join('・') + '）' }) : null,
     ]);
   }
 
@@ -318,15 +356,14 @@
           ? '選手名鑑に保存しました（' + count + '人目）'
           : '名鑑に入れました（保存はできていません）';
     root.appendChild(
-      el('section', { class: 'screen result', 'data-ending': 'joined', 'data-reason': 'joined', 'data-drafted': '1', 'data-saved': saved && ui.isPersisted() ? '1' : '0' }, [
-        ui.head(Dopa.view.draftRankLabel(r.draftRank) + '指名で入団！', sub),
+      el('section', { class: 'screen result', 'data-one-screen': true, 'data-ending': 'joined', 'data-reason': 'joined', 'data-drafted': '1', 'data-saved': saved && ui.isPersisted() ? '1' : '0' }, [
+        ui.head(Dopa.view.draftRankLabel(r.draftRank) + '指名で入団！', sub, { extra: shareHead(ctx) }),
         el('div', { class: 'body' }, [
           ui.saveNote(),
           over
             ? el('p', { class: 'warn', role: 'status', text: '名鑑が' + max + '人を超えました。名鑑で古い選手を消してください' })
             : null,
-          bonus ? bonusBand(bonus) : null,
-          ui.scrollBox([ui.resultCard(r, { gains: bonus ? bonus.gains : null, titles: marks.titles, updates: marks.updates })]),
+          ui.scrollBox([ui.resultCard(r, { gains: bonus ? bonus.gains : null, bonus: bonus, titles: marks.titles, updates: marks.updates })]),
         ]),
         footButtons(),
       ]),
@@ -343,7 +380,7 @@
       ui.beats.until('release', 'rrelease__drum', [el('span', { 'data-nowrap': true, text: 'チームからの知らせ…' })]),
       // M11（V7、D-111）：「戦力外通告」とは言わない。言い方は config（退団）から読む
       ui.beats.mark(el('p', { class: 'rrelease__big', 'data-nowrap': true, text: ui.releaseLabel('released') }), 'release', 'fx-gone fx-droop'),
-      ui.beats.mark(el('p', { class: 'rrelease__sub', text: releaseLine(rc) + 'に届かず' }), 'release', 'fx-gone fx-fade'),
+      ui.beats.mark(el('p', { class: 'rrelease__sub', 'data-note': true, text: releaseLine(rc) + 'に届かず' }), 'release', 'fx-gone fx-fade'),
     ]);
   }
 
@@ -360,13 +397,13 @@
     // V9（M11、T-1110）：引退・指名漏れの周回でも称号と「最高総合更新！」を出す（保存はしない）
     var marks = ui.resultMarks(state);
     var section = root.appendChild(
-      el('section', { class: 'screen result', 'data-ending': 'retired', 'data-reason': ending.reason || null, 'data-drafted': '0', 'data-saved': '0' }, [
-        ui.head(released ? Dopa.view.endingLabel(ending) : '現役引退', 'この選手は名鑑に残りません'),
+      el('section', { class: 'screen result', 'data-one-screen': true, 'data-ending': 'retired', 'data-reason': ending.reason || null, 'data-drafted': '0', 'data-saved': '0' }, [
+        ui.head(released ? Dopa.view.endingLabel(ending) : '現役引退', 'この選手は名鑑に残りません', { extra: shareHead(ctx) }),
         el('div', { class: 'body' }, [
           released ? releaseBanner(released) : null,
           // V9（M11、T-1110）：称号と記録の小札をカードに足したぶん、ここは1行に畳む
           // （見出しの副題が「この選手は名鑑に残りません」と言っているので、理由だけを短く残す）
-          el('p', { class: 'result__note', role: 'status' }, [
+          el('p', { class: 'result__note', role: 'status', 'data-note': true }, [
             ui.icon('info'),
             el('span', { text: '名鑑に残るのは入団した選手だけです' }),
           ]),
@@ -383,9 +420,17 @@
       var state = ctx.state;
       var ending = state && state.phase === 'result' ? state.ending : null;
       if (!ending) return ui.show('title');
-      if (ending.type === 'joined' && state.result) return renderJoined(root, ctx, state.result);
-      if (ending.type === 'retired' && state.player && state.career) return renderRetired(root, ctx);
-      return ui.show('title');
+      var out;
+      if (ending.type === 'joined' && state.result) out = renderJoined(root, ctx, state.result);
+      else if (ending.type === 'retired' && state.player && state.career) out = renderRetired(root, ctx);
+      else return ui.show('title');
+      // 見本：共有の画像を画面いっぱいに出す（ctx.sharePreview）・共有シートのない環境で押した形（ctx.sharePress）
+      if (ctx.sharePreview) ui.share.preview(ui.share.prepared(state) || ui.share.prepare(state));
+      if (ctx.sharePress) {
+        var btn = root.querySelector('[data-action="share"]');
+        if (btn) btn.click();
+      }
+      return out;
     },
   });
 
@@ -530,6 +575,44 @@
     });
     return r ? resultScene(params, '称号の出た引退', function (st) { return st.ending.type === 'retired' && titleCount(st) >= 1; }) : null;
   });
+
+  // ---- 共有の見本（W4、M13。T-1310） ----
+  // share-image：結果の共有の画像（1080×1920）を画面いっぱいに出す（称号の出た入団）
+  ui.registerPreset('result', 'share-image', function (params) {
+    var r = resultScene(params, '称号の出た入団', function (st) { return joined(st) && titleCount(st) >= 1; }, TITLE_ELITE);
+    return withShare(r ? resultScene(params, '入団', joined) : null, { sharePreview: true });
+  });
+
+  // share-image-long：いちばん長い経歴（大卒社会人。5段階）・8文字の名前・天才型の画像。見つからなければ大卒
+  function longest(st) {
+    var stages = st.result ? st.result.career : st.career.stages;
+    return stages.length >= 5;
+  }
+  ui.registerPreset('result', 'share-image-long', function (params) {
+    ui.useLongNames('result', params);
+    var r = resultScene(params, '大卒社会人の経歴', longest, { policy: 'smart', mode: 'normal', withTeammates: true });
+    if (r) r = resultScene(params, '大卒社会人の経歴', longest, { policy: 'smart', mode: 'veryEasy', withTeammates: true });
+    return withShare(r ? university(params) : null, { sharePreview: true });
+  });
+
+  // share-image-retired：引退（指名漏れ）の画像
+  ui.registerPreset('result', 'share-image-retired', function (params) {
+    ui.setPlayers([]);
+    var r = resultScene(params, '称号の出た引退', function (st) { return st.ending.type === 'retired' && titleCount(st) >= 1; });
+    return withShare(r ? resultScene(params, '引退', function (st) { return st.ending.type === 'retired'; }) : null, { sharePreview: true });
+  });
+
+  // share-copy：共有シートのない環境で「共有」を押した形（文をコピーして、画像を保存の窓）。作りもののクリップボードを使う
+  ui.registerPreset('result', 'share-copy', function (params) {
+    ui.share.setEnv({ nav: { clipboard: { writeText: function () { return Promise.resolve(); } } }, loc: null });
+    return withShare(resultScene(params, '入団', joined), { sharePress: true });
+  });
+
+  function withShare(found, extra) {
+    if (!found) return extra;
+    Object.keys(extra).forEach(function (k) { found[k] = extra[k]; });
+    return found;
+  }
 
   // 超接待の天才型（モードの印と天才型の印）
   ui.registerPreset('result', 'genius', function (params) {

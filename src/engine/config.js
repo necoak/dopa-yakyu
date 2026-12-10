@@ -577,6 +577,23 @@
       // 企画書：チームメイト ＞ 接待・超接待で作った選手（D-006）
       // 伸びしろ補正が付くのはこのモードで作った選手だけ（それ以外は補正0）
       potentialAdjustModes: ['normal'],
+      // 企画書：画面構成・UI ＞ 改善の反映（M13）W1「守備位置の絞り込み」（T-1302、D-121。docs/api.md 16節 M13）。
+      // 絞り込みのボタンの並び。判定は view.teammateFilterMatch：
+      //   all … すべて（常に入る）／ same … 自分と同じポジション（teammateMatch の type が 'same'。投手どうしは
+      //   速球派・技巧派でも同じ）／ positions を持つ区分 … 選手の守備位置（position）が positions にあれば入る。
+      // 知らない区分は all として扱う。表示の区分だけで、ゲームの数値・乱数には関わらない（D-115）
+      filters: [
+        { id: 'all', label: 'すべて' },
+        { id: 'same', label: '同じ' },
+        { id: 'pitcher', label: '投手', positions: ['pitcher'] },
+        { id: 'catcher', label: '捕手', positions: ['catcher'] },
+        { id: 'infield', label: '内野', positions: ['first', 'second', 'third', 'short'] },
+        { id: 'outfield', label: '外野', positions: ['outfield'] },
+      ],
+      // 絞り込んだ結果が0人のときの文（W1）
+      filterEmpty: 'この守備位置の選手はいません',
+      // 「おすすめで選ぶ」のボタンの文字（W1。計算は engine.recommendTeammates）
+      recommendLabel: 'おすすめで選ぶ',
     },
 
     // =====================================================================
@@ -976,6 +993,29 @@
         // 文は条件（minDrafts 4）に合わせる（PO の決定。大卒社会人の道は全部で3回なので、最後まで行っても出ない）
         { id: 'unbroken', label: '不屈', note: '4回のドラフトに挑み、最後まで諦めなかった', endingReasons: ['lastDraft'], minDrafts: 4 },
       ],
+    },
+
+    // =====================================================================
+    // 企画書：画面構成・UI ＞ 改善の反映（M13）W4「SNS への共有」（D-123。docs/api.md 10節 shareText、16節 M13）
+    // 共有する文の言い回し。Dopa.view.shareText が埋めて、終わりに半角の空白と hashtag を付ける。
+    // URL は入れない（実行時の location から UI が足す。成果物に外部の URL の文字を入れない決まり）。
+    // resultTexts のキーは Ending.reason（joined・quit・lastDraft・released）。retired は reason のない古い形の引退。
+    // 埋める名前：{name} 選手名 / {position} 守備位置（player.positions の label）/ {route} 最後に受けたドラフトの区分
+    //   （draft.routeLabels。'高卒' など）/ {rank} 指名順位（'2位'）/ {age} 最後に受けたドラフトの年齢 /
+    //   {grade} 退団した学年（'社会人2年目'。released だけ）/ {overall} 総合（結果カードと同じ切り捨て）/
+    //   {overallRank} 総合のランク（結果カードと同じ）
+    // 入団しなかった3つの文は dev-engine の案（T-1306。PO の確認待ち）
+    // =====================================================================
+    share: {
+      titleText: '1タップで1年が進む育成スロット野球『ドパ球』',
+      resultTexts: {
+        joined: '{name}（{position}）が{route}{rank}指名で入団！ 総合{overall}（{overallRank}）',
+        quit: '{name}（{position}）は{age}歳で指名されず、引退を選んだ。 総合{overall}（{overallRank}）',
+        lastDraft: '{name}（{position}）は{age}歳の最後のドラフトでも指名されず、引退。 総合{overall}（{overallRank}）',
+        released: '{name}（{position}）は{grade}で退団して引退。 総合{overall}（{overallRank}）',
+        retired: '{name}（{position}）は引退。 総合{overall}（{overallRank}）',
+      },
+      hashtag: '#ドパ球',
     },
 
     // =====================================================================

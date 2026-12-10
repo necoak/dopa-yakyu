@@ -259,7 +259,7 @@
         '</svg>';
       banner.appendChild(el('p', { class: 'reveal__genius', 'data-nowrap': true, text: '天才型' }));
       // 上がり幅の数値（geniusRevealed.initialBonus）は出さない。通常・超接待とも同じ見た目（D-005、D-032）
-      banner.appendChild(el('p', { class: 'reveal__genius-sub', text: '特別な素質を持って生まれた' }));
+      banner.appendChild(el('p', { class: 'reveal__genius-sub', 'data-note': true, text: '特別な素質を持って生まれた' }));
       ui.beats.mark(banner, 'burst', 'fx-gone fx-slam');
     }
     var mark = genius ? ui.beats.mark : function (n) { return n; };
@@ -269,7 +269,7 @@
       banner,
       el('div', { class: 'reveal__id' }, [
         ui.nameEl('p', 'reveal__name', p.name, 'fit'),
-        el('p', { class: 'reveal__meta' }, [
+        el('p', { class: 'reveal__meta', 'data-note': true }, [
           el('span', { class: 'tag tag--pos', text: ui.positionLabel(p.position) }),
           style ? el('span', { class: 'tag', text: style }) : null,
           el('span', { class: 'tag', text: '成長型 ？？？' }),
@@ -300,7 +300,7 @@
       h.appendChild(el('span', { hidden: true, 'data-fx-until': 'burst', text: '選手が生まれた…？' }));
     }
     var section = root.appendChild(
-      el('section', { class: 'screen create', 'data-genius': genius ? '1' : null }, [
+      el('section', { class: 'screen create', 'data-genius': genius ? '1' : null, 'data-one-screen': true }, [
         head,
         el('div', { class: 'scroll reveal-box' }, [card]),
         ui.foot([ui.button('つぎへ（チームメイト選び）', function () { ui.proceed(); }, { primary: true, action: 'next' })]),

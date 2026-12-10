@@ -2,6 +2,26 @@
    左上から順に外す。止まるまでは役の色・光・伸び・印を見せず、台の色も役の色にしない。
    目印：.play[data-fx="spin"|"end"] [data-fx-hold="段階"]、.reel[data-fx="spin"|"hold"|"land"] [data-fx-level]、.pstat[data-fx] */
 
+/* ---- 止まった瞬間は、台の色と成績・伸びの文字の色を同じコマで替える（T-1320） ----
+   動きを減らす設定では base.css がすべての要素の transition を 1ms にする。transition-property の既定は all なので、
+   止まった瞬間に成績・伸びの文字の色（回っている間の濃い紺 #2a3a58 → 役の色。超特大は白）だけが transition になり、
+   台の背景（グラデーションは transition しない）は先に替わる。そのため1コマのあいだ、紺の字が超特大の紫の台に載って読めなくなる
+   （e2e の WebKit で span.reel__metric・span.reel__num が 1.31:1）。
+   リール本体（.reel）の color の transition を止めると枠や影の transition の扱いまで変わるので、リール本体には触らない。
+   代わりに、成績（.reel__face とその中）と伸びの数字（.reel__num）は、色をリール本体から受け継がずに --oc-ink から直接決め
+   （カスタムプロパティは transition しないので、台の色と同じコマで替わる）、自分の transition も止める。
+   枠や角の丸みのある部品（能力名の札・半減と上限の札・才の印）は今のまま */
+.reel__face,
+.reel__gain > .reel__num {
+  color: var(--oc-ink);
+}
+
+.reel__face,
+.reel__face *,
+.reel__gain > .reel__num {
+  transition-property: none;
+}
+
 /* ---- 回っている（溜めを含む）リール：役の色と光を消し、絵柄・役名・伸び・印を隠す ---- */
 .reel[data-fx="spin"],
 .reel[data-fx="hold"] {
@@ -268,9 +288,9 @@
   filter: saturate(1.6) brightness(0.97);
 }
 
-/* 突入（再突入も）の瞬間：背景が一度明るく弾む */
-.app:has(.zone-banner[data-zone-banner="enter"]:not([data-held]))::before,
-.app:has(.zone-banner[data-zone-banner="reenter"]:not([data-held]))::before {
+/* 突入（M12 の再突入も）の瞬間：背景が一度明るく弾む（W5：突入の演出が結果を出したとき。play-show.js） */
+.app:has(.fxo[data-show="enter"][data-step="on"]:not([data-held]))::before,
+.app:has(.fxo[data-show="reenter"][data-step="on"]:not([data-held]))::before {
   animation: zone-burst 1.2s ease-out;
 }
 
@@ -280,103 +300,11 @@
 }
 
 /* M12（Z1）：回っている間の札はスピンした年の値で描く（play.js の .play[data-zone-hud="spin"]）ので、
-   突入の年に札を隠す決まりは要らなくなった */
+   突入の年に札を隠す決まりは要らなくなった。ゾーンの知らせは W5 の画面の中央の演出（show.css の .fxo--zone）で、
+   M9〜M12 の台の上端の帯（.zone-banner）はなくした（D-135） */
 
-/* ---- ゾーンの帯（止まりきったあと台の上に短く出す。突入・継続 N年目・終了・再突入。M12：play に入ったときも同じ帯） ----
-   M9 の U10（T-919）：台の上の端（「〇〇の結果」の行）に細い帯で出し、リールの成績（.reel__metric・.reel__value）に重ねない */
 .play__machine {
   position: relative;
-}
-
-.zone-banner-layer {
-  position: absolute;
-  inset: 0;
-  z-index: 3;
-  overflow: hidden;
-  border-radius: inherit;
-  pointer-events: none;
-}
-
-.zone-banner {
-  position: absolute;
-  left: 50%;
-  top: 2px;
-  display: flex;
-  flex-direction: row;
-  align-items: baseline;
-  justify-content: center;
-  gap: 8px;
-  padding: 3px 18px 4px;
-  border-radius: 16px;
-  background: linear-gradient(135deg, rgba(123, 44, 255, 0.94), rgba(208, 77, 255, 0.94));
-  box-shadow: 0 0 0 2px rgba(255, 255, 255, 0.5), 0 0 30px rgba(200, 90, 255, 0.85);
-  color: #fff;
-  text-align: center;
-  white-space: nowrap;
-  pointer-events: none;
-  transform: translateX(-50%);
-  transform-origin: 50% 0;
-  animation: zone-banner 1.2s ease-out both;
-  /* 台より広くならない（狭い画面で帯が切れないように） */
-  max-width: 96%;
-}
-
-.zone-banner__main {
-  font-size: 13px;
-  font-weight: 800;
-  letter-spacing: 0.08em;
-}
-
-.zone-banner__sub {
-  font-size: 20px;
-  font-weight: 900;
-  line-height: 1.1;
-  letter-spacing: 0.06em;
-  text-shadow: 0 2px 0 rgba(60, 0, 110, 0.6), 0 0 16px rgba(255, 180, 255, 0.9);
-}
-
-.zone-banner[data-zone-banner="enter"],
-.zone-banner[data-zone-banner="reenter"] {
-  padding: 3px 20px 4px;
-  animation-name: zone-banner-enter;
-  animation-duration: 1.7s;
-}
-
-.zone-banner[data-zone-banner="enter"] .zone-banner__sub,
-.zone-banner[data-zone-banner="reenter"] .zone-banner__sub {
-  font-size: 22px;
-  color: #fff6b0;
-}
-
-.zone-banner[data-zone-banner="end"] {
-  background: linear-gradient(135deg, rgba(40, 30, 80, 0.94), rgba(80, 60, 120, 0.94));
-  box-shadow: 0 0 0 2px rgba(255, 255, 255, 0.25);
-}
-
-.zone-banner[data-zone-banner="end"] .zone-banner__sub {
-  font-size: 18px;
-  color: #d9cff2;
-  text-shadow: none;
-}
-
-.zone-banner[data-held] {
-  animation: none;
-}
-
-@keyframes zone-banner {
-  0% { opacity: 0; transform: translateX(-50%) scale(0.85); }
-  15% { opacity: 1; transform: translateX(-50%) scale(1); }
-  80% { opacity: 1; }
-  100% { opacity: 0; }
-}
-
-/* 突入：横に大きく伸びてから落ち着く（縦には大きくしない。リールの成績に重ねない） */
-@keyframes zone-banner-enter {
-  0% { opacity: 0; transform: translateX(-50%) scaleX(1.8) scaleY(0.6); }
-  14% { opacity: 1; transform: translateX(-50%) scaleX(0.94) scaleY(1.05); }
-  24% { transform: translateX(-50%) scaleX(1.04); }
-  32%, 82% { opacity: 1; transform: translateX(-50%) scale(1); }
-  100% { opacity: 0; transform: translateX(-50%) scale(1); }
 }
 
 /* ---- 画面全体の光（超特大・ドパ級・全国優勝）。表示領域いっぱいに重ね、タップは通す ---- */
@@ -424,11 +352,12 @@
   100% { opacity: 0; }
 }
 
+/* 2度目の山は1度目から 333ms 以上あける（点滅は1秒に3回まで。D-124 (4)。1.25秒で 75ms と 575ms） */
 @keyframes fx-flash-gs {
   0% { opacity: 0; }
-  5% { opacity: 1; }
-  18% { opacity: 0.35; }
-  30% { opacity: 0.95; }
+  6% { opacity: 1; }
+  30% { opacity: 0.45; }
+  46% { opacity: 0.9; }
   100% { opacity: 0; }
 }
 
@@ -473,16 +402,9 @@
   100% { opacity: 0; }
 }
 
-/* ---- 効果音のオン・オフ（タイトルの右上） ---- */
-.title {
-  position: relative;
-}
-
+/* ---- 効果音のオン・オフ（W2、M13：全画面に1つ。見出し・上の帯の右端、タイトルは右上） ---- */
 .sound-toggle {
-  position: absolute;
-  top: 0;
-  right: 0;
-  z-index: 2;
+  flex: 0 0 auto;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -494,6 +416,63 @@
   background: rgba(255, 255, 255, 0.85);
   color: var(--c-text);
   cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.title {
+  position: relative;
+}
+
+.title > .sound-toggle {
+  position: absolute;
+  top: 0;
+  right: 0;
+  z-index: 2;
+}
+
+/* 見出し（ui.head）：文字の右。文字の幅を削りすぎないよう、文字との間を詰める */
+.head > .sound-toggle {
+  align-self: flex-start;
+  margin-left: -4px;
+}
+
+/* 幅の狭い画面（320px など）では、見出しの副題を少し小さくして、音のボタンの分の幅でも折れにくくする
+   （M13：さらに入らない分は、文字数に合わせて 11px まで小さくする。parts.css の .head__sub） */
+@media (max-width: 340px) {
+  .head__sub {
+    --sub-size: 12px;
+  }
+}
+
+/* 幅 360px 未満では、入らない副題を 11px（小さな注の下限）まで小さくしてよい（360px 以上は U6 の 12px） */
+@media (max-width: 359px) {
+  .head__sub {
+    --sub-min: 11px;
+  }
+}
+
+/* レギュラー発表の上の帯（ui.statusBar）：3列目に2行ぶち抜きで置く */
+.status {
+  grid-template-columns: auto minmax(0, 1fr) auto;
+}
+
+.status > .sound-toggle {
+  grid-column: 3;
+  grid-row: 1 / span 2;
+}
+
+/* 音のボタンの分だけ狭くなるので、立場とゾーンの札は入らなければ折り返す */
+.status__badges {
+  flex-wrap: wrap;
+}
+
+/* プレイ画面の上の帯：1行目の右端。上下を少し帯の余白に食い込ませて、帯を高くしない（押せる大きさは 44px のまま） */
+.phud > .sound-toggle {
+  grid-column: 3;
+  grid-row: 1;
+  margin: -6px -4px -6px 0;
+  border-color: transparent;
+  background: var(--c-tint-2);
 }
 
 .sound-toggle[aria-pressed="false"] {
@@ -511,29 +490,10 @@
     transition-duration: 0.2s;
   }
 
-  .app:has(.zone-banner[data-zone-banner="enter"]:not([data-held]))::before,
-  .app:has(.zone-banner[data-zone-banner="reenter"]:not([data-held]))::before {
+  .app:has(.fxo[data-show="enter"]:not([data-held]))::before,
+  .app:has(.fxo[data-show="reenter"]:not([data-held]))::before {
     animation: none;
   }
-
-  .zone-banner,
-  .zone-banner[data-zone-banner="enter"],
-  .zone-banner[data-zone-banner="reenter"] {
-    animation-name: zone-banner-soft;
-    animation-duration: 0.8s;
-    /* T-919 の配置（台の上端、top: 2px）に合わせ、横の中央寄せだけにする */
-    transform: translateX(-50%);
-  }
-
-  .zone-banner[data-held] {
-    animation: none;
-  }
-}
-
-@keyframes zone-banner-soft {
-  0% { opacity: 0; transform: translateX(-50%); }
-  15%, 75% { opacity: 1; transform: translateX(-50%); }
-  100% { opacity: 0; transform: translateX(-50%); }
 }
 
 /* ==== T-404：長押しの早送り（src/ui/hold.js） ==== */

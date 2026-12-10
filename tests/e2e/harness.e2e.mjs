@@ -19,7 +19,8 @@ test('harness net', async ({ app, browser }) => {
   await new Promise((r) => setTimeout(r, 1500));
   const problems = await browser.evaluate(() => window.__dopaProblems);
   expect(problems.some((p) => p.includes('わざとのエラー'))).toBe(true);
-  expect(problems.some((p) => p.includes('わざとの例外'))).toBe(true);
+  // WebKit は file:// のページの例外の中身を「Script error.」に隠す（support.mjs の guard）。記録されたことを確かめる
+  expect(problems.some((p) => p.includes('わざとの例外') || p.startsWith('例外: Script error.'))).toBe(true);
   expect(net.some((n) => n.endsWith('https://example.invalid/harness.png'))).toBe(true); // 画像
   expect(net.some((n) => n.endsWith('https://example.invalid/harness'))).toBe(true); // fetch
 });

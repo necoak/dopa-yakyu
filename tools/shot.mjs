@@ -23,7 +23,8 @@
 //   --no-presets        見本を撮らない（画面そのものだけ）
 //   --eval FILE         撮ったあと、各ページで FILE の JavaScript（式）を評価し、結果を出す（多数の seed を通しで回す検査など）。
 //                       結果が { ok: false, ... } なら問題として数える。文字列ならそのまま出す
-//   --no-extra          画面ごとの追加サイズ（EXTRA_SIZES。play の 360x560 など）を撮らない
+//   --no-extra          画面ごとの追加サイズ（EXTRA_SIZES。play の 360x560、result・school・create・roster の
+//                       375x553・390x664）を撮らない
 //   --dist PATH         撮る HTML を指定する（既定 dist/index.test.html）。一時コピーに不具合を入れて、自己テストが気づくかを
 //                       確かめるときに使う。Chrome の起動と通信止めの設定は既定と同じ。指定したときはビルドしない。
 //                       自己テストの入っていない1枚（本番の dist/index.html）を指定したときは、
@@ -49,8 +50,12 @@ let DIST = DEFAULT_DIST;
 let OUT_DIR = DEFAULT_OUT_DIR;
 const DEFAULT_SIZES = '390x844,360x640';
 // 画面ごとに既定へ足すサイズ（--sizes を指定したときと --no-extra のときは足さない）。
-// プレイ画面は高さ560以上でどの局面でも1画面に収める（POの暫定の決定）ので、下限の高さも撮る
-const EXTRA_SIZES = { play: ['360x560'] };
+// プレイ画面は高さ560以上でどの局面でも1画面に収める（POの暫定の決定）ので、下限の高さも撮る。
+// M13（W3、T-1308。D-119・D-125）：1画面に収める画面（結果カード・進学先・選手作成の抽選の結果・名鑑の詳しい表示）は、
+// Safari のバーが出ているときの見える高さ（iPhone SE の 375x553、iPhone 14 などの 390x664）も撮る。
+// ゲートは --sizes を付けて回す（node tools/shot.mjs result school create roster --sizes 375x553,390x664）
+const ONE_SCREEN_SIZES = ['375x553', '390x664'];
+const EXTRA_SIZES = { play: ['360x560'], result: ONE_SCREEN_SIZES, school: ONE_SCREEN_SIZES, create: ONE_SCREEN_SIZES, roster: ONE_SCREEN_SIZES };
 const DEFAULT_CHROME = '/usr/bin/google-chrome';
 
 // 待ち時間（ミリ秒）

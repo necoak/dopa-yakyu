@@ -52,6 +52,12 @@
   overflow-wrap: anywhere;
 }
 
+/* 結果カードの「名鑑が上限を超えた」知らせは、消す操作を促す本文なので 14px（D-131。注にしない） */
+.result .warn {
+  font-size: 14px;
+  line-height: 1.4;
+}
+
 /* 保存の知らせ（storage.js の ui.saveNote）。控えめに、警告より弱い色で */
 .save-note {
   display: flex;
@@ -298,6 +304,19 @@
 
 .school__list {
   gap: 8px;
+}
+
+/* 段階のまとめ（M13、W3）：入りきらない低い画面では箱の中だけが動く。中央寄せは上下の auto の余白で行い、上を切らない */
+.school__sum {
+  justify-content: flex-start;
+}
+
+.school__sum > :first-child {
+  margin-top: auto;
+}
+
+.school__sum > :last-child {
+  margin-bottom: auto;
 }
 
 /* U8：レギュラーもベンチ入りも20%未満の進学先を選んだときの確認 */
@@ -1055,6 +1074,117 @@
   filter: drop-shadow(0 3px 2px rgba(120, 70, 0, 0.45));
 }
 
+/* T-1319（D-139）：大会の結果の最後の形は、道のり・結果（トロフィー・ベンチ入りや本番に弱いの札・一言）・能力の一覧が
+   全部そろうと、低い画面で中身が下のボタンに重なり、560px 級では枠からはみ出していた（いちばん上の段は高さ 760px 以下で重なる）。
+   道のりと間を詰め、高さ 620px 以下（幅 320px は 700px 以下）ではいちばん上の段のトロフィーを大会名と段の名前の左に並べる。
+   何も畳まない。字は本文 14px・注 12px のまま */
+@media (max-height: 760px) {
+  .tour[data-champion="1"] .tour__body {
+    gap: 6px;
+  }
+
+  .tour[data-champion="1"] .path {
+    padding: 4px 10px 6px;
+  }
+
+  .tour[data-champion="1"] .path__group {
+    line-height: 1.3;
+  }
+
+  .tour[data-champion="1"] .path__step {
+    min-height: 20px;
+    line-height: 1.3;
+  }
+
+  .tour[data-champion="1"] .path__step::before {
+    height: 20px;
+  }
+
+  .tour[data-champion="1"] .stats {
+    row-gap: 4px;
+  }
+
+  .tour[data-champion="1"] .tres__tags .tag,
+  .tour[data-champion="1"] .tres .announce__sub {
+    margin-top: 2px;
+  }
+
+  .tres--champ {
+    padding: 8px;
+  }
+
+  /* 幅 320px では一言が2行になるので、1字だけ残らないよう行の長さをそろえる */
+  .tres--champ .tres__bench {
+    text-wrap: balance;
+  }
+}
+
+@media (max-height: 620px) {
+  .tour[data-done] .tour__body {
+    gap: 6px;
+  }
+
+  .tour[data-done] .path {
+    padding: 4px 10px 6px;
+  }
+
+  .tour[data-done] .path__group {
+    line-height: 1.3;
+  }
+
+  .tour[data-done] .path__step {
+    min-height: 20px;
+    line-height: 1.3;
+  }
+
+  .tour[data-done] .path__step::before {
+    height: 20px;
+  }
+
+  .tour[data-done] .stats {
+    row-gap: 4px;
+  }
+
+  .tour[data-done] .tres__tags .tag,
+  .tour[data-done] .tres .announce__sub {
+    margin-top: 2px;
+  }
+}
+
+/* 幅 320px では一言が2行になり段の名前も小さいので、高さ 700px 以下でトロフィーを左に並べる */
+@media (max-height: 620px), (max-width: 359px) and (max-height: 700px) {
+  .tres--champ {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    align-items: center;
+    column-gap: 10px;
+  }
+
+  .tres--champ > * {
+    grid-column: 1 / -1;
+  }
+
+  .tres--champ .champ__trophy {
+    grid-column: 1;
+    grid-row: 1 / span 2;
+    width: 48px;
+    height: 48px;
+  }
+
+  .tres--champ .tres__name,
+  .tres--champ .announce__big {
+    grid-column: 2;
+  }
+
+  .tres--champ .announce__big {
+    font-size: clamp(30px, 9.4vw, 38px);
+  }
+
+  .tres--champ.tres--long .announce__big {
+    font-size: clamp(22px, 7vw, 30px);
+  }
+}
+
 /* 演出（T-403）の間は、結果を出すまで金色にしない */
 .app:has(.tour[data-champion="1"]:not([data-fx="run"]:not([data-fx-shown]))) {
   background:
@@ -1288,10 +1418,13 @@
 }
 
 /* ---- 結果カード ---- */
+/* M13（W3、T-1308。D-125）：1画面に収めるため、先に並べ方で高さを減らした。結果の段は1か所（入団の伸びもここ）、
+   ポジションは印と同じ行、経歴は1段階を2行ほどに流し込み、チームメイトは横に並べる。
+   小さな文字（12px）は data-note の付いた注だけ。本文は 14px 以上 */
 .rcard {
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  gap: 8px;
 }
 
 .rcard--drafted {
@@ -1309,19 +1442,18 @@
 .rcard__top {
   display: flex;
   align-items: center;
-  gap: 12px;
+  gap: 10px;
 }
 
 .rcard__overall {
   display: flex;
-  flex-direction: column;
   align-items: center;
-  gap: 2px;
+  gap: 6px;
   flex: 0 0 auto;
 }
 
 .rcard__overall-value {
-  font-size: 18px;
+  font-size: 22px;
   font-weight: 900;
   font-variant-numeric: tabular-nums;
   line-height: 1;
@@ -1344,19 +1476,27 @@
 }
 
 .rcard__meta {
-  margin: 0;
+  margin-right: 2px;
   font-size: 12px;
+  font-weight: 700;
+  line-height: 1.6;
   color: var(--c-text-dim);
 }
 
 .rcard__tags {
   display: flex;
   flex-wrap: wrap;
+  align-items: center;
   gap: 4px;
 }
 
+/* 結果の段。「〇位指名・入団　高卒・18歳」を1行に。入団の伸び（.rbonus）があれば右に値、下の行に総合の変化 */
 .rcard__outcome {
-  padding: 8px 10px;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-items: center;
+  gap: 0 10px;
+  padding: 6px 10px;
   border-radius: 10px;
   background: var(--c-tint);
   text-align: center;
@@ -1377,6 +1517,7 @@
   align-items: baseline;
   gap: 0 8px;
   font-weight: 900;
+  line-height: 1.35;
 }
 
 .rcard__rank {
@@ -1390,14 +1531,16 @@
 
 .rcard__route {
   font-size: 12px;
+  font-weight: 700;
   color: var(--c-text-dim);
   overflow-wrap: anywhere;
 }
 
 .rcard__section {
-  margin: 0 0 4px;
+  margin: 0 0 2px;
   font-size: 12px;
   font-weight: 800;
+  line-height: 1.4;
   color: var(--c-text-dim);
 }
 
@@ -1412,7 +1555,7 @@
 .rmark {
   display: inline-flex;
   align-items: center;
-  padding: 1px 8px;
+  padding: 0 7px;
   border-radius: 999px;
   border: 1px solid var(--c-line);
   background: var(--c-tint);
@@ -1433,26 +1576,28 @@
   margin: 0;
   padding: 0;
   list-style: none;
-  font-size: 13px;
+  font-size: 14px;
+  line-height: 1.35;
 }
 
+/* 1段階の行：左に段の名前、右に学校・種類・年ごとの印・最高成績・レギュラーをこの順に流し込む（入る所で折り返す） */
 .career__row {
   display: grid;
   /* 左の段は全行で同じ幅（「社会人」の3文字分）。括弧の中（高卒など）は下の行に小さく出す */
-  grid-template-columns: 3.4em minmax(0, 1fr) auto;
-  align-items: center;
-  gap: 2px 8px;
-  padding: 5px 0;
+  grid-template-columns: 2.9em minmax(0, 1fr);
+  align-items: start;
+  gap: 0 6px;
+  padding: 4px 0;
   border-top: 1px solid var(--c-line);
 }
 
 .career__stage {
   display: flex;
   flex-direction: column;
-  grid-row: 1 / span 2;
-  align-self: start;
   min-width: 0;
+  font-size: 13px;
   font-weight: 800;
+  line-height: 1.45;
   color: var(--c-text-dim);
 }
 
@@ -1462,23 +1607,41 @@
   line-height: 1.2;
 }
 
+.career__body {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 1px 6px;
+  min-width: 0;
+}
+
 .career__school {
   min-width: 0;
+  font-weight: 700;
   overflow-wrap: anywhere;
+}
+
+/* 1行目：学校・種類・年ごとの印。2行目：最高成績とレギュラー（右寄せ）。入るなら1行に続ける */
+.career__head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 1px 5px;
+  min-width: 0;
 }
 
 .career__res {
   display: flex;
+  flex: 1 1 auto;
   flex-wrap: wrap;
-  align-items: center;
-  gap: 2px 6px;
+  align-items: baseline;
+  gap: 0 6px;
   min-width: 0;
   font-size: 12px;
 }
 
 .career__type {
-  justify-self: end;
-  padding: 0 6px;
+  padding: 0 5px;
   border-radius: 4px;
   font-size: 12px;
   font-weight: 800;
@@ -1493,6 +1656,7 @@
 
 .career__tier {
   min-width: 0;
+  font-size: 12px;
   overflow-wrap: anywhere;
 }
 
@@ -1502,13 +1666,21 @@
 }
 
 .career__reg {
-  justify-self: end;
+  margin-left: auto;
   font-size: 12px;
   color: var(--c-text-dim);
 }
 
+/* ドラフトは学校の行の下に。同じ段階の2回目からは続けて並べ、入らなければ折り返す */
+.career__drafts {
+  display: flex;
+  flex: 1 0 100%;
+  flex-wrap: wrap;
+  gap: 0 8px;
+  min-width: 0;
+}
+
 .career__draft {
-  grid-column: 2 / -1;
   font-size: 12px;
   font-weight: 700;
   color: var(--c-text-dim);
@@ -1522,40 +1694,37 @@
   color: var(--c-text);
 }
 
-/* 結果カード：入団したときの伸び（M6、D-056）。小さく、光は控えめ */
+/* 結果の段の中の、入団したときの伸び（M6、D-056。M13 で上の帯からここへまとめた）。光は控えめ */
 .rbonus {
-  display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
-  align-items: baseline;
-  gap: 0 10px;
-  margin: 0 0 8px;
-  padding: 6px 12px;
-  border-radius: 10px;
-  background: linear-gradient(90deg, #fff1c2, #fffaeb);
+  text-align: left;
   border: 1px solid rgba(214, 150, 0, 0.5);
+  background: linear-gradient(90deg, #fff1c2, #fffaeb);
   animation: rbonus-in 0.6s ease-out both, rbonus-glow 1.6s 0.4s ease-in-out 1;
 }
 
-.rbonus__label {
-  font-size: 12px;
-  font-weight: 800;
-  color: var(--c-text-dim);
+.rbonus .rcard__outcome-main {
+  justify-content: flex-start;
 }
 
 .rbonus__value {
-  grid-row: span 2;
+  grid-column: 2;
+  grid-row: 1;
   align-self: center;
   font-size: 20px;
   font-weight: 900;
+  line-height: 1.2;
   color: var(--c-accent);
   font-variant-numeric: tabular-nums;
 }
 
 .rbonus__sub {
+  grid-column: 1 / -1;
   display: flex;
   flex-wrap: wrap;
   gap: 0 6px;
   font-size: 12px;
+  line-height: 1.4;
   font-variant-numeric: tabular-nums;
 }
 
@@ -1581,8 +1750,8 @@
   flex-direction: column;
   align-items: center;
   gap: 2px;
-  margin: 0 0 8px;
-  padding: 8px 12px;
+  margin: 0;
+  padding: 6px 12px;
   border-radius: 12px;
   background: #fff;
   box-shadow: inset 0 0 0 2px rgba(184, 31, 42, 0.5), var(--c-shadow);
@@ -1618,8 +1787,8 @@
   display: flex;
   align-items: flex-start;
   gap: 6px;
-  margin: 0 0 8px;
-  padding: 6px 10px;
+  margin: 0;
+  padding: 4px 10px;
   border-radius: 10px;
   background: var(--c-tint);
   border: 1px solid var(--c-line);
@@ -1657,9 +1826,10 @@
 .pip--t3 { background: #ff9330; }
 .pip--t4 { background: var(--c-gold); box-shadow: inset 0 0 0 1px rgba(160, 90, 0, 0.6), 0 0 6px rgba(255, 170, 20, 0.9); }
 
+/* チームメイト（M13、W3）：1人1枠を横に並べる（最大3人で1段） */
 .mates {
-  display: flex;
-  flex-direction: column;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 6px;
   margin: 0;
   padding: 0;
@@ -1668,24 +1838,188 @@
 
 .mate {
   display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 6px;
-  font-size: 13px;
+  flex-direction: column;
+  min-width: 0;
 }
 
-.mate .face {
-  width: 26px;
-  height: 26px;
-  font-size: 13px;
+.mate__line {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  min-width: 0;
 }
 
 .mate__name {
+  flex: 0 1 auto;
+  font-size: 14px;
   font-weight: 700;
+  line-height: 1.3;
 }
 
 .mate .rank {
+  flex: 0 0 auto;
+}
+
+.mate__inh {
   font-size: 12px;
+  font-weight: 700;
+  line-height: 1.3;
+  overflow-wrap: anywhere;
+}
+
+/* 5段階の経歴（大卒社会人）は、高さ 900px を超える画面でも行の上下を 1px ずつ詰める（T-1312。D-132 (3)：
+   430x932 の share-image-long の 9px のあふれ。5行で 10px） */
+@media (min-height: 901px) {
+  .career:has(> .career__row:nth-child(5)) > .career__row {
+    padding: 3px 0;
+  }
+}
+
+/* 結果カードを高さの低い画面だけ詰める（M13、W3。D-125 の2番目と3番目）。並べ方は上のまま、余白・字・札を小さくする。
+   下限：本文 14px、注（data-note）11px、押すもの 44px */
+@media (max-height: 900px) {
+  .rcard {
+    gap: 6px;
+  }
+
+  .rcard .rank--big {
+    min-width: 38px;
+    height: 38px;
+    font-size: 20px;
+  }
+
+  .rcard__name {
+    --name-size: 20px;
+  }
+
+  .rcard__overall-value {
+    font-size: 20px;
+  }
+
+  .rcard__outcome {
+    padding: 4px 8px;
+  }
+
+  .rcard__rank {
+    font-size: 16px;
+  }
+
+  .rbonus__value {
+    font-size: 18px;
+  }
+
+  /* 5段階の経歴（大卒社会人）・称号2段・チームメイトの継承が2行でも 844px に収まるよう 2px（T-1310） */
+  .career__row {
+    padding: 2px 0;
+  }
+
+  .rcard .pips {
+    gap: 2px;
+  }
+
+  .rcard .pip {
+    width: 8px;
+    height: 8px;
+    border-radius: 2px;
+  }
+
+  .rcard .stats {
+    gap: 3px 8px;
+  }
+
+  .rcard .stat {
+    padding: 1px 6px;
+    line-height: 1.35;
+  }
+
+  .rcard .stat .rank,
+  .mate .rank {
+    height: 1.45em;
+    min-width: 1.45em;
+  }
+
+  .rcard .chip {
+    padding: 0 8px;
+    line-height: 1.45;
+  }
+
+  .rrelease {
+    padding: 4px 10px;
+  }
+
+  .rrelease__big {
+    font-size: 20px;
+  }
+
+  /* 同じことを2か所で言わない：退団の理由の一文は上の帯（.rrelease__sub）にあるので、カードの結果の段では外す。
+     「名鑑に残るのは入団した選手だけです」は見出しの副題（この選手は名鑑に残りません）と同じ趣旨なので外す */
+  .result:has(.rrelease) .rcard__outcome[data-reason="released"] .rcard__route,
+  .result__note {
+    display: none;
+  }
+}
+
+/* さらに低い画面（iPhone SE の Safari でバーが出ている 553px など）：札と印を小さく、経歴の見出しを外す
+   （段の名前が左に並ぶので、見出しがなくても経歴と分かる） */
+@media (max-height: 700px) {
+  .screen[data-one-screen] .rcard {
+    padding: 6px 8px;
+  }
+
+  .rcard__marks {
+    gap: 3px;
+  }
+
+  .rmark {
+    padding: 0 5px;
+    line-height: 1.45;
+  }
+
+  .rcard__career > .rcard__section {
+    display: none;
+  }
+
+  .career__row:first-child {
+    border-top: 0;
+    padding-top: 0;
+  }
+
+  .career {
+    line-height: 1.3;
+  }
+
+  .career__stage {
+    font-size: 12px;
+  }
+}
+
+/* 553px などの低い画面（名鑑の詳しい表示）：カードの中の段の間を詰める（D-131。360x553 で 5px あふれていた） */
+@media (max-height: 620px) {
+  .screen[data-one-screen] .rcard {
+    gap: 4px;
+  }
+}
+
+/* 幅 360px 未満（320px など）の低い画面だけ、注（data-note）を 11px にする。
+   幅 360px 以上は U6（M9）の決まりで、見える文字は 12px 以上のまま */
+@media (max-height: 700px) and (max-width: 359px) {
+  .rmark,
+  .career__type,
+  .career__res,
+  .career__tier,
+  .career__reg,
+  .career__drafts,
+  .career__draft,
+  .rcard__route,
+  .rbonus__sub,
+  .rcard__meta,
+  .rcard__tags .mini-tag,
+  .rcard__tags .mode-mark,
+  .rcard__section,
+  .career__stage-sub,
+  .mate__inh {
+    font-size: 11px;
+  }
 }
 
 /* ---- 選手名鑑 ---- */
@@ -2019,5 +2353,76 @@
 @media (max-height: 620px) {
   .scard[aria-pressed="false"] .scard__stars {
     display: none;
+  }
+}
+
+/* W3（M13、T-1308。D-125）：進学先を1画面に収める。1枚を選んだあとは、選んだカードだけが★と倍率を開き、
+   ほかのカードの★を畳む（選ぶ前は3枚とも★を見せる）。確認の知らせ（.school__warn）は余白を詰める */
+@media (max-height: 760px) {
+  .school__list:has(.scard[aria-pressed="true"]) .scard[aria-pressed="false"] .scard__stars {
+    display: none;
+  }
+
+  .school__warn {
+    padding: 6px 10px;
+    line-height: 1.35;
+  }
+}
+
+/* さらに低い画面では、右上の確率の目安を「レギュラー 59%」の1行にして、カードの上の段を低くする */
+@media (max-height: 620px) {
+  .scard__chance {
+    display: grid;
+    grid-template-columns: auto auto;
+    align-items: baseline;
+    justify-items: end;
+    column-gap: 4px;
+    width: auto;
+    min-width: 96px;
+  }
+
+  .scard__chance-value {
+    font-size: 20px;
+  }
+
+  .scard__chance .scard__meter,
+  .scard__chance-sub {
+    grid-column: 1 / -1;
+  }
+
+  .scard__chance .scard__meter {
+    justify-self: stretch;
+  }
+}
+
+/* 幅 360px 未満の低い画面：確認の知らせが3行になるので、カードの間と知らせの余白を詰める（D-131。320x553 で 10px あふれていた） */
+@media (max-height: 620px) and (max-width: 359px) {
+  .school__list {
+    gap: 5px;
+  }
+
+  .school__warn {
+    padding: 4px 8px;
+    line-height: 1.3;
+  }
+}
+
+/* 幅 360px 未満（320px など）の低い画面だけ、カードの注（data-note）を 11〜12px にして折り返しを減らす
+   （幅 360px 以上は U6 の決まりで 12px 以上のまま） */
+@media (max-height: 620px) and (max-width: 359px) {
+  .school__lead,
+  .scard__name,
+  .scard__growth,
+  .scard__note {
+    font-size: 11px;
+  }
+
+  .scard__growth-value {
+    font-size: 12px;
+  }
+
+  .scard__growth,
+  .scard__growth-list {
+    column-gap: 6px;
   }
 }

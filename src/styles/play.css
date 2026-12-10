@@ -9,11 +9,12 @@
 /* ---- 上の帯：学年・所属・レギュラー・ゾーン・貧乏校のその年・総合 ---- */
 .phud {
   display: grid;
+  /* 1行目は学年・所属・音のオン・オフ（W2、M13）。立場の札は2行目（.phud__row）の左 */
   grid-template-columns: auto minmax(0, 1fr) auto;
   align-items: center;
   column-gap: 10px;
   flex: 0 0 auto;
-  padding: 8px 10px 8px 12px;
+  padding: 7px 10px 7px 12px;
   border-radius: var(--radius);
   border-left: 5px solid var(--school-c, var(--c-surface-2));
   background: var(--c-surface);
@@ -70,7 +71,8 @@
 }
 
 .phud__regular {
-  padding: 3px 8px;
+  /* 2行目の札（ゾーン・貧乏校）と同じ高さ（W2、M13 で1行目から移した） */
+  padding: 1px 8px;
   border-radius: 999px;
   background: var(--c-tint-2);
   color: var(--c-text-dim);
@@ -98,15 +100,17 @@
   justify-content: space-between;
   gap: 6px;
   min-width: 0;
-  margin-top: 6px;
-  padding-top: 6px;
+  margin-top: 5px;
+  padding-top: 5px;
   border-top: 1px solid var(--c-line);
 }
 
 .phud__flags {
   display: flex;
   align-items: center;
-  gap: 4px;
+  /* 立場・ゾーン・貧乏校の札が2行に折れたときも低く（W2、M13） */
+  gap: 2px 4px;
+  line-height: 1.2;
   min-width: 0;
   flex-wrap: wrap;
 }
@@ -906,9 +910,9 @@
 @media (max-height: 700px) {
   .play { gap: 6px; }
   .play__board { gap: 6px; }
-  .phud { padding-top: 6px; padding-bottom: 6px; }
+  .phud { padding-top: 5px; padding-bottom: 5px; }
   .phud__grade { font-size: 24px; }
-  .phud__row { margin-top: 4px; padding-top: 4px; }
+  .phud__row { margin-top: 3px; padding-top: 3px; }
   .pcap { margin-bottom: 4px; min-height: 20px; }
   .reels { min-height: calc(2 * 86px + 6px); }
   /* U6 で文字を大きくした分、絵柄を小さくし行の高さを詰めて、リールの中身を枠に収める（T-919） */
@@ -941,7 +945,7 @@
   .play { gap: 5px; }
   .play__board { gap: 5px; }
   .phud { padding: 5px 8px 5px 10px; column-gap: 6px; }
-  .phud__regular { padding: 3px 6px; }
+  .phud__regular { padding: 1px 6px; }
   .phud__grade { font-size: 22px; }
   .phud__grade--long { font-size: 13px; }
   /* 小学の長いチーム名（こぐまベースボールクラブなど）でも、立場の札と並んで1行に収まる大きさ */
@@ -979,8 +983,8 @@
   .play__lower { padding-left: 6px; padding-right: 6px; }
   .pstats { column-gap: 5px; }
   .pstat { gap: 3px; padding-left: 6px; padding-right: 4px; }
-  .phud__flags { gap: 3px; }
-  .flag { padding: 1px 5px; }
+  .phud__flags { gap: 2px 3px; }
+  .flag, .phud__regular { padding: 1px 5px; }
   /* 幅 320 ではリールが 87px ほどしかないので、成績の名前（バックホーム刺殺など）だけ幅に合わせて小さくする
      （文字の 12px 以上は 360〜430 の約束。T-919 の前は 9px ほど） */
   .reel__metric { font-size: min(12px, 3.3vw); }
@@ -999,6 +1003,20 @@
   .play {
     flex: 1 0 auto;
   }
+  /* iPhone SE の Safari のバーが出ている高さ（375×553）でも、いちばん詰まった局面（学年2行・特殊能力5つ・出来事・印。見本 crowded）で
+     スクロールなしに収め、リールの能力名と伸びが枠で切れないようにする（T-1320。e2e の chromium-375x553 で切れていた）。
+     文字の大きさは変えず、枠の上下・部品の間・リールの余白・絵柄・ボタン（44px まで）を詰め、浮いた分をリールの高さに回す */
+  #app[data-screen="play"] {
+    padding-top: calc(var(--safe-top) + 6px);
+    padding-bottom: calc(var(--safe-bottom) + 6px);
+  }
+  .play,
+  .play__board {
+    gap: 4px;
+  }
+  .reel { padding: 0 2px; }
+  .reel__icon svg { width: 18px; height: 18px; }
+  .play__spin { min-height: var(--tap-min); }
 }
 
 /* 説明の札（tip.js）の中の「半減」「上限」の札（リールの外なので色を決める） */
@@ -1006,4 +1024,19 @@
   --oc-ink: #3c4456;
   --oc-bg: #fff;
   text-decoration: none;
+}
+
+/* W2（M13）：立場の札を上の帯の2行目に移した（1行目の右に音のオン・オフ）ので、札の多い年（立場・ゾーン・貧乏校の
+   3つ。幅の狭い画面では2つから）は2行目が折れて帯が高くなる。その年だけ、帯・台・出来事・能力一覧の間を詰めて
+   リールの高さを保つ */
+.play:has(.phud__flags > :nth-child(3)),
+.play:has(.phud__flags > :nth-child(3)) .play__board {
+  gap: 4px;
+}
+
+@media (max-width: 359px) {
+  .play:has(.phud__flags > :nth-child(2)),
+  .play:has(.phud__flags > :nth-child(2)) .play__board {
+    gap: 4px;
+  }
 }

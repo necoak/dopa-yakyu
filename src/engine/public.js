@@ -28,6 +28,9 @@
     // M11（T-1106、V8・D-110）：ドラフトのあとの選択に出す見込み（表示だけの目安。乱数を引かない）
     refuseOutlook: core.draft.refuseOutlook,
     continueOutlook: core.draft.continueOutlook,
+    // M13（T-1302、W1・D-121）：チームメイト選択の「おすすめで選ぶ」（乱数を引かない）。
+    // recommendTeammates(player, savedPlayers, max?, config?) → RecommendResult
+    recommendTeammates: core.teammates.recommend,
   });
 
   Dopa.view = Object.freeze(Object.assign({}, core.view));

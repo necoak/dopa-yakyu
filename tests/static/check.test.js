@@ -242,6 +242,36 @@ test('通信API（fetch、XMLHttpRequest、WebSocket、import()）は失敗す�
   assertFails(run({ html: withScript("import('./a.js');") }), 'import(');
 });
 
+// T-1311（M13 の W4、D-120）：共有の API は外へ送る通信ではない（端末の共有シート・クリップボード・保存・ページの中だけの blob）ので許可。
+// 外のサーバーへ送る道と、外の URL の文字は、共有の API と一緒でも引き続き落とす。
+const SHARE_JS = `
+var data = { text: '文', url: location.origin + location.pathname };
+if (navigator.canShare && navigator.canShare({ files: [file] })) data.files = [file];
+navigator.share(data).then(function () {}, function (e) { if (e.name !== 'AbortError') copy(); });
+navigator.clipboard.writeText('文');
+var ta = document.createElement('textarea'); document.body.appendChild(ta); ta.select(); document.execCommand('copy');
+canvas.toBlob(function (blob) {
+  var file = new File([blob], 'dopadama.png', { type: 'image/png' });
+  var a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = 'dopadama.png'; a.click();
+  URL.revokeObjectURL(a.href);
+}, 'image/png');
+`;
+
+test('共有の API は通信APIとして数えない（navigator.share・clipboard・execCommand・<a download>・URL.createObjectURL）', () => {
+  assertPasses(run({ html: withScript(SHARE_JS) }));
+  assertPasses(run({ html: withScript(SHARE_JS), testHtml: withScript(SHARE_JS) }));
+});
+
+test('共有の API と一緒でも、外へ送る通信APIと外の URL は失敗する', () => {
+  assertFails(run({ html: withScript(SHARE_JS + "fetch('/log');") }), 'fetch(');
+  assertFails(run({ html: withScript(SHARE_JS + "navigator.sendBeacon('/log', 'x');") }), 'sendBeacon');
+  assertFails(run({ html: withScript(SHARE_JS + 'var w = new WebSocket(u);') }), 'WebSocket');
+  assertFails(run({ html: withScript(SHARE_JS + 'var x = new XMLHttpRequest();') }), 'XMLHttpRequest');
+  // 共有用の投稿の URL を直書きする作り（W4 が避けたもの）は、外部 URL の検査で落ちる
+  assertFails(run({ html: withScript(SHARE_JS + "var u = 'https://example.com/intent/post?text=1';") }), 'https://');
+  assertFails(run({ html: withScript(SHARE_JS), testHtml: withScript(SHARE_JS + "fetch('/log');") }), 'fetch(');
+});
+
 // ---- サイズ ----
 
 test('サイズの上限：ちょうどは合格、1バイト超えは不合格（--max-kb 4）', () => {
@@ -307,6 +337,19 @@ const MUST_FAIL = [
   ['単独のノビ', '球のノビがいい'],
   ['単独のキレ', '変化球のキレ'],
   ['東京ドーム', '東京ドームで開催'],
+  // M13 の W5（T-1313、D-124 (6)）：パチンコ・パチスロの言葉と機種名
+  ['確変', '確変が続く'],
+  ['激アツ', '激アツ演出'],
+  ['激熱', '激熱の展開'],
+  ['連チャン', '連チャン中'],
+  ['パチンコ', 'パチンコ風'],
+  ['パチスロ', 'パチスロ風'],
+  ['ジャグラー', 'ジャグラー'],
+  ['海物語', '海物語'],
+  ['北斗の拳', '北斗の拳'],
+  ['沖ドキ', '沖ドキ'],
+  ['花の慶次', '花の慶次'],
+  ['牙狼', '牙狼'],
 ];
 
 for (const [label, text] of MUST_FAIL) {
@@ -318,7 +361,9 @@ for (const [label, text] of MUST_FAIL) {
 const MUST_PASS = [
   '大チャンス', 'チャンスが来た', '楽天的な選手', 'キレイな当たり', 'ノビノビ育つ', '広島', '中日', '阪急', '大会', '全国大会', '地方大会', '強豪私立高', '新設私立高', '貧乏私立中',
   '長打の才', '快足の才', '剛腕の才', '練習の鬼', '大舞台の申し子', 'スカウト注目株', 'ゾーン体質', '伸びしろ無限', '頼れる先輩', 'ケガがち', '本番に弱い', '波が大きい', '伸び悩み',
-  'ドラフト会議', '指名', 'ドパゾーン', 'ドパ級', '超特大', '架空の学園', 'チーム', 'ミート', 'パワー', '走力', '肩力', '守備', '選球眼', '球速', '制球', 'スタミナ', '変化球', '球威',
+  'ドラフト会議', '指名', 'ドパゾーン', 'ドパ級', '超特大',
+  // M13 の W5：演出の自前の言い方と、日常語・企画書の語（足していない語。check.mjs の FORBIDDEN の上のコメント）
+  'ドパ継続', 'ドパゾーン突入', '2連目', '3連目', 'ドパゾーン終了', '大当たり年', '大当たり連発', 'リーチ', 'プレミア', '激しい練習', '熱い試合', '確かめる', '変化球', '連続', '架空の学園', 'チーム', 'ミート', 'パワー', '走力', '肩力', '守備', '選球眼', '球速', '制球', 'スタミナ', '変化球', '球威',
 ];
 
 test('禁止語の誤検知がない：ゲーム内の語と、日常語は合格する', () => {

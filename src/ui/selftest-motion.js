@@ -50,8 +50,8 @@
     ui.beats.skip();
     var land = kind === 'play' ? ui.playFx.TIMING[ui.fx.reduced() ? 'reduce' : 'normal'].land : 0;
     return new Promise(function (r) { setTimeout(r, land + SETTLE_EXTRA_MS); }).then(function () {
+      // 光と見せ場（W5、play-show.js）を消す（止めた見本は残す）
       ui.fx.clear();
-      Array.prototype.forEach.call(root.querySelectorAll('.zone-banner:not([data-held])'), function (n) { n.parentNode.remove(); });
     });
   };
 

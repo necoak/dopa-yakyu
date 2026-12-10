@@ -1,15 +1,20 @@
 // 自己テスト：ゲームの仕組みの再点検（M12、T-1202。Z1〜Z3・N1・N3。D-112、docs/api.md 13節「ゲームの仕組みの再点検（M12）」）。
 // ?selftest のときだけ動く（タイトルの画面で回す。見本では回さない）。規則は持たない：答えはエンジンのイベント
 // （spin.zoneYears・spin.multInfo.poorLuck・zone）と state、Dopa.engine.randomName と config の名前の材料から引く。
-// - 「Z1：札と台の光はスピンした年、帯の時刻に次の年（M12）」：ゾーンの最後の年・ゾーンの1年目・無名校の運が変わる年に
-//   回した場面で、回っている間（見本の 'spin'）と止まった時刻（'landed'）はスピンした年の値、帯の時刻（'zone'）と
+// T-1321（M13 とのマージ）：M12 の台の上の帯（.zone-banner）は W5 の画面の中央の演出（.fxo--zone。play-show.js）に替わった。
+// 確かめる性質は M12 のまま（1回だけ・どの道筋でも・regular の前は出さない・再突入・札の切り替えの時刻）で、数えるのは
+// ui.playShow.zoneLog（知らせの演出を出した記録）と .fxo--zone[data-zone-via]。札の文字は W5 の「ドパゾーン N年目」。
+// 「1回だけ」の印と大会のあとの演出は確認用の URL（?selftest など）では動かさない決まり（D-134 (1)(a)）なので、Z2 は
+// ふつうに開いたときの params（ui.parseParams('')）に差し替えて回し、終わったら戻す（w5-arrive.eval.js と同じやり方）。
+// - 「Z1：札と台の光はスピンした年、結果の時刻に次の年（M12）」：ゾーンの最後の年・ゾーンの1年目・無名校の運が変わる年に
+//   回した場面で、回っている間（見本の 'spin'）と止まった時刻（'landed'）はスピンした年の値、結果の時刻（'zone'）と
 //   早送りしたあとは次の年（state）の値
-// - 「Z2：ゾーンの知らせはどの道筋でも帯1回（M12）」：大会のない年のスピンのあと・大会のあと・進学先のあと・ドラフトのあと
-//   （発表なし）は play で帯がちょうど1回（同じ events で描き直しても増えない）。発表（regular）へ進む年は、スピンのあとも
-//   大会のあとも play で帯を出さず、発表の画面に知らせが1つ。押しっぱなしで大会を越えるときも帯が出て、帯の長さだけ
+// - 「Z2：ゾーンの知らせはどの道筋でも1回（M12）」：大会のない年のスピンのあと・大会のあと・進学先のあと・ドラフトのあと
+//   （発表なし）は play でゾーンの演出がちょうど1回（同じ events で描き直しても増えない）。発表（regular）へ進む年は、スピンの
+//   あとも大会のあとも play で出さず、発表の画面に知らせが1つ。押しっぱなしで大会を越えるときも演出が出て、演出の長さだけ
 //   待ってから続けて回る。出来事の行でゾーンの行が「ほか N件」に入らない
-// - 「Z3：再突入は1つにまとまる（M12）」：zoneNotice の決まり、本物の再突入の年で発表の画面・出来事の行・帯が1つで
-//   「再突入」、上の帯の札は1年目
+// - 「Z3：再突入は1つにまとまる（M12）」：zoneNotice の決まり、本物の再突入の年で発表の画面・出来事の行が1つで「再突入」、
+//   上の帯の札は1年目。演出は「ドパゾーン再突入!!」で、煽りは継続・終了と同じ形（結果を先に見せない）
 // - 「N1・N3：おまかせは名鑑の名前と直前の姓を避ける（M12）」：名鑑に20人いる入力の画面で30回続けて押し、
 //   名鑑と同じ名前・名鑑の姓・直前と同じ姓が出ない
 (function () {
@@ -19,7 +24,7 @@
 
   var POOR = { policy: 'smart', mode: 'normal', forcedSchools: { junior: 'poor', high: 'poor', university: 'poor', workHigh: 'poor', workUniv: 'poor' } };
   var POINTER_ID = 41;
-  // 帯はフレームの処理のあと（setTimeout 0）に出るので、数える前に少し待つ
+  // 演出はフレームの処理のあと（setTimeout 0）に出ることがあるので、数える前に少し待つ
   var TICK_MS = 30;
 
   function app() {
@@ -82,9 +87,13 @@
     ui.show('play', ui.context(extra));
   }
 
-  // 帯の数（記録を空にしてから fn を行い、帯が出るのを待って数える）
+  // ゾーンの知らせの演出を出した数（ui.playShow.zoneLog。見本で止めたものも数える）
   function banners() {
-    return ui.playFx.zoneBanners.length;
+    return ui.playShow.zoneLog.length;
+  }
+
+  function clearLog() {
+    ui.playShow.zoneLog.length = 0;
   }
 
   // ---- Z1 ----
@@ -107,7 +116,7 @@
   // zoneYears と luck から、出るはずの見た目
   function wantLook(zoneYears, luck) {
     return {
-      zone: zoneYears > 0 ? 'ドパゾーン' + (zoneYears > 1 ? ' ' + zoneYears + '年目' : '') : null,
+      zone: zoneYears > 0 ? 'ドパゾーン ' + zoneYears + '年目' : null,
       years: zoneYears > 0 ? String(zoneYears) : null,
       luck: luck || null,
       luckFlag: luck || null,
@@ -123,7 +132,7 @@
   }
 
   ui.registerSelfTest(
-    'Z1：札と台の光はスピンした年、帯の時刻に次の年（M12）',
+    'Z1：札と台の光はスピンした年、結果の時刻に次の年（M12）',
     function (ctx) {
       return run(ctx, function (bad, done) {
         var seed = seedOf(ctx);
@@ -160,7 +169,7 @@
             renderSpin(scene, f);
             got[f] = hudLook();
           });
-          // 本物の演出：回っている間はスピンした年、早送り（止まりきる＝帯の時刻）で次の年
+          // 本物の演出：回っている間はスピンした年、早送り（止まりきって結果を出す）で次の年
           renderSpin(scene, null);
           got.live = hudLook();
           var running = ui.playFx.running();
@@ -177,7 +186,7 @@
             ok = false;
             bad.push(k[0] + ' の回っている間：' + JSON.stringify(got.live) + '（' + JSON.stringify(spinLook) + ' のはず）');
           }
-          if (ok) done.push(k[0] + '：回っている間・止まった時刻は「' + (spinLook.zone || spinLook.luck || 'なし') + '」、帯の時刻と早送りで「' + (nextLook.zone || nextLook.luck || 'なし') + '」');
+          if (ok) done.push(k[0] + '：回っている間・止まった時刻は「' + (spinLook.zone || spinLook.luck || 'なし') + '」、結果の時刻と早送りで「' + (nextLook.zone || nextLook.luck || 'なし') + '」');
         });
       });
     },
@@ -200,7 +209,8 @@
   // 場面の state にしてから、局面の画面へ進む（大会の結果の「つぎの年へ」などと同じ ui.proceed）
   function proceedTo(scene) {
     ui.game = { state: scene.state, events: scene.events };
-    ui.playFx.zoneBanners.length = 0;
+    ui.playShow.endAll();
+    clearLog();
     ui.proceed();
     ui.beats.skip();
   }
@@ -218,33 +228,54 @@
     return items;
   }
 
+  // ふつうに開いたときの params で fn を回す（1回だけの印と大会のあとの演出は、確認用の URL では動かさない決まりのため）
+  function asPlayed(fn) {
+    var params = ui.params;
+    ui.params = ui.parseParams('');
+    return Promise.resolve()
+      .then(fn)
+      .then(
+        function (v) { ui.params = params; return v; },
+        function (e) { ui.params = params; throw e; },
+      );
+  }
+
+  // 知らせの演出が出ている（.fxo--zone[data-zone-via]）。via と状態の配列
+  function zoneNodes() {
+    return Array.prototype.map.call(app().querySelectorAll('.fxo--zone[data-zone-via]'), function (n) {
+      return n.getAttribute('data-zone-via') + '/' + n.getAttribute('data-show');
+    });
+  }
+
   ui.registerSelfTest(
-    'Z2：ゾーンの知らせはどの道筋でも帯1回（M12）',
+    'Z2：ゾーンの知らせはどの道筋でも1回（M12）',
     function (ctx) {
       return run(ctx, function (bad, done) {
         var seed = seedOf(ctx);
         var chain = Promise.resolve();
 
-        // (1) 大会のない年のスピン → play：止まりきったあとに帯が1回。同じ events で描き直しても増えない
+        // (1) 大会のない年のスピン → play：止まりきったあとに演出が1回。同じ events で描き直しても増えない
         chain = chain.then(function () {
           var scene = enterScene(seed, 'spin', null, 'play');
           if (!scene) return bad.push('スピンのあとにゾーンの知らせがある年が見つからない');
           var n = ui.playFx.zoneNotice(scene.events);
-          ui.playFx.zoneBanners.length = 0;
+          clearLog();
           renderSpin(scene, null);
           ui.playFx.skip();
           return wait(TICK_MS).then(function () {
+            var shown = zoneNodes();
             ui.show('play', ui.currentContext());
             ui.playFx.skip();
-            return wait(TICK_MS);
-          }).then(function () {
-            var log = ui.playFx.zoneBanners;
-            if (log.length !== 1 || log[0].status !== n.status) bad.push('スピンのあと：帯 ' + JSON.stringify(log) + '（' + n.status + ' が1回のはず）');
-            else done.push('スピンのあと：帯 ' + n.status + ' が1回');
+            return wait(TICK_MS).then(function () {
+              var log = ui.playShow.zoneLog;
+              if (log.length !== 1 || log[0].status !== n.status || log[0].via !== 'spin') bad.push('スピンのあと：演出 ' + JSON.stringify(log) + '（' + n.status + ' が1回のはず）');
+              else if (shown.length !== 1 || shown[0] !== 'spin/' + n.status) bad.push('スピンのあと：画面の演出 ' + JSON.stringify(shown));
+              else done.push('スピンのあと：演出 ' + n.status + ' が1回（描き直しても増えない）');
+            });
           });
         });
 
-        // (2) 大会・進学先・ドラフトのあと（発表なし）→ play：入ったときに帯が1回。描き直しても増えない
+        // (2) 大会・進学先・ドラフトのあと（発表なし）→ play：入ったときに演出が1回。描き直しても増えない
         [['大会のあと', 'playTournament', null], ['進学先のあと', 'chooseSchool', null], ['ドラフトのあと', 'decideDraft', 'continue']].forEach(function (k) {
           chain = chain.then(function () {
             var scene = enterScene(seed, k[1], k[2], 'play');
@@ -253,26 +284,28 @@
             proceedTo(scene);
             if (ui.currentScreen() !== 'play') return bad.push(k[0] + '：プレイ画面に入らない（' + ui.currentScreen() + '）');
             return wait(TICK_MS).then(function () {
-              var b = q('.zone-banner[data-zone-via="enter"]');
-              var shownNow = !!b && b.getAttribute('data-zone-banner') === n.status;
+              var b = q('.fxo--zone[data-zone-via="enter"]');
+              var shownNow = !!b && b.getAttribute('data-show') === n.status;
               ui.show('play', ui.currentContext());
               return wait(TICK_MS).then(function () {
-                var log = ui.playFx.zoneBanners;
+                var log = ui.playShow.zoneLog;
                 if (!shownNow || log.length !== 1 || log[0].via !== 'enter' || log[0].status !== n.status) {
-                  bad.push(k[0] + '：帯 ' + JSON.stringify(log) + '（' + n.status + ' が入ったときに1回のはず）');
-                } else done.push(k[0] + '：入ったときに帯 ' + n.status + ' が1回');
+                  bad.push(k[0] + '：演出 ' + JSON.stringify(log) + '（' + n.status + ' が入ったときに1回のはず）');
+                } else done.push(k[0] + '：入ったときに演出 ' + n.status + ' が1回');
                 if (q('.reel__roll')) bad.push(k[0] + '：入ったときにリールが回った');
+                if (q('.play[data-zone-hud]')) bad.push(k[0] + '：スピンしていないのに札がスピンした年の印');
+                ui.playShow.endAll();
               });
             });
           });
         });
 
-        // (3) 年の始めの発表へ進む年：スピンのあと・大会のあとのどちらも play で帯を出さず、発表の画面に知らせが1つ
+        // (3) 年の始めの発表へ進む年：スピンのあと・大会のあとのどちらも play で演出を出さず、発表の画面に知らせが1つ
         chain = chain.then(function () {
           var scene = enterScene(seed, 'spin', null, 'regular');
           if (!scene) return bad.push('スピンのあとに発表へ進むゾーンの年が見つからない');
           var n = ui.playFx.zoneNotice(scene.events);
-          ui.playFx.zoneBanners.length = 0;
+          clearLog();
           renderSpin(scene, null);
           ui.playFx.skip();
           return wait(TICK_MS).then(function () {
@@ -285,7 +318,7 @@
             var next = q('[data-action="next"]');
             if (next) next.click();
             return wait(TICK_MS).then(function () {
-              if (after !== 0 || banners() !== 0) bad.push('発表へ進む年に play で帯が出た（スピンのあと ' + after + '、発表のあと ' + (banners() - after) + '）');
+              if (after !== 0 || banners() !== 0) bad.push('発表へ進む年に play で演出が出た（スピンのあと ' + after + '、発表のあと ' + (banners() - after) + '）');
               if (yz.n !== 1 || yz.status !== n.status) bad.push('発表の画面の知らせ ' + yz.n + '個・' + yz.status + '（' + n.status + ' が1つのはず）');
               if (after === 0 && banners() === 0 && yz.n === 1) done.push('発表へ進む年（スピンのあと）は発表の画面だけに ' + n.status);
             });
@@ -301,13 +334,13 @@
           var next = q('[data-action="next"]');
           if (next) next.click();
           return wait(TICK_MS).then(function () {
-            if (ui.currentScreen() !== 'play' || banners() !== 0) bad.push('発表のあとの play で帯が出た（' + banners() + '）');
+            if (ui.currentScreen() !== 'play' || banners() !== 0) bad.push('発表のあとの play で演出が出た（' + banners() + '）');
             else if (yz.n !== 1 || yz.status !== n.status) bad.push('大会のあとの発表の知らせ ' + yz.n + '個・' + yz.status);
             else done.push('発表へ進む年（大会のあと）も発表の画面だけ');
           });
         });
 
-        // (4) 押しっぱなしで大会を越える：入ったときに帯が出て、帯の長さだけ待ってから続けて回る（離さなければ）
+        // (4) 押しっぱなしで大会を越える：入ったときに演出が出て、演出の長さだけ待ってから続けて回る（離さなければ）
         chain = chain.then(function () {
           var scene = ui.findScene({ seed: seed }, {
             seeds: 120,
@@ -322,51 +355,64 @@
           var savedAuto = { dwellMs: A.dwellMs, reduceDwellMs: A.reduceDwellMs, skipMs: A.skipMs, tourSkipMs: A.tourSkipMs, tourWinSkipMs: A.tourWinSkipMs, zoneWaitMax: A.zoneWaitMax };
           A.dwellMs = A.reduceDwellMs = 40;
           A.skipMs = A.tourSkipMs = A.tourWinSkipMs = 15;
-          A.zoneWaitMax = null; // 帯の長さそのまま待つことを確かめる
+          A.zoneWaitMax = null; // 演出の長さそのまま待つことを確かめる
           ui.game = { state: scene.prev, events: [] };
           ui.show('play', ui.context());
-          ui.playFx.zoneBanners.length = 0;
+          clearLog();
           var btn = q('[data-primary]');
           if (!btn || btn.getAttribute('data-action') !== 'spin') return bad.push('押しっぱなしの年にスピンのボタンがない');
           pointer(btn, 'pointerdown');
           var firstSpin = ui.game.state.career.spin;
+          // 時間は実際の時刻（Date.now()）で測る（WebKit はタイマーが遅れるので、待った回数では短く数えてしまう）。
+          // 演出を待った長さは、演出を出した時刻（zoneLog の at）から、次の年を回したのに気づいた時刻まで（気づくのが遅れても長く出るだけ）
           var entered = null;
           var spins = null;
-          var t = 0;
+          var t0 = Date.now();
           var LIMIT = 6000;
           function poll() {
             return wait(20).then(function () {
-              t += 20;
+              var t = Date.now() - t0;
               if (ui.currentScreen() === 'tournament') ui.beats.skip();
               var c = ui.currentContext();
               if (!entered && ui.currentScreen() === 'play' && c && !c.fresh && ui.game.state.phase === 'spin') {
-                entered = { at: t, spin: ui.game.state.career.spin, log: ui.playFx.zoneBanners.slice() };
+                entered = { at: t, spin: ui.game.state.career.spin, log: ui.playShow.zoneLog.slice() };
               }
               if (entered && ui.game.state.career.spin !== entered.spin) {
-                spins = t - entered.at;
+                var shown = ui.playShow.zoneLog.filter(function (x) { return x.via === 'enter'; })[0];
+                spins = Date.now() - (shown ? shown.at : t0 + entered.at);
                 return null;
               }
-              // 大会のあとの画面を見る前に次の年まで回った（帯を待たなかった）
+              // 大会のあとの画面を見る前に次の年まで回った（演出を待たなかった）
               if (!entered && ui.currentScreen() === 'play' && c && c.fresh && ui.game.state.career.spin > firstSpin) return null;
               if (t >= LIMIT) return null;
               return poll();
             });
           }
-          var n = null;
           return poll().then(function () {
-            n = ui.playFx.zoneNotice(entered ? ui.currentContext().events : []);
-            var log = ui.playFx.zoneBanners.filter(function (x) { return x.via === 'enter'; });
-            var ms = entered && log.length ? ui.playFx.zoneBannerMs(log[0].status) : 0;
-            if (!entered && ui.game.state.career.spin > firstSpin) bad.push('押しっぱなしで大会を越えたあと、入ったときの帯を待たずに続けて回った');
+            var log = ui.playShow.zoneLog.filter(function (x) { return x.via === 'enter'; });
+            var ms = entered && log.length ? ui.playShow.zoneMs({ status: log[0].status }) : 0;
+            if (!entered && ui.game.state.career.spin > firstSpin) bad.push('押しっぱなしで大会を越えたあと、入ったときの演出を待たずに続けて回った');
             else if (!entered) bad.push('押しっぱなしで大会のあとのプレイ画面に入らない（' + ui.currentScreen() + '）');
-            else if (log.length !== 1) bad.push('押しっぱなしで大会を越えたとき帯が ' + log.length + '回');
-            else if (spins === null) bad.push('帯のあと続けて回らない');
-            else if (spins < ms - 60) bad.push('帯の長さ（' + ms + 'ms）を待たずに回った（' + spins + 'ms）');
-            else done.push('押しっぱなしで大会を越えて帯 ' + log[0].status + ' が1回、' + spins + 'ms 待って続けて回る（帯 ' + ms + 'ms）');
+            else if (log.length !== 1) bad.push('押しっぱなしで大会を越えたとき演出が ' + log.length + '回');
+            else if (spins === null) bad.push('演出のあと続けて回らない');
+            else if (spins < ms - 60) bad.push('演出の長さ（' + ms + 'ms）を待たずに回った（' + spins + 'ms）');
+            else done.push('押しっぱなしで大会を越えて演出 ' + log[0].status + ' が1回、' + spins + 'ms 待って続けて回る（演出 ' + ms + 'ms）');
           }).then(function () {
+            // 後片付け：押しっぱなしの続き（大会のあと・次の年を回す待ち）を残さない（次の自己テストの画面を動かさないように）
             pointer(q('[data-primary]') || app(), 'pointerup');
             Object.keys(savedAuto).forEach(function (k) { A[k] = savedAuto[k]; });
+            if (ui.playAuto.reset) ui.playAuto.reset();
             ui.playFx.skip();
+            ui.playShow.endAll();
+            ui.beats.skip();
+            // 長押しを離したすぐあとの click は捨てる決まり（hold.js の HOLD.swallowMs）なので、その間が過ぎるまで待つ
+            // （待たないと、次の自己テストの最初のタップが捨てられる。WebKit で起きた）
+            var swallow = ui.hold && ui.hold.HOLD ? ui.hold.HOLD.swallowMs : 400;
+            return wait(Math.max(swallow, A.swallowMs || 0) + 100).then(function () {
+              if (ui.playAuto.reset) ui.playAuto.reset();
+              ui.playFx.skip();
+              ui.playShow.endAll();
+            });
           });
         });
 
@@ -384,7 +430,7 @@
           });
           if (!bad.length) done.push('出来事の行は1行・2行ともゾーンの行が残る（ほかの行を「ほか N件」へ）');
         });
-        return chain;
+        return asPlayed(function () { return chain; });
       });
     },
     { screen: 'title' },
@@ -397,7 +443,8 @@
     function (ctx) {
       return run(ctx, function (bad, done) {
         var N = ui.playFx.zoneNotice;
-        var end = { type: 'zone', status: 'end', years: 0 };
+        var P = ui.playShow;
+        var end = { type: 'zone', status: 'end', years: 0, summary: { years: 2, bigHits: 1, gain: 5 } };
         var enterJ = { type: 'zone', status: 'enter', years: 1, cause: 'jackpot' };
         var luck = { type: 'poorLuck', luck: 'jackpot', growthMult: 1, zone: true };
         var checks = [
@@ -413,6 +460,24 @@
           if ((got ? got.status : null) !== c[1]) bad.push('zoneNotice ' + i + ' が ' + (got && got.status) + '（' + c[1] + ' のはず）');
           if (c[1] === 'reenter' && got.years !== 1) bad.push('再突入の年数 ' + got.years);
         });
+        // W5 の演出：煽りは継続・終了と同じ形（「再突入」の文字を先に見せない）、結果は「ドパゾーン再突入!!」1つ
+        var max = Dopa.config.zone.maxYears;
+        var notice = N(checks[0][0]);
+        var box = app();
+        for (var y = 1; y <= max; y++) {
+          var o = ui.playFx.zoneOpts(notice, y);
+          if (o.tease !== y < max) bad.push('再突入のスピンした年 ' + y + ' の煽り ' + o.tease + '（継続・終了と同じはず）');
+          if (P.zoneMs(Object.assign({}, o, { motion: 'normal' })) > 3000) bad.push('再突入の演出が 3.0 秒を超える');
+        }
+        var tease = P.zone(box, Object.assign(ui.playFx.zoneOpts(notice, 1), { held: 'tease', silent: true }));
+        var teaseEnd = P.zone(box, Object.assign(ui.playFx.zoneOpts(end, 1), { held: 'tease', silent: true }));
+        if (tease.node.getAttribute('data-show') !== 'tease' || tease.node.textContent.indexOf('再突入') >= 0) bad.push('再突入の煽りに結果が出ている「' + tease.node.textContent + '」');
+        if (tease.node.innerHTML !== teaseEnd.node.innerHTML || tease.node.getAttribute('data-tone') !== teaseEnd.node.getAttribute('data-tone')) bad.push('再突入の煽りの形が終了と違う');
+        tease.end();
+        teaseEnd.end();
+        var shown = P.zone(box, Object.assign(ui.playFx.zoneOpts(notice, 1), { held: true, silent: true }));
+        if (shown.node.getAttribute('data-show') !== 'reenter' || shown.node.textContent.indexOf(P.WORDS.reenter) !== 0) bad.push('再突入の結果「' + shown.node.textContent + '」');
+        shown.end();
         // 本物の再突入の年（貧乏校）
         var scene = ui.findScene({ seed: seedOf(ctx) }, {
           play: POOR,
@@ -423,8 +488,12 @@
         });
         if (!scene) return bad.push('再突入の年が見つからない');
         var want = ui.playFx.zoneText({ status: 'reenter' });
+        // 前の自己テストの押しっぱなしの続きや演出が残っていても、この場面の画面を動かさないように止めてから
+        if (ui.playAuto.reset) ui.playAuto.reset();
+        ui.playFx.skip();
+        P.clearAll();
         ui.game = { state: scene.state, events: scene.events };
-        ui.playFx.zoneBanners.length = 0;
+        clearLog();
         ui.proceed();
         ui.beats.skip();
         if (ui.currentScreen() !== 'regular') return bad.push('再突入の年が発表の画面にならない（' + ui.currentScreen() + '）');
@@ -435,20 +504,22 @@
         var next = q('[data-action="next"]');
         if (next) next.click();
         return wait(TICK_MS).then(function () {
+          var cur = ui.currentContext();
+          if (ui.currentScreen() !== 'play' || !cur || cur.events !== scene.events) bad.push('発表のあとの画面が再突入の年の play でない（' + ui.currentScreen() + '）');
           var items = Array.prototype.filter.call(app().querySelectorAll('.pnews__item--zone'), function () { return true; });
           if (items.length !== 1 || items[0].textContent.indexOf(want) !== 0) bad.push('出来事のゾーンの行 ' + items.length + '個「' + (items[0] && items[0].textContent) + '」');
           var sec = q('.play');
           if (!sec || sec.getAttribute('data-zone-status') !== 'reenter') bad.push('.play[data-zone-status] が ' + (sec && sec.getAttribute('data-zone-status')));
           var flag = q('[data-flag="zone"]');
-          if (!flag || flag.textContent !== 'ドパゾーン' || scene.state.career.zoneYears !== 1) bad.push('上の帯の札「' + (flag && flag.textContent) + '」（1年目のはず）');
-          if (banners() !== 0) bad.push('発表のあとの play で帯が出た');
-          // 帯にしたとき：再突入の帯が1つ
-          var section = q('.play');
-          ui.playFx.zoneBanner(section, N(scene.events), { held: true, via: 'test' });
+          if (!flag || flag.textContent !== 'ドパゾーン 1年目' || scene.state.career.zoneYears !== 1) bad.push('上の帯の札「' + (flag && flag.textContent) + '」（1年目のはず）');
+          if (banners() !== 0) bad.push('発表のあとの play で演出が出た');
+          // スピンしないで来たときの形（ui.playShow.arrive。見本で止めた演出）：再突入の演出が1つ
+          P.arrive(app(), { events: scene.events, state: scene.state, zoneHold: true }, N(scene.events));
           return wait(TICK_MS).then(function () {
-            var b = app().querySelectorAll('.zone-banner');
-            if (b.length !== 1 || b[0].getAttribute('data-zone-banner') !== 'reenter' || b[0].textContent.indexOf('再突入') < 0) bad.push('再突入の帯 ' + b.length + '個');
-            if (!bad.length) done.push('zoneNotice の5例、seed ' + scene.seed + ' の再突入の年で発表・出来事の行・帯が「' + want + '」1つ、札は1年目');
+            var b = zoneNodes();
+            if (b.length !== 1 || b[0] !== 'enter/reenter' || q('.fxo--zone').textContent.indexOf(P.WORDS.reenter) !== 0) bad.push('再突入の演出 ' + JSON.stringify(b));
+            P.clearAll();
+            if (!bad.length) done.push('zoneNotice の5例、煽りは終了と同じ形、seed ' + scene.seed + ' の再突入の年で発表・出来事の行が「' + want + '」1つ、札は1年目、演出は「' + P.WORDS.reenter + '」1つ');
           });
         });
       });

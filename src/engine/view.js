@@ -12,6 +12,7 @@
 // - M11（T-1103、D-107。企画書 テストプレイの反映 V4・V5・V6）：velocityKmh の stage（段階ごとの球速の式）、
 //   reelLine の能力ランクでのずらし・公式戦に出られない年（role 'none'）・ベンチ入りの年の半分
 // - M11（T-1106、D-109。企画書 テストプレイの反映 V9）：titles（結果カードの称号）・recordUpdates（名鑑の記録の更新）
+// - M13（T-1302、D-121。企画書 改善の反映 W1）：sortTeammates・teammateFilters・teammateFilterMatch
 (function (Dopa) {
   'use strict';
 
@@ -538,6 +539,75 @@
     return list.map((x) => x.p);
   }
 
+  // チームメイト選択の並び（M13、W1。docs/api.md 10節）。相性のあとのボーナス → 評価 → 新しい順 → 元の並び
+  function sortTeammates(player, players, config) {
+    return core.teammates.sortFor(player, players, cfg(config));
+  }
+
+  // 絞り込みのボタンの並び [{ id, label }]（M13、W1）
+  function teammateFilters(config) {
+    return core.teammates.filterList(cfg(config));
+  }
+
+  // その選手が絞り込みに入るか（M13、W1）。知らない区分は 'all'
+  function teammateFilterMatch(player, savedPlayer, filterId, config) {
+    return core.teammates.filterMatch(player, savedPlayer, filterId, cfg(config));
+  }
+
+  // ---------------------------------------------------------------------------
+  // W4 の共有の文（M13、T-1306。docs/api.md 10節 shareText。D-123）
+  // 言い回しは config.share。URL は含めない（UI が実行時の location から足す）。乱数を引かず state に触らない
+  // ---------------------------------------------------------------------------
+
+  // 結果の文の終わり方のキー：Ending.reason（joined・quit・lastDraft・released）。reason のない古い形は
+  // type から（joined → joined、それ以外 → retired）
+  function shareReason(ending, T) {
+    const reason = typeof ending.reason === 'string' ? ending.reason : null;
+    if (reason !== null && has(T, reason)) return reason;
+    return ending.type === 'joined' ? 'joined' : 'retired';
+  }
+
+  // 結果の文に埋める値。総合とランクは結果カードと同じ（入団は保存データの総合、引退は能力から出した総合を切り捨て）
+  function shareVars(state, C) {
+    const p = state.player;
+    const e = state.ending;
+    const pos = has(C.player.positions, p.position) ? C.player.positions[p.position].label : String(p.position);
+    const ov = state.result && typeof state.result.overall === 'number' ? state.result.overall : overall(p.stats);
+    const vars = {
+      name: String(p.name),
+      position: pos,
+      route: '',
+      rank: '',
+      age: typeof e.draftAge === 'number' ? String(e.draftAge) : '',
+      grade: '',
+      overall: String(statValue(ov)),
+      overallRank: rank(ov, C),
+    };
+    if (typeof e.route === 'string' && has(C.draft.routeLabels, e.route)) vars.route = C.draft.routeLabels[e.route];
+    if (Number.isInteger(e.draftRank)) vars.rank = draftRankLabel(e.draftRank, C);
+    const rel = e.release && typeof e.release === 'object' ? e.release : null;
+    if (rel && has(C.timeline.gradeLabels, rel.stage) && Number.isInteger(rel.year)) vars.grade = gradeLabel(rel.stage, rel.year, C);
+    return vars;
+  }
+
+  // 共有する文（docs/api.md 10節 shareText）。kind：'title'（タイトルの文）か 'result'（phase: 'result' の結果の文）
+  function shareText(kind, state, config) {
+    const C = cfg(config);
+    const S = C.share;
+    let text;
+    if (kind === 'title') {
+      text = S.titleText;
+    } else if (kind === 'result') {
+      if (state === null || typeof state !== 'object') throw new Error('状態がありません');
+      if (state.phase !== 'result' || !state.ending || !state.player) throw new Error('結果の局面ではありません（phase: ' + state.phase + '）');
+      const T = S.resultTexts;
+      text = fillText(T[shareReason(state.ending, T)], shareVars(state, C));
+    } else {
+      throw new Error('知らない共有の種類です: ' + kind);
+    }
+    return text + ' ' + S.hashtag;
+  }
+
   core.view = {
     statValue,
     rank,
@@ -568,5 +638,10 @@
     titles, // M11（T-1106、V9・D-109）
     recordUpdates, // M11（T-1106、V9・D-109）
     sortPlayers,
+    // M13（W1、T-1302、D-121）：チームメイト選択の並び・絞り込み（中身は src/engine/teammates.js）
+    sortTeammates,
+    teammateFilters,
+    teammateFilterMatch,
+    shareText, // M13（W4、T-1306、D-123）
   };
 })(globalThis.Dopa);

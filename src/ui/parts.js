@@ -128,18 +128,35 @@
     return [ui.nameEl('span', null, player.name, 'inline'), '　総合 ' + Dopa.view.statValue(Dopa.view.overall(player.stats))];
   };
 
-  // 見出し。back を渡すと左に戻るボタンを置く。title・sub は文字列か、要素と文字列の配列（名前の要素を入れるとき）
+  // 文字数（全角を1、半角を0.5と数える。名前の要素などは中の文字を数える）。見出しの字の大きさを決めるのに使う
+  function textUnits(parts) {
+    var n = 0;
+    [].concat(parts).forEach(function (p) {
+      var t = typeof p === 'string' ? p : p && p.textContent ? p.textContent : '';
+      Array.from(t).forEach(function (ch) { n += ch.charCodeAt(0) < 0x2000 || (ch >= '\uff61' && ch <= '\uff9f') ? 0.5 : 1; });
+    });
+    return Math.max(n, 1);
+  }
+
+  // 見出し。back を渡すと左に戻るボタンを置く。title・sub は文字列か、要素と文字列の配列（名前の要素を入れるとき）。
+  // 右に音のオン・オフのボタンを置く（W2、M13。opts.sound === false で外す）。
+  // M13（W3、T-1308。D-102 (b)）：幅の狭い画面で見出しと副題が2行に折れて音のボタンと詰まらないよう、文字数（--head-len・
+  // --sub-len）を渡し、入らない分だけ字を小さくする（CSS。見出しは 14px、副題は 11px が下限。それでも入らなければ折れる）
   ui.head = function (title, sub, opts) {
     var children = [];
     if (opts && opts.back) {
       children.push(el('button', { class: 'icon-btn', type: 'button', 'aria-label': '戻る', 'data-action': 'back', onclick: opts.back, text: '‹' }));
     }
-    children.push(
-      el('div', { class: 'head__text' }, [
-        el('h2', { class: 'head__title' }, [].concat(title)),
-        sub ? el('p', { class: 'head__sub' }, [].concat(sub)) : null,
-      ]),
-    );
+    var text = el('div', { class: 'head__text' }, [
+      el('h2', { class: 'head__title' }, [].concat(title)),
+      sub ? el('p', { class: 'head__sub', 'data-note': true }, [].concat(sub)) : null,
+    ]);
+    text.style.setProperty('--head-len', String(textUnits(title)));
+    if (sub) text.style.setProperty('--sub-len', String(textUnits(sub)));
+    children.push(text);
+    // opts.extra：音のボタンの左に置くもの（結果カードの共有のボタン。W4、M13）
+    if (opts && opts.extra) children.push(opts.extra);
+    if (!(opts && opts.sound === false) && ui.sound) children.push(ui.sound.toggleButton());
     return el('header', { class: 'head' }, children);
   };
 
@@ -184,8 +201,8 @@
       var v = stats[key];
       var value = Dopa.view.statValue(v);
       var wide = key === velocityKey;
-      var extra = wide ? el('span', { class: 'stat__kmh', 'data-nowrap': true, text: Dopa.view.velocityKmh(v, stage) + 'km/h' }) : null;
-      var gain = opts.gains && opts.gains[key] ? el('span', { class: 'stat__gain', text: '+' + Math.round(opts.gains[key] * 10) / 10 }) : null;
+      var extra = wide ? el('span', { class: 'stat__kmh', 'data-nowrap': true, 'data-note': true, text: Dopa.view.velocityKmh(v, stage) + 'km/h' }) : null;
+      var gain = opts.gains && opts.gains[key] ? el('span', { class: 'stat__gain', 'data-note': true, text: '+' + Math.round(opts.gains[key] * 10) / 10 }) : null;
       return el('li', { class: 'stat' + (wide ? ' stat--wide' : ''), 'data-stat': key }, [
         el('span', { class: 'stat__label', 'data-nowrap': true, text: ui.statLabel(key) }),
         extra,
@@ -246,9 +263,11 @@
   };
 
   // 上の帯：学年・所属・立場（M9：レギュラー・ベンチ入り・ベンチ外）
-  ui.statusBar = function (state) {
+  // 上の帯（レギュラー発表の画面）。右に音のオン・オフのボタン（W2、M13。opts.sound === false で外す）
+  ui.statusBar = function (state, opts) {
     var career = state.career;
-    if (!career) return el('div', { class: 'status' });
+    var sound = !(opts && opts.sound === false) && ui.sound ? ui.sound.toggleButton() : null;
+    if (!career) return el('div', { class: 'status' }, [sound]);
     // M9 の U11：上の帯の学年は短い形（社会人は「社1」）。長い形は読み上げに
     var grade = Dopa.view.gradeShortLabel(career.stage, career.year);
     var badges = [];
@@ -261,6 +280,7 @@
         el('span', { class: 'status__label', text: career.school.label }),
       ]),
       el('div', { class: 'status__badges' }, badges),
+      sound,
     ]);
   };
 
@@ -439,7 +459,7 @@
       var gt = cfg().growthTypes[reveal.growthType] || {};
       rows.push(
         el('div', { class: 'sum__reveal', 'data-growth': reveal.growthType, 'data-fx-at': 'growth', 'data-fx-sound': 'bigStop' }, [
-          el('span', { class: 'sum__reveal-label', text: '成長型が判明' }),
+          el('span', { class: 'sum__reveal-label', 'data-note': true, text: '成長型が判明' }),
           el('span', { class: 'sum__reveal-value', 'data-nowrap': true, text: gt.label || reveal.growthType }),
         ]),
       );
@@ -454,7 +474,7 @@
         'data-fx-tag': m.cls,
         'data-fx-sound': m.who ? 'homeRun' : m.cls === 'missed' ? 'stop' : 'bigStop',
       }, [
-        m.who ? ui.face(m.who) : el('span', { class: 'sum__badge', 'data-nowrap': true, text: m.tag }),
+        m.who ? ui.face(m.who) : el('span', { class: 'sum__badge', 'data-nowrap': true, 'data-note': true, text: m.tag }),
         m.who
           ? el('span', { class: 'sum__text' }, [ui.nameEl('b', 'sum__who', m.who, 'inline'), m.text])
           : el('span', { class: 'sum__text', text: m.text }),
@@ -465,7 +485,7 @@
       list.length
         ? el('ul', { class: 'sum__moments' }, list)
         : ui.findEvent(events, 'milestone')
-          ? el('p', { class: 'sum__none', text: 'ひらめき・克服・継承はなかった' })
+          ? el('p', { class: 'sum__none', 'data-note': true, text: 'ひらめき・克服・継承はなかった' })
           : null,
     ]);
   };
@@ -474,7 +494,7 @@
   ui.stageEndStats = function (player, stage) {
     if (!player) return null;
     return el('div', { class: 'card sum__stats' }, [
-      el('p', { class: 'sum__stats-label', text: 'いまの能力' }),
+      el('p', { class: 'sum__stats-label', 'data-note': true, text: 'いまの能力' }),
       ui.statList(player.stats, player.kind, { compact: true, stage: stage || null }),
     ]);
   };
