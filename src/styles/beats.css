@@ -114,37 +114,7 @@
   white-space: nowrap;
 }
 
-/* ---- 天才型（選手作成）：金の玉を溜めて、光って帯が出る ---- */
-.gorb {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  min-height: 72px;
-  border-radius: 10px;
-  background: radial-gradient(circle, rgba(255, 194, 41, 0.45), transparent 65%), #fff8e0;
-}
-
-.gorb__ball {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  width: 50px;
-  height: 50px;
-  border-radius: 50%;
-  background: radial-gradient(circle at 35% 30%, #fff8d0, #ffcf3f 45%, #b37400);
-  color: #3a2200;
-  font-size: 26px;
-  font-weight: 900;
-  box-shadow: 0 0 16px rgba(255, 207, 63, 0.7);
-  animation: fx-pulse 0.5s ease-in-out infinite alternate;
-}
-
-.create[data-fx-beat="c2"] .gorb__ball,
-.create[data-fx-beat="c3"] .gorb__ball {
-  animation-duration: 0.18s;
-  box-shadow: 0 0 28px rgba(255, 230, 120, 0.95);
-}
-
+/* ---- 天才型（選手作成）：光るまでは金色にしない（溜めは素質のリール。screens.css の .greel） ---- */
 .create[data-fx="run"]:not([data-fx-shown]) .reveal--genius {
   border-color: transparent;
   background: var(--c-surface);

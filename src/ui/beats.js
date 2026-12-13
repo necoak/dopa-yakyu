@@ -86,7 +86,8 @@
     var fi = ctx.fxFreeze ? find(beats, ctx.fxFreeze) : -1;
     var until = section.querySelectorAll('[data-fx-until]');
     var btn = section.querySelector('[data-primary]');
-    var btnText = btn && btn.textContent;
+    // 終わったら元の中身（文字だけでなく、2行の文字の要素も）に戻す
+    var btnKids = btn ? Array.prototype.slice.call(btn.childNodes) : [];
     var timers = [];
     var next = 0; // 次に来る拍
     var ended = false;
@@ -147,7 +148,8 @@
         upTo(beats.length, false);
         each(until, function (n) { n.hidden = true; });
         if (btn) {
-          btn.textContent = btnText;
+          btn.textContent = '';
+          btnKids.forEach(function (n) { btn.appendChild(n); });
           btn.removeAttribute('data-fx-skip');
         }
         section.setAttribute('data-fx', 'end');

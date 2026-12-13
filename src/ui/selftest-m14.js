@@ -15,6 +15,7 @@
 //   保存しないと名鑑も書き込み先も変わらず、結果カードに「保存しませんでした」
 // - 「100人の名鑑・チームメイト選択の描画の時間（M14、X1。記録）」（roster:max・teammates:max・rosterFull の既定で動く）：
 //   いまの画面を同じ ctx で描き直し、配置まで（getBoundingClientRect で強制）の時間を測る。合否ではなく記録（D-153 (4)）
+// X3（T-1410）は下の「X3：抽選のリールと引き直し」の節。
 // どれも終わったら ui.game・名鑑・書き込み先・保存の状態・押し間違い対策の時間を元に戻し、テストの前の画面を描き直す。
 (function () {
   'use strict';
@@ -355,4 +356,295 @@
     var n = ui.players().length;
     return { ok: true, detail: (presetName() ? key : ctx.screen + '（既定）') + ' ' + n + '人：描画と配置 中央 ' + ms(median(times)) + 'ms（最大 ' + ms(Math.max.apply(null, times)) + 'ms、' + TIMING_RUNS + '回）' + extra };
   });
+  // ---- X3：抽選のリールと引き直し（T-1410。D-154 (2)・D-156、docs/api.md 18.8） ----
+  // - 「抽選の引き直し（M14、X3）」（create:reveal で動く）：押すと能力が変わり、名前・守備位置・モードはそのまま、
+  //   「あと N 回」は pending.rerollsLeft どおりに減り、0回で押せない「引き直しは終わり」。演出中は押しても引き直さない。
+  //   戻って同じ名前と守備位置で作り直すと同じ選手で、回数は戻らない（D-156）。成長型はリールでも「？」
+  // - 「抽選の演出の長さ（M14、X3）」（create:genius で動く）：表（能力の数と色の段階のすべて）で3秒以内、
+  //   段階0〜2の画面の時計の一番長い待ちが3秒以内、天才型を本当に動かして3秒以内に止まり、長押しで短く、動きを減らす設定で短い
+  // - 「抽選の期待度の色と結果（M14、X3。ガセなし）」（create:reveal で動く）：色の並びは W5（ui.playFx.expectColors）と同じ、
+  //   天才型は金・才やレアだけは赤・ほかは色なし。多くの seed で選手と色の段階を突き合わせ、画面の印も確かめる
+  var DRAW_SEEDS = 400;
+  var DRAW_MAX_MS = 3000;
+  var HOLD_TEST_MS = 20;
+  var DRAW_NAME = 'リール君';
+
+  function wait(t) {
+    return new Promise(function (r) { setTimeout(r, t); });
+  }
+
+  function drawScene(seed, pred) {
+    for (var i = 0; i < DRAW_SEEDS; i++) {
+      var f = Dopa.fixtures.forScreen('create', seed + i);
+      if (!f.state || f.state.phase !== 'create') return null;
+      var pos = f.state.pending.positions[(seed + i) % f.state.pending.positions.length];
+      var r = Dopa.engine.step(f.state, { type: 'createPlayer', name: DRAW_NAME, position: pos });
+      if (!pred || pred(r)) return { state: r.state, events: r.events };
+    }
+    return null;
+  }
+
+  function showDraw(game, extra) {
+    ui.game = game;
+    ui.show('create', extra);
+  }
+
+  function rerollText() {
+    var b = q('[data-action="reroll"]');
+    return b ? b.textContent.replace(/\s+/g, '') : null;
+  }
+
+  function wantText(left) {
+    return left > 0 ? '引き直す（あと' + left + '回）' : '引き直しは終わり';
+  }
+
+  function growthLeak() {
+    var tag = q('.tag--growth');
+    if (!tag) return '成長型の札がない';
+    var G = Dopa.config.growthTypes;
+    var leak = Object.keys(G).filter(function (k) { return tag.textContent.indexOf(G[k].label) >= 0; });
+    return tag.textContent.indexOf('？') < 0 || leak.length ? '成長型の札「' + tag.textContent + '」' : null;
+  }
+
+  ui.registerSelfTest(
+    '抽選の引き直し（M14、X3）',
+    function (ctx) {
+      if (presetName() !== 'reveal') return { ok: true, detail: '見本 create:reveal で回す' };
+      var saved = snapshot();
+      var bad = [];
+      var notes = [];
+      var max = Dopa.config.player.reroll.max;
+      try {
+        var game = drawScene(seedOf(ctx));
+        if (!game) return '抽選の結果の局面が作れません';
+        showDraw(game);
+        // 演出中に押しても引き直さない（タップは早送り）
+        if (!ui.beats.running() || !ui.screenBusy) bad.push('抽選の演出が始まらない');
+        q('[data-action="reroll"]').click();
+        if (ui.game.state !== game.state) bad.push('演出中に押して引き直した');
+        ui.beats.skip();
+        var first = JSON.stringify(ui.game.state.player);
+        var p0 = ui.game.state.player;
+        var mode = ui.game.state.mode;
+        var leak = growthLeak();
+        if (leak) bad.push(leak);
+        var left = ui.game.state.pending.rerollsLeft;
+        if (left !== max || rerollText() !== wantText(left)) bad.push('はじめの文「' + rerollText() + '」（あと ' + left + ' 回）');
+        var seen = [first];
+        var leftAtBack = null;
+        var playerAtBack = null;
+        for (var i = 1; i <= max; i++) {
+          var before = JSON.stringify(ui.game.state.player.stats);
+          if (!ui.selftestClick('[data-action="reroll"]')) {
+            bad.push(i + '回目：押せない');
+            break;
+          }
+          var st = ui.game.state;
+          var ev = ui.findEvent(ui.game.events, 'playerRerolled');
+          if (!ev || ev.reroll !== i) bad.push(i + '回目：playerRerolled がない');
+          if (ui.currentScreen() !== 'create' || !ui.beats.running() || !ui.screenBusy) bad.push(i + '回目：リールがもう一度回らない');
+          ui.beats.skip();
+          if (JSON.stringify(st.player.stats) === before) bad.push(i + '回目：能力が変わらない');
+          if (st.player.name !== p0.name || st.player.position !== p0.position || st.mode !== mode || st.player.id !== p0.id) bad.push(i + '回目：名前・守備位置・モード・ID が変わった');
+          if (st.pending.rerollsLeft !== max - i || rerollText() !== wantText(max - i)) bad.push(i + '回目：文「' + rerollText() + '」（あと ' + st.pending.rerollsLeft + ' 回）');
+          if (q('.reveal__name').textContent !== st.player.name) bad.push(i + '回目：画面の名前');
+          leak = growthLeak();
+          if (leak) bad.push(i + '回目：' + leak);
+          seen.push(JSON.stringify(st.player));
+          if (i === 1) {
+            leftAtBack = st.pending.rerollsLeft;
+            playerAtBack = JSON.stringify(st.player);
+            // 戻って同じ名前と守備位置で作り直す：同じ選手、回数は戻らない（D-156）
+            ui.selftestClick('[data-action="back"]');
+            if (ui.game.state.phase !== 'create' || !document.getElementById('create-name')) bad.push('抽選の結果の「‹」で入力に戻らない');
+            ui.selftestClick('[data-action="create"]');
+            ui.beats.skip();
+            if (JSON.stringify(ui.game.state.player) !== playerAtBack) bad.push('戻って作り直した選手が違う');
+            if (ui.game.state.pending.rerollsLeft !== leftAtBack || rerollText() !== wantText(leftAtBack)) bad.push('戻って作り直すと回数が戻った「' + rerollText() + '」');
+          }
+        }
+        var btn = q('[data-action="reroll"]');
+        if (!btn || !btn.disabled || rerollText() !== '引き直しは終わり') bad.push('0回で押せる・文が違う「' + rerollText() + '」');
+        var end = ui.game.state;
+        if (btn) btn.click();
+        if (ui.game.state !== end) bad.push('0回で押して引き直した');
+        notes.push('引き直し ' + max + '回で能力が変わり、文は ' + wantText(max) + ' → ' + wantText(0) + '、戻って作り直しても あと' + leftAtBack + '回のまま同じ選手');
+        // チームメイト選択から戻ったとき（ctx.still）は止まった形
+        ui.show('create', { still: true });
+        if (ui.beats.running() || ui.screenBusy) bad.push('止まった形で演出が動く');
+        if (qa('.sroll, .greel').some(function (n) { return !n.hidden; })) bad.push('止まった形でリールが見える');
+      } catch (e) {
+        bad.push('例外 ' + ((e && e.message) || e));
+      } finally {
+        restore(saved, ctx);
+        ui.beats.skip();
+      }
+      return { ok: bad.length === 0, detail: bad.length ? bad.slice(0, 6).join(' / ') : notes.join('、') };
+    },
+    { screen: 'create' },
+  );
+
+  // mode の設定で描いたときの、画面の時計の一番長い待ち（selftest-motion.js の measure と同じ考え）
+  function longestTimer(game, mode) {
+    var g = globalThis;
+    var undo = ui.forceMotion(mode);
+    var st = g.setTimeout;
+    var max = 0;
+    g.setTimeout = function (fn, t) {
+      if (t > max) max = t;
+      return st.apply(g, arguments);
+    };
+    try {
+      showDraw(game);
+    } finally {
+      g.setTimeout = st;
+      undo();
+      ui.beats.skip();
+    }
+    return max;
+  }
+
+  function section() {
+    return q('.screen.create');
+  }
+
+  function pointer(target, type) {
+    var r = target.getBoundingClientRect();
+    var init = { bubbles: true, cancelable: true, pointerId: 9, isPrimary: true, button: 0, pointerType: 'touch', clientX: r.left + r.width / 2, clientY: r.top + r.height / 2 };
+    target.dispatchEvent(typeof PointerEvent === 'function' ? new PointerEvent(type, init) : new MouseEvent(type, init));
+  }
+
+  // 本当に動かして、終わるまでの時間（ミリ秒）。hold なら始めてすぐ長押しする
+  function runDraw(game, mode, hold) {
+    var undo = ui.forceMotion(mode);
+    var savedMs = ui.hold.HOLD.ms;
+    if (hold) ui.hold.HOLD.ms = HOLD_TEST_MS;
+    var t0 = performance.now();
+    showDraw(game);
+    var busy = ui.screenBusy;
+    if (!busy || !ui.beats.running()) {
+      undo();
+      ui.hold.HOLD.ms = savedMs;
+      return Promise.resolve(-1);
+    }
+    var target = section();
+    if (hold) pointer(target, 'pointerdown');
+    return Promise.race([busy, wait(DRAW_MAX_MS * 2)]).then(function () {
+      var t = performance.now() - t0;
+      if (hold) pointer(target, 'pointerup');
+      undo();
+      ui.hold.HOLD.ms = savedMs;
+      ui.beats.skip();
+      return Math.round(t);
+    });
+  }
+
+  ui.registerSelfTest(
+    '抽選の演出の長さ（M14、X3）',
+    function (ctx) {
+      if (presetName() !== 'genius') return { ok: true, detail: '見本 create:genius で回す' };
+      var saved = snapshot();
+      var bad = [];
+      var notes = [];
+      var F = ui.drawFx;
+      var kinds = Dopa.config.player.stats;
+      Object.keys(kinds).forEach(function (k) {
+        [0, 1, 2].forEach(function (lv) {
+          if (!(F.total(kinds[k].length, lv) <= DRAW_MAX_MS)) bad.push('表 ' + k + ' 段階' + lv + '：' + F.total(kinds[k].length, lv) + 'ms');
+        });
+      });
+      var seed = seedOf(ctx);
+      var scenes = [0, 1, 2].map(function (lv) { return drawScene(seed, function (r) { return F.level(r.events, r.state.player) === lv; }); });
+      var res = {};
+      return Promise.resolve()
+        .then(function () {
+          scenes.forEach(function (g, lv) {
+            if (!g) return bad.push('段階' + lv + 'の抽選が見つからない');
+            var n = longestTimer(g, 'normal');
+            var r = longestTimer(g, 'reduce');
+            if (!(n <= DRAW_MAX_MS) || !(r < n)) bad.push('段階' + lv + '：時計 normal ' + n + 'ms・reduce ' + r + 'ms');
+            notes.push('段階' + lv + ' ' + n + 'ms（reduce ' + r + 'ms）');
+          });
+          if (!scenes[2]) return null;
+          return runDraw(scenes[2], 'normal', false)
+            .then(function (t) {
+              res.normal = t;
+              return runDraw(scenes[2], 'normal', true);
+            })
+            .then(function (t) {
+              res.hold = t;
+              return runDraw(scenes[2], 'reduce', false);
+            })
+            .then(function (t) {
+              res.reduce = t;
+              if (!(res.normal > 0 && res.normal <= DRAW_MAX_MS)) bad.push('天才型の演出 ' + res.normal + 'ms');
+              if (!(res.hold >= 0 && res.hold < res.normal / 2)) bad.push('長押しで短くならない ' + res.hold + 'ms');
+              if (!(res.reduce >= 0 && res.reduce < res.normal / 2)) bad.push('動きを減らす設定で短くならない ' + res.reduce + 'ms');
+              notes.push('天才型を動かして ' + res.normal + 'ms・長押し ' + res.hold + 'ms・動きを減らす設定 ' + res.reduce + 'ms');
+            });
+        })
+        .then(null, function (e) { bad.push('例外 ' + ((e && e.message) || e)); })
+        .then(function () {
+          restore(saved, ctx);
+          ui.beats.skip();
+          return { ok: bad.length === 0, detail: bad.length ? bad.slice(0, 6).join(' / ') : '上限 ' + DRAW_MAX_MS + 'ms：' + notes.join('、') };
+        });
+    },
+    { screen: 'create' },
+  );
+
+  ui.registerSelfTest(
+    '抽選の期待度の色と結果（M14、X3。ガセなし）',
+    function (ctx) {
+      if (presetName() !== 'reveal') return { ok: true, detail: '見本 create:reveal で回す' };
+      var saved = snapshot();
+      var bad = [];
+      var F = ui.drawFx;
+      var P = ui.playShow;
+      // 色の並びは W5 と同じ：溜めの段階ごとの最後の色が同じ役の expectColors と一致する
+      var ids = Dopa.config.slot.outcomes.map(function (o) { return o.id; });
+      [1, 2].forEach(function (lv) {
+        var want = F.colors(lv).join(',');
+        var same = ids.filter(function (id) { return ui.playFx.expectColors(id, 'normal').join(',') === want; });
+        if (!same.length || F.colors(lv)[F.colors(lv).length - 1] !== P.FINAL_BY_LEVEL[lv]) bad.push('段階' + lv + 'の色 ' + want + ' が W5 の並びと違う');
+      });
+      if (F.colors(0).length) bad.push('段階0に色がある');
+      var count = [0, 0, 0];
+      var seed = seedOf(ctx);
+      for (var i = 0; i < DRAW_SEEDS; i++) {
+        var g = drawScene(seed + i);
+        if (!g) break;
+        var p = g.state.player;
+        var plus = p.abilities.some(function (a) { return a.kind === 'talent' || a.kind === 'rare'; });
+        var want = p.genius ? 2 : plus ? 1 : 0;
+        var lv = F.level(g.events, p);
+        count[lv]++;
+        if (lv !== want) bad.push('seed ' + (seed + i) + '：段階 ' + lv + '（' + want + ' のはず）');
+        if (F.level([], p) !== lv) bad.push('seed ' + (seed + i) + '：events がないときの段階が違う');
+      }
+      try {
+        [0, 1, 2].forEach(function (lv) {
+          var g = drawScene(seed, function (r) { return F.level(r.events, r.state.player) === lv; });
+          if (!g) return;
+          showDraw(g);
+          var greel = q('.greel');
+          // 拍ごとに見て、色の印が段階の並びどおりに上がる（落ちない・飛ばない）
+          var beats = F.beats(q('.stats').children.length, lv, null).filter(function (b) { return /^c\d/.test(b.name); });
+          ui.beats.skip();
+          var sec = section();
+          var last = sec.getAttribute('data-fx-color');
+          var fin = F.colors(lv);
+          if (lv === 0 ? last !== null || (greel && greel.hasAttribute('data-fx-color')) : last !== fin[fin.length - 1] || greel.getAttribute('data-fx-color') !== last) bad.push('段階' + lv + '：画面の色 ' + last);
+          if (beats.length !== fin.length) bad.push('段階' + lv + '：色の拍 ' + beats.length);
+          if (sec.getAttribute('data-draw-level') !== String(lv)) bad.push('段階' + lv + '：data-draw-level');
+          if ((lv === 2) !== !!q('.reveal__banner')) bad.push('段階' + lv + '：天才型の帯');
+        });
+      } finally {
+        restore(saved, ctx);
+        ui.beats.skip();
+      }
+      return { ok: bad.length === 0, detail: bad.length ? bad.slice(0, 6).join(' / ') : DRAW_SEEDS + ' seed で色の段階が結果どおり（色なし ' + count[0] + '・赤 ' + count[1] + '・金 ' + count[2] + '）、W5 と同じ並び' };
+    },
+    { screen: 'create' },
+  );
 })();
