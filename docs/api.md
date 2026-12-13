@@ -1878,6 +1878,7 @@ M1 の各タスクで dev-engine が足す。名前はこのとおりにする�
 | 2026-12-10 | main のマージの e2e（T-1326）で見つかったゲーム側の直し（T-1321 の続き、D-145 (7)。PM 承認）を写した。13節 M12：`Dopa.ui.playShow.zoneLog` の記録に `at`（演出を出した時刻）を足した。期待度の色の台の縁取りを `--fx-ring` にまとめ、ゾーンでない年も溜めの間は台を縁取る（ゾーン中の台は変えない）。13節 M13 の W5 の目印に注 | PM |
 | 2026-12-13 | M14「改善 Issue の反映（#17〜#21）」（T-1400、D-146〜D-155。PM 承認）。**バランスは動く**（X4・X5）。新しい18節：状態（`setup.draws`・`setup.rerolls`・`player.breakthroughs`・YearRecord の `breakthrough`）、行動 `reroll` と pending の `rerollsLeft`・`rerollsMax`、`back` は `setup.draws` を持ち越す、イベント `playerRerolled`・`breakthrough`、`statCapOf`、ランク SS、`gainNote` の cap、球速の上限170、`Dopa.save.isFull`・`replacePlayer`、SavedPlayer の `v: 2`、画面 `rosterFull`、画面と自己テストの約束、sim の「M14 の目標」、config の M14 | PM |
 | 2026-12-13 | M14 の T-1401 の実装との照合（T-1402 の QA 合格のあと。PM。D-156）。18.1・18.2：PO の決定 D-156 で戻るの決まりを直した（`setup.draws` は `reroll` のときだけ進み、`back` は `draws`・`rerolls` を持ち越す、`createPlayer` は番号を進めない、`rerollsLeft = max − rerolls`、戻って同じ入力なら同じ選手）。18.3：`playerRerolled.draw` は引き直したあとの番号。18.9・18.10：参考の「4回引いていちばんよいもの」の名前（`sim.rerollBest`、`sim.cli.stage2.nRerollBest`、`playOne` の `opts.rerollBest`、`stage2Plan().rerollBest`、`SimReport.extra.rerollBest`、`--n-reroll-best`） | PM |
+| 2026-12-13 | M14 の T-1403 の実装との照合（T-1404 の QA 合格のあと。PM。D-157）。18.1：突破しないときは `breakthroughs` のキーを足さない。18.3：`core.tournament.breakthroughOf` と `play` の戻り値の `breakthrough`。18.4：rng の要約で YearRecord の `breakthrough` も除く。18.5：`gainNote(kind, mode, cap?, config?)`。18.9：`sim.m14Goals`、行の番号 X4a・X4b・X5、`stage2().goals`、`SimReport.extra.breakthrough`、PlayerRecord の `breaks`。18.10：`minTier` は3のまま | PM |
 
 ## 18. M14 の約束（X1〜X5。T-1400、D-146〜D-155。PM 承認）
 
@@ -1889,7 +1890,7 @@ M1 の各タスクで dev-engine が足す。名前はこのとおりにする�
 | --- | --- |
 | `state.setup.draws`（X3） | 抽選の番号（乱数の列の番号）。`newGame` で0。**`reroll` のときだけ +1**（`createPlayer` では進めない）。`back` で戻っても戻る前の値を持ち越す（D-156。D-150 (4) を上書き）。キーのない古い state は0と読む |
 | `state.setup.rerolls`（X3） | この1プレイで使った引き直しの回数（0〜`config.player.reroll.max`）。`newGame` で0、`reroll` で +1。`createPlayer` でも `back` でも**戻らない**（戻る前の値を持ち越す。D-156）。いまは `setup.draws` といつも同じ値だが、意味が違うのでキーは2つ（D-156 (4)）。キーのない古い state は0と読む |
-| `state.player.breakthroughs`（X5） | 突破した能力の識別子の配列（起きた順）。`createPlayer` で `[]`。キーのない古い state は `[]` と読む |
+| `state.player.breakthroughs`（X5） | 突破した能力の識別子の配列（起きた順）。`createPlayer` で `[]`。キーのない古い state は `[]` と読む（`core.slot.breakthroughsOf`）。突破の起きない大会・スロットは、キーのない player にキーを足さない（T-1403） |
 | YearRecord の `breakthrough`（X5） | その年の大会で突破した能力の配列。突破がなければ `null`（年の始めに `null` で入れる） |
 
 ### 18.2 行動と pending（5節・6節への追加）
@@ -1912,7 +1913,7 @@ M1 の各タスクで dev-engine が足す。名前はこのとおりにする�
 | `playerRerolled`（X3） | `reroll`（何回目の引き直しか、1〜3）、`left`（あと何回）、`draw`（この抽選で使った番号 = 引き直したあとの `setup.draws`。D-156 (3)） | `reroll` の最初。続けて `createPlayer` と同じ `playerCreated` →（天才型なら）`geniusRevealed` → `abilityGained`… |
 | `breakthrough`（X5） | `stage`、`year`、`tier`（大会の段）、`stats`（今回突破した能力の識別子、能力の並び順）、`cap`（`breakthrough.cap`、120）、`wall`（`modes[mode].statCap`、100） | `playTournament` の `tournament` のすぐあと（年の終わりのイベントより前）。突破が起きた年だけ |
 
-**突破の決まり（X5、D-151 (4)）**：大会の伸びを全能力に足したあと、`config.breakthrough.modes` にモードがあり（通常だけ）、その大会の立場が `breakthrough.role`（`'regular'`。ベンチ入りは突破しない）で、段 `tier` が `breakthrough.minTier[stage]` 以上なら、`stats[stat] >= modes[mode].statCap` でまだ `breakthroughs` にない能力を、能力の並び順にすべて `breakthroughs` に足す。乱数は引かない。突破した能力の上限は `breakthrough.cap`。
+**突破の決まり（X5、D-151 (4)）**（T-1403 の実装：`core.tournament.breakthroughOf({ player〔伸びを足したあと〕, mode, stage, role, tier }, config)` が今回突破する能力の配列を返し、`core.tournament.play` の戻り値に `breakthrough`〔上のイベント、なければ null〕と、突破したときは `breakthroughs` を足した `player` を入れる。`game.js` がイベントを `tournament` のあとに出し、YearRecord に写す。`minTier` にない段階では突破しない）：大会の伸びを全能力に足したあと、`config.breakthrough.modes` にモードがあり（通常だけ）、その大会の立場が `breakthrough.role`（`'regular'`。ベンチ入りは突破しない）で、段 `tier` が `breakthrough.minTier[stage]` 以上なら、`stats[stat] >= modes[mode].statCap` でまだ `breakthroughs` にない能力を、能力の並び順にすべて `breakthroughs` に足す。乱数は引かない。突破した能力の上限は `breakthrough.cap`。
 
 ### 18.4 規則の補助関数（9節への追加）
 
@@ -1920,13 +1921,14 @@ M1 の各タスクで dev-engine が足す。名前はこのとおりにする�
 | --- | --- | --- |
 | `Dopa.engine.statCapOf(player, stat, mode, config?)`（X5） | 数。`player.breakthroughs` に `stat` があれば `config.breakthrough.cap`、なければ `config.modes[mode].statCap` | 伸びの「上限」の札の数、能力の棒の目盛り |
 
+- 決まった通しプレイの rng の要約（`tests/engine/helpers/rng-digest.js`）は `withM13Values` で M13 の値に戻した config で回し、`player.breakthroughs`（`playerCreated` の player の中も）と YearRecord の `breakthrough` を除いて比べる（D-149 (3)。T-1403）
 - 能力の伸び（スロット・大会・入団時の伸び）は、能力ごとに `statCapOf` の上限で切る（`core.slot.applyGain` の opts に上限を渡す形にする。80以上の半分・伸びしろ無限は今までどおり）
 - 総合（`draft.overall`）とスカウト評価の式は変えない（100を超えた能力もそのまま入る）
 
 ### 18.5 表示の補助関数（10節への追加）
 
 - ランクの表 `config.stats.ranks` の先頭に `{ rank: 'SS', min: 101 }`。`Dopa.view.rank(v)` は切り捨てた値が101以上で `'SS'`（能力・総合・チームメイトの評価。D-151 (5)）
-- `Dopa.view.gainNote(kind, mode, cap?)`：`'capped'` の文は `config` の `capped: '能力の上限 {cap} に届いた'`。`cap` を渡せばその数、省けば `modes[mode].statCap`
+- `Dopa.view.gainNote(kind, mode, cap?, config?)`：`'capped'` の文は `config.slot.gainNotes.capped`（`'能力の上限 {cap} に届いた'`）。`cap` が有限の数ならその数、省く・null なら `modes[mode].statCap`。3番目の引数が object なら config として読む（M13 までの `gainNote(kind, mode, config)` も動く。T-1403）
 - 球速の表示（`velocityKmh`）：高校以上の上限は170（`player.velocity.byStage` の高校以上の `cap`）。100以下の表示は変わらない
 
 ### 18.6 保存データ（11節への追加）
@@ -1963,7 +1965,7 @@ M1 の各タスクで dev-engine が足す。名前はこのとおりにする�
 
 ### 18.9 バランス検証（14節への追加）
 
-- 段階2の出力に「**M14 の目標**」の表（D-152 (3)）：最終総合の上位1%（+9%）の 通常−接待（3〜5）・通常−超接待（6〜8）、通常 +9% で突破した選手の割合（0.5〜3%）とその内訳（天才型・強豪の1年レギュラー・両方）。合否つき。結果の行は「I1〜I10：10件中N件合格／M14 の目標：3件中M件合格」。終了コードは両方とも全部合格で0
+- 段階2の出力に「**M14 の目標**」の表（D-152 (3)。T-1403 の実装：しきい値は `config.sim.m14Goals`〔`bonus: 0.09`、`easyGap: { min: 3, max: 5 }`、`veryEasyGap: { min: 6, max: 8 }`、`breakthrough: { mode: 'normal', bonus: 0.09, min: 0.005, max: 0.03 }`〕、行の番号は **X4a**〔通常−接待〕・**X4b**〔通常−超接待〕・**X5**〔突破の割合〕、`Dopa.sim.stage2(...)` の戻り値に `goals`〔各項目の `{ value, pass, detail? }`。X5 の detail は内訳〕、SimReport の `extra.breakthrough`〔`{ enabled, count, rate, genius, eliteYear1, both, stats, byCount }`。genius・eliteYear1・both は突破した選手の中の割合〕、PlayerRecord に `breaks`〔最後の state で突破していた能力の数〕）：最終総合の上位1%（+9%）の 通常−接待（3〜5）・通常−超接待（6〜8）、通常 +9% で突破した選手の割合（0.5〜3%）とその内訳（天才型・強豪の1年レギュラー・両方）。合否つき。結果の行は「I1〜I10：10件中N件合格／M14 の目標：3件中M件合格」。終了コードは両方とも全部合格で0
 - 概要の表に、突破した選手の割合の列（通常の行だけ。接待・超接待は「-」）
 - 参考（不変条件ではない。D-150 (6)。T-1401 で実装）：「4回引いていちばんよいもの」（`config.sim.rerollBest` のモードとボーナス、既定は通常 +9%。人数は `config.sim.cli.stage2.nRerollBest`、既定 120000）の天才型の割合と最終総合の分位。`Dopa.sim.playOne` の `opts.rerollBest: true` で、選手を作った直後に引き直しを使い切り、最初の抽選と引き直しの中から「天才型 → 初期の総合 → 〔才の数 − マイナスの数〕」の順でいちばんよい抽選（同じなら先の抽選）の state から続ける。`Dopa.sim.stage2Plan(opts)` は `opts.nRerollBest` を読み、戻り値に `rerollBest`（RunSpec の配列、1行）を足す。その行の SimReport は `extra.rerollBest: true`。`tools/sim.mjs` の引数 `--n-reroll-best N`、`--json` の出力に `rerollBest`。T-1401 の値：天才型 7.70%（引き直さないとき 1.99%）、上位1% 91.3（同 89.4）
 - `SimReport.extra` に M14 の目標の値を足す（名前は dev-engine が決め、T-1417 で PM がここに写す）
@@ -1976,7 +1978,8 @@ M1 の各タスクで dev-engine が足す。名前はこのとおりにする�
 | `save.maxPlayers` | 100（D-153） | T-1401 |
 | `player.reroll.max` | 3（1プレイで引き直せる回数。戻っても戻らない。D-156） | T-1401 |
 | `sim.rerollBest`・`sim.cli.stage2.nRerollBest` | 参考の「4回引いていちばんよいもの」の行：`{ mode: 'normal', bonus: 0.09 }`・120000人（18.9） | T-1401 |
-| `breakthrough` | `{ modes: ['normal'], cap: 120, role: 'regular', minTier: { elementary: 3, junior: 3, high: 3, university: 3, workHigh: 3, workUniv: 3 }, label: '限界突破' }`（`minTier` は T-1405 で決める） | T-1403 |
+| `breakthrough` | `{ modes: ['normal'], cap: 120, role: 'regular', minTier: { elementary: 3, junior: 3, high: 3, university: 3, workHigh: 3, workUniv: 3 }, label: '限界突破' }`（`minTier` は3のまま。突破の割合が目安から外れるときだけ T-1405 で段4。D-157 (2)） | T-1403 |
+| `sim.m14Goals` | M14 の目標のしきい値（18.9） | T-1403 |
 | `stats.ranks` | 先頭に `{ rank: 'SS', min: 101 }` | T-1403 |
 | `teammates.bonusByRank.SS` | 0.05（S と同じ） | T-1403 |
 | `player.velocity.byStage` の高校以上の `cap` | 170 | T-1403 |
