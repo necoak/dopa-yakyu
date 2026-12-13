@@ -521,6 +521,10 @@
  },
  {
   "screen": "result",
+  "preset": "replaced"
+ },
+ {
+  "screen": "result",
   "preset": "retired"
  },
  {
@@ -538,6 +542,10 @@
  {
   "screen": "result",
   "preset": "share-image-retired"
+ },
+ {
+  "screen": "result",
+  "preset": "skipped"
  },
  {
   "screen": "result",
@@ -597,11 +605,27 @@
  },
  {
   "screen": "roster",
+  "preset": "max"
+ },
+ {
+  "screen": "roster",
   "preset": "nosave"
  },
  {
   "screen": "roster",
   "preset": "records"
+ },
+ {
+  "screen": "rosterFull",
+  "preset": null
+ },
+ {
+  "screen": "rosterFull",
+  "preset": "armed"
+ },
+ {
+  "screen": "rosterFull",
+  "preset": "picked"
  },
  {
   "screen": "school",
@@ -702,6 +726,10 @@
  {
   "screen": "teammates",
   "preset": "match-pitcher"
+ },
+ {
+  "screen": "teammates",
+  "preset": "max"
  },
  {
   "screen": "teammates",
