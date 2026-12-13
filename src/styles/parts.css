@@ -1,6 +1,10 @@
 /* 共通の部品：見出し、本文、下のボタン列、カード、ランク、能力の一覧、特殊能力の札、★、出来事の文 */
 :root {
   /* ランクの塗り（文字は濃い色）。明るい地でも形が見えるよう、色を濃いめにして細い縁を付ける */
+  /* SS（M14 の X5。100を超えた能力・総合）：S の金と違う、濃い紅紫〜紫。文字は白（地との差 5.7:1 以上） */
+  --rank-SS: #c2187a;
+  --rank-SS-2: #6a2bd9;
+  --rank-SS-ink: #ffffff;
   --rank-S: #ffc229;
   --rank-A: #ff5c5c;
   --rank-B: #ff9330;
@@ -68,6 +72,15 @@
   font-size: max(var(--sub-min, 12px), min(var(--sub-size), calc(100cqi / (var(--sub-len, 1) + 0.3))));
   color: var(--c-text-dim);
   overflow-wrap: anywhere;
+}
+
+/* 折らない数文字（結果カードの見出しの下の文の終わり。D-160 (D)） */
+.nobr {
+  white-space: nowrap;
+}
+
+.result .head__sub {
+  text-wrap: pretty;
 }
 
 .body {
@@ -258,6 +271,7 @@ button.card[aria-pressed="true"] {
 }
 
 .rank--S { background: linear-gradient(135deg, #fff2a8, var(--rank-S) 55%, #ff9f1c); box-shadow: inset 0 0 0 1px rgba(140, 80, 0, 0.45), 0 0 6px rgba(255, 170, 20, 0.55); }
+.rank--SS { background: linear-gradient(135deg, var(--rank-SS), var(--rank-SS-2)); color: var(--rank-SS-ink); letter-spacing: -0.04em; box-shadow: inset 0 0 0 1px rgba(255, 214, 102, 0.85), 0 0 6px rgba(194, 24, 122, 0.5); }
 .rank--A { background: var(--rank-A); }
 .rank--B { background: var(--rank-B); }
 .rank--C { background: var(--rank-C); }

@@ -10,7 +10,7 @@ const path = require('node:path');
 const { execFileSync } = require('node:child_process');
 const { loadEngine } = require('./helpers/load-engine.js');
 const { json } = require('./helpers/stats.js');
-const { rngDigest, withM10Names } = require('./helpers/rng-digest.js');
+const { rngDigest, withM10Names, withM13Values } = require('./helpers/rng-digest.js');
 
 const Dopa = loadEngine();
 const C = Dopa.config;
@@ -657,5 +657,6 @@ const M9_DIGEST = { hash: '0e42e0c7fc32468ed2fb2f17f56d18d671a3bde58c6005f6e2a60
 
 test('同じ seed で state と乱数の並び（各 step の events と rng、最後の state）が M9 の受け入れ（3a91704）のエンジンと同じ', () => {
   // M11（T-1103、V7）で学校の名前と進学先の呼び名が変わったので、M10 の値に戻した config で比べる（乱数の並びは同じ）
-  deq(rngDigest(Dopa, withM10Names(C)), M9_DIGEST);
+  // M14（T-1403、D-149 (3)）：M14 で変える値を M13 の値に戻した config で比べる
+  deq(rngDigest(Dopa, withM13Values(withM10Names(C))), M9_DIGEST);
 });

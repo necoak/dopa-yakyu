@@ -17,7 +17,7 @@ const code = (fn) => {
   }
   return null;
 };
-const CAPS = { normal: 100, easy: 85, veryEasy: 75 };
+const CAPS = { normal: 100, easy: 100, veryEasy: 100 };
 
 function toMode(seed) {
   return E.newGame({ seed, now: 1000 }).state;

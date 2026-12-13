@@ -8,7 +8,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const { loadEngine } = require('./helpers/load-engine.js');
 const { json } = require('./helpers/stats.js');
-const { rngDigest } = require('./helpers/rng-digest.js');
+const { rngDigest, withM13Values } = require('./helpers/rng-digest.js');
 
 const Dopa = loadEngine();
 const C = Dopa.config;
@@ -130,7 +130,8 @@ test('spin.zoneYears（Z1）：spin の直前の年の始めに出た zone イ�
 const M11_DIGEST = { hash: '7523e241d20d80ce022ffc57dcaf03a0eb345e534f89af10c4ac37bbccb550a7', steps: 4960, plays: 160 };
 
 test('同じ seed で state と乱数の並び（各 step の events と rng、最後の state）が M11（42f093c）のエンジンと同じ', () => {
-  deq(rngDigest(Dopa, C), M11_DIGEST);
+  // M14（T-1403、D-149 (3)）：M14 で変える値を M13 の値に戻した config で比べる
+  deq(rngDigest(Dopa, withM13Values(C)), M11_DIGEST);
 });
 
 // ===========================================================================

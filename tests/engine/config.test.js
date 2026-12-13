@@ -87,22 +87,28 @@ test('モードと天才型：3モードがそろい、天才型の表どおり'
   assert.deepEqual(Object.keys(C.genius), Object.keys(C.modes));
   assert.deepEqual(json(C.genius.normal), { prob: 0.02, initialBonus: 10, tripleOrBetterMult: 1.5, startingRareCount: 1 });
   assert.deepEqual(json(C.genius.veryEasy), { prob: 0.2, initialBonus: 5, tripleOrBetterMult: 1.2, startingRareCount: 1 });
-  assert.equal(C.modes.normal.statCap, C.stats.max);
-  assert.ok(C.modes.veryEasy.statCap < C.stats.ranks[0].min, '超接待の上限はSに届かない');
+  // M14 の X4（T-1405、D-152 (1)）：能力の上限は全モード100（前は接待85・超接待75で、超接待はSに届かなかった）。
+  // キーは残す（D-149 (2)）。参照モードは M13 までの85・75のまま（D-149 (1)）
+  for (const m of Object.keys(C.modes)) assert.equal(C.modes[m].statCap, C.stats.max, m);
+  const R = Dopa.createConfig(Dopa.configPatches.reference);
+  assert.deepEqual([R.modes.easy.statCap, R.modes.veryEasy.statCap], [85, 75]);
+  assert.ok(R.modes.veryEasy.statCap < C.stats.ranks.find((r) => r.rank === 'S').min, '参照モードの超接待の上限はSに届かない');
 });
 
-test('ランクの境目：S〜Gの8段階で、下限が降順、最後は0', () => {
+test('ランクの境目：SS〜Gの9段階で、下限が降順、最後は0（SS は M14 の X5。101以上）', () => {
   const r = C.stats.ranks;
-  assert.deepEqual(r.map((x) => x.rank).join(''), 'SABCDEFG');
-  assert.deepEqual(json(r.map((x) => x.min)), [80, 70, 60, 50, 40, 30, 20, 0]);
-  assert.equal(C.slot.highStatThreshold, r[0].min);
+  assert.deepEqual(json(r.map((x) => x.rank)), ['SS', 'S', 'A', 'B', 'C', 'D', 'E', 'F', 'G']);
+  assert.deepEqual(json(r.map((x) => x.min)), [101, 80, 70, 60, 50, 40, 30, 20, 0]);
+  assert.equal(C.slot.highStatThreshold, r[1].min, '伸びが半分になるのは S（80）から');
+  assert.equal(r[0].min, C.stats.max + 1, 'SS は100を超えた数値（切り捨てて101以上）');
 });
 
-test('球速の表示：数値100で最大の160km/h（既定の段階＝高校以降の式。T-1110 で player.velocity から読む）', () => {
+test('球速の表示：数値100で160km/h、突破の上限（120）で最大の170km/h（既定の段階＝高校以降の式。M14 の X5）', () => {
   const vel = C.player.velocity;
   const v = vel.byStage[vel.defaultStage];
-  assert.equal(v.base + C.stats.max * v.per, v.cap);
-  assert.equal(v.cap, 160);
+  assert.equal(v.base + C.stats.max * v.per, 160);
+  assert.equal(v.base + C.breakthrough.cap * v.per, v.cap);
+  assert.equal(v.cap, 170);
 });
 
 test('球速の能力（player.velocity.stat。T-1110）：投手の能力項目の1つで、成績の表の values が null の能力と同じ', () => {
@@ -221,7 +227,7 @@ test('ドラフト：ラインと年齢が企画書どおり、確率の形と�
   assert.equal(d.teams, undefined);
   assert.equal(d.developmentLabel, undefined);
   for (const k of Object.keys(d.lines)) assert.equal(C.timeline.stages[k].draft, k);
-  assert.deepEqual(json([C.modes.normal, C.modes.easy, C.modes.veryEasy].map((x) => x.draftLineShift)), [0, -12, -18]); // T-501 で調整（D-045）
+  assert.deepEqual(json([C.modes.normal, C.modes.easy, C.modes.veryEasy].map((x) => x.draftLineShift)), [0, -8, -18]); // T-501 で調整（D-045）。接待は T-1405 で −12 → −8（M14 の X4、D-152）
 });
 
 test('ドラフトのあとの選択（D-054）と入団時の伸び（D-056、仮の値）。参照モードは伸び0', () => {
@@ -235,8 +241,8 @@ test('ドラフトのあとの選択（D-054）と入団時の伸び（D-056、�
   assert.ok(Number.isInteger(C.sim.fixtureSearchMax) && C.sim.fixtureSearchMax >= 10);
 });
 
-test('保存の上限は20人（D-058。D-008 の200人から変更）', () => {
-  assert.equal(C.save.maxPlayers, 20);
+test('保存の上限は100人（M14 の X1・D-153。D-058 の20人から変更）', () => {
+  assert.equal(C.save.maxPlayers, 100);
   assert.equal(C.save.storageKey, 'dopadama.v1');
 });
 

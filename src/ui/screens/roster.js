@@ -2,7 +2,8 @@
 // 保存した選手の一覧（評価ランク、名前、作成モードの印は通常も含めて付ける D-032、ポジション、ルートと指名順位、総合、特殊能力）、
 // 並べ替え（Dopa.view.sortPlayers）、削除（押すと確かめてから消す）、カードを押すと結果カードで詳しく見る。
 // V1（M11、T-1104）：詳しい表示のいちばん下は「名鑑へもどる」（主ボタン）で、2回押しの削除はその上に置く。
-// 上限（config.save.maxPlayers＝20、D-058）を超えたら、古い順に削除を促す帯を出す。
+// 上限は config.save.maxPlayers（100人。M14 の X1、D-153）。いっぱいのとき入団すると「名鑑がいっぱいです」（rosterFull）で
+// 入れ替えるか保存しないかを選ぶ（X2）。前の版の決まりで上限を超えて残っている名鑑だけ、古い順に削除を促す帯を出す。
 // M6：名鑑に残るのは入団した選手だけ（D-053）。順位は「〇位」だけ（育成・球団は出さない。D-055・D-057）。
 // 保存できない状態・読めなかった選手がいるときは、その知らせ（ui.saveNote）を出す。削除はその場で保存する（ui.removePlayer）。
 // 長い一覧は .scroll の中だけが動く（画面は data-allow-scroll）。
@@ -18,6 +19,8 @@
     { by: 'eval', label: '評価順' },
     { by: 'overall', label: '総合順' },
   ];
+  // 「名鑑がいっぱいです」（rosterFull）も同じ並べ替えを使う（M14 の X2、D-154 (1)）
+  ui.rosterSorts = SORTS;
 
   function maxPlayers() {
     return Dopa.config.save.maxPlayers;
@@ -155,10 +158,11 @@
       countText.textContent = all.length + ' / ' + max + '人';
       countText.classList.toggle('roster__count--over', all.length > max);
       warnBox.textContent = '';
+      // 前の版の決まり（上限を超えても足した）で残っている名鑑だけ。消さずに残し、上限以上のあいだは入団のたびに入れ替えを選ぶ（X2）
       if (all.length > max) {
         warnBox.appendChild(
           el('div', { class: 'warn roster__warn', role: 'status' }, [
-            el('span', { text: '保存できるのは' + max + '人まで。' + (all.length - max) + '人多いので、古い選手から消してください' }),
+            el('span', { text: '保存できるのは' + max + '人まで（' + (all.length - max) + '人多い）。減らすまで入団のたびに入れ替えを選びます' }),
             sortBy !== 'old'
               ? ui.button('古い順に並べる', function () {
                   sortBy = 'old';
@@ -176,7 +180,7 @@
           el('div', { class: 'empty--box' }, [
             art,
             el('p', { class: 'empty__title', text: 'まだ選手がいません' }),
-            el('p', { class: 'empty__text', text: 'ドラフトで指名されて入団した選手が、ここに' + maxPlayers() + '人まで残ります。残した選手は次からチームメイトにできます' }),
+            el('p', { class: 'empty__text', text: 'ドラフトで指名されて入団した選手が、ここに' + maxPlayers() + '人まで残ります（いっぱいのときは入れ替えを選べます）。残した選手は次からチームメイトにできます' }),
           ]),
         );
         return;
@@ -226,10 +230,17 @@
     return null;
   });
 
-  // 上限（20人。D-058）を超えた名鑑。見本の選手を上限+1人ぶん作る
+  // 前の版の決まりで上限（maxPlayers）を超えて残っている名鑑。見本の選手を上限+1人ぶん作る（古い順に削除を促す帯が出る）
   ui.registerPreset('roster', 'full', function (params) {
     var seed = params.seed === null || params.seed === undefined ? 1 : params.seed;
     ui.setPlayers(ui.fixtures.samplePlayers(seed, maxPlayers() + 1));
+    return null;
+  });
+
+  // M14 の X1（D-153）：上限ちょうど（maxPlayers＝100人）の名鑑。帯は出ない（次に入団すると rosterFull）
+  ui.registerPreset('roster', 'max', function (params) {
+    var seed = params.seed === null || params.seed === undefined ? 1 : params.seed;
+    ui.setPlayers(ui.fixtures.samplePlayers(seed, maxPlayers()));
     return null;
   });
 
@@ -258,6 +269,27 @@
   ui.registerPreset('roster', 'detail', function () {
     var list = Dopa.view.sortPlayers(ui.players(), 'eval');
     return list.length ? { detailId: list[0].id } : null;
+  });
+
+  // M14 の X5（T-1413）：評価・能力が SS の選手のいる名鑑（ui.ssPlayer）と、その選手の結果カード
+  function withSS(params) {
+    var ss = ui.ssPlayer(params);
+    if (!ss) return null;
+    // いちばん新しい選手にする（名鑑の既定の並び「新しい順」で先頭に出る）
+    ss.createdAt = ui.players().reduce(function (m, p) { return Math.max(m, p.createdAt || 0); }, 0) + 1;
+    ui.setPlayers(ui.players().concat([ss]));
+    return ss;
+  }
+  ui.registerPreset('roster', 'ss', function (params) {
+    return withSS(params) ? null : ui.sceneMissing('SS の選手');
+  });
+  // 詳しい表示はチームメイトの段を除いた選手で見る（チームメイトのいる選手の詳しい表示は、高さ 560px 級で
+  // 1画面に収まらない。M14 の前からの課題として PM に報告した。roster:detail の見本もチームメイトなし）
+  ui.registerPreset('roster', 'ss-detail', function (params) {
+    var ss = withSS(params);
+    if (!ss) return ui.sceneMissing('SS の選手');
+    ss.teammates = [];
+    return { detailId: ss.id };
   });
 
   // 削除を確かめている形（×を1回押したところ）は自己テストで確かめる

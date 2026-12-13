@@ -221,14 +221,14 @@ test('700KB の上限は本番の1枚だけに当てる：検査用が700KBを�
   assertPasses(run({ html: exact, testHtml: GOOD_HTML }));
 });
 
-test('検査用の1枚の見張り：既定の1024KB ちょうどは合格、1バイト超えは不合格（--max-test-kb で変えられる）', () => {
+test('検査用の1枚の見張り：既定の1152KB ちょうどは合格（M14 で1024から上げた。D-148 (2)）、1バイト超えは不合格（--max-test-kb で変えられる）', () => {
   const head = GOOD_HTML.replace('</body>', '<!--');
   const tail = '-->\n</body>' + GOOD_HTML.split('</body>')[1];
   const fillFor = (bytes) => bytes - Buffer.byteLength(head + tail, 'utf8');
   const at = (bytes) => head + 'a'.repeat(fillFor(bytes)) + tail;
-  assertPasses(run({ testHtml: at(1024 * 1024) }));
-  const r = run({ testHtml: at(1024 * 1024 + 1) });
-  assertFails(r, '検査用のサイズが見張りの 1024KB 以下');
+  assertPasses(run({ testHtml: at(1152 * 1024) }));
+  const r = run({ testHtml: at(1152 * 1024 + 1) });
+  assertFails(r, '検査用のサイズが見張りの 1152KB 以下');
   assert.match(r.out, /不合格: 検査用のサイズ/);
   assertPasses(run({ testHtml: at(4 * 1024), extraArgs: ['--max-test-kb', '4'] }));
   assertFails(run({ testHtml: at(4 * 1024 + 1), extraArgs: ['--max-test-kb', '4'] }), '検査用のサイズが見張りの 4KB 以下');

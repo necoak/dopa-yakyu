@@ -232,7 +232,8 @@ test('能力ボーナス：段ごとに全能力 +0/+1/+2/+4/+7（通常モー�
   }
 });
 
-test('能力ボーナス：モードの成長の補正をかける（接待0.8倍、超接待0.65倍）', () => {
+// 成長の補正は T-1405（M14 の X4、D-152）で接待 0.8 → 0.87、超接待 0.65 → 0.70
+test('能力ボーナス：モードの成長の補正をかける（接待0.87倍、超接待0.70倍）', () => {
   for (const mode of ['normal', 'easy', 'veryEasy']) {
     const res = playUntil(baseInput({ mode, schoolType: 'elite' }), 4, 7);
     const g = 7 * C.modes[mode].growthMult;
@@ -240,7 +241,7 @@ test('能力ボーナス：モードの成長の補正をかける（接待0.8�
     assert.ok(Math.abs(res.player.stats.contact - (40 + g)) < EPS, mode);
   }
   const g = T.growthFor(3, 'public', 'easy');
-  assert.ok(Math.abs(g.growth - 4 * 0.8) < EPS);
+  assert.ok(Math.abs(g.growth - 4 * 0.87) < EPS);
   assert.equal(g.upset, false);
 });
 
@@ -266,12 +267,25 @@ test('能力ボーナス：80以上は半分（80ちょうども、D-017・D-018
   const r2 = playUntil(baseInput({ player: lim, schoolType: 'elite' }), 4, 32);
   assert.equal(r2.event.gains.contact, 7, '伸びしろ無限');
 
-  // 接待（上限85）
+  // 接待（T-1405、M14 の X4：上限は100。85 では止まらない。7 × 0.87 × 0.5 = 3.045）
   const e = makePlayer('pitcher', 83);
   const r3 = playUntil(baseInput({ player: e, mode: 'easy', schoolType: 'elite' }), 4, 33);
   for (const s of C.player.stats.pitcher) {
-    assert.ok(Math.abs(r3.player.stats[s] - 85) < EPS, s);
-    assert.ok(Math.abs(r3.event.gains[s] - 2) < EPS, s);
+    assert.ok(Math.abs(r3.player.stats[s] - 86.045) < EPS, s);
+    assert.ok(Math.abs(r3.event.gains[s] - 3.045) < EPS, s);
+  }
+  const e98 = makePlayer('pitcher', 98);
+  const r4 = playUntil(baseInput({ player: e98, mode: 'easy', schoolType: 'elite' }), 4, 33);
+  for (const s of C.player.stats.pitcher) {
+    assert.ok(Math.abs(r4.player.stats[s] - 100) < EPS, s);
+    assert.ok(Math.abs(r4.event.gains[s] - 2) < EPS, s);
+  }
+  // モードの statCap で切る仕組み：上限を85にした config では85で止まる
+  const X = Dopa.createConfig({ modes: { easy: { statCap: 85 } } });
+  const r5 = playUntil(baseInput({ player: e, mode: 'easy', schoolType: 'elite' }), 4, 33, X);
+  for (const s of C.player.stats.pitcher) {
+    assert.ok(Math.abs(r5.player.stats[s] - 85) < EPS, s);
+    assert.ok(Math.abs(r5.event.gains[s] - 2) < EPS, s);
   }
 });
 
@@ -283,7 +297,7 @@ test('下剋上：貧乏校は勝ったら伸びが2倍、全国優勝は+14。�
     assert.equal(res.event.growth, C.tournament.tiers[tier].growth * (expectUpset ? 2 : 1));
   }
   assert.equal(T.growthFor(4, 'poor', 'normal').growth, 14);
-  assert.ok(Math.abs(T.growthFor(4, 'poor', 'veryEasy').growth - 14 * 0.65) < EPS);
+  assert.ok(Math.abs(T.growthFor(4, 'poor', 'veryEasy').growth - 14 * 0.70) < EPS);
   for (const type of ['public', 'elite', 'rising', 'kids']) assert.equal(T.growthFor(4, type, 'normal').upset, false, type);
 });
 

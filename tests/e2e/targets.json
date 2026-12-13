@@ -29,6 +29,10 @@
  },
  {
   "screen": "create",
+  "preset": "fx-talent-hold"
+ },
+ {
+  "screen": "create",
   "preset": "genius"
  },
  {
@@ -45,11 +49,31 @@
  },
  {
   "screen": "create",
+  "preset": "reel-spin"
+ },
+ {
+  "screen": "create",
+  "preset": "reroll-back"
+ },
+ {
+  "screen": "create",
+  "preset": "reroll-out"
+ },
+ {
+  "screen": "create",
+  "preset": "rerolled"
+ },
+ {
+  "screen": "create",
   "preset": "reveal"
  },
  {
   "screen": "create",
   "preset": "reveal-pitcher"
+ },
+ {
+  "screen": "create",
+  "preset": "talent"
  },
  {
   "screen": "draft",
@@ -337,6 +361,10 @@
  },
  {
   "screen": "play",
+  "preset": "note-wall"
+ },
+ {
+  "screen": "play",
   "preset": "out"
  },
  {
@@ -521,6 +549,10 @@
  },
  {
   "screen": "result",
+  "preset": "replaced"
+ },
+ {
+  "screen": "result",
   "preset": "retired"
  },
  {
@@ -538,6 +570,14 @@
  {
   "screen": "result",
   "preset": "share-image-retired"
+ },
+ {
+  "screen": "result",
+  "preset": "skipped"
+ },
+ {
+  "screen": "result",
+  "preset": "ss"
  },
  {
   "screen": "result",
@@ -597,11 +637,35 @@
  },
  {
   "screen": "roster",
+  "preset": "max"
+ },
+ {
+  "screen": "roster",
   "preset": "nosave"
  },
  {
   "screen": "roster",
   "preset": "records"
+ },
+ {
+  "screen": "roster",
+  "preset": "ss"
+ },
+ {
+  "screen": "roster",
+  "preset": "ss-detail"
+ },
+ {
+  "screen": "rosterFull",
+  "preset": null
+ },
+ {
+  "screen": "rosterFull",
+  "preset": "armed"
+ },
+ {
+  "screen": "rosterFull",
+  "preset": "picked"
  },
  {
   "screen": "school",
@@ -705,6 +769,10 @@
  },
  {
   "screen": "teammates",
+  "preset": "max"
+ },
+ {
+  "screen": "teammates",
   "preset": "picked"
  },
  {
@@ -714,6 +782,10 @@
  {
   "screen": "teammates",
   "preset": "seed"
+ },
+ {
+  "screen": "teammates",
+  "preset": "ss"
  },
  {
   "screen": "teammates",
@@ -742,6 +814,22 @@
  {
   "screen": "tournament",
   "preset": "bench"
+ },
+ {
+  "screen": "tournament",
+  "preset": "brk"
+ },
+ {
+  "screen": "tournament",
+  "preset": "brk-multi"
+ },
+ {
+  "screen": "tournament",
+  "preset": "brk-multi-show"
+ },
+ {
+  "screen": "tournament",
+  "preset": "brk-show"
  },
  {
   "screen": "tournament",

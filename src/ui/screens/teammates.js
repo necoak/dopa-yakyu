@@ -385,6 +385,14 @@
     return { players: [] };
   });
 
+  // M14 の X5（T-1413。D-157 (3)）：評価が SS の選手（ui.ssPlayer）を選んだ形（カードと上の枠に SS）
+  ui.registerPreset('teammates', 'ss', function (params) {
+    var ss = ui.ssPlayer(params);
+    if (!ss) return ui.sceneMissing('SS の選手');
+    var players = samples(seedOf(params), 4).concat([ss]);
+    return withPlayers(players, picksOf(players, [ss.id]));
+  });
+
   // 3人を選んだ形（3人とも別の選手。D-067）。選んだカードは「選択中」の札と aria-pressed
   ui.registerPreset('teammates', 'picked', function (params) {
     return withPlayers(samples(seedOf(params), 5), [0, 1, 3]);
@@ -531,5 +539,11 @@
   var MANY = 20;
   ui.registerPreset('teammates', 'many', function (params) {
     return withPlayers(samples(seedOf(params), MANY), [1]);
+  });
+
+  // M14 の X1（D-153）：名鑑が上限ちょうど（config.save.maxPlayers＝100人）。1人を選んだ形。
+  // 人数が多いので、見本の選手はエンジンの見本（Dopa.fixtures.samplePlayers。名前は config の見本の名前）で作る
+  ui.registerPreset('teammates', 'max', function (params) {
+    return withPlayers(ui.fixtures.samplePlayers(seedOf(params) + 1000, Dopa.config.save.maxPlayers), [1]);
   });
 })();

@@ -10,6 +10,7 @@
 //
 // 画面側の目印
 //   data-confirm        : 2回押しのボタン（拒否・やめる・削除・確認の要る決定）。いちばん下には置かない（V1、M11）
+//   data-confirm-foot   : 画面の根に付ける。下の列（.foot）の2回押しのボタンを「いちばん下」の検査から外す（rosterFull。M14 の X2）
 //   data-allow-overflow : この要素とその子孫は「はみ出し」の検査から外す（意図した飾りなど）
 //   data-allow-scroll   : #app の中にこの属性があれば「縦に1画面に収まる」の検査を外す
 //   .scroll             : 中だけが縦に動く箱。箱の中の要素は「縦に1画面に収まる」で比べない（箱そのものは比べる）
@@ -237,7 +238,9 @@
   // （スクロールする箱の中のカードは、表示領域からはみ出していれば見ない）。それが2回押しのボタン（[data-confirm]）なら問題。
   // ただし、その画面の主ボタン（[data-primary]）自身の確かめは数えない。進学先の U8（D-080）がこれで、
   // 下を連打しても「自分で選んだ学校に決める」ことしか起きない（ふつうに進む行動そのもの）。
-  // 2回押しのボタンには必ず [data-confirm] を付ける（draft.js の拒否・やめる、school.js の決める、roster.js の削除）
+  // 2回押しのボタンには必ず [data-confirm] を付ける（draft.js の拒否・やめる、school.js の決める、roster.js の削除）。
+  // 例外：画面の根に [data-confirm-foot] の付いた画面（「名鑑がいっぱいです」rosterFull。M14 の X2、D-154 (1)）は、
+  // 下の列のどちらのボタンも名鑑を変える決定なので、両方を2回押しにする（企画書 X2 が V1 の例外と決めた）
   var BTN_SELECTOR = 'button, [role="button"]';
   ui.bottomActionProblems = function (root) {
     var bad = [];
@@ -259,6 +262,7 @@
       if (x.bottom < lowest - EPSILON_PX) return; // いちばん下の行だけを見る
       if (!x.node.hasAttribute('data-confirm')) return;
       if (x.node.hasAttribute('data-primary')) return; // 主ボタン自身の確かめ（進学先の U8）
+      if (x.node.closest('[data-confirm-foot] .foot')) return; // 下の列の両方が2回押しの画面（rosterFull。X2 の V1 の例外）
       bad.push('いちばん下が2回押しのボタン: ' + describe(x.node));
     });
     return bad;

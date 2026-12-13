@@ -6,7 +6,8 @@
 // 確かめること（D-039・D-053・D-055・D-057、docs/api.md 11節「古い保存データの読み替え」）：
 //   1. 開いただけでは本体も .bak も書かない。保存の状態は local・dropped=5（指名漏れの5人）・backup=pending。知らせ「名鑑に残せない選手が5人いました…
 //      （データは次の保存で控えに残します）」がタイトルと名鑑に出る
-//   2. 名鑑は23人（28人 − 指名漏れ5人）。20人を超えているので「23 / 20人」と削除を促す帯。画面のどこにも「球団」「育成」が出ない。
+//   2. 名鑑は23人（28人 − 指名漏れ5人）。上限（config.save.maxPlayers＝100人。M14 の X1）の内なので「23 / 100人」で、削除を促す帯は出ない
+//      （M13 までは上限20人を超えて帯が出た。上限を超えた名鑑の帯は draft-choice.eval.js の F-4 で確かめる）。画面のどこにも「球団」「育成」が出ない。
 //      もと育成の選手は「6位」で出て、詳しい表示の経歴は「6位指名・入団」。もと球団名（team）は画面に出ない
 //   3. チームメイト選択に23人が並び、古い選手を選んで最後まで遊べる（評価・成長ボーナスが出る）
 //   4. 最初の保存（1回遊ぶ）で .bak が元の文字列と同じになり、本体は書き直されて、読み直すと dropped=0・24人。知らせが消える。
@@ -58,9 +59,10 @@
     out.push('知らせ：' + (note.match(/名鑑に残せない[^。]*。/) || [''])[0] + '…');
     // 2. 名鑑
     const count = text($('.roster__count', app()));
-    if (count !== keep.length + '/20人') err('件数の表示 ' + count);
+    const MAXP = Dopa.config.save.maxPlayers;
+    if (count !== keep.length + '/' + MAXP + '人') err('件数の表示 ' + count);
     const warn = $('.roster__warn', app());
-    if (!warn || !/20人/.test(text(warn))) err('20人を超えているのに帯がない');
+    if (keep.length > MAXP ? !warn || !new RegExp(String(MAXP)).test(text(warn)) : warn) err('上限 ' + MAXP + ' 人に対して ' + keep.length + ' 人の帯の出方が違う');
     banCheck('名鑑');
     const cards = $$('[data-player]', app());
     if (cards.length !== keep.length) err('名鑑のカードの数 ' + cards.length);
@@ -76,7 +78,7 @@
     $('[data-player="' + dev.id + '"] [data-action="open"]', app()).click();
     const detail = text(app());
     banCheck('詳しい表示');
-    if (!/ドラフト：6位指名・入団/.test(detail)) err('もと育成の詳しい表示に「ドラフト：6位指名・入団」がない');
+    if (!/ドラフト[^：]*：6位指名・入団/.test(detail)) err('もと育成の詳しい表示に「ドラフト…：6位指名・入団」がない（M11 以降の文は「ドラフト会議（18歳）：6位指名・入団」）');
     if (/ドラフト：[^ドラ]*育成/.test(detail)) err('育成の表示が残っている');
     // 途中で指名漏れしてから指名された選手（decision は continue 扱い）：指名漏れの行が出て、拒否は出ない
     const mid = keep.find((p) => p.career.some((c) => c.draft && c.draft.drafted === false));
@@ -88,7 +90,7 @@
       if (d2.indexOf('拒否') >= 0) err('古いデータの「指名漏れで進んだ」が拒否と出ている');
       banCheck('途中の指名漏れ');
     } else err('途中で指名漏れした選手が見つからない');
-    out.push('名鑑：' + count + '・帯あり・「球団」「育成」「もとの球団名」なし。もと育成 ' + devs.length + '人は6位・入団で出る');
+    out.push('名鑑：' + count + '・帯なし（上限の内）・「球団」「育成」「もとの球団名」なし。もと育成 ' + devs.length + '人は6位・入団で出る');
     // 3. チームメイト選択：古い選手を選んで最後まで遊ぶ（1回遊ぶ＝最初の保存）
     ui.show('title');
     $('[data-action="start"]').click();

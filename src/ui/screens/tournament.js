@@ -16,6 +16,9 @@
 // 演出（T-403、beats.js）：結果の段まで、大きなリール1本と道のりをいちばん下から1段ずつ上げる（上の段ほど間を長く）。
 // 本番に弱いで下がったときは、本来の段まで上げてから1段落とす。結果を出したあとに伸びた能力を見せる。
 // いちばん上の段は段階によらず画面の光・振動・音（ui.fx.celebrate('champion')）とトロフィー、下剋上は光と帯。
+// M14 の X5（T-1413。D-155 (3)）：events に breakthrough があれば、結果のあとに「限界突破！」と能力の名前
+// （config.player.statLabels。同じ年の複数の能力は1回にまとめる）を真ん中に出す（拍 brk〜brk-end、2秒まで。
+// 長押し・タップで早送り、動きを減らす設定では短く）。終わったあとも結果の札に「限界突破！能力の名前」を残す。
 (function () {
   'use strict';
   var Dopa = globalThis.Dopa;
@@ -115,7 +118,16 @@
   var LONG_TOP = 5;
 
   // 結果の大きな一言
-  function announce(ev, t) {
+  // 限界突破（M14 の X5）の能力の名前（「ミート・パワー」）
+  function brkNames(brk) {
+    return brk.stats.map(function (k) { return ui.statLabel(k); }).join('・');
+  }
+
+  function brkWord() {
+    return Dopa.config.breakthrough.label + '！';
+  }
+
+  function announce(ev, t, brk) {
     var top = tiers().length - 1;
     var champion = ev.tier === top;
     var growth = Math.round(ev.growth * 10) / 10;
@@ -133,6 +145,7 @@
         ev.choked
           ? el('span', { class: 'tag tag--minus tag--wrap', text: '本番に弱い…本来は' + ui.tierLabel(ev.naturalTier, ev.stage) })
           : null,
+        brk ? ui.beats.mark(el('span', { class: 'tag tag--brk tag--wrap', 'data-brk': brk.stats.join(' '), text: brkWord() + brkNames(brk) }), 'brk', 'fx-gone') : null,
       ]),
       el('p', { class: 'announce__sub', text: growth > 0 ? '全能力 +' + growth : '能力の伸びなし' }),
       // M9（D-074）：ベンチ入りで出た大会は、伸びとスカウトの評価が半分（伸びの数は ev.growth をそのまま出す）
@@ -157,7 +170,7 @@
     return ev.tier === 0 && !ev.choked ? 0 : ev.tier + 1;
   }
 
-  function tourBeats(section, ev, reel) {
+  function tourBeats(section, ev, reel, brk) {
     var top = tiers().length - 1;
     var climb = ev.choked ? ev.naturalTier : ev.tier;
     var beats = [];
@@ -186,7 +199,32 @@
     else b.sound = ev.tier > 0 && !ev.choked ? 'bigStop' : 'stop';
     b.climax = !!b.fx;
     beats.push(b);
+    if (brk) {
+      // 限界突破：結果の光が落ち着いてから出し、BRK.show で消す（2秒まで）。動きを減らす設定では reduceAt の時刻（短く）
+      var at = t + (champion ? BRK.gap.champion : BRK.gap.normal);
+      var rat = Math.round(t * ui.beats.REDUCE) + BRK.reduce.gap;
+      beats.push({ name: 'brk', at: at, reduceAt: rat, sound: BRK.sound, vib: BRK.vib });
+      beats.push({ name: 'brk-end', at: at + BRK.show, reduceAt: rat + BRK.reduce.show });
+    }
     return beats;
+  }
+
+  // 限界突破の見せ場の時刻（ミリ秒。見た目の値）。gap は結果から出すまで、show は出している長さ（2秒まで。D-155 (3)）
+  var BRK = { gap: { normal: 700, champion: 1500 }, show: 1700, reduce: { gap: 0, show: 450 }, sound: 'grandSlam', vib: 'homeRun' };
+  ui.brkFx = BRK;
+
+  // 限界突破の見せ場（真ん中に出す層。演出の間だけの層で、拍 brk のあいだ見せ〔.tour[data-fx-beat="brk"]〕、brk-end で消す。
+  // 読み上げは結果の札が受け持つ）
+  function brkShow(brk) {
+    return ui.beats.until('brk-end', 'brk', [
+      el('div', { class: 'brk__box' }, [
+        el('span', { class: 'brk__rays' }),
+        el('div', { class: 'brk__card' }, [
+          el('p', { class: 'brk__big', 'data-nowrap': true, text: brkWord() }),
+          el('p', { class: 'brk__stats', text: brkNames(brk) }),
+        ]),
+      ]),
+    ]);
   }
 
   var NEXT_LABELS = { regular: 'つぎの年へ', play: 'つぎの年へ', school: '進学先選びへ', draft: 'ドラフト会議へ', result: '結果へ' };
@@ -195,10 +233,11 @@
   // 勝ち上がりの演出は ui.playAuto.tourSkipMs のあいだ見せてから早送りし（いちばん上の段と下剋上は早送りしない）、
   // 演出が終わったら（fxend）ui.playAuto.afterTournament が結果を読む間を置いて次の年へ進める。
   // 押していないとき（ふつうのタップの流れ）と見本では何もしない。戻り値は後片付けの関数（なければ null）
-  function chain(section, ev, ctx) {
+  function chain(section, ev, ctx, brk) {
     var auto = ui.playAuto;
     if (ctx.fxFreeze || !auto || !auto.pressing || !auto.pressing()) return null;
-    var ms = auto.tourSkipMs(ev);
+    // 限界突破の年は（いちばん上の段・下剋上と同じく）押しっぱなしでも早送りしない
+    var ms = brk ? null : auto.tourSkipMs(ev);
     var timer = ms === null || ms === undefined ? null : setTimeout(function () {
       timer = null;
       if (auto.pressing() && section.isConnected) ui.beats.skip();
@@ -220,6 +259,7 @@
       var state = ctx.state;
       if (!state || !state.player) return ui.show('title');
       var ev = ui.findEvent(ctx.events, 'tournament');
+      var brk = ev ? ui.findEvent(ctx.events, 'breakthrough') : null;
       var body;
       var button;
       var title;
@@ -237,7 +277,7 @@
         body = [
           path(t, ev),
           ui.beats.until('result', 'fx-box', [el('p', { class: 'fx-box__label', 'data-nowrap': true, text: t.league ? t.leagueHead : ev.localName }), reel]),
-          announce(ev, t),
+          announce(ev, t, brk),
           gains,
         ];
         var next = ui.screenFor(state, ctx.events);
@@ -257,16 +297,17 @@
         }, { primary: true, action: 'play' });
       }
       var section = root.appendChild(
-        el('section', { class: 'screen tour', 'data-format': t.format, 'data-role': ev ? ev.role || null : (state.pending && state.pending.role) || null, 'data-done': ev ? '1' : null, 'data-champion': champion ? '1' : null }, [
+        el('section', { class: 'screen tour', 'data-format': t.format, 'data-role': ev ? ev.role || null : (state.pending && state.pending.role) || null, 'data-done': ev ? '1' : null, 'data-champion': champion ? '1' : null, 'data-brk': brk ? brk.stats.join(' ') : null }, [
           ui.head(title, sub),
           // T-1319：中身が下のボタンに重ならないこと（ui.fitProblems）を測る印
           el('div', { class: 'body tour__body', 'data-fit-body': true }, body),
           ui.foot([button]),
+          brk ? brkShow(brk) : null,
         ]),
       );
       if (!ev) return null;
-      var stopBeats = ui.beats.start(section, tourBeats(section, ev, section.querySelector('.tour__reel')), ctx, champion ? CHAMP_SETTLE : undefined);
-      var stopChain = chain(section, ev, ctx);
+      var stopBeats = ui.beats.start(section, tourBeats(section, ev, section.querySelector('.tour__reel'), brk), ctx, champion ? CHAMP_SETTLE : undefined);
+      var stopChain = chain(section, ev, ctx, brk);
       if (!stopChain) return stopBeats;
       return function () {
         stopChain();
@@ -391,5 +432,41 @@
   });
   ui.registerPreset('tournament', 'fx-choke', function (params) {
     return chokedScene(params) || { fxFreeze: 'choke' };
+  });
+
+  // ---- 限界突破（M14 の X5、T-1413） ----
+  // brk：突破の起きた大会の終わりの形（結果の札に「限界突破！能力の名前」）。brk-show：見せ場の途中（拍 brk で止めた形）
+  function brkScene(params) {
+    return ui.useScene(ui.breakthroughScene(params)) ? null : ui.sceneMissing('限界突破');
+  }
+  ui.registerPreset('tournament', 'brk', brkScene);
+  ui.registerPreset('tournament', 'brk-show', function (params) {
+    return brkScene(params) || { fxFreeze: 'brk' };
+  });
+
+  // brk-multi・brk-multi-show：同じ年に2つ以上の能力が突破した形（1回にまとめて出す）。通しプレイでは稀なので、
+  // 突破の起きた大会の直前の局面で、まだ突破していない能力のうち高い順に1つを壁（モードの上限）に置いてから大会を行う
+  // （見本の都合で能力を動かすだけ。突破するかどうか・どの能力かはエンジンが決める）
+  function brkMultiScene(params) {
+    var scene = ui.breakthroughScene(params);
+    if (!scene) return ui.sceneMissing('限界突破');
+    var prev = JSON.parse(JSON.stringify(scene.prev));
+    var p = prev.player;
+    var done = (p.breakthroughs || []).concat(ui.findEvent(scene.events, 'breakthrough').stats);
+    var keys = Dopa.config.player.stats[p.kind].filter(function (k) { return done.indexOf(k) < 0; });
+    keys.sort(function (a, b) { return p.stats[b] - p.stats[a]; });
+    if (keys.length) p.stats[keys[0]] = Math.max(p.stats[keys[0]], Dopa.engine.statCapOf(p, keys[0], prev.mode));
+    var r = Dopa.engine.step(prev, scene.action);
+    var b = ui.findEvent(r.events, 'breakthrough');
+    if (!b || b.stats.length < 2) {
+      ui.useScene(scene);
+      return ui.sceneMissing('2つ以上の能力の限界突破');
+    }
+    ui.useScene({ state: r.state, events: r.events, seed: scene.seed });
+    return null;
+  }
+  ui.registerPreset('tournament', 'brk-multi', brkMultiScene);
+  ui.registerPreset('tournament', 'brk-multi-show', function (params) {
+    return brkMultiScene(params) || { fxFreeze: 'brk' };
   });
 })();

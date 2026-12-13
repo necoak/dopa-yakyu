@@ -24,8 +24,12 @@
 //   3. 下剋上：学校が tournament.upset.schoolType（貧乏）で、tier が0より上なら伸びを growthMult 倍
 //   4. 伸び growth = 段の伸び × 下剋上 × モードの成長の補正 × 立場の倍率（M9：ベンチ入りは tournament.bench.growthMult）。
 //      全能力に core.slot.applyGain で足す
-//      （80以上の半減、伸びしろ無限、モードの上限はスロットと共通。チームメイトの成長ボーナスはかけない）
+//      （80以上の半減、伸びしろ無限、能力ごとの上限〔core.slot.statCapOf〕はスロットと共通。チームメイトの成長ボーナスはかけない）
 //   5. その段階の最高成績 bestTier = max(これまで, tier)（立場によらない。表示用）
+//   6. 突破（M14、X5、D-151 (4)。breakthroughOf）：伸びを足したあと、モードが breakthrough.modes にあり、立場が
+//      breakthrough.role（レギュラー）で、段が breakthrough.minTier[段階] 以上なら、壁（modes[mode].statCap）に届いた
+//      まだ突破していない能力を、能力の並び順にすべて player.breakthroughs に足す。乱数は引かない。
+//      突破があれば戻り値の breakthrough にイベント（type 'breakthrough'）を入れる
 //
 // 大会の実績のスカウト点（stageScout。M9、D-074・D-078）：
 //   その段階で出た大会ごとの「段のスカウト点 × 下剋上（貧乏校は upset.scoutMult 倍）× 立場の倍率（ベンチ入りは
@@ -190,10 +194,12 @@
     const stats = Object.assign({}, player.stats);
     const gains = {};
     for (const stat of C.player.stats[player.kind]) {
-      const applied = core.slot.applyGain(stats[stat], growth, { mode: input.mode, limitless }, C);
+      const cap = core.slot.statCapOf(player, stat, input.mode, C);
+      const applied = core.slot.applyGain(stats[stat], growth, { mode: input.mode, limitless, cap }, C);
       stats[stat] = applied.after;
       gains[stat] = applied.gain;
     }
+    let next = Object.assign({}, player, { stats });
 
     const prevBest = input.bestTier === undefined || input.bestTier === null ? -1 : input.bestTier;
     const bestTier = Math.max(prevBest, tier);
@@ -218,7 +224,44 @@
       gains,
       bestTier,
     };
-    return { player: Object.assign({}, player, { stats }), event, bestTier, rng: choke.rng };
+    // M14（X5）：突破（乱数は引かない）
+    const broken = breakthroughOf({ player: next, mode: input.mode, stage: input.stage, role, tier }, C);
+    let breakthrough = null;
+    if (broken.length > 0) {
+      next = Object.assign(next, { breakthroughs: core.slot.breakthroughsOf(player).concat(broken) });
+      breakthrough = {
+        type: 'breakthrough',
+        stage: input.stage,
+        year: input.year,
+        tier,
+        stats: broken.slice(),
+        cap: C.breakthrough.cap,
+        wall: C.modes[input.mode].statCap,
+      };
+    }
+    return { player: next, event, bestTier, rng: choke.rng, breakthrough };
+  }
+
+  // 突破する能力（M14、X5、D-151 (4)。docs/api.md 18.3）。input：{ player（大会の伸びを足したあと）, mode, stage, role, tier }。
+  // 戻り値は今回突破する能力の識別子の配列（能力の並び順。なければ []）。乱数は引かない。
+  // 条件：mode が breakthrough.modes にある、role が breakthrough.role、tier が breakthrough.minTier[stage] 以上
+  // （minTier にない段階では突破しない）。そのうえで stats[stat] >= modes[mode].statCap で、まだ突破していない能力
+  function breakthroughOf(input, config) {
+    const C = cfg(config);
+    const B = C.breakthrough;
+    if (!B.modes.includes(input.mode)) return [];
+    const role = input.role === undefined || input.role === null ? 'regular' : input.role;
+    if (role !== B.role) return [];
+    const minTier = B.minTier[input.stage];
+    if (typeof minTier !== 'number' || !(input.tier >= minTier)) return [];
+    const wall = C.modes[input.mode].statCap;
+    const done = core.slot.breakthroughsOf(input.player);
+    const out = [];
+    for (const stat of C.player.stats[input.player.kind]) {
+      if (done.includes(stat)) continue;
+      if (input.player.stats[stat] >= wall) out.push(stat);
+    }
+    return out;
   }
 
   // 大会の実績のスカウト点（docs/api.md 4節 tournamentScout、9節 ScoutBreakdown.tournament）。
@@ -281,6 +324,7 @@
     yearScout,
     entry,
     play,
+    breakthroughOf, // M14（X5、D-151 (4)）
     stageScout,
     schoolScout,
     recordResult,

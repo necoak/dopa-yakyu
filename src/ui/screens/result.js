@@ -340,28 +340,51 @@
     ]);
   }
 
+  // 見出しの下の文の終わりの SUB_TAIL 文字は折らない（長い名前で「た」だけが次の行に残らないように。D-160 (D)。
+  // CSS の text-wrap: pretty も付けるが、効かない環境でもこれで1字だけの行を作らない）
+  var SUB_TAIL = 4;
+  function keepTail(parts) {
+    parts = [].concat(parts);
+    var chars = Array.from(typeof parts[parts.length - 1] === 'string' ? parts[parts.length - 1] : '');
+    if (chars.length <= SUB_TAIL) return parts;
+    return parts.slice(0, -1).concat([chars.slice(0, -SUB_TAIL).join(''), el('span', { class: 'nobr', text: chars.slice(-SUB_TAIL).join('') })]);
+  }
+  ui.resultSubParts = keepTail;
+
+  // 「名鑑がいっぱいです」（rosterFull。M14 の X2、D-154 (1)）で決めたことの見出しの下の文。決めていなければ null
+  function choiceSub(choice, saved) {
+    if (!choice) return null;
+    if (choice.kind === 'skipped') return '保存しませんでした';
+    if (choice.kind !== 'replaced' || !saved) return null;
+    var who = ui.nameEl('span', null, choice.removedName || '', 'inline');
+    return ui.isPersisted() ? [who, 'と入れ替えて保存しました'] : [who, 'と入れ替えました（保存はできていません）'];
+  }
+
   function renderJoined(root, ctx, r) {
     var saved = ui.hasPlayer(r.id);
     var max = cfg().save.maxPlayers;
     var count = ui.players().length;
+    // 上限を超えた名鑑は、前の版の決まりで残っているもの（消さない）か、保存しない状態（確認用の URL・メモリだけ・見本）で
+    // 足したもの。いっぱいのときの入れ替えは rosterFull で選ぶ（X2）
     var over = saved && count > max;
     var bonus = ui.findEvent(ctx.events, 'draftBonus');
     var marks = ui.resultMarks(ctx.state);
+    var choice = ui.saveChoice && ui.saveChoice.id === r.id ? ui.saveChoice : null;
     // 名鑑に入っていても、この端末に書けていなければ（storage.js）そう書く
-    var sub = !saved
+    var sub = choiceSub(choice, saved) || (!saved
       ? '選手名鑑には保存していません'
       : ui.saveStatus.reason === 'seed'
         ? '名鑑に入れました（確認用の URL なので保存しません）'
         : ui.isPersisted()
           ? '選手名鑑に保存しました（' + count + '人目）'
-          : '名鑑に入れました（保存はできていません）';
+          : '名鑑に入れました（保存はできていません）');
     root.appendChild(
-      el('section', { class: 'screen result', 'data-one-screen': true, 'data-ending': 'joined', 'data-reason': 'joined', 'data-drafted': '1', 'data-saved': saved && ui.isPersisted() ? '1' : '0' }, [
-        ui.head(Dopa.view.draftRankLabel(r.draftRank) + '指名で入団！', sub, { extra: shareHead(ctx) }),
+      el('section', { class: 'screen result', 'data-one-screen': true, 'data-ending': 'joined', 'data-reason': 'joined', 'data-drafted': '1', 'data-saved': saved && ui.isPersisted() ? '1' : '0', 'data-save-choice': choice ? choice.kind : null }, [
+        ui.head(Dopa.view.draftRankLabel(r.draftRank) + '指名で入団！', keepTail(sub), { extra: shareHead(ctx) }),
         el('div', { class: 'body' }, [
           ui.saveNote(),
           over
-            ? el('p', { class: 'warn', role: 'status', text: '名鑑が' + max + '人を超えました。名鑑で古い選手を消してください' })
+            ? el('p', { class: 'warn', role: 'status', text: '名鑑は' + max + '人までです（いま' + count + '人）。名鑑で選手を消してください' })
             : null,
           ui.scrollBox([ui.resultCard(r, { gains: bonus ? bonus.gains : null, bonus: bonus, titles: marks.titles, updates: marks.updates })]),
         ]),
@@ -398,7 +421,7 @@
     var marks = ui.resultMarks(state);
     var section = root.appendChild(
       el('section', { class: 'screen result', 'data-one-screen': true, 'data-ending': 'retired', 'data-reason': ending.reason || null, 'data-drafted': '0', 'data-saved': '0' }, [
-        ui.head(released ? Dopa.view.endingLabel(ending) : '現役引退', 'この選手は名鑑に残りません', { extra: shareHead(ctx) }),
+        ui.head(released ? Dopa.view.endingLabel(ending) : '現役引退', keepTail('この選手は名鑑に残りません'), { extra: shareHead(ctx) }),
         el('div', { class: 'body' }, [
           released ? releaseBanner(released) : null,
           // V9（M11、T-1110）：称号と記録の小札をカードに足したぶん、ここは1行に畳む
@@ -495,11 +518,39 @@
     return resultScene(params, '入団', joined);
   });
 
-  // 名鑑が上限を超えた（D-058）：上限ちょうどの名鑑に、この回の選手を足した形。帯「名鑑が○人を超えました」を見る
+  // 名鑑が上限を超えた：上限ちょうどの名鑑に、この回の選手を足した形（保存しない状態〔確認用の URL・メモリだけ・見本〕は
+  // rosterFull を出さずに足すので起こりうる。前の版の決まりで超えて残っている名鑑も同じ）。帯「名鑑は○人までです」を見る
   ui.registerPreset('result', 'over', function (params) {
     var seed = params.seed === null || params.seed === undefined ? 1 : params.seed;
     ui.setPlayers(ui.fixtures.samplePlayers(seed + 1000, cfg().save.maxPlayers));
     return resultScene(params, '入団', joined);
+  });
+
+  // M14 の X2（D-154 (1)）：「名鑑がいっぱいです」で入れ替えたあとの結果カード（見出しの下に「〇〇と入れ替えて保存しました」）。
+  // rosterFull の仮の状態（上限ちょうどの名鑑）から、画面と同じ ui.replacePlayer で名鑑のいちばん古い選手と入れ替える
+  function fullChoice(params, kind) {
+    ui.loadFixture('rosterFull', params.seed);
+    var st = ui.game.state;
+    if (!st || !st.result) return ui.sceneMissing('入団で終わった状態');
+    var choice = { id: st.result.id, kind: kind };
+    if (kind === 'replaced') {
+      var oldest = Dopa.view.sortPlayers(ui.players(), 'old')[0];
+      var r = ui.replacePlayer(oldest.id, st.result);
+      choice.removedId = r.removed.id;
+      choice.removedName = r.removed.name;
+      choice.persisted = r.persisted;
+    }
+    ui.pendingSave = null;
+    ui.saveChoice = choice;
+    return null;
+  }
+  ui.registerPreset('result', 'replaced', function (params) {
+    return fullChoice(params, 'replaced');
+  });
+
+  // 「今回の選手は保存しない」を選んだあとの結果カード（見出しの下に「保存しませんでした」。名鑑は変わらない）
+  ui.registerPreset('result', 'skipped', function (params) {
+    return fullChoice(params, 'skipped');
   });
 
   // M9（D-076）：戦力外で引退した結果カード（「戦力外で引退」、保存しない旨）。ドラフトのない年の戦力外を先に探す
@@ -613,6 +664,14 @@
     Object.keys(extra).forEach(function (k) { found[k] = extra[k]; });
     return found;
   }
+
+  // M14 の X5（T-1413）：能力に SS（100超え。限界突破した能力）のある入団の結果カード
+  ui.registerPreset('result', 'ss', function (params) {
+    var scene = ui.ssResultScene(params);
+    if (!ui.useScene(scene)) return ui.sceneMissing('SS の能力のある入団');
+    ui.addPlayer(scene.state.result);
+    return null;
+  });
 
   // 超接待の天才型（モードの印と天才型の印）
   ui.registerPreset('result', 'genius', function (params) {

@@ -31,6 +31,9 @@
     // M13（T-1302、W1・D-121）：チームメイト選択の「おすすめで選ぶ」（乱数を引かない）。
     // recommendTeammates(player, savedPlayers, max?, config?) → RecommendResult
     recommendTeammates: core.teammates.recommend,
+    // M14（X5、D-151 (3)。docs/api.md 18.4）：能力ごとの上限。statCapOf(player, stat, mode, config?) → 数
+    // （突破した能力は breakthrough.cap、ほかは modes[mode].statCap。伸びの「上限」の札の数、能力の棒の目盛り）
+    statCapOf: core.slot.statCapOf,
   });
 
   Dopa.view = Object.freeze(Object.assign({}, core.view));
@@ -40,6 +43,9 @@
     parse: core.save.parse,
     serialize: core.save.serialize,
     addPlayer: core.save.addPlayer,
+    // M14（X2、D-153）：名鑑がいっぱいか、入れ替えて保存（上限で止めるのは UI。docs/api.md 18.6）
+    isFull: core.save.isFull,
+    replacePlayer: core.save.replacePlayer,
     removePlayer: core.save.removePlayer,
     findPlayer: core.save.findPlayer,
     careerRoles: core.save.careerRoles, // M9：経歴の年ごとの立場（古いデータは null）

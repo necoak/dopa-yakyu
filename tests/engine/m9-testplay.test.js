@@ -321,19 +321,25 @@ test('growthBreakdown：multInfo のない古いイベントは multParts から
 // gainNote・abilityDescription（10節。U4・U5）
 // ---------------------------------------------------------------------------
 
-test('gainNote：半減は「能力が80以上なので伸びが半分」、上限はモードの statCap を差し込む。知らない kind は空文字', () => {
+test('gainNote：半減は「能力が80以上なので伸びが半分」、上限は cap（省くとモードの statCap）を差し込む。知らない kind は空文字', () => {
   assert.equal(C.slot.highStatGainMult, 0.5, '「半分」の言い方は highStatGainMult 0.5 に合わせている');
   for (const mode of MODES) {
     assert.equal(V.gainNote('halved', mode), '能力が80以上なので伸びが半分');
-    assert.equal(V.gainNote('capped', mode), 'このモードの能力の上限 ' + C.modes[mode].statCap + ' に届いた');
+    assert.equal(V.gainNote('capped', mode), '能力の上限 ' + C.modes[mode].statCap + ' に届いた');
   }
-  assert.equal(V.gainNote('capped', 'easy'), 'このモードの能力の上限 85 に届いた');
+  assert.equal(V.gainNote('capped', 'easy'), '能力の上限 ' + C.modes.easy.statCap + ' に届いた');
+  // M14（X5、docs/api.md 18.5）：第3引数 cap（突破した能力は120）。null・数でないものはモードの上限
+  assert.equal(V.gainNote('capped', 'normal', 120), '能力の上限 120 に届いた');
+  assert.equal(V.gainNote('capped', 'normal', null), '能力の上限 100 に届いた');
+  assert.equal(V.gainNote('halved', 'normal', 120), '能力が80以上なので伸びが半分');
   assert.equal(V.gainNote('nope', 'normal'), '');
   assert.throws(() => V.gainNote('capped', 'nope'));
   // config の値を差し込む
   const X = Dopa.createConfig({ slot: { highStatThreshold: 70 }, modes: { normal: { statCap: 90 } } });
   assert.equal(V.gainNote('halved', 'normal', X), '能力が70以上なので伸びが半分');
-  assert.equal(V.gainNote('capped', 'normal', X), 'このモードの能力の上限 90 に届いた');
+  assert.equal(V.gainNote('capped', 'normal', X), '能力の上限 90 に届いた');
+  assert.equal(V.gainNote('capped', 'normal', null, X), '能力の上限 90 に届いた');
+  assert.equal(V.gainNote('capped', 'normal', 110, X), '能力の上限 110 に届いた');
 });
 
 test('abilityDescription：全特殊能力に1行の説明があり、数は config の値と同じ。知らない id は空文字', () => {

@@ -112,6 +112,27 @@
     return { overLimit: !!r.overLimit, excess: r.excess || 0, persisted: persisted };
   };
 
+  // 名鑑がいっぱいのとき（M14 の X2、T-1407。D-153・D-154 (1)、docs/api.md 18.8）：removeId の選手を消し、player を末尾に足して保存する
+  // （Dopa.save.replacePlayer → ui.persistStore）。戻り値は { removed（消した SavedPlayer）, persisted }。
+  // 形の正しくない選手・名鑑にいない removeId はエンジンが例外を投げる（名鑑は変えない）
+  ui.replacePlayer = function (removeId, player) {
+    var r = globalThis.Dopa.save.replacePlayer(store(), removeId, player);
+    ui.store = r.store;
+    var persisted = ui.persistStore ? ui.persistStore() : false;
+    return { removed: r.removed, persisted: persisted };
+  };
+
+  // 入団で終わったときに「名鑑がいっぱいです」（画面 rosterFull）を出すか（M14 の X2。docs/api.md 18.8）。
+  // 書き込み先があり（saveStatus.mode が 'local'）、名鑑が上限（config.save.maxPlayers）以上で、まだ名鑑にいない選手のときだけ。
+  // 上限未満・確認用の URL（mode 'off'、reason 'seed'）・localStorage が使えない（'memory'）・見本（'off'）は出さず、今までどおり足す。
+  // 前の版の決まりで上限を超えて残っている名鑑も消さず、上限以上なら入団のたびに出す
+  ui.needsFullChoice = function (player) {
+    var s = ui.saveStatus;
+    if (!player || !s || s.mode !== 'local') return false;
+    if (globalThis.Dopa.save.findPlayer(store(), player.id)) return false;
+    return globalThis.Dopa.save.isFull(store());
+  };
+
   // 名鑑に入っているか（結果カードの「保存しました」の表示に使う）
   ui.hasPlayer = function (id) {
     return !!globalThis.Dopa.save.findPlayer(store(), id);
@@ -175,6 +196,8 @@
     var r = globalThis.Dopa.engine.newGame({ seed: seed, now: Date.now() });
     ui.game = { state: r.state, events: r.events };
     ui.lastRun = null;
+    ui.pendingSave = null;
+    ui.saveChoice = null;
     return ui.proceed();
   };
 
@@ -210,17 +233,40 @@
     }
     ui.game = { state: r.state, events: r.events };
     // 1プレイが終わったら、結果を名鑑に足して保存する（描画ではなく行動の側で行う）。
-    // 足すのは入団したとき（gameEnded の saved が true）だけ。引退は保存しない（D-053・D-054）
+    // 足すのは入団したとき（gameEnded の saved が true）だけ。引退は保存しない（D-053・D-054）。
+    // M14 の X2（D-153）：書き込み先があって名鑑が上限以上なら足さず、今回の選手を ui.pendingSave に置く。
+    // 結果カードへ進むとき（ui.proceed）に「名鑑がいっぱいです」（rosterFull）を先に出し、そこで入れ替えるか保存しないかを選ぶ
     var ended = findEvent(r.events, 'gameEnded');
-    if (ended && ended.saved === true && r.state && r.state.result) ui.lastSave = ui.addPlayer(r.state.result);
+    if (ended && ended.saved === true && r.state && r.state.result) {
+      ui.saveChoice = null;
+      if (ui.needsFullChoice(r.state.result)) {
+        ui.pendingSave = { id: r.state.result.id, player: r.state.result };
+        ui.lastSave = null;
+      } else {
+        ui.pendingSave = null;
+        ui.lastSave = ui.addPlayer(r.state.result);
+      }
+    }
     if (opts && opts.stay) ui.show(opts.stay, ui.context(opts.extra));
     else ui.proceed();
     return r;
   };
 
-  // いまの state に合った画面を出す
+  // いまの state に合った画面を出す。
+  // M14 の X2：名鑑がいっぱいで保存を待っている選手（ui.pendingSave）がいれば、結果カードの前に rosterFull を出す
   ui.proceed = function () {
-    return ui.show(ui.screenFor(ui.game.state, ui.game.events));
+    var name = ui.screenFor(ui.game.state, ui.game.events);
+    if (name === 'result' && ui.awaitingFullChoice()) name = 'rosterFull';
+    return ui.show(name);
+  };
+
+  // 名鑑がいっぱいで、いまの1プレイの選手の保存を待っているか（rosterFull で決めると消える）
+  ui.pendingSave = null;
+  // rosterFull で決めたこと（結果カードの見出しの下の文に使う）：{ id, kind: 'replaced' | 'skipped', removedId, removedName, persisted }
+  ui.saveChoice = null;
+  ui.awaitingFullChoice = function () {
+    var st = ui.game.state;
+    return !!(ui.pendingSave && st && st.result && st.result.id === ui.pendingSave.id);
   };
 
   // 画面の下に短い知らせを出す（操作の誤りなど）

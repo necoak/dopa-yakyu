@@ -19,6 +19,10 @@
 //   - そのほか：{ type: pending.type }
 //
 // playOne(opts, config)：newGame から autoAction で最後まで進める。
+//   opts.rerollBest が true なら（M14、X3、D-150 (6)。参考の測定だけ）、選手を作った直後に引き直しを使い切り、
+//   最初の抽選と引き直しの中から天才型 → 初期の総合 → （才の数 − マイナスの数）の順でいちばんよい抽選
+//   （同じなら先の抽選）の state から続ける（pickBestDraw。ゲームでは前の抽選に戻れないので、届く上限の参考）。
+//   ふだん（rerollBest なし）は引き直さない（不変条件は引き直さない選手で測る）
 //   opts.forcedSchoolsStrict が true なら、forcedSchools の種類が候補になくても、候補の最後の1枚をその種類に
 //   差し替えてから選ぶ（参照シミュレーションの school 分析と同じく「4種類を固定して選ばせる」ため。sim 専用）
 //
@@ -36,7 +40,12 @@
 //     hsWinsReg・hsStreakReg はレギュラーで出た大会だけ（参考）。endReason（ENDINGS の番号）、draftAge（最後に受けた
 //     ドラフトの年齢）、workStage（入った社会人の段階 WORK_STAGES の番号、入っていなければ −1）、relStage・relYear
 //     （戦力外になった段階の WORK_STAGES の番号と学年。戦力外でなければ −1 と 0）、roleCode（段階ごとの立場の年数を
-//     7進数で詰めた数。段階 i・立場 j の年数が 7^(i×3+j) の桁。1段階は最長6年なので桁があふれない）
+//     7進数で詰めた数。段階 i・立場 j の年数が 7^(i×3+j) の桁。1段階は最長6年なので桁があふれない）。
+//     M14（X5、D-152 (3)）：breaks（最後の state で突破していた能力の数。player.breakthroughs の長さ）
+//
+// M14 の目標（D-152 (2)(3)。docs/api.md 18.9）：stage2 の戻り値の goals に、X4a（上位1%の 通常 − 接待）・
+//   X4b（通常 − 超接待）・X5（通常 +9% で突破した選手の割合）の合否。I1〜I10 の items・pass とは別に数える。
+//   SimReport.extra.breakthrough に突破した選手の人数・割合・内訳（天才型・強豪の1年レギュラー・両方の割合）
 (function (Dopa) {
   'use strict';
 
@@ -49,12 +58,18 @@
     'route', 'overall', 'evalScore', 'genius', 'eliteYear1', 'hsWins', 'hsStreak', 'hIn', 'h3',
     // M9（D-078）
     'hsWinsReg', 'hsStreakReg', 'endReason', 'draftAge', 'workStage', 'relStage', 'relYear', 'roleCode',
+    // M14（X5）
+    'breaks',
+    // M14（T-1405、D-157 (4)）：段階ごとの突破の回数（イベントの数）と突破した能力の数。BREAK_BASE 進数で段階ごとに詰める
+    'breakEvents', 'breakStats',
   ];
   // 終わり方の理由（docs/api.md 4節 Ending.reason。M9）と、社会人の段階、立場の並び（集計の番号）
   const ENDINGS = ['joined', 'quit', 'lastDraft', 'released'];
   const WORK_STAGES = ['workHigh', 'workUniv'];
   const ROLES = ['regular', 'bench', 'out'];
   const ROLE_BASE = 7;
+  // 段階ごとの突破の数を詰める進数（1段階の年数と能力の数〔6〕より大きい数。集計の番号で、ゲームの数値ではない）
+  const BREAK_BASE = 8;
   // 高校の段階と、強豪の種類の識別子（config の識別子。docs/api.md 3節）
   const HIGH = 'high';
   const ELITE = 'elite';
@@ -142,14 +157,48 @@
     offers[i] = core.school.makeOffer(i, school, core.draft.overall(s.player.stats), C);
   }
 
+  // 抽選のよさ（M14、X3、D-150 (6)）：[天才型か, 初期の総合, 才の数 − マイナスの数]。大きいほどよい
+  function drawKey(player, C) {
+    let talents = 0;
+    for (const a of player.abilities) {
+      const kind = core.abilities.kindOf(a.id, C);
+      if (kind === 'minus') talents--;
+      else if (kind) talents++;
+    }
+    return [player.genius ? 1 : 0, core.draft.overall(player.initialStats), talents];
+  }
+
+  function betterDraw(a, b) {
+    for (let i = 0; i < a.length; i++) if (a[i] !== b[i]) return a[i] > b[i];
+    return false;
+  }
+
+  // 選手を作った直後の state（phase 'teammates'）から引き直しを使い切り、いちばんよい抽選の state を返す（s は変えない）
+  function pickBestDraw(s, C) {
+    let best = s;
+    let bestKey = drawKey(s.player, C);
+    let cur = s;
+    while (cur.pending.rerollsLeft > 0) {
+      cur = core.game.step(cur, { type: 'reroll' }, C).state;
+      const key = drawKey(cur.player, C);
+      if (betterDraw(key, bestKey)) {
+        best = cur;
+        bestKey = key;
+      }
+    }
+    return best;
+  }
+
   // newGame から最後まで進めた state と、高校入学時の総合（hIn）
   function playTracked(o, C) {
     const g = core.game;
     // newGame の state は新しく作ったものなので、写さずにその場で進めてよい
-    const s = g.newGame({ seed: o.seed, now: o.now || 0, id: o.id, teammateBonus: o.teammateBonus }, C).state;
+    let s = g.newGame({ seed: o.seed, now: o.now || 0, id: o.id, teammateBonus: o.teammateBonus }, C).state;
     let hIn = null;
     for (let i = 0; s.phase !== 'result'; i++) {
       if (i >= MAX_STEPS) throw new Error('自動プレイが終わりません（seed ' + o.seed + '）');
+      // M14（X3）：参考の「いちばんよい抽選」（opts.rerollBest。ふだんは通らない）
+      if (o.rerollBest && s.pending.type === 'chooseTeammates' && s.setup.rerolls === 0) s = pickBestDraw(s, C);
       if (s.pending.type === 'chooseSchool') {
         if (s.pending.stage === HIGH) hIn = core.draft.overall(s.player.stats);
         const forced = o.forcedSchools && o.forcedSchools[s.pending.stage];
@@ -209,6 +258,28 @@
     return code;
   }
 
+  // 段階ごとの突破の回数（イベントの数）と突破した能力の数を BREAK_BASE 進数で詰めた数（段階は timeline.stages の順）
+  function breakCodesOf(stages, C) {
+    const keys = Object.keys(C.timeline.stages);
+    let events = 0;
+    let stats = 0;
+    for (const r of stages) {
+      const si = keys.indexOf(r.stage);
+      if (si < 0) continue;
+      for (const y of r.years) {
+        if (!y.breakthrough || y.breakthrough.length === 0) continue;
+        events += Math.pow(BREAK_BASE, si);
+        stats += y.breakthrough.length * Math.pow(BREAK_BASE, si);
+      }
+    }
+    return { events, stats };
+  }
+
+  // 詰めた数から段階ごとの数を取り出す
+  function unpackBreaks(code, si) {
+    return Math.floor(code / Math.pow(BREAK_BASE, si)) % BREAK_BASE;
+  }
+
   // 最後まで進めた state から PlayerRecord を作る
   function recordOf(s, hIn, C) {
     const ending = s.ending;
@@ -222,6 +293,7 @@
     const reg = winsOf(high.years, win, true);
     const work = s.career.stages.find((r) => WORK_STAGES.includes(r.stage));
     const rel = ending.release;
+    const bc = breakCodesOf(s.career.stages, C);
     const reasonKey = ending.reason || (joined ? 'joined' : 'quit');
     return {
       route,
@@ -241,6 +313,9 @@
       relStage: rel ? WORK_STAGES.indexOf(rel.stage) : -1,
       relYear: rel ? rel.year : 0,
       roleCode: roleCodeOf(s.career.stages, C),
+      breaks: core.slot.breakthroughsOf(s.player).length,
+      breakEvents: bc.events,
+      breakStats: bc.stats,
     };
   }
 
@@ -267,7 +342,7 @@
   // 集計の条件（RunSpec）。opts：{ n, seed, mode, teammateBonus, policy, forcedSchools, forcedSchoolsStrict }
   function specOf(opts, C) {
     const o = opts || {};
-    return {
+    const spec = {
       n: o.n || C.sim.browser.defaultN,
       seed: o.seed === undefined || o.seed === null ? 1 : o.seed,
       mode: o.mode || Object.keys(C.modes)[0],
@@ -276,6 +351,9 @@
       forcedSchools: o.forcedSchools || null,
       forcedSchoolsStrict: !!o.forcedSchoolsStrict,
     };
+    // M14（X3、D-150 (6)）：参考の「いちばんよい抽選」の行だけキーを足す（ふだんの spec の形は変えない）
+    if (o.rerollBest) spec.rerollBest = true;
+    return spec;
   }
 
   // spec の from 人目から to 人目の手前までを回して Acc に足す（acc を省くと新しく作る）。戻り値 acc
@@ -290,6 +368,7 @@
         policy: spec.policy,
         forcedSchools: spec.forcedSchools || undefined,
         forcedSchoolsStrict: spec.forcedSchoolsStrict,
+        rerollBest: !!spec.rerollBest,
       };
       const t = playTracked(o, C);
       pushRecord(out, recordOf(t.state, t.hIn, C));
@@ -519,8 +598,9 @@
     });
 
     const m9 = m9Extra(acc, n, C);
+    const breakthrough = breakthroughExtra(spec, acc, n, C);
 
-    return {
+    const report = {
       n,
       mode: spec.mode,
       teammateBonus: spec.teammateBonus,
@@ -553,8 +633,53 @@
         endings: m9.endings,
         released: m9.released,
         roles: m9.roles,
+        breakthrough,
       },
     };
+    // M14（X3、D-150 (6)）：参考の「いちばんよい抽選」の行の印（docs/api.md 18.9 SimReport.extra.rerollBest）
+    if (spec.rerollBest) report.extra.rerollBest = true;
+    return report;
+  }
+
+  // M14（X5、D-152 (3)）：突破した選手（1つ以上の能力が突破）の人数と割合、その内訳。
+  // enabled はそのモードで突破が起きうるか（breakthrough.modes にある）。genius・eliteYear1・both は突破した選手の中の割合
+  // （突破した選手がいなければ null）、stats は突破した能力の数の平均（同じく null）、byCount[k] は k 個突破した人数
+  function breakthroughExtra(spec, acc, n, C) {
+    const out = { enabled: C.breakthrough.modes.includes(spec.mode), count: 0, rate: null, genius: null, eliteYear1: null, both: null, stats: null, byCount: [], byStage: {} };
+    // M14（T-1405、D-157 (4)）：段階ごとの突破の回数（events：突破のイベントの数）と突破した能力の数（stats）。全員の合計
+    const stageKeys = Object.keys(C.timeline.stages);
+    for (const st of stageKeys) out.byStage[st] = { events: 0, stats: 0 };
+    for (let i = 0; i < n; i++) {
+      const ev = acc.breakEvents ? acc.breakEvents[i] : 0;
+      if (!ev) continue;
+      stageKeys.forEach((st, si) => {
+        out.byStage[st].events += unpackBreaks(ev, si);
+        out.byStage[st].stats += unpackBreaks(acc.breakStats[i], si);
+      });
+    }
+    let g = 0;
+    let e = 0;
+    let b = 0;
+    let sum = 0;
+    for (let i = 0; i < n; i++) {
+      const k = acc.breaks[i] || 0;
+      while (out.byCount.length <= k) out.byCount.push(0);
+      out.byCount[k]++;
+      if (k === 0) continue;
+      out.count++;
+      sum += k;
+      g += acc.genius[i];
+      e += acc.eliteYear1[i];
+      b += acc.genius[i] && acc.eliteYear1[i] ? 1 : 0;
+    }
+    out.rate = rateOf(out.count, n);
+    if (out.count > 0) {
+      out.genius = g / out.count;
+      out.eliteYear1 = e / out.count;
+      out.both = b / out.count;
+      out.stats = sum / out.count;
+    }
+    return out;
   }
 
   // M9（docs/api.md 14節 SimReport.extra の routesByAge・endings・released・roles。D-078）
@@ -820,6 +945,20 @@
       const perUnit = n > 0 ? (count / n) * t.per : null;
       return { value: { count, n, perUnit }, pass: perUnit !== null && perUnit >= 0 && perUnit <= t.max + EPS };
     },
+    // M14 の目標 X4（D-152 (2)）：最終総合の上位1%（m14Goals.bonus）の 通常 − 接待 が easyGap、通常 − 超接待 が veryEasyGap
+    // の範囲。p99ByMode：{ normal, easy, veryEasy }。戻り値 { value: { p99, easy, veryEasy }, pass: { easy, veryEasy } }
+    X4(p99ByMode, config) {
+      const t = cfg(config).sim.m14Goals;
+      const inRange = (v, r) => v !== null && Number.isFinite(v) && v >= r.min - EPS && v <= r.max + EPS;
+      const easy = p99ByMode.normal - p99ByMode.easy;
+      const veryEasy = p99ByMode.normal - p99ByMode.veryEasy;
+      return { value: { p99: p99ByMode, easy, veryEasy }, pass: { easy: inRange(easy, t.easyGap), veryEasy: inRange(veryEasy, t.veryEasyGap) } };
+    },
+    // M14 の目標 X5（D-152 (2)）：突破した選手の割合が m14Goals.breakthrough の min〜max
+    X5(rate, config) {
+      const t = cfg(config).sim.m14Goals.breakthrough;
+      return { value: rate, pass: rate !== null && Number.isFinite(rate) && rate >= t.min - EPS && rate <= t.max + EPS };
+    },
     // I10：補正後の評価の平均が、高卒・大卒・大卒社会人で maxSpread 以内。means：{ ルート: 平均 }
     I10(means, config) {
       const t = inv(cfg(config)).I10;
@@ -838,9 +977,11 @@
     return rows.find((r) => r.mode === mode && sameBonus(r.teammateBonus, bonus)) || null;
   }
 
-  // 段階2で回す条件。opts：{ seed, n, nBig, nSchool, nI9, scale }（省くと config.sim.cli.stage2）。
+  // 段階2で回す条件。opts：{ seed, n, nBig, nSchool, nI9, nRerollBest, scale }（省くと config.sim.cli.stage2）。
   // 戻り値 { overview: RunSpec[]（9行。I4・I8 に使う行は nBig 人、I9 に使う行は nI9 人〔nBig 未満なら nBig〕）,
-  //          schools: RunSpec[]（4種類、nSchool 人） }
+  //          schools: RunSpec[]（4種類、nSchool 人）,
+  //          rerollBest: RunSpec[]（M14、X3、D-150 (6)。参考の「いちばんよい抽選」の1行。config.sim.rerollBest の
+  //                      モード・ボーナスで nRerollBest 人。不変条件の判定には使わない） }
   // I9 の行は I8 と同じ条件（通常 +9%）なので、別に回さず1行を大きくする（同じ seed の先頭 nBig 人は共通）
   function stage2Plan(opts, config) {
     const C = cfg(config);
@@ -859,7 +1000,10 @@
     const sizeOf = (s) => (isI9(s) ? Math.max(nBig, nI9) : isBig(s) ? nBig : n);
     const overviewList = overviewSpecs({ n, seed: o.seed }, C).map((s) => Object.assign(s, { n: sizeOf(s) }));
     const schoolList = schoolSpecs({ n: nSchool, seed: o.seed, mode: I.I1.mode, teammateBonus: 0 }, C);
-    return { overview: overviewList, schools: schoolList };
+    const rb = C.sim.rerollBest;
+    const nRerollBest = size(o.nRerollBest, d.nRerollBest);
+    const rerollBest = [specOf({ n: nRerollBest, seed: o.seed, mode: rb.mode, teammateBonus: rb.bonus, rerollBest: true }, C)];
+    return { overview: overviewList, schools: schoolList, rerollBest };
   }
 
   // 帯をまとめた指名率（種類ごと）。select(band) が true の帯だけ
@@ -954,6 +1098,36 @@
     for (const k of I.I10.routes) means[k] = r10.routes[k].count > 0 ? r10.routes[k].meanEval : null;
     items.push({ id: 'I10', label: '補正後の評価の平均が高卒・大卒・大卒社会人で3以内', n: r10.n, result: judge.I10(means, C) });
 
+    return { items, pass: items.every((x) => x.result.pass), goals: m14Goals(rows, C) };
+  }
+
+  // M14 の目標（D-152 (2)(3)。docs/api.md 18.9）。rows は概要の SimReport。戻り値 { items: [{ id, label, n, result }], pass }。
+  // result は { value, pass, detail? }。X5 の detail は突破した選手の内訳（SimReport.extra.breakthrough）
+  function m14Goals(rows, config) {
+    const C = cfg(config);
+    const G = C.sim.m14Goals;
+    const need = (mode, bonus) => {
+      const r = findRow(rows, mode, bonus);
+      if (!r) throw new Error('M14 の目標の判定に要る行がありません: ' + mode + ' +' + bonus);
+      return r;
+    };
+    const p99 = {};
+    for (const m of ['normal', 'easy', 'veryEasy']) p99[m] = need(m, G.bonus).finalOverall.p99;
+    const x4 = judge.X4(p99, C);
+    const n4 = Math.min(need('normal', G.bonus).n, need('easy', G.bonus).n, need('veryEasy', G.bonus).n);
+    const pctText = (v) => String(Math.round(v * 1000) / 10) + '%';
+    const label = (m) => C.modes[m].label;
+    const head = '上位1%（+' + pctText(G.bonus) + '）の ' + label('normal') + ' − ';
+    const items = [
+      { id: 'X4a', label: head + label('easy') + ' が' + G.easyGap.min + '〜' + G.easyGap.max, n: n4, result: { value: { p99, gap: x4.value.easy, range: G.easyGap }, pass: x4.pass.easy } },
+      { id: 'X4b', label: head + label('veryEasy') + ' が' + G.veryEasyGap.min + '〜' + G.veryEasyGap.max, n: n4, result: { value: { p99, gap: x4.value.veryEasy, range: G.veryEasyGap }, pass: x4.pass.veryEasy } },
+    ];
+    const r5 = need(G.breakthrough.mode, G.breakthrough.bonus);
+    const bt = r5.extra.breakthrough;
+    const x5 = judge.X5(bt ? bt.rate : null, C);
+    const b5 = G.breakthrough;
+    const label5 = label(b5.mode) + ' +' + pctText(b5.bonus) + ' で1つ以上の能力が突破した選手が' + pctText(b5.min) + '〜' + pctText(b5.max);
+    items.push({ id: 'X5', label: label5, n: r5.n, result: { value: x5.value, pass: x5.pass, detail: bt } });
     return { items, pass: items.every((x) => x.result.pass) };
   }
 
@@ -1011,6 +1185,7 @@
     autoAction,
     playOne,
     playTracked,
+    pickBestDraw, // M14（X3、D-150 (6)）
     recordOf,
     emptyAcc,
     mergeAcc,
@@ -1036,6 +1211,7 @@
     judge,
     stage2Plan,
     stage2,
+    m14Goals, // M14（D-152 (3)）
     stage1,
   };
 })(globalThis.Dopa);

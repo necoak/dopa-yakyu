@@ -51,8 +51,9 @@ test('選手作成：Player の形（docs/api.md 4節）', () => {
   const { player } = P.create({ name: '  ドパ太郎 ', position: 'catcher', mode: 'normal' }, R.create(3));
   assert.deepEqual(Object.keys(player), [
     'id', 'name', 'kind', 'position', 'pitcherStyle', 'growthType', 'growthTypeRevealed', 'genius',
-    'initialStats', 'stats', 'abilities',
+    'initialStats', 'stats', 'abilities', 'breakthroughs',
   ]);
+  assert.equal(JSON.stringify(player.breakthroughs), '[]', 'M14（X5）：突破した能力は最初は空');
   assert.equal(player.name, 'ドパ太郎', '前後の空白を除く');
   assert.equal(player.kind, 'batter');
   assert.equal(player.pitcherStyle, null);

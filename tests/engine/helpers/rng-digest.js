@@ -4,9 +4,13 @@
 // 各 step の events と、そのあとの state.rng、最後の state を順に JSON にして sha256 に通す。
 // T-921 で足した項目（spin の multInfo.growthTypeRevealed、regularCheck の roleChances）と、M11 の T-1103 で
 // 足した項目（spin の playsGames。V6）と M12 の T-1201 で足した項目（spin の zoneYears。Z1）と M13 の T-1306 で足した項目
-// （zone の end の summary、career.zoneRun。W5）は除いてから要約するので、前のコミットのエンジンで同じ関数を回した値と比べられる。
+// （zone の end の summary、career.zoneRun。W5）と M14 の T-1401 で足した項目（setup.draws・setup.rerolls、
+// pending の rerollsLeft・rerollsMax。X3）は除いてから要約するので、前のコミットのエンジンで同じ関数を回した値と比べられる。
 // config は呼ぶ側が渡す（T-916 で config の値が変わっても比べられるよう、比べるときの config を固定するため）。
 // M11（T-1103、V7）で変わった学校の名前と進学先の呼び名は、withM10Names で M10 の値に戻してから比べる。
+// M14（T-1403、D-149 (3)）：M14 で変える値（接待・超接待の statCap・growthMult、draftLineShift、genius.veryEasy、突破）は
+// withM13Values で M13 の値に戻した config で回し、M14 で足した項目（player.breakthroughs〔playerCreated の player の中も〕、
+// YearRecord の breakthrough）を除いてから要約する。これで M14 の前のエンジンと同じ要約になる
 const crypto = require('node:crypto');
 
 const PLAYS = 160;
@@ -31,14 +35,39 @@ function stripT921(events) {
     if (e.type === 'spin') delete e.playsGames; // M11（T-1103、V6）
     if (e.type === 'spin') delete e.zoneYears; // M12（T-1201、Z1）
     if (e.type === 'zone') delete e.summary; // M13（T-1306、W5）
+    if (e.type === 'playerCreated' && e.player) delete e.player.breakthroughs; // M14（T-1403、X5）
     return e;
   });
 }
 
-// M13（T-1306、W5）で足した state の項目（career.zoneRun）を除いた写し（入力は変えない）
+// M13（T-1306、W5）で足した state の項目（career.zoneRun）を除いた写し（入力は変えない）。
+// M14（T-1401、X3。D-149 (3)）で足した state の項目（setup.draws・setup.rerolls〔setup.prev の入れ子の中も〕、
+// pending chooseTeammates の rerollsLeft・rerollsMax）も除く。引き直さない通しプレイでは、これらを除けば
+// M14 の前のエンジンと同じ state になる
 function stripM13State(state) {
   const s = JSON.parse(JSON.stringify(state));
   if (s.career) delete s.career.zoneRun;
+  stripM14State(s);
+  return s;
+}
+
+// M14（T-1401、X3）で足した state の項目をその場で除く（setup.prev の入れ子もたどる）。戻り値は s。
+// M14（T-1403、X5）で足した player.breakthroughs と YearRecord の breakthrough も除く
+function stripM14State(s) {
+  for (let x = s; x && typeof x === 'object'; x = x.setup ? x.setup.prev : null) {
+    if (x.setup && typeof x.setup === 'object') {
+      delete x.setup.draws;
+      delete x.setup.rerolls;
+    }
+    if (x.player && typeof x.player === 'object') delete x.player.breakthroughs;
+    if (x.career && Array.isArray(x.career.stages)) {
+      for (const r of x.career.stages) for (const y of r.years || []) delete y.breakthrough;
+    }
+    if (x.pending && x.pending.type === 'chooseTeammates') {
+      delete x.pending.rerollsLeft;
+      delete x.pending.rerollsMax;
+    }
+  }
   return s;
 }
 
@@ -59,6 +88,27 @@ function withM10Names(config) {
   delete c.schools.namePool.suffixesByType.public;
   c.schools.names.poor = Object.assign({}, M10_POOR_NAMES);
   c.schools.types.poor.label = '貧乏';
+  return c;
+}
+
+// M13 までの値（D-149 (3)）。M14 で変える値（T-1403 の突破、T-1405 の調整）をここに戻す
+const M13_VALUES = {
+  modes: {
+    normal: { growthMult: 1.0, statCap: 100, draftLineShift: 0 },
+    easy: { growthMult: 0.8, statCap: 85, draftLineShift: -12 },
+    veryEasy: { growthMult: 0.65, statCap: 75, draftLineShift: -18 },
+  },
+  geniusVeryEasy: { prob: 0.2, initialBonus: 5, tripleOrBetterMult: 1.2 },
+};
+
+// M14 で変える値を M13 の値に戻した config の写し（入力は変えない。D-149 (3)）：modes.*.statCap・growthMult・draftLineShift、
+// genius.veryEasy の prob・initialBonus・tripleOrBetterMult、breakthrough.modes を []（突破なし）。
+// ほかの値（学校の名前など）は渡した config のまま（withM10Names と重ねられる）
+function withM13Values(config) {
+  const c = JSON.parse(JSON.stringify(config));
+  for (const m of Object.keys(M13_VALUES.modes)) Object.assign(c.modes[m], M13_VALUES.modes[m]);
+  Object.assign(c.genius.veryEasy, M13_VALUES.geniusVeryEasy);
+  if (c.breakthrough) c.breakthrough.modes = [];
   return c;
 }
 
@@ -108,6 +158,7 @@ function stepDigest(Dopa, config, plays) {
         if (e.type === 'zone' && e.status === 'end') zoneEnds++;
         if (e.type === 'zone') delete e.summary;
         if (e.type === 'spin') delete e.zoneYears; // M12（T-1201、Z1）
+        if (e.type === 'playerCreated' && e.player) delete e.player.breakthroughs; // M14（T-1403、X5）
         return e;
       });
       h.update(JSON.stringify(events));
@@ -120,4 +171,4 @@ function stepDigest(Dopa, config, plays) {
   return { hash: h.digest('hex'), steps, plays, zoneEnds };
 }
 
-module.exports = { rngDigest, stepDigest, stripT921, stripM13State, withM10Names, playOptions, PLAYS };
+module.exports = { rngDigest, stepDigest, stripT921, stripM13State, stripM14State, withM10Names, withM13Values, M13_VALUES, playOptions, PLAYS };

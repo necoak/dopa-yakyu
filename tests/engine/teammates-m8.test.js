@@ -315,7 +315,8 @@ function startStates(seed) {
 test('newGame の setup.prev は null。mode の pending に canBack はない。create・teammates の pending は canBack: true', () => {
   const { s0, s1, s2 } = startStates(10);
   assert.equal(s0.setup.prev, null);
-  deq(Object.keys(s0.setup), ['playerId', 'teammateBonus', 'prev']);
+  // M14（T-1401、X3）：抽選の番号 draws と使った引き直しの回数 rerolls（docs/api.md 18.1）
+  deq(Object.keys(s0.setup), ['playerId', 'teammateBonus', 'prev', 'draws', 'rerolls']);
   assert.equal('canBack' in s0.pending, false);
   assert.equal(s1.pending.canBack, true);
   assert.equal(s2.pending.canBack, true);

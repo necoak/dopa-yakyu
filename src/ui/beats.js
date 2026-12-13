@@ -16,6 +16,7 @@
 // ui.beats.start(section, beats, ctx, settle) → 後片付けの関数（画面の render の戻り値にする。画面を離れると止まる）
 //   beats：[{ name, at（ミリ秒）, tag, sound, level, fx（ui.fx.celebrate の名前）, flash, vib, reveal, climax, fn }]
 //   最後の拍から settle（既定 SETTLE）ミリ秒で終わる。動きを減らす設定では時刻を REDUCE 倍にする。
+//   ただし拍に reduceAt（ミリ秒）があれば、動きを減らす設定ではその時刻をそのまま使う（短くしすぎると読めない見せ場。M14 の限界突破）
 //   終わるまで ui.screenBusy に Promise を置く（自己テストとスクリーンショットは終わってから測る）。
 //   演出中のタップ（section の中の click）は次へ進まず、早送りする（climax の拍の光と音は、まだなら出す）。
 //   その間、主ボタン（[data-primary]）の文字は「早送り」にし、[data-fx-skip] を付ける（終わると元の文字に戻す）。
@@ -86,7 +87,8 @@
     var fi = ctx.fxFreeze ? find(beats, ctx.fxFreeze) : -1;
     var until = section.querySelectorAll('[data-fx-until]');
     var btn = section.querySelector('[data-primary]');
-    var btnText = btn && btn.textContent;
+    // 終わったら元の中身（文字だけでなく、2行の文字の要素も）に戻す
+    var btnKids = btn ? Array.prototype.slice.call(btn.childNodes) : [];
     var timers = [];
     var next = 0; // 次に来る拍
     var ended = false;
@@ -147,7 +149,8 @@
         upTo(beats.length, false);
         each(until, function (n) { n.hidden = true; });
         if (btn) {
-          btn.textContent = btnText;
+          btn.textContent = '';
+          btnKids.forEach(function (n) { btn.appendChild(n); });
           btn.removeAttribute('data-fx-skip');
         }
         section.setAttribute('data-fx', 'end');
@@ -177,11 +180,14 @@
     ui.screenBusy = promise;
     // 時刻 0 の拍はこの場で当てる（最初の描画から引っ張っている見た目にする）
     while (next < beats.length && !(beats[next].at > 0)) apply(beats[next++], true);
+    function timeOf(b) {
+      return scale !== 1 && typeof b.reduceAt === 'number' ? b.reduceAt : b.at * scale;
+    }
     beats.forEach(function (b, i) {
-      if (i >= next) timers.push(setTimeout(function () { upTo(i + 1, true); }, b.at * scale));
+      if (i >= next) timers.push(setTimeout(function () { upTo(i + 1, true); }, timeOf(b)));
     });
-    var last = beats[beats.length - 1].at;
-    timers.push(setTimeout(function () { ctl.finish(false); }, (last + (settle === undefined ? SETTLE : settle)) * scale));
+    var last = timeOf(beats[beats.length - 1]);
+    timers.push(setTimeout(function () { ctl.finish(false); }, last + (settle === undefined ? SETTLE : settle) * scale));
     return ctl.stop;
   };
 

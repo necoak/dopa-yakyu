@@ -994,6 +994,108 @@
   margin: 6px 0 0;
 }
 
+/* M14 の X5（T-1413）：限界突破。結果の札は SS の色。見せ場は画面の真ん中の層（.brk。拍 brk〜brk-end）。
+   くり返す光は使わない（回る光の筋は1回だけゆっくり回る）。動きを減らす設定では動かさない */
+.tag--brk {
+  background: linear-gradient(135deg, var(--rank-SS), var(--rank-SS-2));
+  color: var(--rank-SS-ink);
+}
+
+.tour[data-brk] {
+  position: relative;
+}
+
+.brk {
+  position: absolute;
+  inset: 0;
+  z-index: 30;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.brk__box {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  visibility: hidden;
+  background: radial-gradient(circle at 50% 48%, rgba(255, 240, 250, 0.9), rgba(60, 16, 90, 0.55) 75%);
+}
+
+.tour[data-fx-beat="brk"] .brk__box {
+  visibility: visible;
+}
+
+.brk__rays {
+  position: absolute;
+  inset: 0;
+  background: repeating-conic-gradient(from 0deg at 50% 48%, rgba(255, 214, 102, 0.5) 0 8deg, transparent 8deg 20deg);
+  -webkit-mask: radial-gradient(circle at 50% 48%, #000 15%, transparent 60%);
+  mask: radial-gradient(circle at 50% 48%, #000 15%, transparent 60%);
+}
+
+.brk__card {
+  position: relative;
+  display: grid;
+  justify-items: center;
+  gap: 4px;
+  width: min(88%, 340px);
+  padding: 18px 12px 16px;
+  border-radius: 18px;
+  background: #fff;
+  box-shadow: 0 0 0 3px var(--rank-SS), 0 0 0 6px var(--c-gold), 0 12px 32px rgba(60, 10, 80, 0.4);
+  text-align: center;
+}
+
+.brk__big {
+  margin: 0;
+  font-size: 40px;
+  font-weight: 900;
+  line-height: 1.15;
+  color: var(--rank-SS);
+}
+
+.brk__stats {
+  margin: 0;
+  font-size: 18px;
+  font-weight: 800;
+  overflow-wrap: anywhere;
+}
+
+.tour[data-fx="run"][data-fx-beat="brk"] .brk__box {
+  animation: brk-life 1.7s ease both;
+}
+
+.tour[data-fx="run"][data-fx-beat="brk"] .brk__card {
+  animation: fx-slam 0.5s cubic-bezier(0.2, 1.3, 0.4, 1) both;
+}
+
+.tour[data-fx="run"][data-fx-beat="brk"] .brk__rays {
+  animation: brk-grow 1.7s ease-out both;
+}
+
+@keyframes brk-life {
+  0% { opacity: 0; }
+  12%, 85% { opacity: 1; }
+  100% { opacity: 0; }
+}
+
+@keyframes brk-grow {
+  from { transform: scale(0.4); }
+}
+
+[data-fx-frozen] .brk__box,
+[data-fx-frozen] .brk__box * {
+  animation: none !important;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .tour .brk__box,
+  .tour .brk__box * {
+    animation: none !important;
+  }
+}
+
 /* M9（D-074）：ベンチ入りで出た大会の札と、伸び・評価が半分の一言 */
 .tag--bench {
   background: #d9f0df;
@@ -2155,6 +2257,83 @@
 
 .pcard--armed {
   box-shadow: inset 0 0 0 2px var(--c-minus);
+}
+
+/* ---- 名鑑がいっぱいです（rosterFull。M14 の X2、T-1407） ----
+   上の今回の選手のカードと下の列はいつも見え、一覧の中だけがスクロールする（低い画面 375x553 でも一覧に高さを残す） */
+.rfull__body {
+  gap: 8px;
+}
+
+.rfull__me {
+  flex: 0 0 auto;
+  box-shadow: inset 0 0 0 2px var(--c-gold), var(--c-shadow);
+}
+
+.rfull__new {
+  background: var(--c-gold);
+  color: var(--c-gold-ink);
+}
+
+.rfull__mate {
+  background: var(--c-tint-2);
+  color: var(--c-text-dim);
+}
+
+.rfull__hint {
+  display: flex;
+  justify-content: center;
+  min-width: 0;
+  margin: 0;
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--c-text-dim);
+  text-align: center;
+}
+
+.rfull__hint > span {
+  display: flex;
+  min-width: 0;
+}
+
+.rfull__hint-name {
+  color: var(--c-minus);
+}
+
+.rfull__sorts {
+  flex: 0 0 auto;
+  margin-bottom: 0;
+}
+
+.rfull__sorts .seg__btn {
+  font-size: 14px;
+}
+
+.rfull__list {
+  gap: 8px;
+}
+
+/* 消す選手に選んだ札：赤い枠と「消す」の札 */
+button.rfull__card[aria-pressed="true"] {
+  border-color: var(--c-minus);
+  background: #fff1f2;
+  box-shadow: 0 0 0 3px rgba(184, 31, 42, 0.25);
+}
+
+.rfull__card .pcard__picked {
+  background: var(--c-minus);
+}
+
+/* 下の列：1回押した文（もう一度押すと〇〇を消して保存します）は長いので、入らなければ「もう一度押すと」のあとで折り返す */
+.rfull .foot .btn {
+  flex-wrap: wrap;
+  gap: 0;
+  letter-spacing: 0;
+  text-align: center;
+}
+
+.rfull__armed-part {
+  display: inline-block;
 }
 
 /* ---- 遊び方 ---- */

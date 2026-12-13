@@ -184,6 +184,12 @@
         tries = play.tries || 0;
         if (!play.ok) bad.push(play.error);
         else if (!ui.game.state.result || !ui.hasPlayer(ui.game.state.result.id)) bad.push('結果が名鑑に保存されていません');
+        // M14 の X2：「名鑑がいっぱいです」（rosterFull）は書き込み先があって名鑑が上限のときだけ出るので（自己テストは保存しない）、
+        // 入団で終わった state のまま直接開いて測る（分かれの確かめは selftest-m14.js）
+        if (play.ok && ui.game.state.result) {
+          ui.show('rosterFull');
+          measure();
+        }
         SIDE_SCREENS.forEach(function (name) {
           ui.show('title');
           if (name !== 'sim' && !click('[data-action="' + name + '"]')) bad.push('タイトルから ' + name + ' を開けません');

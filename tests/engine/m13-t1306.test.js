@@ -9,7 +9,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const { loadEngine } = require('./helpers/load-engine.js');
 const { json } = require('./helpers/stats.js');
-const { stepDigest, stripM13State } = require('./helpers/rng-digest.js');
+const { stepDigest, stripM13State, withM13Values } = require('./helpers/rng-digest.js');
 
 const Dopa = loadEngine();
 const C = Dopa.config;
@@ -235,7 +235,8 @@ test('W5：zoneRun のない古い state（見本など）では、end の summa
 test('W5：乱数の並びと state が M13 の起点（d2f1b32）と同じ（zone の summary と career.zoneRun を除く。600人の全 step）', () => {
   // M13 の起点のエンジン（git archive d2f1b32 の src/engine）で stepDigest(Dopa, Dopa.config, 600) を回した値（T-1306 の作業で測った）
   const HEAD_DIGEST = { hash: '09d21be79bb4e784d756afe8121568566b0392fa2af4a3b15e74b20b934378ba', steps: 18075, plays: 600, zoneEnds: 1182 };
-  deq(stepDigest(Dopa, C, 600), HEAD_DIGEST);
+  // M14（T-1403、D-149 (3)）：M14 で変える値を M13 の値に戻した config で比べる
+  deq(stepDigest(Dopa, withM13Values(C), 600), HEAD_DIGEST);
 });
 
 test('W5：保存データ（toSavedPlayer・state.result）に zoneRun と summary は入らず、zoneRun を除いた state と同じ', () => {
@@ -325,7 +326,15 @@ function expectedResult(s) {
 
 test('W4：shareText(result) が全部の終わり方（入団の4ルート・quit・lastDraft・released）で文を返す', () => {
   const seen = {};
-  for (let i = 0; i < 900; i++) {
+  const KEYS = [
+    'joined:high', 'joined:university', 'joined:workHigh', 'joined:workUniv',
+    'quit:high', 'quit:university', 'quit:workHigh',
+    'lastDraft:workHigh', 'lastDraft:workUniv',
+    'released:workHigh', 'released:workUniv',
+  ];
+  // 900人は必ず回し、全部の終わり方がそろうまで続ける（3000人まで）。大卒社会人の戦力外はまれで、T-1405 で
+  // 接待・超接待の値（M14 の X4）が変わって900人の中に入らなくなったため
+  for (let i = 0; i < 3000 && (i < 900 || !KEYS.every((k) => seen[k] > 0)); i++) {
     const s = deepFreeze(play(i));
     const e = s.ending;
     const key = e.reason + ':' + (e.reason === 'released' ? e.release.stage : e.route);
@@ -336,12 +345,7 @@ test('W4：shareText(result) が全部の終わり方（入団の4ルート・qu
     assert.ok(!text.includes('{') && !text.includes('undefined') && !text.includes('null') && !text.includes('NaN'), '埋め残しがない：' + text);
     seen[key] = (seen[key] || 0) + 1;
   }
-  for (const k of [
-    'joined:high', 'joined:university', 'joined:workHigh', 'joined:workUniv',
-    'quit:high', 'quit:university', 'quit:workHigh',
-    'lastDraft:workHigh', 'lastDraft:workUniv',
-    'released:workHigh', 'released:workUniv',
-  ]) {
+  for (const k of KEYS) {
     assert.ok(seen[k] > 0, k + ' を通る（' + JSON.stringify(seen) + '）');
   }
 });

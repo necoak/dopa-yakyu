@@ -179,9 +179,10 @@ test('スカウト評価：状態がまだないときはエラー', () => {
 // ---------------------------------------------------------------------------
 
 // 高卒社会人の21歳は T-910 の調整1回目で 73 → 75（D-078 (6) の範囲。企画書の表の更新は PO）
-test('指名ライン：高校77・高卒社会人75・大学81・大卒社会人86。接待−12、超接待−18（T-501、D-045、T-910）', () => {
+// 接待の補正は T-1405 で −12 → −8（M14 の X4、D-152。成長の補正を上げた分の指名率を I2 に戻した）
+test('指名ライン：高校77・高卒社会人75・大学81・大卒社会人86。接待−8、超接待−18（T-501、D-045、T-910、T-1405）', () => {
   const expect = { high: 77, workHigh: 75, university: 81, workUniv: 86 };
-  const shift = { normal: 0, easy: -12, veryEasy: -18 };
+  const shift = { normal: 0, easy: -8, veryEasy: -18 };
   for (const k of KINDS) for (const m of MODES) assert.equal(D.line(k, m, C), expect[k] + shift[m], k + ' ' + m);
   assert.equal(C.draft.ages.high, 18);
   assert.equal(C.draft.ages.workHigh, 21);
@@ -392,9 +393,9 @@ test('入団時の伸びの目安（joinGrowth。D-059）：joinBonus × モー�
     assert.equal(ng.result.drafted, false);
     assert.equal(D.choicePending(ng.result, 55, mode, C).joinGrowth, null, mode + '：指名漏れ');
   }
-  // 値の確認（通常 3、接待 2.4、超接待 1.95。1位）
-  assert.ok(Math.abs(D.joinGrowth(1, 'easy', C) - 2.4) < EPS);
-  assert.ok(Math.abs(D.joinGrowth(1, 'veryEasy', C) - 1.95) < EPS);
+  // 値の確認（通常 3、接待 2.61、超接待 2.1。1位。成長の補正は T-1405 で 0.87・0.70）
+  assert.ok(Math.abs(D.joinGrowth(1, 'easy', C) - 2.61) < EPS);
+  assert.ok(Math.abs(D.joinGrowth(1, 'veryEasy', C) - 2.1) < EPS);
   // 参照モードは0、知らないモードは投げる
   assert.equal(D.joinGrowth(1, 'normal', REF), 0);
   assert.throws(() => D.joinGrowth(1, 'hard', C), /モード/);
@@ -402,7 +403,7 @@ test('入団時の伸びの目安（joinGrowth。D-059）：joinBonus × モー�
 });
 
 test('ルート：モードのライン補正が判定に効く（同じ選手が通常は指名漏れ、接待・超接待は指名）', () => {
-  // 高校、普通・段0 → 評価 = 能力の値。72 は通常 77 未満、接待 65・超接待 59 以上
+  // 高校、普通・段0 → 評価 = 能力の値。72 は通常 77 未満、接待 69・超接待 59 以上
   assert.equal(decideSharp('high', 72, 'public', 0, 'normal').result.drafted, false);
   assert.equal(decideSharp('high', 72, 'public', 0, 'easy').result.drafted, true);
   assert.equal(decideSharp('high', 72, 'public', 0, 'veryEasy').result.drafted, true);
@@ -457,7 +458,10 @@ test('入団時の伸び：80以上（伸ばす前の値で判定）は半分、
   assert.deepEqual(json(lim.event.halved), []);
 });
 
-test('入団時の伸び：モードの上限で切る（通常100・接待85・超接待75）', () => {
+// M14 の X4（T-1405、D-152 (1)）：上限は全モード100。モードの statCap で切る仕組みは、85・75 にした config で確かめる
+const CAPPED = Dopa.createConfig({ modes: { easy: { statCap: 85 }, veryEasy: { statCap: 75 } } });
+
+test('入団時の伸び：モードの上限で切る（全モード100。statCap を85・75 にした config ではそこで切る）', () => {
   const n = D.applyJoinBonus({ player: joinPlayer(batterStats([99, 100, 98.9, 50, 50, 50]), ['limitless']), rank: 1, mode: 'normal' }, C);
   assert.equal(n.player.stats.contact, 100);
   assert.equal(n.player.stats.power, 100);
@@ -466,11 +470,18 @@ test('入団時の伸び：モードの上限で切る（通常100・接待85・
   assert.deepEqual(json(n.event.capped), ['contact', 'power', 'speed']);
   assert.equal(n.event.gains.power, 0);
   assert.ok(Math.abs(n.event.gains.contact - 1) < EPS);
-  const e = D.applyJoinBonus({ player: joinPlayer(batterStats([84, 85, 50, 50, 50, 50])), rank: 1, mode: 'easy' }, C);
+  for (const mode of ['easy', 'veryEasy']) {
+    const m = D.applyJoinBonus({ player: joinPlayer(batterStats([99.5, 100, 84, 74, 50, 50]), ['limitless']), rank: 1, mode }, C);
+    assert.equal(m.player.stats.contact, 100, mode);
+    assert.equal(m.player.stats.power, 100, mode);
+    assert.ok(m.player.stats.speed > 85 && m.player.stats.speed < 100, mode + '：85 で止まらない');
+    assert.deepEqual(json(m.event.capped), ['contact', 'power'], mode);
+  }
+  const e = D.applyJoinBonus({ player: joinPlayer(batterStats([84, 85, 50, 50, 50, 50])), rank: 1, mode: 'easy' }, CAPPED);
   assert.equal(e.player.stats.contact, 85);
   assert.equal(e.player.stats.power, 85);
   assert.deepEqual(json(e.event.capped), ['contact', 'power']);
-  const v = D.applyJoinBonus({ player: joinPlayer(batterStats([74, 75, 50, 50, 50, 50])), rank: 1, mode: 'veryEasy' }, C);
+  const v = D.applyJoinBonus({ player: joinPlayer(batterStats([74, 75, 50, 50, 50, 50])), rank: 1, mode: 'veryEasy' }, CAPPED);
   assert.equal(v.player.stats.contact, 75);
   assert.equal(v.player.stats.power, 75);
 });
@@ -484,9 +495,9 @@ test('入団時の伸び：モードの成長の補正（modes.*.growthMult）�
     assert.ok(Math.abs(b.event.growth - 3 * mult) < EPS);
     for (const s of C.player.stats.batter) assert.ok(Math.abs(b.player.stats[s] - (30 + 3 * mult)) < EPS, mode + ' ' + s);
   }
-  // 接待：80以上の半分とモードの補正の両方（3 × 0.8 × 0.5 = 1.2）
+  // 接待：80以上の半分とモードの補正の両方（3 × 0.87 × 0.5 = 1.305。成長の補正は T-1405 で 0.87）
   const both = D.applyJoinBonus({ player: joinPlayer(batterStats([80, 30, 30, 30, 30, 30])), rank: 1, mode: 'easy' }, C);
-  assert.ok(Math.abs(both.event.gains.contact - 1.2) < EPS);
+  assert.ok(Math.abs(both.event.gains.contact - 1.305) < EPS);
 });
 
 test('入団時の伸び：投手は投手の能力5つ。参照モードは0（イベントは出す）', () => {

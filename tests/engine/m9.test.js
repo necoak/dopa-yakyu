@@ -211,7 +211,7 @@ test('ドラフトの年と年齢：高卒社会人は3・4・5年目（21・22�
 
 test('年齢ごとのライン（linesByAge）と確率、伸びしろ補正（potentialAdjustByAge）', () => {
   deq(C.draft.linesByAge, { workHigh: { 22: 82, 23: 86 } }); // T-916（D-085 の P1 案B）：23歳 88 → 86
-  const shift = { normal: 0, easy: -12, veryEasy: -18 };
+  const shift = { normal: 0, easy: -8, veryEasy: -18 }; // 接待は T-1405 で −12 → −8（M14 の X4）
   for (const mode of Object.keys(shift)) {
     assert.equal(D.line('workHigh', mode, 21), C.draft.lines.workHigh + shift[mode]);
     assert.equal(D.line('workHigh', mode, 22), 82 + shift[mode]);

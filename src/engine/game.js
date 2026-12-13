@@ -28,20 +28,34 @@
 //     prev           … back で戻る先の state（M8、D-070・D-071）。chooseMode で直前の state（phase: 'mode'）を、
 //                      createPlayer で直前の state（phase: 'create'。その setup.prev も入ったまま）を丸ごと写して入れる
 //                      （入れ子は最大2段）。newGame の直後と chooseTeammates のあとは null
+//     draws          … 抽選の番号（M14、X3。docs/api.md 18.1）。newGame で0。reroll のたびに +1（createPlayer では進めない）。
+//                      createPlayer・reroll は core.rng.fork(選手を作る前の乱数, draws) の列で選手を抽選する
+//     rerolls        … この1プレイで使った引き直しの回数（M14、X3）。newGame で0、reroll で +1。
+//                      pending chooseTeammates の rerollsLeft は player.reroll.max − rerolls
+//   draws と rerolls は back で戻っても戻る前の値を持ち越す（PO の変更 2026-12-13。D-150 (4) を上書き。
+//   企画書 X3「戻っても番号は進まず、残りの回数も3回に戻らない」）。キーのない古い state は0と読む
 //
 // 戻る（back。M8）：pending.canBack が true の局面（create・teammates）だけで受け付け、ほかは BAD_PHASE。
 //   setup.prev を写して新しい state にする（乱数の状態・選手ID・モードを含めて、その局面に最初に来たときの state と
-//   JSON で同じ）。だから戻ってから同じ行動を送れば同じ結果になる。events は wentBack（from・to）
+//   JSON で同じ。ただし setup.draws・setup.rerolls は戻る前の値。M14）。戻った先の createPlayer は今の番号の列で
+//   抽選するので、戻ってから同じ行動を送れば同じ結果になる（D-071）。events は wentBack（from・to）
+//
+// 引き直し（reroll。M14、X3、D-150）：phase 'teammates' で pending.rerollsLeft > 0 のときだけ（ほかは BAD_PHASE）。
+//   setup.prev（選手を作る前の局面、phase 'create'）の rng を基に、番号 draws + 1 の列（core.rng.fork）で、
+//   いまの選手と同じ名前・守備位置・モード・選手IDの選手を core.player.create で作り直す。setup.prev は変えない。
+//   events は playerRerolled（reroll・left・draw）→ createPlayer と同じ playerCreated →（天才型なら）geniusRevealed →
+//   abilityGained…
 //
 // 乱数を引く順番（同じシードと同じ行動で同じ結果にするための決まり）：
 //   newGame        … 選手ID（opts.id がないときだけ。core.player.makeId）
 //   chooseMode     … 引かない
 //   back           … 引かない（乱数の状態は戻った先の state のもの）
-//   createPlayer   … 選手の抽選（core.player.create）
+//   createPlayer   … 選手の抽選（core.player.create。乱数は core.rng.fork(state.rng, setup.draws)。draws が0なら state.rng そのもの）
+//   reroll         … 選手の抽選（core.player.create。乱数は core.rng.fork(setup.prev.rng, draws + 1)。M14）
 //   chooseTeammates… 地元チームの名前（core.school.kidsSchool）→ 小1の年の始め
 //   年の始め       … レギュラー →（外れて、ベンチ入りの判定があれば）ベンチ入り → ゾーン → 当たり年（core.school.yearStart）
 //   spin           … core.slot.spin（大会のない年・出られない年は、続けて年の終わりへ）
-//   playTournament … core.tournament.play → 年の終わりへ
+//   playTournament … core.tournament.play（M14：突破は乱数を引かない）→ 年の終わりへ
 //   年の終わり     … 最終年でなければ次の年の始め（M9：社会人の戦力外の判定は引かない）。最終年なら
 //                    節目（克服 → ひらめき → 継承）→ 次の段階の候補（core.school.rollOffers。ドラフトのある段階はドラフトを待つ）
 //   chooseSchool   … 引かない → 1年目の年の始め
@@ -131,7 +145,7 @@
       career: null,
       result: null,
       ending: null,
-      setup: { playerId, teammateBonus: fixedBonus, prev: null },
+      setup: { playerId, teammateBonus: fixedBonus, prev: null, draws: 0, rerolls: 0 },
     };
     return { state, events: [] };
   }
@@ -216,6 +230,8 @@
       injured: false,
       tier: null,
       release: null,
+      // M14（X5、docs/api.md 18.1）：その年の大会で突破した能力の配列（なければ null）
+      breakthrough: null,
     });
     for (const e of res.events) {
       if (e.type === 'zone') {
@@ -363,14 +379,52 @@
     });
   }
 
+  // 抽選の番号と使った引き直しの回数（M14、X3）。キーのない古い state は0
+  function drawsOf(s) {
+    return s.setup && Number.isInteger(s.setup.draws) && s.setup.draws > 0 ? s.setup.draws : 0;
+  }
+
+  function rerollsOf(s) {
+    return s.setup && Number.isInteger(s.setup.rerolls) && s.setup.rerolls > 0 ? s.setup.rerolls : 0;
+  }
+
+  // チームメイト選択（抽選の結果）の pending。M14：rerollsLeft・rerollsMax（docs/api.md 18.2）
+  function teammatesPending(s, C) {
+    const max = C.player.reroll.max;
+    return { type: 'chooseTeammates', max: C.teammates.maxCount, canBack: true, rerollsLeft: Math.max(0, max - rerollsOf(s)), rerollsMax: max };
+  }
+
   function createPlayer(s, action, events, C) {
-    const r = core.player.create({ name: action.name, position: action.position, mode: s.mode, id: s.setup.playerId }, s.rng, C);
+    // M14（X3）：抽選の番号 setup.draws の列で抽選する（draws が0なら state.rng そのもの＝今までと同じ選手）
+    const rng = core.rng.fork(s.rng, drawsOf(s));
+    const r = core.player.create({ name: action.name, position: action.position, mode: s.mode, id: s.setup.playerId }, rng, C);
     const prev = clone(s); // back で戻る先（M8。選手を作る前の state。その setup.prev も入ったまま）
     s.player = r.player;
     s.rng = r.rng;
     s.setup.prev = prev;
     for (const e of r.events) events.push(e);
-    setPhase(s, 'teammates', { type: 'chooseTeammates', max: C.teammates.maxCount, canBack: true });
+    setPhase(s, 'teammates', teammatesPending(s, C));
+  }
+
+  // 抽選を引き直す（M14、X3、D-150。docs/api.md 18.2）。上の「引き直し」の説明
+  function reroll(s, action, events, C) {
+    const base = s.setup && s.setup.prev;
+    if (!base || typeof base !== 'object' || base.phase !== 'create' || !s.player) {
+      throw badPhase('引き直す元の局面がありません（phase: ' + s.phase + '）');
+    }
+    const max = C.player.reroll.max;
+    const used = rerollsOf(s);
+    if (!(s.pending.rerollsLeft > 0) || used >= max) throw badPhase('もう引き直せません（' + used + '/' + max + '回）');
+    const draw = drawsOf(s) + 1;
+    const opts = { name: s.player.name, position: s.player.position, mode: s.mode, id: s.setup.playerId };
+    const r = core.player.create(opts, core.rng.fork(base.rng, draw), C);
+    s.setup.draws = draw;
+    s.setup.rerolls = used + 1;
+    events.push({ type: 'playerRerolled', reroll: used + 1, left: max - (used + 1), draw });
+    s.player = r.player;
+    s.rng = r.rng;
+    for (const e of r.events) events.push(e);
+    setPhase(s, 'teammates', teammatesPending(s, C));
   }
 
   function chooseTeammates(s, action, events, C) {
@@ -461,6 +515,11 @@
     s.rng = r.rng;
     c.stages[c.stages.length - 1] = core.tournament.recordResult(record, r.event.tier);
     events.push(r.event);
+    // M14（X5、D-151 (4)）：突破は tournament のすぐあと（年の終わりのイベントより前）。YearRecord.breakthrough に入れる
+    if (r.breakthrough) {
+      events.push(r.breakthrough);
+      lastYear(lastRecord(s)).breakthrough = r.breakthrough.stats.slice();
+    }
     endYear(s, events, C);
   }
 
@@ -595,19 +654,26 @@
     s.result = joined ? core.save.toSavedPlayer(s, C) : null;
   }
 
-  // 1つ前の局面に戻る（M8、D-070・D-071）。s をその場で setup.prev の写しに置き換える（キーの並びも prev のまま）
+  // 1つ前の局面に戻る（M8、D-070・D-071）。s をその場で setup.prev の写しに置き換える（キーの並びも prev のまま）。
+  // M14（X3。PO の変更）：抽選の番号 setup.draws と使った引き直しの回数 setup.rerolls は、戻る前の値を持ち越す
   function back(s, action, events) {
     const prev = s.setup && s.setup.prev;
     if (!prev || typeof prev !== 'object') throw badPhase('戻る先がありません（phase: ' + s.phase + '）');
     const from = s.phase;
+    const carry = { draws: s.setup.draws, rerolls: s.setup.rerolls };
     const next = clone(prev);
     for (const k of Object.keys(s)) delete s[k];
     Object.assign(s, next);
+    if (s.setup && typeof s.setup === 'object') {
+      for (const k of Object.keys(carry)) if (carry[k] !== undefined) s.setup[k] = carry[k];
+    }
     events.push({ type: 'wentBack', from, to: s.phase });
   }
 
   const HANDLERS = { chooseMode, createPlayer, chooseTeammates, chooseSchool, spin, playTournament, draft, decideDraft };
   const BACK = 'back'; // 戻る行動の type（M8。pending.type とは別に、pending.canBack が true の局面で受け付ける）
+  // 引き直す行動の type（M14、X3。pending.type とは別に、pending chooseTeammates の局面で受け付ける）
+  const REROLL = 'reroll';
 
   // 写した state を、その場で1回の行動ぶん進める（step の中身。sim は写しを1回だけ作ってこれを繰り返す）。
   // 戻り値は events
@@ -622,6 +688,12 @@
       const backEvents = [];
       back(s, action, backEvents);
       return backEvents;
+    }
+    if (action.type === REROLL) {
+      if (s.pending.type !== 'chooseTeammates') throw badPhase('いまは引き直せません（phase: ' + s.phase + '）');
+      const rerollEvents = [];
+      reroll(s, action, rerollEvents, cfg(config));
+      return rerollEvents;
     }
     if (action.type !== s.pending.type) {
       throw badPhase('いまは ' + s.pending.type + ' を待っています（受け取った行動: ' + action.type + '）');

@@ -1,6 +1,6 @@
 // モード選択。pending.modes の大きなボタンと1行の説明。
-// 接待・超接待は「指名されやすい代わりに、育つ選手は小粒になる」ことを、説明の文と
-// 右側のボールの大きさ（育つ大きさの目安。数値ではない）で伝える。
+// 接待・超接待は「当たりやすく指名されやすい代わりに、1回の伸びが少ない」ことを、説明の文と
+// 右側のボールの大きさ（育つ大きさの目安。数値ではない）で伝える（M14 の X4。能力の上限の表示はやめた。D-155 (1)）。
 // 左上の「‹」はタイトルへ（UI だけ。遊びかけの state を捨てる）。選手作成の入力の「‹」はエンジンの back でここへ戻る（M8）。
 (function () {
   'use strict';
@@ -9,7 +9,7 @@
   var el = ui.el;
 
   // 1行の説明（数値は書かない。違いの中身はエンジンと config.js が持つ）。
-  // M9 の U11：能力の上限（config の modes[mode].statCap）を添え、超接待は「必ず指名されるわけではない」ことを書く
+  // 超接待は「必ず指名されるわけではない」ことを書く（M9 の U11。M14 の X4 で能力の上限の札はやめた）
   var MODE_TEXT = {
     normal: 'いちばん強い選手が育つ本番のモード',
     easy: '当たりが出やすく、指名されやすい',
@@ -45,7 +45,6 @@
               el('span', { class: 'mode-btn__body' }, [
                 el('span', { class: 'mode-btn__label', text: ui.modeLabel(id) }),
                 el('span', { class: 'mode-btn__text', text: MODE_TEXT[id] || '' }),
-                el('span', { class: 'mode-btn__cap', 'data-cap': String(Dopa.config.modes[id].statCap), 'data-nowrap': true, text: '能力の上限 ' + Dopa.config.modes[id].statCap }),
               ]),
               ui.ballSvg('mode-btn__ball mode-btn__ball--' + (BALL_SIZES[i] || 's')),
             ],
@@ -55,7 +54,7 @@
       var note = el('div', { class: 'mode-note', role: 'note' }, [
         ui.icon('info', 'mode-note__icon'),
         el('p', { class: 'mode-note__text' }, [
-          el('strong', { text: '接待・超接待は指名されやすい代わりに、育つ選手は小粒になる' }),
+          el('strong', { text: '接待・超接待は当たりやすく指名されやすい代わりに、1回の伸びが少ない' }),
           el('span', { class: 'mode-note__sub', text: 'ボールの大きさは育つ大きさの目安。どのモードで作った選手も、あとでチームメイトにできます' }),
         ]),
       ]);

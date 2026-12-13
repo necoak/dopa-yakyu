@@ -10,7 +10,8 @@
 // チームメイトは 0〜3 人。「名鑑」（Store）を実際の保存と同じ形で持ち、そこから選ぶ：
 //   入団した選手だけを Dopa.save.addPlayer で名鑑に足し（D-053：引退した選手は保存しない）、一定回数ごとに
 //   serialize → parse で往復して読み直す。接待・超接待で作った選手も名鑑に入るので、チームメイトにも選ばれる（D-006）。
-//   名鑑は20人まで（D-058）。超えたら古い順に消す（利用者が名鑑で消すのと同じ）。
+//   名鑑は100人まで（M14 の X1。前は20人、D-058）。超えたら古い順に消す（利用者が名鑑で消すのと同じ）。
+// M14（T-1402、X3）：引き直しを混ぜる（opts.reroll。helpers.js の rerollDetour）。抽選の結果で0〜3回引き直し、4回目の BAD_PHASE、戻って同じ入力で作り直すと同じ選手・回数が戻らない、を毎回確かめる。
 // M6（D-053〜D-058）：random の方針でドラフトのあとの選択の4通り（入団・拒否・やめる・進む）と社会人の自動の
 //   入団・引退がすべて通る。入団時の伸び（draftBonus）は半減・モードの上限・モードの成長の補正を別に計算して照らす（helpers.js）。
 // M9（D-074〜D-078、T-911）：立場（レギュラー・ベンチ入り・ベンチ外）、高卒社会人の最長5年と毎年のドラフト、戦力外、3・4年目の
@@ -160,7 +161,7 @@ test('通しプレイの大量実行（DOPA_FLOW_N 回。既定 600）：例外�
     runs: 0, steps: 0, routes: {}, joined: 0, retired: 0, mates: {}, matesCount: [0, 0, 0, 0], inherited: 0, overLimit: 0,
     choices: { join: 0, refuse: 0, retire: 0, continue: 0, autoJoin: 0, autoRetire: 0 }, refusedThenJoined: 0, ranks: [0, 0, 0, 0, 0, 0],
     bonusHalved: 0, bonusCapped: 0, maxStoreCount: 0, refusedMates: 0,
-    detours: { back1: 0, back2: 0, modeAgain: 0, badPhase: 0, jsonCopy: 0 },
+    detours: { back1: 0, back2: 0, modeAgain: 0, badPhase: 0, jsonCopy: 0, rerolls: 0, rerollRuns: 0, rerollBack: 0, rerollLimit: 0 },
     replay: 0, resume: 0, freeze: 0, badAction: 0, storeRoundtrip: 0, idCollisions: 0, maxStoreBytes: 0,
     endings: {}, continues: { 3: 0, 4: 0 }, roleYears: { regular: 0, bench: 0, out: 0 }, elementaryRoles: { regular: 0, bench: 0, out: 0 },
     benchTournaments: 0, benchOnlyStages: 0, midJoin: 0, maxSpins: 0, yearEndReleaseKept: 0,
@@ -188,7 +189,7 @@ test('通しプレイの大量実行（DOPA_FLOW_N 回。既定 600）：例外�
     const poolForBad = store.players.slice(0, 4);
 
     // back：始めるまでの局面で戻る行動をはさむ（M8、D-070。helpers.js の backDetour）
-    const opts = { seed, mode: combo.mode, kind: combo.kind, policy: combo.policy, teammates: json(chosen), back: true };
+    const opts = { seed, mode: combo.mode, kind: combo.kind, policy: combo.policy, teammates: json(chosen), back: true, reroll: true };
     if (i % EVERY_FREEZE === 0) opts.freeze = true;
     const states = [];
     const actions = [];
@@ -250,7 +251,7 @@ test('通しプレイの大量実行（DOPA_FLOW_N 回。既定 600）：例外�
     if (opts.beforeStep) stats.badAction++;
 
     if (i % EVERY_REPLAY === 0) {
-      const again = playThrough(Dopa, { seed, mode: combo.mode, kind: combo.kind, policy: combo.policy, teammates: json(chosen), back: true });
+      const again = playThrough(Dopa, { seed, mode: combo.mode, kind: combo.kind, policy: combo.policy, teammates: json(chosen), back: true, reroll: true });
       assert.equal(JSON.stringify(again.state), JSON.stringify(r.state), 'seed ' + seed + ' の再現性');
       assert.equal(JSON.stringify(again.log), JSON.stringify(r.log));
       stats.replay++;

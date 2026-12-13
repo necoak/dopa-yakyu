@@ -394,7 +394,8 @@ test('V9：rosterRecords は渡した配列と選手を書き換えない', () =
 });
 
 test('V9：新しい localStorage のキーは作らない（D-109）', () => {
-  deq(Object.keys(C.save).sort(), ['lastSetup', 'maxPlayers', 'playerVersion', 'statDecimals', 'storageKey', 'storeVersion']);
+  // M14（X5、D-151 (7)）：breakthroughPlayerVersion は SavedPlayer の版の番号で、localStorage のキーではない
+  deq(Object.keys(C.save).sort(), ['breakthroughPlayerVersion', 'lastSetup', 'maxPlayers', 'playerVersion', 'statDecimals', 'storageKey', 'storeVersion']);
   assert.equal(C.save.storageKey, 'dopadama.v1');
   deq(json(C.save.lastSetup), { pref: 'last', version: 1 });
 });

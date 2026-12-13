@@ -390,8 +390,7 @@ html[data-keyboard] .create .head__sub {
     gap: 8px;
   }
 
-  .reveal__banner,
-  .gorb {
+  .reveal__banner {
     min-height: 60px;
     padding: 4px 8px;
   }
@@ -407,6 +406,122 @@ html[data-keyboard] .create .head__sub {
 
 .reveal--genius .reveal__name {
   color: var(--c-accent);
+}
+
+/* M14 の X3（T-1410）：抽選のリール。能力の値の上に回る数字を重ね、拍で外す（beats.js の [data-fx-until]）。
+   素質のリール（.greel）は期待度の色で溜める（色は show.css の W5 と同じ）。動きを減らす設定では base.css が止める */
+.stat--reel,
+.tag--growth {
+  position: relative;
+}
+
+.sroll {
+  --rh: 24px;
+  position: absolute;
+  top: 50%;
+  right: 4px;
+  width: 64px;
+  height: var(--rh);
+  margin-top: calc(var(--rh) / -2);
+  overflow: hidden;
+  border-radius: 6px;
+  background: linear-gradient(180deg, #d3e4f5, #fff 50%, #d3e4f5);
+  box-shadow: inset 0 0 0 1px rgba(20, 50, 90, 0.2);
+  font-weight: 900;
+  text-align: center;
+}
+
+.reveal__ov {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.sroll--big {
+  --rh: 40px;
+  right: 0;
+  width: 100%;
+  font-size: 26px;
+}
+
+.sroll--tag {
+  --rh: 20px;
+  right: 2px;
+  width: 3.4em;
+}
+
+.sroll__strip {
+  display: flex;
+  flex-direction: column;
+  animation: fx-roll 0.45s linear infinite;
+}
+
+.sroll__strip > span {
+  flex: 0 0 var(--rh);
+  line-height: var(--rh);
+  font-variant-numeric: tabular-nums;
+  filter: blur(0.5px);
+}
+
+.greel {
+  --rh: 30px;
+  position: relative;
+  width: 120px;
+  height: var(--rh);
+  overflow: hidden;
+  border: 2px solid var(--c-line);
+  border-radius: 999px;
+  background: linear-gradient(180deg, #d3e4f5, #fff 50%, #d3e4f5);
+  color: var(--c-text-dim);
+  font-size: 18px;
+  font-weight: 900;
+}
+
+.greel[data-fx-color] {
+  border-color: var(--fx-hold-c);
+  animation: fx-hold 0.36s ease-in-out infinite alternate;
+}
+
+.greel[data-fx-color] .sroll__strip {
+  animation-duration: 0.9s;
+}
+
+.create[data-fx="run"][data-fx-color] .card.reveal {
+  box-shadow: var(--fx-ring);
+}
+
+/* 演出中の「引き直す」は押せない（押すと早送り）ので、disabled と同じ見た目にする（D-161 (2)。base.css の .btn:disabled） */
+.create[data-fx="run"] [data-action="reroll"] {
+  opacity: 0.45;
+  cursor: default;
+  box-shadow: none;
+}
+
+.foot--row {
+  flex-direction: row;
+}
+
+.foot--row > .btn {
+  flex: 1 1 0;
+  min-width: 0;
+  padding: 6px 8px;
+}
+
+.foot--row > .btn--primary {
+  flex-grow: 1.35;
+}
+
+.btn__two {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  line-height: 1.2;
+}
+
+.btn__sub {
+  font-size: 14px;
+  white-space: nowrap;
 }
 
 /* ---- チームメイト選択 ---- */
@@ -887,18 +1002,6 @@ button.pcard--same[data-picked] {
   margin: 0 0 6px;
   font-size: 13px;
   color: var(--c-text-dim);
-}
-
-/* モード選択の能力の上限（M9 の U11） */
-.mode-btn__cap {
-  align-self: flex-start;
-  margin-top: 2px;
-  padding: 0 6px;
-  border-radius: 6px;
-  background: rgba(255, 255, 255, 0.92);
-  font-size: 12px;
-  font-weight: 700;
-  color: var(--c-text);
 }
 
 /* 確認用の URL で開いたチームメイト選択の知らせ（M9 の U11） */
