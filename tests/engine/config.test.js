@@ -87,8 +87,12 @@ test('モードと天才型：3モードがそろい、天才型の表どおり'
   assert.deepEqual(Object.keys(C.genius), Object.keys(C.modes));
   assert.deepEqual(json(C.genius.normal), { prob: 0.02, initialBonus: 10, tripleOrBetterMult: 1.5, startingRareCount: 1 });
   assert.deepEqual(json(C.genius.veryEasy), { prob: 0.2, initialBonus: 5, tripleOrBetterMult: 1.2, startingRareCount: 1 });
-  assert.equal(C.modes.normal.statCap, C.stats.max);
-  assert.ok(C.modes.veryEasy.statCap < C.stats.ranks.find((r) => r.rank === 'S').min, '超接待の上限はSに届かない');
+  // M14 の X4（T-1405、D-152 (1)）：能力の上限は全モード100（前は接待85・超接待75で、超接待はSに届かなかった）。
+  // キーは残す（D-149 (2)）。参照モードは M13 までの85・75のまま（D-149 (1)）
+  for (const m of Object.keys(C.modes)) assert.equal(C.modes[m].statCap, C.stats.max, m);
+  const R = Dopa.createConfig(Dopa.configPatches.reference);
+  assert.deepEqual([R.modes.easy.statCap, R.modes.veryEasy.statCap], [85, 75]);
+  assert.ok(R.modes.veryEasy.statCap < C.stats.ranks.find((r) => r.rank === 'S').min, '参照モードの超接待の上限はSに届かない');
 });
 
 test('ランクの境目：SS〜Gの9段階で、下限が降順、最後は0（SS は M14 の X5。101以上）', () => {
@@ -223,7 +227,7 @@ test('ドラフト：ラインと年齢が企画書どおり、確率の形と�
   assert.equal(d.teams, undefined);
   assert.equal(d.developmentLabel, undefined);
   for (const k of Object.keys(d.lines)) assert.equal(C.timeline.stages[k].draft, k);
-  assert.deepEqual(json([C.modes.normal, C.modes.easy, C.modes.veryEasy].map((x) => x.draftLineShift)), [0, -12, -18]); // T-501 で調整（D-045）
+  assert.deepEqual(json([C.modes.normal, C.modes.easy, C.modes.veryEasy].map((x) => x.draftLineShift)), [0, -8, -18]); // T-501 で調整（D-045）。接待は T-1405 で −12 → −8（M14 の X4、D-152）
 });
 
 test('ドラフトのあとの選択（D-054）と入団時の伸び（D-056、仮の値）。参照モードは伸び0', () => {

@@ -309,3 +309,20 @@ for (const [name, phrase, read, value] of M9_TABLES) {
     assert.deepEqual(JSON.parse(JSON.stringify(read())), value);
   });
 }
+
+// M14（T-1405、X4。D-152 (5)）：企画書「難易度モード」の表と config の照合。バランスで動かす値なので FIXED には入れない。
+// T-1405 で値を変えた行（成長の補正・接待の指名ライン）は、PO が企画書の表を直した（728158a）ので todo を外した（D-152 (5)）。
+// config を動かしたら、企画書の表の更新（PO）が要ることをこのテストが落ちて知らせる
+const M14_MODE_TABLE = [
+  ['能力の上限（全モード100。X4）', '| 能力の上限 | 100 | 100 | 100', () => [C.modes.normal.statCap, C.modes.easy.statCap, C.modes.veryEasy.statCap], [100, 100, 100]],
+  ['成長の補正（T-1405 で接待 0.8 → 0.87、超接待 0.65 → 0.70）', '| 成長の補正（スロット・大会とも） | 1.0倍 | 0.87倍 | 0.70倍 |', () => [C.modes.normal.growthMult, C.modes.easy.growthMult, C.modes.veryEasy.growthMult], [1.0, 0.87, 0.70]],
+  ['指名ライン（T-1405 で接待 −12 → −8）', '| 指名ライン | 基準 | −8 | −18 |', () => [C.modes.normal.draftLineShift, C.modes.easy.draftLineShift, C.modes.veryEasy.draftLineShift], [0, -8, -18]],
+  ['天才型（超接待は20%で中身は控えめ。T-1405 で変えていない）', '| 天才型 | 2% | 2% | 20%（中身は控えめ） |', () => [C.genius.normal.prob, C.genius.easy.prob, C.genius.veryEasy.prob, C.genius.veryEasy.initialBonus, C.genius.veryEasy.tripleOrBetterMult], [0.02, 0.02, 0.2, 5, 1.2]],
+];
+
+for (const [name, phrase, read, value] of M14_MODE_TABLE) {
+  test('企画書の表（M14、難易度モード）：' + name, () => {
+    assert.ok(DESIGN.includes(phrase), '企画書に「' + phrase + '」が見つからない');
+    assert.deepEqual(JSON.parse(JSON.stringify(read())), value);
+  });
+}

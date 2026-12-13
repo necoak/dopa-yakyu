@@ -326,7 +326,15 @@ function expectedResult(s) {
 
 test('W4：shareText(result) が全部の終わり方（入団の4ルート・quit・lastDraft・released）で文を返す', () => {
   const seen = {};
-  for (let i = 0; i < 900; i++) {
+  const KEYS = [
+    'joined:high', 'joined:university', 'joined:workHigh', 'joined:workUniv',
+    'quit:high', 'quit:university', 'quit:workHigh',
+    'lastDraft:workHigh', 'lastDraft:workUniv',
+    'released:workHigh', 'released:workUniv',
+  ];
+  // 900人は必ず回し、全部の終わり方がそろうまで続ける（3000人まで）。大卒社会人の戦力外はまれで、T-1405 で
+  // 接待・超接待の値（M14 の X4）が変わって900人の中に入らなくなったため
+  for (let i = 0; i < 3000 && (i < 900 || !KEYS.every((k) => seen[k] > 0)); i++) {
     const s = deepFreeze(play(i));
     const e = s.ending;
     const key = e.reason + ':' + (e.reason === 'released' ? e.release.stage : e.route);
@@ -337,12 +345,7 @@ test('W4：shareText(result) が全部の終わり方（入団の4ルート・qu
     assert.ok(!text.includes('{') && !text.includes('undefined') && !text.includes('null') && !text.includes('NaN'), '埋め残しがない：' + text);
     seen[key] = (seen[key] || 0) + 1;
   }
-  for (const k of [
-    'joined:high', 'joined:university', 'joined:workHigh', 'joined:workUniv',
-    'quit:high', 'quit:university', 'quit:workHigh',
-    'lastDraft:workHigh', 'lastDraft:workUniv',
-    'released:workHigh', 'released:workUniv',
-  ]) {
+  for (const k of KEYS) {
     assert.ok(seen[k] > 0, k + ' を通る（' + JSON.stringify(seen) + '）');
   }
 });

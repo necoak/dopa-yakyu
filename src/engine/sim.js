@@ -60,12 +60,16 @@
     'hsWinsReg', 'hsStreakReg', 'endReason', 'draftAge', 'workStage', 'relStage', 'relYear', 'roleCode',
     // M14（X5）
     'breaks',
+    // M14（T-1405、D-157 (4)）：段階ごとの突破の回数（イベントの数）と突破した能力の数。BREAK_BASE 進数で段階ごとに詰める
+    'breakEvents', 'breakStats',
   ];
   // 終わり方の理由（docs/api.md 4節 Ending.reason。M9）と、社会人の段階、立場の並び（集計の番号）
   const ENDINGS = ['joined', 'quit', 'lastDraft', 'released'];
   const WORK_STAGES = ['workHigh', 'workUniv'];
   const ROLES = ['regular', 'bench', 'out'];
   const ROLE_BASE = 7;
+  // 段階ごとの突破の数を詰める進数（1段階の年数と能力の数〔6〕より大きい数。集計の番号で、ゲームの数値ではない）
+  const BREAK_BASE = 8;
   // 高校の段階と、強豪の種類の識別子（config の識別子。docs/api.md 3節）
   const HIGH = 'high';
   const ELITE = 'elite';
@@ -254,6 +258,28 @@
     return code;
   }
 
+  // 段階ごとの突破の回数（イベントの数）と突破した能力の数を BREAK_BASE 進数で詰めた数（段階は timeline.stages の順）
+  function breakCodesOf(stages, C) {
+    const keys = Object.keys(C.timeline.stages);
+    let events = 0;
+    let stats = 0;
+    for (const r of stages) {
+      const si = keys.indexOf(r.stage);
+      if (si < 0) continue;
+      for (const y of r.years) {
+        if (!y.breakthrough || y.breakthrough.length === 0) continue;
+        events += Math.pow(BREAK_BASE, si);
+        stats += y.breakthrough.length * Math.pow(BREAK_BASE, si);
+      }
+    }
+    return { events, stats };
+  }
+
+  // 詰めた数から段階ごとの数を取り出す
+  function unpackBreaks(code, si) {
+    return Math.floor(code / Math.pow(BREAK_BASE, si)) % BREAK_BASE;
+  }
+
   // 最後まで進めた state から PlayerRecord を作る
   function recordOf(s, hIn, C) {
     const ending = s.ending;
@@ -267,6 +293,7 @@
     const reg = winsOf(high.years, win, true);
     const work = s.career.stages.find((r) => WORK_STAGES.includes(r.stage));
     const rel = ending.release;
+    const bc = breakCodesOf(s.career.stages, C);
     const reasonKey = ending.reason || (joined ? 'joined' : 'quit');
     return {
       route,
@@ -287,6 +314,8 @@
       relYear: rel ? rel.year : 0,
       roleCode: roleCodeOf(s.career.stages, C),
       breaks: core.slot.breakthroughsOf(s.player).length,
+      breakEvents: bc.events,
+      breakStats: bc.stats,
     };
   }
 
@@ -616,7 +645,18 @@
   // enabled はそのモードで突破が起きうるか（breakthrough.modes にある）。genius・eliteYear1・both は突破した選手の中の割合
   // （突破した選手がいなければ null）、stats は突破した能力の数の平均（同じく null）、byCount[k] は k 個突破した人数
   function breakthroughExtra(spec, acc, n, C) {
-    const out = { enabled: C.breakthrough.modes.includes(spec.mode), count: 0, rate: null, genius: null, eliteYear1: null, both: null, stats: null, byCount: [] };
+    const out = { enabled: C.breakthrough.modes.includes(spec.mode), count: 0, rate: null, genius: null, eliteYear1: null, both: null, stats: null, byCount: [], byStage: {} };
+    // M14（T-1405、D-157 (4)）：段階ごとの突破の回数（events：突破のイベントの数）と突破した能力の数（stats）。全員の合計
+    const stageKeys = Object.keys(C.timeline.stages);
+    for (const st of stageKeys) out.byStage[st] = { events: 0, stats: 0 };
+    for (let i = 0; i < n; i++) {
+      const ev = acc.breakEvents ? acc.breakEvents[i] : 0;
+      if (!ev) continue;
+      stageKeys.forEach((st, si) => {
+        out.byStage[st].events += unpackBreaks(ev, si);
+        out.byStage[st].stats += unpackBreaks(acc.breakStats[i], si);
+      });
+    }
     let g = 0;
     let e = 0;
     let b = 0;

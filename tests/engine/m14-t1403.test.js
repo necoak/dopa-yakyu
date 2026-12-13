@@ -86,9 +86,9 @@ test('config：breakthrough の値（docs/api.md 18.10）と、SS・球速・札
   assert.equal(C.save.breakthroughPlayerVersion, 2);
   assert.equal(C.save.playerVersion, 1);
   assert.equal(C.save.storeVersion, 1, 'Store の版は1のまま');
-  // T-1403 では接待・超接待の上限は85・75のまま（T-1405 で100にする）
-  assert.equal(C.modes.easy.statCap, 85);
-  assert.equal(C.modes.veryEasy.statCap, 75);
+  // T-1405（M14 の X4、D-152 (1)）：接待・超接待の上限も100（T-1403 までは85・75）
+  assert.equal(C.modes.easy.statCap, 100);
+  assert.equal(C.modes.veryEasy.statCap, 100);
 });
 
 test('configPatches.reference：M13 までの値を固定し、突破なし（D-149 (1)）', () => {
@@ -117,8 +117,12 @@ test('statCapOf：突破した能力は breakthrough.cap、ほかはモードの
   const p = batter({}, ['power']);
   assert.equal(E.statCapOf(p, 'power', 'normal'), 120);
   assert.equal(E.statCapOf(p, 'contact', 'normal'), 100);
-  assert.equal(E.statCapOf(p, 'contact', 'easy'), 85);
-  assert.equal(E.statCapOf(p, 'contact', 'veryEasy'), 75);
+  // T-1405：接待・超接待の壁も100（突破はしないので、突破した能力を持つ選手でも100）
+  assert.equal(E.statCapOf(p, 'contact', 'easy'), 100);
+  assert.equal(E.statCapOf(p, 'contact', 'veryEasy'), 100);
+  const capped = Dopa.createConfig({ modes: { easy: { statCap: 85 }, veryEasy: { statCap: 75 } } });
+  assert.equal(E.statCapOf(p, 'contact', 'easy', capped), 85, 'モードの statCap を読む');
+  assert.equal(E.statCapOf(p, 'contact', 'veryEasy', capped), 75);
   assert.equal(E.statCapOf(batter({}), 'power', 'normal'), 100, 'breakthroughs のない選手');
   assert.equal(E.statCapOf(batter({}, []), 'power', 'normal'), 100);
   assert.equal(E.statCapOf(p, 'power', 'normal', Dopa.createConfig({ breakthrough: { cap: 110 } })), 110, 'config の値');
@@ -141,7 +145,10 @@ test('applyGain：opts.cap で切る（突破後は120まで伸びる）。80以
   deq(r, { gain: 1, after: 100, halved: true, capped: true });
   deq(A(99, 6, { mode: 'normal', limitless: false }), r, 'cap を省くとモードの上限');
   deq(A(99, 6, { mode: 'normal', limitless: false, cap: null }), r);
-  deq(A(84, 6, { mode: 'easy', limitless: true }), { gain: 1, after: 85, halved: false, capped: true });
+  // T-1405：接待も100が壁（85 では止まらない）。statCap を85にした config ではそこで切る
+  deq(A(84, 6, { mode: 'easy', limitless: true }), { gain: 6, after: 90, halved: false, capped: false });
+  deq(A(99, 6, { mode: 'easy', limitless: true }), { gain: 1, after: 100, halved: false, capped: true });
+  deq(A(84, 6, { mode: 'easy', limitless: true }, Dopa.createConfig({ modes: { easy: { statCap: 85 } } })), { gain: 1, after: 85, halved: false, capped: true });
 });
 
 test('スロット：突破した能力は100を超えて120まで伸び、突破していない能力は100で止まる（伸びの値と乱数は上限で変わらない）', () => {
@@ -198,7 +205,7 @@ test('breakthroughOf：通常・レギュラー・段が境目以上のときだ
   deq(B(Object.assign({}, base, { role: 'bench' }), C), [], 'ベンチ入りは突破しない');
   deq(B(Object.assign({}, base, { role: null }), C), ['contact', 'arm', 'eye'], '立場を省くとレギュラー');
   for (const mode of ['easy', 'veryEasy']) deq(B(Object.assign({}, base, { mode }), C), [], mode + ' は突破しない');
-  // 接待・超接待の上限を100にしても（T-1405 の形）突破しない
+  // 接待・超接待の上限を100にしても突破しない（T-1405 で既定値も100。明示した config でも確かめる）
   const X4 = Dopa.createConfig({ modes: { easy: { statCap: 100 }, veryEasy: { statCap: 100 } } });
   for (const mode of ['easy', 'veryEasy']) deq(B(Object.assign({}, base, { mode }), X4), [], mode + '（上限100）');
   // すでに突破した能力は数えない
@@ -404,7 +411,8 @@ test('view：rank は切り捨てて101以上で SS（能力・総合）。gainN
   assert.equal(V.overallRank({ contact: 120, power: 100, speed: 90, arm: 90, defense: 100, eye: 100 }), 'S', '総合100は S');
   assert.equal(V.gainNote('capped', 'normal', E.statCapOf(batter({}, ['power']), 'power', 'normal')), '能力の上限 120 に届いた');
   assert.equal(V.gainNote('capped', 'normal'), '能力の上限 100 に届いた');
-  assert.equal(V.gainNote('capped', 'easy'), '能力の上限 85 に届いた');
+  assert.equal(V.gainNote('capped', 'easy'), '能力の上限 100 に届いた', 'T-1405：接待も100');
+  assert.equal(V.gainNote('capped', 'veryEasy'), '能力の上限 100 に届いた');
   assert.equal(V.velocityKmh(120, 'high'), 170);
   assert.equal(V.velocityKmh(120, 'workUniv'), 170);
   assert.equal(V.velocityKmh(100, 'high'), 160, '100以下の表示は変わらない');

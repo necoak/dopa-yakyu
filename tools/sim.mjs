@@ -39,6 +39,8 @@
 // M14（X4・X5、D-152 (3)）：段階2の出力に「M14 の目標」の表（X4a・X4b：上位1%〔+9%〕の 通常−接待・通常−超接待、
 // X5：通常 +9% で突破した選手の割合とその内訳）を足した。合否つきで、I1〜I10 とは別に数える。終了コードは両方の合格で0。
 // 概要の表に「突破」の列（1つ以上の能力が突破した選手の割合。突破が起きるモードの行だけ、ほかは「-」）を足した
+// M14（T-1405、D-157 (4)）：「突破した選手の内訳」に段階ごとの突破の回数（突破のイベントの数）と突破した能力の数を足した
+// （SimReport.extra.breakthrough.byStage）
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -591,7 +593,9 @@ function breakthroughTable(C, r) {
     ['全体', String(r.n), pct(p.genius, 2), pct(p.eliteYear1, 2), pct(p.both, 2), ''],
   ];
   const counts = d.byCount.map((c, k) => k + '個 ' + c + '人').join('、');
-  return table([head].concat(body), [1, 2, 3, 4, 5]) + '\n突破した能力の数ごとの人数：' + counts;
+  // M14（T-1405、D-157 (4)）：段階ごとの突破の回数（突破のイベントの数）と突破した能力の数
+  const stages = Object.keys(d.byStage || {}).map((st) => C.timeline.stages[st].label + ' ' + d.byStage[st].events + '回（' + d.byStage[st].stats + '能力）').join('、');
+  return table([head].concat(body), [1, 2, 3, 4, 5]) + '\n突破した能力の数ごとの人数：' + counts + '\n段階ごとの突破の回数（能力の数）：' + stages;
 }
 
 // 不変条件の値を1行の文字列に

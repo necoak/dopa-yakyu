@@ -1040,10 +1040,14 @@
     // 天才型の行は genius にある
     // =====================================================================
     // T-501：指名ラインの補正を接待 −10 → −12、超接待 −16 → −18（不変条件 I2。指名ラインの引き上げに合わせた）
+    // T-1405（M14 の X4、D-152）：接待・超接待の能力の上限 85・75 をやめて全モード100（キーは残す。D-149 (2)）。
+    //   上限がなくなって上位が伸びた分と目標の差（上位1%〔+9%〕で 通常−接待 3〜5、通常−超接待 6〜8）に合わせて、
+    //   成長の補正を接待 0.8 → 0.87、超接待 0.65 → 0.70。接待の指名ラインの補正を −12 → −8（伸びの補正を上げて
+    //   指名率が I2 の 80% を超えるのを戻した）。参照モードは M13 までの値のまま（REFERENCE_PATCH。D-149 (1)）
     modes: {
       normal: { label: '通常', tripleOrBetterMult: 1.0, zoneEnterProb: 0.12, growthMult: 1.0, statCap: 100, draftLineShift: 0 },
-      easy: { label: '接待', tripleOrBetterMult: 1.6, zoneEnterProb: 0.20, growthMult: 0.8, statCap: 85, draftLineShift: -12 },
-      veryEasy: { label: '超接待', tripleOrBetterMult: 2.5, zoneEnterProb: 0.30, growthMult: 0.65, statCap: 75, draftLineShift: -18 },
+      easy: { label: '接待', tripleOrBetterMult: 1.6, zoneEnterProb: 0.20, growthMult: 0.87, statCap: 100, draftLineShift: -8 },
+      veryEasy: { label: '超接待', tripleOrBetterMult: 2.5, zoneEnterProb: 0.30, growthMult: 0.70, statCap: 100, draftLineShift: -18 },
     },
 
     // =====================================================================
@@ -1053,7 +1057,8 @@
     // - role：突破できる大会の立場（レギュラーだけ。ベンチ入りは突破しない）
     // - minTier：段階ごとの境目の段（tournament.tiers の番号。この段以上で突破）。企画書は「トーナメントは全国ベスト4以上、
     //   リーグ戦はリーグ優勝」だが、全国ベスト4の段はゲームにないので、それを含む段3（全国ベスト8／リーグ優勝）を初期値にした。
-    //   目安（通常・+9% で突破した選手が全体の 0.5〜3%。D-152）に合わなければ T-1405 で段4に上げる（仮）
+    //   目安（通常・+9% で突破した選手が全体の 0.5〜3%。D-152）に合わなければ段4に上げる。T-1405 の調整のあとも 1.56% で
+    //   目安の中なので、全段階3のまま（D-157 (2)）
     // - label：演出の文字（画面は「限界突破！」と出す）
     // 起きるとき：大会の伸びを足したあと、モード・立場・段がそろえば、壁に届いた（stats[stat] >= statCap）まだ突破して
     // いない能力を能力の並び順にすべて突破させる（core.tournament.breakthroughOf。乱数は引かない）
