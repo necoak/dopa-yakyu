@@ -368,7 +368,7 @@ test('乱数を引く順番：段階の終わり（大会 → 節目 → 次の�
 test('乱数を引く順番：ドラフト（判定の1つだけ。球団の抽選はない）、入団・やめるは引かない、進む・拒否は次の進学先の候補だけ、続けるは次の年の始めだけ、戦力外の判定は引かない（docs/api.md 7節）', () => {
   const core = Dopa.core;
   const seen = { draft: 0, join: 0, retire: 0, offers: 0, continueMid: 0, releasedYearEnd: 0, releasedAfterDraft: 0, keptYearEnd: 0 };
-  for (let seed = 1; seed <= 700; seed++) {
+  for (let seed = 1; seed <= 1100; seed++) {
     const mode = MODES[seed % 3];
     playThrough(Dopa, {
       seed, mode, kind: 'any', policy: 'random',

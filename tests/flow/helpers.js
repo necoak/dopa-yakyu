@@ -95,8 +95,9 @@ function assertPlain(v, path, seen) {
   stack.pop();
 }
 
-// 状態の上限（モードごとの能力の上限。docs/game-design.md の難易度モードの表）
-const MODE_CAPS = { normal: 100, easy: 85, veryEasy: 75 };
+// 状態の上限（モードごとの能力の上限。docs/game-design.md の難易度モードの表）。M14 の X4（T-1405）で接待・超接待も100
+// （前は85・75）。config を読まずに企画書の値をここに書いて照らす。通常だけ突破で120まで（BREAKTHROUGH）
+const MODE_CAPS = { normal: 100, easy: 100, veryEasy: 100 };
 
 // 能力突破（M14、X5。企画書「改善の反映（M14）」X5、docs/api.md 18.3、D-151）。config を読まずに、企画書の値をここに書いて照らす：
 // 突破するのは通常モードだけ、大会の立場がレギュラーのときだけ、段が全国ベスト8（段3。トーナメント）／リーグ優勝（段3。リーグ戦）以上、

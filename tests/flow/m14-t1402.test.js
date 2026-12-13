@@ -15,7 +15,7 @@ const Dopa = loadEngine();
 const E = Dopa.engine;
 const C = Dopa.config;
 const MAX = C.player.reroll.max;
-const CAPS = { normal: 100, easy: 85, veryEasy: 75 };
+const CAPS = { normal: 100, easy: 100, veryEasy: 100 };
 const code = (fn) => {
   try { fn(); } catch (e) { return e.code || 'NOCODE:' + e.message; }
   return null;
