@@ -1879,6 +1879,7 @@ M1 の各タスクで dev-engine が足す。名前はこのとおりにする�
 | 2026-12-13 | M14「改善 Issue の反映（#17〜#21）」（T-1400、D-146〜D-155。PM 承認）。**バランスは動く**（X4・X5）。新しい18節：状態（`setup.draws`・`setup.rerolls`・`player.breakthroughs`・YearRecord の `breakthrough`）、行動 `reroll` と pending の `rerollsLeft`・`rerollsMax`、`back` は `setup.draws` を持ち越す、イベント `playerRerolled`・`breakthrough`、`statCapOf`、ランク SS、`gainNote` の cap、球速の上限170、`Dopa.save.isFull`・`replacePlayer`、SavedPlayer の `v: 2`、画面 `rosterFull`、画面と自己テストの約束、sim の「M14 の目標」、config の M14 | PM |
 | 2026-12-13 | M14 の T-1401 の実装との照合（T-1402 の QA 合格のあと。PM。D-156）。18.1・18.2：PO の決定 D-156 で戻るの決まりを直した（`setup.draws` は `reroll` のときだけ進み、`back` は `draws`・`rerolls` を持ち越す、`createPlayer` は番号を進めない、`rerollsLeft = max − rerolls`、戻って同じ入力なら同じ選手）。18.3：`playerRerolled.draw` は引き直したあとの番号。18.9・18.10：参考の「4回引いていちばんよいもの」の名前（`sim.rerollBest`、`sim.cli.stage2.nRerollBest`、`playOne` の `opts.rerollBest`、`stage2Plan().rerollBest`、`SimReport.extra.rerollBest`、`--n-reroll-best`） | PM |
 | 2026-12-13 | M14 の T-1403 の実装との照合（T-1404 の QA 合格のあと。PM。D-157）。18.1：突破しないときは `breakthroughs` のキーを足さない。18.3：`core.tournament.breakthroughOf` と `play` の戻り値の `breakthrough`。18.4：rng の要約で YearRecord の `breakthrough` も除く。18.5：`gainNote(kind, mode, cap?, config?)`。18.9：`sim.m14Goals`、行の番号 X4a・X4b・X5、`stage2().goals`、`SimReport.extra.breakthrough`、PlayerRecord の `breaks`。18.10：`minTier` は3のまま | PM |
+| 2026-12-13 | M14 の T-1405 の実装との照合（T-1406 の QA 合格のあと。PM。D-158）。18.9：`SimReport.extra.breakthrough.byStage`（段階ごとの `{ events, stats }`）。18.10：調整の値（`statCap` 100・100、`growthMult` 0.87・0.70、接待の `draftLineShift` −8） | PM |
 
 ## 18. M14 の約束（X1〜X5。T-1400、D-146〜D-155。PM 承認）
 
@@ -1965,7 +1966,7 @@ M1 の各タスクで dev-engine が足す。名前はこのとおりにする�
 
 ### 18.9 バランス検証（14節への追加）
 
-- 段階2の出力に「**M14 の目標**」の表（D-152 (3)。T-1403 の実装：しきい値は `config.sim.m14Goals`〔`bonus: 0.09`、`easyGap: { min: 3, max: 5 }`、`veryEasyGap: { min: 6, max: 8 }`、`breakthrough: { mode: 'normal', bonus: 0.09, min: 0.005, max: 0.03 }`〕、行の番号は **X4a**〔通常−接待〕・**X4b**〔通常−超接待〕・**X5**〔突破の割合〕、`Dopa.sim.stage2(...)` の戻り値に `goals`〔各項目の `{ value, pass, detail? }`。X5 の detail は内訳〕、SimReport の `extra.breakthrough`〔`{ enabled, count, rate, genius, eliteYear1, both, stats, byCount }`。genius・eliteYear1・both は突破した選手の中の割合〕、PlayerRecord に `breaks`〔最後の state で突破していた能力の数〕）：最終総合の上位1%（+9%）の 通常−接待（3〜5）・通常−超接待（6〜8）、通常 +9% で突破した選手の割合（0.5〜3%）とその内訳（天才型・強豪の1年レギュラー・両方）。合否つき。結果の行は「I1〜I10：10件中N件合格／M14 の目標：3件中M件合格」。終了コードは両方とも全部合格で0
+- 段階2の出力に「**M14 の目標**」の表（D-152 (3)。T-1403 の実装：しきい値は `config.sim.m14Goals`〔`bonus: 0.09`、`easyGap: { min: 3, max: 5 }`、`veryEasyGap: { min: 6, max: 8 }`、`breakthrough: { mode: 'normal', bonus: 0.09, min: 0.005, max: 0.03 }`〕、行の番号は **X4a**〔通常−接待〕・**X4b**〔通常−超接待〕・**X5**〔突破の割合〕、`Dopa.sim.stage2(...)` の戻り値に `goals`〔各項目の `{ value, pass, detail? }`。X5 の detail は内訳〕、SimReport の `extra.breakthrough`〔`{ enabled, count, rate, genius, eliteYear1, both, stats, byCount, byStage }`。genius・eliteYear1・both は突破した選手の中の割合、stats は突破した能力の数の平均、`byCount[k]` は k 個突破した人数、`byStage[段階]` は `{ events〔突破のイベントの数〕, stats〔突破した能力の数〕}`（全員の合計。T-1405、D-157 (4)）〕、PlayerRecord に `breaks`〔最後の state で突破していた能力の数〕）：最終総合の上位1%（+9%）の 通常−接待（3〜5）・通常−超接待（6〜8）、通常 +9% で突破した選手の割合（0.5〜3%）とその内訳（天才型・強豪の1年レギュラー・両方）。合否つき。結果の行は「I1〜I10：10件中N件合格／M14 の目標：3件中M件合格」。終了コードは両方とも全部合格で0
 - 概要の表に、突破した選手の割合の列（通常の行だけ。接待・超接待は「-」）
 - 参考（不変条件ではない。D-150 (6)。T-1401 で実装）：「4回引いていちばんよいもの」（`config.sim.rerollBest` のモードとボーナス、既定は通常 +9%。人数は `config.sim.cli.stage2.nRerollBest`、既定 120000）の天才型の割合と最終総合の分位。`Dopa.sim.playOne` の `opts.rerollBest: true` で、選手を作った直後に引き直しを使い切り、最初の抽選と引き直しの中から「天才型 → 初期の総合 → 〔才の数 − マイナスの数〕」の順でいちばんよい抽選（同じなら先の抽選）の state から続ける。`Dopa.sim.stage2Plan(opts)` は `opts.nRerollBest` を読み、戻り値に `rerollBest`（RunSpec の配列、1行）を足す。その行の SimReport は `extra.rerollBest: true`。`tools/sim.mjs` の引数 `--n-reroll-best N`、`--json` の出力に `rerollBest`。T-1401 の値：天才型 7.70%（引き直さないとき 1.99%）、上位1% 91.3（同 89.4）
 - `SimReport.extra` に M14 の目標の値を足す（名前は dev-engine が決め、T-1417 で PM がここに写す）
@@ -1985,6 +1986,6 @@ M1 の各タスクで dev-engine が足す。名前はこのとおりにする�
 | `player.velocity.byStage` の高校以上の `cap` | 170 | T-1403 |
 | `save.breakthroughPlayerVersion` | 2 | T-1403 |
 | 伸びの「上限」の札の文 | `'能力の上限 {cap} に届いた'` | T-1403 |
-| `modes.easy.statCap`・`modes.veryEasy.statCap` | 100（T-1403 までは85・75） | T-1405 |
-| `modes.*.growthMult`・`draftLineShift`、`genius.veryEasy` | 調整の値（T-1405） | T-1405 |
+| `modes.easy.statCap`・`modes.veryEasy.statCap` | 100（T-1403 までは85・75。参照モードは85・75のまま） | T-1405 |
+| `modes.*.growthMult`・`draftLineShift`、`genius.veryEasy` | T-1405 の値：`modes.easy.growthMult` 0.87（M13 は0.8）、`modes.veryEasy.growthMult` 0.70（同 0.65）、`modes.easy.draftLineShift` −8（同 −12）。超接待の補正 −18 と `genius.veryEasy` は変えない（D-158） | T-1405 |
 | `configPatches.reference` | M13 までの値を固定（D-149 (1)） | T-1403・T-1405 |
