@@ -28,6 +28,7 @@
 15. 仮のエンジン（T-201）の決まり
 16. config.js に足すもの
 17. 変更の記録
+18. M14 の約束（X1〜X5）
 
 ## 1. 全体の形
 
@@ -297,6 +298,8 @@ Ending = {                   // M6。1プレイの終わり方の要約（入団
 - `chooseTeammates` の各要素は 11節の SavedPlayer。エンジンは必要な項目を `state.teammates` に写す（元の配列は保持しない）。人数が `config.teammates.maxCount`（3）を超える、配列でない、形の正しくない選手が入っている、同じ `id` の選手が2人以上いる（M8、D-067）ときは `BAD_ACTION`（11節）。各人の相性は `state.player` と比べて決め（9節 `teammateMatch`）、`state.teammateBonus` は相性をかけたあとの合計に上限をかけた値（`teammateBonusTotalFor(state.player, teammates)` と同じ。sim の固定値があればそちら）
 - `back`（M8、D-070・D-071）：`state.setup.prev` をそのまま（写して）新しい state として返す。戻った state は、その局面に最初に来たときの state と JSON で同じ（乱数の状態・選手ID・モード・`setup.prev` を含む）。だから戻ってから同じ行動を送れば同じ結果（同じ選手）になる。events は `[{ type: 'wentBack', from, to }]`。`pending.canBack` が true でない局面（`mode`、1年目が始まったあとのすべて）で送ると `BAD_PHASE`（state は変わらない）。`pending.canBack` が true でも `state.setup.prev` がない（null や object でない。壊れた state など）ときも `BAD_PHASE`（state は変わらない。T-801、PO が受け入れ。D-073）
 - `step` は、次にプレイヤーの入力が要るところまで進め、その間に起きたことを `events` に順に入れて返す
+
+- **M14（X3）**：行動 `reroll`（抽選の引き直し）、pending `chooseTeammates` の `rerollsLeft`・`rerollsMax`、`back` で `setup.draws` を持ち越す決まりは **18.2節**
 
 ## 6. 局面（phase）と入力待ち（pending）
 
@@ -614,6 +617,8 @@ SchoolOffer = {
 }
 ```
 
+- **M14**：イベント `playerRerolled`（X3）・`breakthrough`（X5）は **18.3節**
+
 ## 9. 規則の補助関数（`Dopa.engine`）
 
 | 関数 | 戻り値 | 用途 |
@@ -925,6 +930,8 @@ LastSetup = {
 - 抽選（初期能力・成長型・天才型）と seed は保存しない。「前回と同じ設定」で始めても `newGame` の seed は毎回新しく、抽選は引き直す（D-070 の「戻っても同じ選手」は同じプレイの中の話）
 - 確認用の `?seed=` などの URL では読み書きしない（D-043。`ui.prefStorage` の決まり）
 
+- **M14**：`save.maxPlayers` は100、`Dopa.save.isFull`・`replacePlayer`（X2）、SavedPlayer の `v: 2`（X5）は **18.6節**
+
 ## 12. 画面ID（`?screen=`）と仮の状態（`Dopa.fixtures`、`?seed=`）
 
 ### 画面IDの一覧
@@ -1096,6 +1103,8 @@ M12 で dev-ui が足した見本（T-1202。Z1〜Z3・N1・N3。名前はこの
 | `create:omakase-roster` | 名鑑に20人いる（見本の中だけ。保存しない）選手作成の入力で「おまかせ」を押した形。名鑑の名前は `ui.omakaseRoster(seed, 20)`（`randomName` で作った材料の名前。姓が20通り使われている） | N1・N3：おまかせの名前が名鑑の名前と姓を避ける |
 
 M12 で撮る画像が変わった既存の見本：上の帯の札と台の光（Z1）、出来事の行（Z2・Z3）、おまかせの名前（N2 の材料。`create:omakase` など）が出る見本。
+
+- **M14**：画面 `rosterFull`（X2）と見本は **18.7節**
 
 ## 13. 画面の土台（`Dopa.ui`）と自己テスト（`?selftest`）の DOM の約束
 
@@ -1867,3 +1876,109 @@ M1 の各タスクで dev-engine が足す。名前はこのとおりにする�
 | 2026-12-09 | M13 の仕上げ（T-1318。T-1317 の QA 合格のあと。PM。D-140〜D-143）。13節の土台の表・目印の表・「縦の検査」：`fitProblems` が `[data-fit-body]` の本体の下へのはみ出しを返す（T-1319）。自己テストの `last`（`runSelfTest` が最後に回す）。13節 M13：見出しに T-1319・T-1320・T-1316、(T-1319) 大会の画面の最後の形の収まり（`data-fit-body`、詰め方、見本 `tournament:champion-bench`・`league-champion-bench`、自己テスト）、(T-1320) 時計の番号の決まり・`selftest-clock.js` と `ui.clockWatch`・リールの文字の色（`var(--oc-ink)`）・高さ 560px 未満のプレイ画面、(T-1316) e2e の4環境（`chromium-375x553` を足した）・`index.test.html`・`DOPA_E2E_APP`・ブラウザの置き場、M13 の終わりの値。13節 M11 の成果物とビルドに D-137 の注 | PM |
 | 2026-12-09 | main の M12「ゲームの仕組みの再点検」のマージ（T-1324、D-145。PM 承認。T-1321 の実装から PM が記入）。M12 の約束（8節 `spin` の `zoneYears`、9節 `randomName` の `avoid` の配列と引き方、12節 M12 の見本、13節「ゲームの仕組みの再点検（M12）」、16節 `player.namePool` の姓80・名60）と M13 の約束を両方残した。**ドパゾーンの見せ方は M13 の W5 の中央の演出を正とし、M12 の Z1〜Z3 をその上で守る形に寄せた**（企画書「M12 との合わせ方」）。13節 M12：Z1 の口は main の形（`ui.playHud.spinZoneOf`・`showNext`・`.play[data-zone-hud="spin"]`）に1つにまとめ、切り替えの時刻は W5 の結果を出す瞬間（`revealZone`。演出のない年は止まりきったとき）、見本は `'zone'` の時刻だけ次の年、`'landed'` の絵も出来事の行を隠す（`data-zone-wait`）、札は1年目も「ドパゾーン 1年目」。Z2 は `ui.playFx.zoneNotice`（`summary` を足した）の1か所と `ui.playShow` の1つの印（`seen`・`markSeen`）で、スピンのあとは中央の演出（次が `regular` なら出さない・同じ events で出さない）、スピンでない step のあとは `ui.playShow.arrive(root, ctx, notice)`（3つ目は知らせ、戻り値は演出の長さ、`ctx.zoneHold`、`regular` のときは呼ばない）、押しっぱなしは演出が消えるまで待つ（`AUTO.zoneWaitMax`）、確認用の URL では印と arrive を動かさない（D-134 (1)(a)）。Z3 は `status: 'reenter'` の「ドパゾーン再突入!!」（煽りは継続・終了と同じ、音と振動と超接待の上乗せは突入と同じ。長さは煽りあり 2,880ms・なし 2,400ms。`ZONE_BANNER_MS.reenter` normal 2880・reduce 1200）。発表の画面と出来事の行の文は「ドパゾーン再突入！」のまま。口の一覧を「残した・変えた・なくした」で整理：足した・変えた口 `ui.playShow.arrive`・`seen`・`zoneLog`・`zoneMs`・`WORDS.reenter`、`.fxo--zone[data-zone-via]`・`.fxo[data-show="reenter"]`、`ui.playFx.zoneTease`（reenter も煽る）・`spinYears`（`spin.zoneYears` を使う）、play-fx の info の `onZoneShow`（内部）。なくした口 `ui.playFx.zoneBanner`・`zoneBanners`・`zoneBannerMs`・`zoneSeen`・`markZoneSeen`・`ZONE_SOUND`、`.zone-banner`・`[data-zone-via]` の帯、`[data-flag="zone-spin"]`、年数なしの「ドパゾーン」の札。自己テストは `selftest-m12.js` の4項目（Z1・Z2 の題名を W5 に合わせた）、main の末尾の自己テストは `selftest-play.js`・`selftest-playfx.js` へ。8節 `zone` の注（再突入の知らせの summary）、12節 M12 の見本の説明、13節の土台の表（`ZONE_BANNER_MS`・`.play[data-zone-status]`・`.zone-banner`）、動きを減らす設定の文、M13 の W5 の口と目印（`arrive` の引数、`zone-spin` をなくした）も合わせた | PM |
 | 2026-12-10 | main のマージの e2e（T-1326）で見つかったゲーム側の直し（T-1321 の続き、D-145 (7)。PM 承認）を写した。13節 M12：`Dopa.ui.playShow.zoneLog` の記録に `at`（演出を出した時刻）を足した。期待度の色の台の縁取りを `--fx-ring` にまとめ、ゾーンでない年も溜めの間は台を縁取る（ゾーン中の台は変えない）。13節 M13 の W5 の目印に注 | PM |
+| 2026-12-13 | M14「改善 Issue の反映（#17〜#21）」（T-1400、D-146〜D-155。PM 承認）。**バランスは動く**（X4・X5）。新しい18節：状態（`setup.draws`・`setup.rerolls`・`player.breakthroughs`・YearRecord の `breakthrough`）、行動 `reroll` と pending の `rerollsLeft`・`rerollsMax`、`back` は `setup.draws` を持ち越す、イベント `playerRerolled`・`breakthrough`、`statCapOf`、ランク SS、`gainNote` の cap、球速の上限170、`Dopa.save.isFull`・`replacePlayer`、SavedPlayer の `v: 2`、画面 `rosterFull`、画面と自己テストの約束、sim の「M14 の目標」、config の M14 | PM |
+
+## 18. M14 の約束（X1〜X5。T-1400、D-146〜D-155。PM 承認）
+
+企画書「画面構成・UI ＞ 改善の反映（M14。GitHub の Issue #17〜#21）」の X1〜X5。M13 と違い**バランスは動く**（X4・X5。D-146 (2)）。ただし X1〜X3 の変更は、引き直さない選手について同じシードで同じ結果（乱数の並び・events・state の値は M14 の前と同じ。足したキーを除く）。下の値の初期値は config（16節の表の書き方）に置き、T-1405 の調整で変えた値は T-1417 で PM がここに写す。
+
+### 18.1 状態（4節への追加）
+
+| 置き場所 | 中身 |
+| --- | --- |
+| `state.setup.draws`（X3） | この1プレイで抽選（選手の初期値）をした回数。`newGame` で0。`createPlayer`・`reroll` のたびに +1。`back` で戻っても**戻った先に持ち越す**（D-150 (4)） |
+| `state.setup.rerolls`（X3） | いまの選手の作成で引き直した回数（0〜`config.player.reroll.max`）。`createPlayer` で0、`reroll` で +1。`back` で戻った先の値になる（入力の画面に戻ったあとの `createPlayer` でまた0） |
+| `state.player.breakthroughs`（X5） | 突破した能力の識別子の配列（起きた順）。`createPlayer` で `[]`。キーのない古い state は `[]` と読む |
+| YearRecord の `breakthrough`（X5） | その年の大会で突破した能力の配列。突破がなければ `null`（年の始めに `null` で入れる） |
+
+### 18.2 行動と pending（5節・6節への追加）
+
+| action | 形 | 受け付ける phase |
+| --- | --- | --- |
+| 抽選を引き直す（X3） | `{ type: 'reroll' }` | `teammates`（`pending.rerollsLeft > 0` のときだけ。0なら `BAD_PHASE`） |
+
+- pending `chooseTeammates` に `rerollsLeft`（あと何回引き直せるか）と `rerollsMax`（`config.player.reroll.max`、3）を足す。例：`{ type: 'chooseTeammates', max: 3, canBack: true, rerollsLeft: 3, rerollsMax: 3 }`
+- `reroll` は `state.setup.prev`（選手を作る前の局面、`phase: 'create'`）の `rng` を基に、抽選の番号 `setup.draws` の列（`core.rng.fork(基, 番号)`）で、いまの選手と同じ名前・守備位置・モード・選手IDで `core.player.create` をやり直す。`setup.prev` は変えない（戻る先は入力の画面のまま）。チームメイトはまだ選んでいない（UI の選択はそのまま持ってよい）
+- `createPlayer` も同じく `core.rng.fork(state.rng, setup.draws)` の列で抽選する。`setup.draws === 0` なら `fork` は元の列そのものなので、**今までと同じ選手**
+- `core.rng.fork(rngState, n)`（エンジン内部。公開しない）：純粋。`n === 0` なら `rngState` の写し、`n >= 1` なら `rngState` と `n` から作った別の列（`n` が違えば別の列）。混ぜ方は dev-engine が決めて `rng.js` に書く
+- `back`（5節）の追加：戻った先の state に、戻る前の `setup.draws` を入れる（ほかは今までどおり `setup.prev` の写し）
+
+### 18.3 イベント（8節への追加）
+
+| type | 中身 | いつ |
+| --- | --- | --- |
+| `playerRerolled`（X3） | `reroll`（何回目の引き直しか、1〜3）、`left`（あと何回）、`draw`（この抽選の番号 = 引き直す前の `setup.draws`） | `reroll` の最初。続けて `createPlayer` と同じ `playerCreated` →（天才型なら）`geniusRevealed` → `abilityGained`… |
+| `breakthrough`（X5） | `stage`、`year`、`tier`（大会の段）、`stats`（今回突破した能力の識別子、能力の並び順）、`cap`（`breakthrough.cap`、120）、`wall`（`modes[mode].statCap`、100） | `playTournament` の `tournament` のすぐあと（年の終わりのイベントより前）。突破が起きた年だけ |
+
+**突破の決まり（X5、D-151 (4)）**：大会の伸びを全能力に足したあと、`config.breakthrough.modes` にモードがあり（通常だけ）、その大会の立場が `breakthrough.role`（`'regular'`。ベンチ入りは突破しない）で、段 `tier` が `breakthrough.minTier[stage]` 以上なら、`stats[stat] >= modes[mode].statCap` でまだ `breakthroughs` にない能力を、能力の並び順にすべて `breakthroughs` に足す。乱数は引かない。突破した能力の上限は `breakthrough.cap`。
+
+### 18.4 規則の補助関数（9節への追加）
+
+| 関数 | 戻り値 | 使う場面 |
+| --- | --- | --- |
+| `Dopa.engine.statCapOf(player, stat, mode, config?)`（X5） | 数。`player.breakthroughs` に `stat` があれば `config.breakthrough.cap`、なければ `config.modes[mode].statCap` | 伸びの「上限」の札の数、能力の棒の目盛り |
+
+- 能力の伸び（スロット・大会・入団時の伸び）は、能力ごとに `statCapOf` の上限で切る（`core.slot.applyGain` の opts に上限を渡す形にする。80以上の半分・伸びしろ無限は今までどおり）
+- 総合（`draft.overall`）とスカウト評価の式は変えない（100を超えた能力もそのまま入る）
+
+### 18.5 表示の補助関数（10節への追加）
+
+- ランクの表 `config.stats.ranks` の先頭に `{ rank: 'SS', min: 101 }`。`Dopa.view.rank(v)` は切り捨てた値が101以上で `'SS'`（能力・総合・チームメイトの評価。D-151 (5)）
+- `Dopa.view.gainNote(kind, mode, cap?)`：`'capped'` の文は `config` の `capped: '能力の上限 {cap} に届いた'`。`cap` を渡せばその数、省けば `modes[mode].statCap`
+- 球速の表示（`velocityKmh`）：高校以上の上限は170（`player.velocity.byStage` の高校以上の `cap`）。100以下の表示は変わらない
+
+### 18.6 保存データ（11節への追加）
+
+| 口 | 戻り値 | 中身 |
+| --- | --- | --- |
+| `Dopa.save.isFull(store, config?)`（X2） | 真偽 | 選手の数が `config.save.maxPlayers`（100）以上 |
+| `Dopa.save.replacePlayer(store, removeId, player, config?)`（X2） | `{ store, removed }` | `removeId` の選手を消し、`player` を末尾に足した新しい Store（元は変えない）。`removed` は消した SavedPlayer。`player` の形が正しくなければ `BAD_PLAYER`、`removeId` の選手がいなければ `NOT_FOUND`、`player.id` がすでに名鑑にいれば（`removeId` と違う id で）`BAD_PLAYER` |
+
+- `addPlayer` は今までどおり（上限を超えても足す。`overLimit`・`excess` も返す）。**上限で止めるのは UI**（18.8）
+- SavedPlayer の版（X5、D-151 (7)）：100を超える能力か総合がある選手は `v: 2`（`config.save.breakthroughPlayerVersion`）、ほかは `v: 1`（`config.save.playerVersion`）。形（キー）は同じ。`parse`・`addPlayer`・`replacePlayer` は `v: 1` を能力・総合 `config.stats.min`〜`config.stats.max`（0〜100）で、`v: 2` を 0〜`config.breakthrough.cap`（120）で検査する。Store の `v` は1のまま
+- `teammates[].evalRank`（保存したチームメイトのランク）に `'SS'` が入りうる
+
+### 18.7 画面ID と見本（12節への追加）
+
+| 画面ID | 企画書の画面 | 描くもの | 直接開いたときの仮の状態 |
+| --- | --- | --- | --- |
+| `rosterFull`（X2） | 名鑑がいっぱいです | 今回の選手（`state.result`）のカードと、名鑑の一覧（1人を選ぶ）、「この選手と入れ替えて保存」「今回の選手は保存しない」 | `result` と同じ入団で終わった状態。`players` は見本の選手 `config.save.maxPlayers` 人（上限ちょうど） |
+
+- `Dopa.fixtures.forScreen('rosterFull', seed)`：`{ state（入団で終わった state）, events, players（samplePlayers の maxPlayers 人）}`
+- `Dopa.fixtures.forScreen('create', seed)` は今までどおり。引き直したあとの抽選の結果は、UI が `step(state, { type: 'reroll' })` を送って作る（見本の名前は T-1410 で dev-ui が決め、T-1417 で PM が写す）
+- `roster` の行の「20人まで。D-058」は「100人まで（`maxPlayers`）。D-153」と読む
+
+### 18.8 画面（13節への追加。dev-ui）
+
+- **(X1・X2) 保存の分かれ**（T-1407）：`ui.act` で `gameEnded.saved === true` のとき、`ui.saveStatus.mode === 'local'` で `Dopa.save.isFull(ui.store)` なら、`addPlayer` を呼ばずに今回の選手を `ui.pendingSave`（名前は dev-ui が決めてよい）に置いて画面 `rosterFull` を出す。上限未満・`mode` が `'local'` でない（確認用の URL〔`reason: 'seed'`〕、localStorage が使えない〔メモリだけ〕、見本）は今までどおり `addPlayer`
+- **`rosterFull` の画面**（D-154 (1)）：上に今回の選手のカード（総合・評価ランク・特殊能力・作成モードの印）。下に名鑑の一覧（名鑑と同じ並べ替えのボタン、1人を選ぶ。選んだ札は `aria-pressed="true"`）。下の列に「この選手と入れ替えて保存」（選ぶまで `disabled`）と「今回の選手は保存しない」。どちらも2回押し（1回目で文が「もう一度押すと〇〇を消して保存します」／「もう一度押すと保存せずに進みます」に変わり、ほかを押すと戻る）。入れ替え：`Dopa.save.replacePlayer` → `persistStore`。そのあと結果カード（`result`）へ。結果カードの見出しの下は「〇〇と入れ替えて保存しました」か「保存しませんでした」。今回連れていったチームメイトも選べる。一覧の中だけスクロールし、上のカードと下の列はいつも見える（375x553・390x664 を含む）
+- **前の版で上限を超えて残っている名鑑**：読んだときに消さない。上限以上なら入団するたびに `rosterFull`。名鑑の「古い順に削除を促す帯」は上限を超えているときだけ出してよい
+- 名鑑・遊び方・空の名鑑の文の「20人」「超えたら古い順に削除」は、`maxPlayers` と X2 の決まりの言い方にする
+- **(X3) 抽選のリール**（T-1410。D-154 (2)）：抽選の結果（`create` の後半）で、能力ごとのリールが回って順に止まり数値とランクが出る。天才型・最初の特殊能力は W5 の期待度の色の決まり（`ui.playFx.expectColors` の考え方。色と結果の対応はいつも同じ、ガセなし）と当たりの演出、天才型は今の金色の演出につなぐ。成長型は「？」。1回の抽選の演出は3秒まで、長押しで早送り、`prefers-reduced-motion` で短く。「引き直す（あと N 回）」（`[data-action="reroll"]`）は `state.pending.rerollsLeft` が0なら `disabled` で文は「引き直しは終わり」。押すと `step(state, { type: 'reroll' })` の events でリールをもう一度回す。チームメイト選択から戻ったとき（`ctx.still`）は止まった形。高さ553px以上で1画面（W3）
+- **(X4) モード選択・遊び方**（T-1413。D-155 (1)）：能力の上限の表示（`.mode-btn__cap`）をやめ、「接待・超接待は当たりやすく指名されやすい代わりに、1回の伸びが少ない」。伸びの「上限」の札の数は `Dopa.engine.statCapOf`
+- **(X5) SS と限界突破**（T-1413。D-155 (2)(3)）：ランク `SS` は S と違う色（新しい色の変数。明るい配色でも読める）。結果カード・名鑑・チームメイトのカード・プレイ画面の能力と総合。大会の結果のあと、events に `breakthrough` があれば「限界突破！」と能力の名前（同じ年の複数の能力は1回にまとめる。2秒まで、長押しで早送り、動きを減らす設定で短く）。球速は170km/h まで出る
+- **自己テスト**（dev-ui が足す。ファイルは `src/ui/selftest-m14.js`）：名鑑がいっぱいのときの分かれ（上限ちょうど・前の版で超えた名鑑・上限未満・確認用の URL・メモリだけ）／2回押しの守りと入れ替え・保存しないの結果／引き直すと能力が変わり回数が減り0回で押せない／抽選の演出が3秒以内に止まり長押しで短くなる／抽選の期待度の色と結果の対応／SS が S と違う色／突破のイベントの年だけ演出が出る／モード選択に上限の数字がない。見本の名前は dev-ui が決め、T-1417 で PM がここに写す
+
+### 18.9 バランス検証（14節への追加）
+
+- 段階2の出力に「**M14 の目標**」の表（D-152 (3)）：最終総合の上位1%（+9%）の 通常−接待（3〜5）・通常−超接待（6〜8）、通常 +9% で突破した選手の割合（0.5〜3%）とその内訳（天才型・強豪の1年レギュラー・両方）。合否つき。結果の行は「I1〜I10：10件中N件合格／M14 の目標：3件中M件合格」。終了コードは両方とも全部合格で0
+- 概要の表に、突破した選手の割合の列（通常の行だけ。接待・超接待は「-」）
+- 参考（不変条件ではない。D-150 (6)）：「4回引いていちばんよいもの」（通常 +9%）の天才型の割合と最終総合の分位
+- `SimReport.extra` に上の値を足す（名前は dev-engine が決め、T-1417 で PM がここに写す）
+- 段階1（`--stage1`）は参照モード（M13 までの値を固定。D-149）で、出力が M14 の前と同じ
+
+### 18.10 config（16節への追加）
+
+| 置き場所 | 中身 | タスク |
+| --- | --- | --- |
+| `save.maxPlayers` | 100（D-153） | T-1401 |
+| `player.reroll.max` | 3（1回の作成で引き直せる回数） | T-1401 |
+| `breakthrough` | `{ modes: ['normal'], cap: 120, role: 'regular', minTier: { elementary: 3, junior: 3, high: 3, university: 3, workHigh: 3, workUniv: 3 }, label: '限界突破' }`（`minTier` は T-1405 で決める） | T-1403 |
+| `stats.ranks` | 先頭に `{ rank: 'SS', min: 101 }` | T-1403 |
+| `teammates.bonusByRank.SS` | 0.05（S と同じ） | T-1403 |
+| `player.velocity.byStage` の高校以上の `cap` | 170 | T-1403 |
+| `save.breakthroughPlayerVersion` | 2 | T-1403 |
+| 伸びの「上限」の札の文 | `'能力の上限 {cap} に届いた'` | T-1403 |
+| `modes.easy.statCap`・`modes.veryEasy.statCap` | 100（T-1403 までは85・75） | T-1405 |
+| `modes.*.growthMult`・`draftLineShift`、`genius.veryEasy` | 調整の値（T-1405） | T-1405 |
+| `configPatches.reference` | M13 までの値を固定（D-149 (1)） | T-1403・T-1405 |
