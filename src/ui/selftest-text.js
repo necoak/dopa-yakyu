@@ -246,8 +246,10 @@
         if (!tip || tip.getAttribute('data-tip') !== 'note') return '押しても意味が出ない';
         var kinds = node.getAttribute('data-note').split(' ');
         var bad = [];
+        // M14（X4・X5）：上限の数は能力ごと（Dopa.engine.statCapOf。突破した能力は120）
+        var cap = Dopa.engine.statCapOf(state.player, node.getAttribute('data-stat'), state.mode);
         kinds.forEach(function (k) {
-          var text = Dopa.view.gainNote(k, state.mode);
+          var text = Dopa.view.gainNote(k, state.mode, cap);
           if (tip.textContent.indexOf(text) < 0) bad.push(k + ' の文「' + text + '」がない');
         });
         if (node.getAttribute('role') !== 'button') bad.push('リールが role="button" でない');
@@ -465,19 +467,18 @@
   );
 
   ui.registerSelfTest(
-    'U11：モード選択に能力の上限と、超接待は「必ず指名されるわけではない」',
+    'U11：モード選択に、超接待は「必ず指名されるわけではない」（M14 の X4：能力の上限の数字は出さない）',
     function (ctx) {
       var bad = [];
       var modes = Dopa.config.modes;
       Object.keys(modes).forEach(function (id) {
         var b = q(ctx.root, '[data-mode="' + id + '"]');
         if (!b) return;
-        var cap = b.querySelector('.mode-btn__cap');
-        if (!cap || cap.getAttribute('data-cap') !== String(modes[id].statCap) || cap.textContent.indexOf(String(modes[id].statCap)) < 0) bad.push(id + ' の上限');
+        if (b.querySelector('.mode-btn__cap, [data-cap]') || /上限/.test(b.textContent) || b.textContent.indexOf(String(modes[id].statCap)) >= 0) bad.push(id + ' に能力の上限が出ている');
       });
       var ve = q(ctx.root, '[data-mode="veryEasy"]');
       if (ve && ve.textContent.indexOf('必ず指名されるわけではない') < 0) bad.push('超接待に「必ず指名されるわけではない」がない');
-      return { ok: bad.length === 0, detail: bad.length ? bad.join(' / ') : Object.keys(modes).map(function (k) { return modes[k].label + ' ' + modes[k].statCap; }).join('・') };
+      return { ok: bad.length === 0, detail: bad.length ? bad.join(' / ') : '上限の数字なし、超接待の注あり' };
     },
     { screen: 'mode' },
   );

@@ -339,7 +339,8 @@
 
   // 「半減」「上限」の札（M9 の U4）：札のあるリールは押せる（role="button"、[data-note]="halved capped" の形）。
   // 押すと Dopa.view.gainNote の文を出す（札は小さいので、リール全体を押せる所にする。回っている間は出さない）
-  function reel(key, r, index, talent, position, role, stage) {
+  // M14（X4・X5）：上限の数は能力ごと（cap = Dopa.engine.statCapOf。突破した能力は120、ほかは100）。札の data-cap とリールの data-cap に置く
+  function reel(key, r, index, talent, position, role, stage, cap) {
     var outcome = r ? r.outcome : 'idle';
     var marks = [];
     var notes = [];
@@ -349,7 +350,7 @@
     }
     if (r && r.capped) {
       notes.push('capped');
-      marks.push(el('span', { class: 'reel__mark reel__mark--capped', 'data-note': 'capped', text: '上限' }));
+      marks.push(el('span', { class: 'reel__mark reel__mark--capped', 'data-note': 'capped', 'data-cap': cap ? String(cap) : null, text: '上限' }));
     }
     return el(
       'div',
@@ -360,6 +361,7 @@
         'data-outcome': r ? outcome : null,
         'data-grade': r ? String(outcomeIndex(outcome)) : null,
         'data-note': notes.length ? notes.join(' ') : null,
+        'data-cap': notes.length && cap ? String(cap) : null,
         role: notes.length ? 'button' : null,
         tabindex: notes.length ? '0' : null,
         'aria-label': notes.length ? ui.statLabel(key) + 'の「' + marks.map(function (m) { return m.textContent; }).join('」「') + '」の意味を見る' : null,
@@ -385,7 +387,7 @@
       'div',
       { class: 'reels reels--' + keys.length },
       keys.map(function (key, i) {
-        return reel(key, byStat[key] || null, i, talents[key] || null, state.player.position, ui.reelRole(spinEvent), spinEvent ? spinEvent.stage : null);
+        return reel(key, byStat[key] || null, i, talents[key] || null, state.player.position, ui.reelRole(spinEvent), spinEvent ? spinEvent.stage : null, Dopa.engine.statCapOf(state.player, key, state.mode));
       }),
     );
   }
@@ -481,7 +483,7 @@
   }
 
   // 「半減」「上限」の意味（Dopa.view.gainNote）
-  function openNote(kinds, mode, from) {
+  function openNote(kinds, mode, from, cap) {
     var names = { halved: '半減', capped: '上限' };
     var body = el(
       'ul',
@@ -489,7 +491,7 @@
       kinds.map(function (k) {
         return el('li', { class: 'tip-note', 'data-note': k }, [
           el('span', { class: 'reel__mark reel__mark--' + k, 'data-nowrap': true, text: names[k] || k }),
-          el('span', { class: 'tip-note__text', text: Dopa.view.gainNote(k, mode) }),
+          el('span', { class: 'tip-note__text', text: Dopa.view.gainNote(k, mode, cap) }),
         ]);
       }),
     );
@@ -977,7 +979,7 @@
           return openBreakdown(spinEvent, mult);
         }
         var r = target.closest('.reel[data-note]');
-        if (r && !reelSpinning(r)) return openNote(r.getAttribute('data-note').split(' '), state.mode, r);
+        if (r && !reelSpinning(r)) return openNote(r.getAttribute('data-note').split(' '), state.mode, r, Number(r.getAttribute('data-cap')) || null);
         return null;
       }
       board.addEventListener('click', function (e) {
@@ -993,7 +995,7 @@
       function presetTip() {
         if (!ctx.openTip || !section.isConnected) return;
         if (ctx.openTip === 'breakdown') openFor(section.querySelector('[data-breakdown]'));
-        else if (ctx.openTip === 'note') openFor(section.querySelector('.reel[data-note]'));
+        else if (ctx.openTip === 'note') openFor(section.querySelector('.reel[data-note][data-cap="' + ctx.noteCap + '"]') || section.querySelector('.reel[data-note]'));
         else if (ctx.openTip === 'ability') {
           var chip = section.querySelector('[data-abilities] [data-ability]');
           if (chip) chip.click();
@@ -1510,17 +1512,53 @@
     });
   });
 
-  // モードの上限に届いたリール（超接待）
-  ui.registerPreset('play', 'capped', function (params) {
-    return findScene(params, {
-      position: 'pitcher',
-      play: { policy: 'smart', mode: 'veryEasy' },
-      match: function (prev, r, a) {
-        var sp = spinOf(r);
-        return a.type === 'spin' && sp && sp.reels.some(function (x) { return x.capped; }) && ui.screenFor(r.state, r.events) === 'play';
-      },
+  // 上限の札（M14 の X4・X5。D-160 (A)）：札が出るのは、どのモードでも100（壁）に届いたときと、通常で突破した能力が120に届いたとき。
+  // 通しプレイでは稀なので、限界突破の起きた1プレイ（ui.strongPlay。強豪へ進み強いチームメイトを連れていく）の突破のあとのスピンの
+  // 直前の局面で、突破した能力をその上限（Dopa.engine.statCapOf）の CAP_NEAR 下、まだ突破していない能力でいちばん高いものを
+  // 壁の CAP_NEAR 下に置いてから回す（見本の都合で能力を動かすだけ。伸び・半減・上限の判定はエンジン）。120と100の両方の札が出たスピンを使う
+  var CAP_NEAR = 0.3;
+  var capCache = {};
+  function capTry(state, action, seed) {
+    var prev = JSON.parse(JSON.stringify(state));
+    var p = prev.player;
+    var top = null;
+    Dopa.config.player.stats[p.kind].forEach(function (k) {
+      if (p.breakthroughs.indexOf(k) >= 0) p.stats[k] = Math.max(p.stats[k], Dopa.engine.statCapOf(p, k, prev.mode) - CAP_NEAR);
+      else if (!top || p.stats[k] > p.stats[top]) top = k;
     });
-  });
+    if (top) p.stats[top] = Math.max(p.stats[top], Dopa.engine.statCapOf(p, top, prev.mode) - CAP_NEAR);
+    var r = Dopa.engine.step(prev, action);
+    var sp = spinOf(r);
+    var caps = {};
+    (sp ? sp.reels : []).forEach(function (x) { if (x.capped) caps[Dopa.engine.statCapOf(p, x.stat, prev.mode)] = true; });
+    return Object.keys(caps).length >= 2 ? { prev: prev, r: r, action: action, seed: seed } : null;
+  }
+  function cappedScene(params) {
+    var start = seedOf(params);
+    var key = String(start) + (ui.longNames() ? 'L' : '');
+    if (capCache[key] !== undefined) return capCache[key];
+    var found = null;
+    var play = ui.strongPlay();
+    for (var i = 0; i < SEARCH_SEEDS && !found; i++) {
+      play.name = ui.sampleName(start + i);
+      var state = Dopa.engine.newGame({ seed: start + i, now: 0 }).state;
+      for (var g = 0; g < STEP_GUARD && state.phase !== 'result' && !found; g++) {
+        var action = Dopa.sim.autoAction(state, play);
+        if (action.type === 'spin' && state.player.breakthroughs && state.player.breakthroughs.length) found = capTry(state, action, start + i);
+        state = Dopa.engine.step(state, action).state;
+      }
+    }
+    capCache[key] = found;
+    return found;
+  }
+
+  function cappedPreset(params) {
+    var found = cappedScene(params);
+    if (!found) return { presetMissing: '上限（100・120）の札のあるスピンが作れませんでした（ふつうの状態を表示）' };
+    return useScene(found);
+  }
+
+  ui.registerPreset('play', 'capped', cappedPreset);
 
   // 年の始めの画面（レギュラー発表）から来たところ。前の年のスピンは出さず、まだ回していないリールにする
   ui.registerPreset('play', 'newyear', function (params) {
@@ -1711,25 +1749,16 @@
     return extra;
   });
 
-  // U4：「半減」か「上限」の札のあるリールを押して、札の意味が出た形（両方あればなおよい）
-  ui.registerPreset('play', 'note', function (params) {
-    var extra = findScene(params, {
-      position: 'pitcher',
-      seeds: 40,
-      play: { policy: 'smart', mode: 'veryEasy' },
-      score: function (prev, r, a) {
-        var sp = spinOf(r);
-        if (a.type !== 'spin' || !sp || ui.screenFor(r.state, r.events) !== 'play') return null;
-        var halved = sp.reels.some(function (x) { return x.halved; });
-        var capped = sp.reels.some(function (x) { return x.capped; });
-        var both = sp.reels.some(function (x) { return x.halved && x.capped; });
-        if (!halved && !capped) return null;
-        return (both ? 100 : 0) + (halved ? 10 : 0) + (capped ? 10 : 0);
-      },
+  // U4：「半減」と「上限」の札のあるリールを押して、札の意味が出た形。上の capped と同じスピンで、
+  // note は突破した能力（上限120）、note-wall はまだ突破していない能力（上限100）のリール（M14、D-160 (A)）
+  [['note', 'cap'], ['note-wall', 'wall']].forEach(function (n) {
+    ui.registerPreset('play', n[0], function (params) {
+      var extra = cappedPreset(params);
+      if (extra.presetMissing) return extra;
+      extra.openTip = 'note';
+      extra.noteCap = n[1] === 'cap' ? Dopa.config.breakthrough.cap : Dopa.config.modes[ui.game.state.mode].statCap;
+      return extra;
     });
-    if (!extra) return { presetMissing: '「半減」「上限」の札のあるスピンが見つかりませんでした（ふつうの状態を表示）' };
-    extra.openTip = 'note';
-    return extra;
   });
 
   // U5：特殊能力の札を押して、効果の説明が出た形（特殊能力が2つ以上ある場面）

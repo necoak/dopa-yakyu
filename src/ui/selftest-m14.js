@@ -648,3 +648,399 @@
     { screen: 'create' },
   );
 })();
+
+// ---- X4・X5（T-1413。D-155・D-160 (A)(D)・D-161 (2)、docs/api.md 18.8） ----
+// - 「SS の色（M14、X5）」（全画面）：SS の札は S と違う地（--rank-SS〜--rank-SS-2）で、白い文字と地の差が 4.5:1 以上。
+//   画面の札はどれも文字と class（rank--X）が同じで、SS の札は見本の SS の札と同じ地。SS の見本（result:ss・roster:ss・
+//   roster:ss-detail・teammates:ss・play:capped）では SS の札が1つ以上ある
+// - 「限界突破の演出（M14、X5）」（tournament:brk で回る）：突破のイベントの年だけ「限界突破！」の層と結果の札が出る
+//   （イベントを除いて描き直すと出ない）。層は1つで、能力の名前は config.player.statLabels を「・」でつないだもの。
+//   本当に動かして、層が出てから消えるまで 2000ms 以内。層が出たところで長押しすると早く終わる（ふつうの半分未満）。
+//   動きを減らす設定では層の長さがふつうより短い
+// - 「上限の札の数（M14、X4・X5）」（play:capped・play:note・play:note-wall で回る）：上限の札の data-cap は
+//   Dopa.engine.statCapOf と同じで、capped には100と120の両方がある。リールを押すと gainNote('capped', mode, cap) の文が出る。
+//   球速は高校以上で120なら170km/h（Dopa.view.velocityKmh と ui.statList）
+// - 「モード選択に能力の上限がない（M14、X4）」（mode）：上限の札と数字がなく、X4 の文がある
+// - 「演出中の引き直しは押せない見た目（M14、D-161 (2)）」（create:reveal で回る）：演出中は disabled の札と同じ不透明度で
+//   aria-disabled="true"、終わると元に戻る
+// - 「結果カードの見出しの下の文に1字だけの行がない（M14、D-160 (D)）」（result）：いまの文と、8文字の名前の入れ替えの文などを
+//   見出しの幅で並べて、2行目からの行が1字だけにならない
+(function () {
+  'use strict';
+  var Dopa = globalThis.Dopa;
+  var ui = Dopa.ui;
+
+  // 見本ごとの待ち時間の上限など（見た目の確かめの値。ゲームの数値ではない）
+  var BRK_MAX_MS = 2000;
+  var HOLD_MS = 20;
+  var RUN_GUARD_MS = 12000;
+  var MIN_CONTRAST = 4.5;
+  var SS_PRESETS = { result: ['ss'], roster: ['ss', 'ss-detail'], teammates: ['ss'], play: ['capped', 'note', 'note-wall'] };
+  var LONG_NAME = 'ながいなまえの子';
+  var TRANSITION_WAIT_MS = 400;
+  var LOOK_MS = 60;
+
+  function app() {
+    return document.getElementById('app');
+  }
+
+  function presetName() {
+    return document.documentElement.getAttribute('data-preset');
+  }
+
+  function all(root, sel) {
+    return Array.prototype.slice.call(root.querySelectorAll(sel));
+  }
+
+  function wait(t) {
+    return new Promise(function (r) { setTimeout(r, t); });
+  }
+
+  function lum(hex) {
+    var m = /^#?([0-9a-f]{6})$/i.exec(String(hex).trim());
+    if (!m) return null;
+    var n = parseInt(m[1], 16);
+    return [n >> 16, (n >> 8) & 255, n & 255].map(function (c) {
+      c /= 255;
+      return c <= 0.03928 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4);
+    }).reduce(function (a, c, i) { return a + c * [0.2126, 0.7152, 0.0722][i]; }, 0);
+  }
+
+  function contrast(a, b) {
+    var x = lum(a);
+    var y = lum(b);
+    if (x === null || y === null) return 0;
+    return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05);
+  }
+
+  function paint(n) {
+    var cs = getComputedStyle(n);
+    return cs.backgroundImage + '|' + cs.backgroundColor + '|' + cs.color;
+  }
+
+  ui.registerSelfTest('SS の色（M14、X5）', function (ctx) {
+    var root = ctx.root;
+    var bad = [];
+    var box = document.createElement('div');
+    box.style.cssText = 'position:absolute;left:-999px;top:0';
+    var ss = box.appendChild(ui.rankBadge('SS'));
+    var s = box.appendChild(ui.rankBadge('S'));
+    root.appendChild(box);
+    var ssPaint = paint(ss);
+    if (ssPaint === paint(s) || getComputedStyle(ss).backgroundImage === getComputedStyle(s).backgroundImage) bad.push('SS と S が同じ色');
+    box.remove();
+    var css = getComputedStyle(document.documentElement);
+    var ink = css.getPropertyValue('--rank-SS-ink');
+    ['--rank-SS', '--rank-SS-2'].forEach(function (v) {
+      var c = contrast(ink, css.getPropertyValue(v));
+      if (!(c >= MIN_CONTRAST)) bad.push(v + ' と文字の差 ' + c.toFixed(2));
+    });
+    var count = 0;
+    all(root, '.rank').forEach(function (n) {
+      var r = n.textContent;
+      if (!n.classList.contains('rank--' + r)) bad.push('札「' + r + '」の class ' + n.className);
+      if (r === 'SS') {
+        count++;
+        if (paint(n).split('|')[0] !== ssPaint.split('|')[0]) bad.push('SS の札の地が違う');
+      }
+    });
+    var want = SS_PRESETS[ctx.screen];
+    if (want && want.indexOf(presetName()) >= 0 && !count) bad.push('SS の見本に SS の札がない');
+    return { ok: !bad.length, detail: bad.slice(0, 5).join(' / ') || 'SS は S と違う地、文字との差 ' + MIN_CONTRAST + ':1 以上、画面の SS の札 ' + count + '個' };
+  });
+
+  // ---- 限界突破の演出 ----
+
+  function tourSection() {
+    return app().querySelector('.screen.tour');
+  }
+
+  // 動かして、拍の名前ごとに来た時刻（描き始めからのミリ秒）を記録する。atBrk(section) は拍 brk が来たとき1回呼ぶ
+  function runTour(c, mode, atBrk) {
+    var undo = ui.forceMotion(mode);
+    var marks = {};
+    var t0 = performance.now();
+    var obs = null;
+    try {
+      ui.show('tournament', c);
+    } finally {
+      undo();
+    }
+    var sec = tourSection();
+    var busy = ui.screenBusy;
+    if (!sec || !busy || !ui.beats.running()) return Promise.resolve(null);
+    var seen = { visible: false };
+    obs = new MutationObserver(function () {
+      var b = sec.getAttribute('data-fx-beat');
+      if (b && marks[b] === undefined) {
+        marks[b] = Math.round(performance.now() - t0);
+        if (b === 'brk') {
+          // 見え方は移り変わり（動きを減らす設定の CSS では 1ms の transition）が済んでから読む
+          setTimeout(function () {
+            var box = sec.querySelector('.brk__box');
+            seen.visible = !!box && sec.getAttribute('data-fx-beat') === 'brk' && getComputedStyle(box).visibility === 'visible' && !box.closest('[hidden]');
+          }, LOOK_MS);
+          if (atBrk) atBrk(sec);
+        }
+      }
+    });
+    obs.observe(sec, { attributes: true, attributeFilter: ['data-fx-beat', 'data-fx'] });
+    return Promise.race([busy, wait(RUN_GUARD_MS)]).then(function () {
+      obs.disconnect();
+      marks.end = Math.round(performance.now() - t0);
+      ui.beats.skip();
+      var brk = sec.querySelector('.brk');
+      return { marks: marks, visible: seen.visible, goneAtEnd: !brk || brk.hidden };
+    });
+  }
+
+  function pointer(target, type) {
+    var r = target.getBoundingClientRect();
+    var init = { bubbles: true, cancelable: true, pointerId: 11, isPrimary: true, button: 0, pointerType: 'touch', clientX: r.left + r.width / 2, clientY: r.top + r.height / 2 };
+    target.dispatchEvent(typeof PointerEvent === 'function' ? new PointerEvent(type, init) : new MouseEvent(type, init));
+  }
+
+  ui.registerSelfTest(
+    '限界突破の演出（M14、X5）',
+    function (ctx) {
+      if (presetName() !== 'brk') return { ok: true, detail: '見本 tournament:brk で回る' };
+      var c = ui.currentContext();
+      var ev = ui.findEvent(c.events, 'breakthrough');
+      if (!ev) return '見本に breakthrough のイベントがない';
+      var bad = [];
+      var notes = [];
+      var names = ev.stats.map(function (k) { return Dopa.config.player.statLabels[k]; }).join('・');
+      var word = Dopa.config.breakthrough.label + '！';
+      var savedHold = ui.hold.HOLD.ms;
+      function check(tag, withBrk) {
+        var sec = tourSection();
+        var layers = all(sec, '.brk');
+        var tags = all(sec, '.tag--brk');
+        if (withBrk) {
+          if (layers.length !== 1 || tags.length !== 1) bad.push(tag + '：層 ' + layers.length + '・札 ' + tags.length);
+          if (layers[0] && layers[0].textContent !== word + names) bad.push(tag + '：層の文「' + layers[0].textContent + '」');
+          if (tags[0] && tags[0].textContent !== word + names) bad.push(tag + '：札の文「' + tags[0].textContent + '」');
+          if (sec.getAttribute('data-brk') !== ev.stats.join(' ')) bad.push(tag + '：data-brk');
+        } else if (layers.length || tags.length || sec.hasAttribute('data-brk')) bad.push(tag + '：突破のない年に限界突破が出た');
+      }
+      if (!(ui.brkFx.show <= BRK_MAX_MS)) bad.push('表の長さ ' + ui.brkFx.show + 'ms');
+      check('終わりの形', true);
+      var res = {};
+      return Promise.resolve()
+        .then(function () {
+          // 突破のイベントを除くと（同じ大会の、突破のない年）出ない
+          var plain = Object.assign({}, c, { events: c.events.filter(function (e) { return e.type !== 'breakthrough'; }) });
+          ui.show('tournament', plain);
+          var sawBrk = tourSection().getAttribute('data-fx-beat') === 'brk';
+          ui.beats.skip();
+          check('突破なし', false);
+          if (sawBrk) bad.push('突破なしで拍 brk');
+          return runTour(c, 'normal', null);
+        })
+        .then(function (r) {
+          res.normal = r;
+          ui.hold.HOLD.ms = HOLD_MS;
+          return runTour(c, 'normal', function (sec) { pointer(sec, 'pointerdown'); });
+        })
+        .then(function (r) {
+          res.hold = r;
+          var sec = tourSection();
+          if (sec) pointer(sec, 'pointerup');
+          ui.hold.HOLD.ms = savedHold;
+          return runTour(c, 'reduce', null);
+        })
+        .then(function (r) {
+          res.reduce = r;
+          ['normal', 'hold', 'reduce'].forEach(function (k) {
+            if (!res[k] || res[k].marks.brk === undefined) bad.push(k + '：拍 brk が来ない');
+          });
+          if (bad.length) return;
+          var n = res.normal.marks;
+          var showN = n['brk-end'] - n.brk;
+          var showH = res.hold.marks.end - res.hold.marks.brk;
+          var r2 = res.reduce.marks;
+          var showR = r2['brk-end'] - r2.brk;
+          if (!res.normal.visible) bad.push('拍 brk で層が見えない');
+          if (!res.normal.goneAtEnd) bad.push('終わっても層が残る');
+          if (!(showN > 0 && showN <= BRK_MAX_MS)) bad.push('層の長さ ' + showN + 'ms');
+          if (!(showH >= 0 && showH < showN / 2)) bad.push('長押しで短くならない ' + showH + 'ms');
+          if (!(showR > 0 && showR < showN)) bad.push('動きを減らす設定で短くならない ' + showR + 'ms');
+          notes.push('層 ' + showN + 'ms（結果から ' + (n.brk - n.result) + 'ms 後、全体 ' + n.end + 'ms）・長押し ' + showH + 'ms・動きを減らす設定 ' + showR + 'ms（全体 ' + r2.end + 'ms）');
+        })
+        .then(null, function (e) { bad.push('例外 ' + ((e && e.message) || e)); })
+        .then(function () {
+          ui.hold.HOLD.ms = savedHold;
+          ui.show('tournament', c);
+          ui.beats.skip();
+          return { ok: !bad.length, detail: bad.slice(0, 6).join(' / ') || '「' + word + names + '」1回、突破のない年は出ない。' + notes.join('') };
+        });
+    },
+    { screen: 'tournament' },
+  );
+
+  // ---- 上限の札 ----
+
+  ui.registerSelfTest(
+    '上限の札の数（M14、X4・X5）',
+    function (ctx) {
+      var bad = [];
+      var C = Dopa.config;
+      var vel = ui.velocityStat();
+      var probe = {};
+      probe[vel] = C.breakthrough.cap;
+      var list = ui.statList(probe, 'pitcher', { stage: 'high' });
+      var kmh = list.querySelector('.stat__kmh');
+      if (Dopa.view.velocityKmh(C.breakthrough.cap, 'high') !== 170 || !kmh || kmh.textContent !== '170km/h') bad.push('球速 ' + C.breakthrough.cap + ' の表示 ' + (kmh && kmh.textContent));
+      Object.keys(C.modes).forEach(function (m) {
+        if (Dopa.view.gainNote('capped', m).indexOf(String(C.modes[m].statCap)) < 0) bad.push(m + ' の上限の文');
+      });
+      var p = presetName();
+      if (['capped', 'note', 'note-wall'].indexOf(p) < 0) return { ok: !bad.length, detail: bad.join(' / ') || '球速 170km/h（見本 play:capped で札を見る）' };
+      var state = ui.currentContext().state;
+      var caps = {};
+      var marks = all(ctx.root, '.reel .reel__mark--capped');
+      marks.forEach(function (m) {
+        var reel = m.closest('.reel');
+        var stat = reel.getAttribute('data-stat');
+        var want = Dopa.engine.statCapOf(state.player, stat, state.mode);
+        caps[want] = true;
+        if (m.getAttribute('data-cap') !== String(want) || reel.getAttribute('data-cap') !== String(want)) bad.push(stat + ' の札 ' + m.getAttribute('data-cap') + '（' + want + '）');
+        ui.tip.close();
+        reel.click();
+        var tip = ui.tip.current();
+        var text = Dopa.view.gainNote('capped', state.mode, want);
+        if (!tip || tip.textContent.indexOf(text) < 0 || text.indexOf(String(want)) < 0) bad.push(stat + ' の文（' + text + '）');
+      });
+      ui.tip.close();
+      if (!caps[C.modes[state.mode].statCap] || !caps[C.breakthrough.cap]) bad.push('100と120の札がそろわない（' + Object.keys(caps).join('・') + '）');
+      ui.show('play', ui.currentContext());
+      if (ui.playFx.skip) ui.playFx.skip();
+      return { ok: !bad.length, detail: bad.slice(0, 5).join(' / ') || '上限の札 ' + marks.length + '枚（' + Object.keys(caps).join('・') + '）が statCapOf と同じ、球速 170km/h' };
+    },
+    { screen: 'play' },
+  );
+
+  // ---- モード選択 ----
+
+  ui.registerSelfTest(
+    'モード選択に能力の上限がない（M14、X4）',
+    function (ctx) {
+      var bad = [];
+      var C = Dopa.config;
+      all(ctx.root, '[data-mode]').forEach(function (b) {
+        var id = b.getAttribute('data-mode');
+        if (b.querySelector('.mode-btn__cap, [data-cap]') || /上限|\d/.test(b.textContent)) bad.push(id + '「' + b.textContent + '」');
+      });
+      var note = ctx.root.querySelector('.mode-note');
+      if (!note || note.textContent.indexOf('当たりやすく指名されやすい代わりに、1回の伸びが少ない') < 0) bad.push('X4 の文がない');
+      if (/上限|小粒/.test(ctx.root.textContent)) bad.push('上限・小粒の言葉が残る');
+      if (!C.modes.easy || !C.modes.veryEasy) bad.push('モードがない');
+      return { ok: !bad.length, detail: bad.join(' / ') || '接待・超接待とも数字なし、X4 の文あり' };
+    },
+    { screen: 'mode' },
+  );
+
+  // ---- 演出中の引き直し ----
+
+  ui.registerSelfTest(
+    '演出中の引き直しは押せない見た目（M14、D-161 (2)）',
+    function (ctx) {
+      if (presetName() !== 'reveal') return { ok: true, detail: '見本 create:reveal で回す' };
+      var c = ui.currentContext();
+      var bad = [];
+      try {
+        ui.show('create', c);
+        var btn = app().querySelector('[data-action="reroll"]');
+        if (!btn || btn.disabled) return '引き直せる見本でない';
+        if (!ui.beats.running()) bad.push('演出が動いていない');
+        var off = btn.cloneNode(true);
+        off.disabled = true;
+        off.removeAttribute('data-action');
+        off.style.position = 'absolute';
+        off.style.left = '-999px';
+        app().querySelector('.create').appendChild(off);
+        var csOn = getComputedStyle(btn);
+        var csOff = getComputedStyle(off);
+        var runOp = csOn.opacity;
+        if (runOp !== csOff.opacity || csOn.boxShadow !== csOff.boxShadow) bad.push('演出中 opacity ' + runOp + '・影 ' + csOn.boxShadow + '（disabled は ' + csOff.opacity + '）');
+        if (btn.getAttribute('aria-disabled') !== 'true') bad.push('演出中に aria-disabled がない');
+        off.remove();
+        ui.beats.skip();
+        // 終わったあと（opacity の移り変わりが済んでから）は元の見た目
+        return wait(TRANSITION_WAIT_MS).then(function () {
+          if (getComputedStyle(btn).opacity !== '1' || btn.hasAttribute('aria-disabled')) bad.push('終わっても押せない見た目のまま（opacity ' + getComputedStyle(btn).opacity + '）');
+          ui.show('create', c);
+          ui.beats.skip();
+          return { ok: !bad.length, detail: bad.join(' / ') || '演出中は disabled と同じ（opacity ' + runOp + '・aria-disabled）、終わると戻る' };
+        });
+      } catch (e) {
+        ui.show('create', c);
+        ui.beats.skip();
+        throw e;
+      }
+    },
+    { screen: 'create' },
+  );
+
+  // ---- 結果カードの見出しの下の文 ----
+
+  // 文字ごとの行（上端）を数え、行ごとの字数の配列を返す
+  function lineCounts(node) {
+    var tops = [];
+    var counts = [];
+    var walk = document.createTreeWalker(node, NodeFilter.SHOW_TEXT);
+    var range = document.createRange();
+    for (var t = walk.nextNode(); t; t = walk.nextNode()) {
+      for (var i = 0; i < t.data.length; i++) {
+        if (/\s/.test(t.data[i])) continue;
+        range.setStart(t, i);
+        range.setEnd(t, i + 1);
+        var rect = range.getClientRects()[0];
+        if (!rect) continue;
+        var k = -1;
+        for (var j = 0; j < tops.length; j++) if (Math.abs(tops[j] - rect.top) < rect.height / 2) k = j;
+        if (k < 0) {
+          tops.push(rect.top);
+          counts.push(0);
+          k = tops.length - 1;
+        }
+        counts[k]++;
+      }
+    }
+    return counts;
+  }
+
+  ui.registerSelfTest(
+    '結果カードの見出しの下の文に1字だけの行がない（M14、D-160 (D)）',
+    function (ctx) {
+      var head = ctx.root.querySelector('.result .head');
+      if (!head) return { ok: true, detail: '結果カードでない' };
+      var bad = [];
+      var sub = head.querySelector('.head__sub');
+      var now = sub ? lineCounts(sub) : [];
+      if (now.slice(1).some(function (n) { return n === 1; })) bad.push('いまの文 ' + now.join('・'));
+      var who = function () { return ui.nameEl('span', null, LONG_NAME, 'inline'); };
+      var texts = [
+        [who(), 'と入れ替えて保存しました'],
+        [who(), 'と入れ替えました（保存はできていません）'],
+        '選手名鑑に保存しました（' + Dopa.config.save.maxPlayers + '人目）',
+        '名鑑に入れました（確認用の URL なので保存しません）',
+        '名鑑に入れました（保存はできていません）',
+      ];
+      var title = head.querySelector('.head__title').textContent;
+      var tried = 0;
+      texts.forEach(function (t) {
+        var share = head.querySelector('.share-btn');
+        var h = ui.head(title, ui.resultSubParts(t), { extra: share ? share.cloneNode(true) : null });
+        h.style.cssText = 'position:absolute;left:0;top:0;visibility:hidden;width:' + head.getBoundingClientRect().width + 'px';
+        head.parentNode.appendChild(h);
+        var counts = lineCounts(h.querySelector('.head__sub'));
+        tried++;
+        if (counts.slice(1).some(function (n) { return n === 1; })) bad.push('「' + h.querySelector('.head__sub').textContent + '」' + counts.join('・'));
+        h.remove();
+      });
+      return { ok: !bad.length, detail: bad.slice(0, 4).join(' / ') || 'いまの文 ' + (now.join('・') || 'なし') + '字の行、8文字の名前などの ' + tried + '文も1字だけの行なし' };
+    },
+    { screen: 'result' },
+  );
+})();

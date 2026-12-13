@@ -271,6 +271,27 @@
     return list.length ? { detailId: list[0].id } : null;
   });
 
+  // M14 の X5（T-1413）：評価・能力が SS の選手のいる名鑑（ui.ssPlayer）と、その選手の結果カード
+  function withSS(params) {
+    var ss = ui.ssPlayer(params);
+    if (!ss) return null;
+    // いちばん新しい選手にする（名鑑の既定の並び「新しい順」で先頭に出る）
+    ss.createdAt = ui.players().reduce(function (m, p) { return Math.max(m, p.createdAt || 0); }, 0) + 1;
+    ui.setPlayers(ui.players().concat([ss]));
+    return ss;
+  }
+  ui.registerPreset('roster', 'ss', function (params) {
+    return withSS(params) ? null : ui.sceneMissing('SS の選手');
+  });
+  // 詳しい表示はチームメイトの段を除いた選手で見る（チームメイトのいる選手の詳しい表示は、高さ 560px 級で
+  // 1画面に収まらない。M14 の前からの課題として PM に報告した。roster:detail の見本もチームメイトなし）
+  ui.registerPreset('roster', 'ss-detail', function (params) {
+    var ss = withSS(params);
+    if (!ss) return ui.sceneMissing('SS の選手');
+    ss.teammates = [];
+    return { detailId: ss.id };
+  });
+
   // 削除を確かめている形（×を1回押したところ）は自己テストで確かめる
 
   // 保存データの見本は、メモリの上の入れ物（ui.memoryStorage）を読ませて作る。localStorage には触らない

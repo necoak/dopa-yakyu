@@ -383,9 +383,11 @@
       font: cssVar('--font', 'sans-serif'),
       rank: {},
     };
-    'SABCDEFG'.split('').forEach(function (k) {
+    ['SS'].concat('SABCDEFG'.split('')).forEach(function (k) {
       p.rank[k] = cssVar('--rank-' + k, '#9aa5bd');
     });
+    // SS（M14 の X5）だけ地が濃いので文字は白
+    p.ssInk = cssVar('--rank-SS-ink', '#ffffff');
     p.mode = { normal: '#23508f', easy: p.field, veryEasy: p.zone };
     return p;
   }
@@ -607,7 +609,7 @@
     g.strokeStyle = 'rgba(16, 19, 28, 0.16)';
     g.lineWidth = 3;
     g.stroke();
-    d.text(rk, CX + 88, y + 148, 150, { size: 128, min: 80, weight: 900, color: '#10131c', align: 'center' });
+    d.text(rk, CX + 88, y + 148, 150, { size: 128, min: 80, weight: 900, color: rk === 'SS' ? P.ssInk : '#10131c', align: 'center' });
     var idX = CX + 176 + 32;
     var idW = CR - idX;
     d.text(r.name, idX, y + 78, idW, { size: 88, min: 44, weight: 900, color: P.text });
@@ -740,7 +742,7 @@
       g.fillStyle = P.rank[rank] || P.rank.G;
       roundRect(g, bxl, cy + (cellH - badge) / 2, badge, badge, 12);
       g.fill();
-      d.text(rank, bxl + badge / 2, cy + cellH / 2 + 13, badge - 8, { size: 36, min: 24, weight: 900, color: '#10131c', align: 'center' });
+      d.text(rank, bxl + badge / 2, cy + cellH / 2 + 13, badge - 8, { size: 36, min: 24, weight: 900, color: rank === 'SS' ? P.ssInk : '#10131c', align: 'center' });
       d.text(value, cx + cellW - 16, cy + cellH / 2 + 19, valueW, { size: 52, min: 52, weight: 900, color: P.text, align: 'right' });
     });
     var statRows = Math.ceil(keys.length / cols);

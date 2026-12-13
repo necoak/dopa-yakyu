@@ -432,7 +432,13 @@
     );
     if (ctx.still) return null;
     var beats = drawBeats(list.children.length, level, section);
-    return ui.beats.start(section, beats, ctx, DRAW_MS.settle);
+    var stop = ui.beats.start(section, beats, ctx, DRAW_MS.settle);
+    // 演出中の「引き直す」は押せない（押すと早送り）：見た目は disabled と同じ（screens.css）、読み上げにも押せないと伝える（D-161 (2)）
+    if (reroll && !reroll.disabled && section.getAttribute('data-fx') === 'run') {
+      reroll.setAttribute('aria-disabled', 'true');
+      section.addEventListener('fxend', function () { reroll.removeAttribute('aria-disabled'); });
+    }
+    return stop;
   }
 
   ui.registerScreen('create', {

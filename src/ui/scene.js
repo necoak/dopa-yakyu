@@ -61,6 +61,71 @@
     return true;
   };
 
+  // ---- M14（X5）の見本の場面：限界突破と SS（T-1413） ----
+  // 突破はレギュラーで大会の上位を取った通常モードの選手にだけ起きる（エンジンの決まり）ので、強豪に進み、
+  // 見本の名鑑のいちばん強い通常モードの3人を連れていく1プレイで探す（選び方は見本の都合。規則ではない）
+  var ELITE_ALL = { junior: 'elite', high: 'elite', university: 'elite', workHigh: 'elite', workUniv: 'elite' };
+  var MATE_POOL = 10;
+  var mates = null;
+  ui.strongMates = function () {
+    if (!mates) {
+      mates = ui.fixtures.samplePlayers(1, MATE_POOL)
+        .filter(function (p) { return p.mode === 'normal'; })
+        .sort(function (a, b) { return b.overall - a.overall; })
+        .slice(0, Dopa.config.teammates.maxCount);
+    }
+    return mates;
+  };
+  ui.strongPlay = function () {
+    return { policy: 'smart', mode: 'normal', forcedSchools: ELITE_ALL, teammates: ui.strongMates() };
+  };
+
+  // 大会で限界突破が起きた step（breakthrough のイベントのある playTournament）。{ prev, state, events, action, seed } か null
+  ui.breakthroughScene = function (params) {
+    return ui.findScene(params, {
+      play: ui.strongPlay(),
+      match: function (prev, r, action) {
+        return action.type === 'playTournament' && !!ui.findEvent(r.events, 'breakthrough');
+      },
+    });
+  };
+
+  function hasSS(stats) {
+    return Object.keys(stats).some(function (k) { return Dopa.view.rank(stats[k]) === 'SS'; });
+  }
+
+  // 能力に SS（100超え）のある入団で終わった1プレイ（結果カードの見本）。{ prev, state, events, action, seed } か null
+  ui.ssResultScene = function (params) {
+    return ui.findScene(params, {
+      play: ui.strongPlay(),
+      match: function (prev, r) {
+        return r.state.phase === 'result' && !!r.state.result && hasSS(r.state.result.stats);
+      },
+    });
+  };
+
+  // 名鑑・チームメイトの見本の SS の選手（SavedPlayer）。評価（総合＋伸びしろ）が SS になるのは通しプレイでは稀なので、
+  // 上の入団の選手の能力を1ずつ上げて評価を SS に届かせる（見本の都合。上げる上限はモードの上限、もとから超えていれば
+  // breakthrough.cap。総合と評価はエンジンの Dopa.view.overall・teammateEval）
+  var SS_LIFT_MAX = 60;
+  ui.ssPlayer = function (params) {
+    var scene = ui.ssResultScene(params);
+    if (!scene) return null;
+    var C = Dopa.config;
+    var p = JSON.parse(JSON.stringify(scene.state.result));
+    var wall = C.modes[p.mode].statCap;
+    var over = {};
+    Object.keys(p.stats).forEach(function (k) { over[k] = p.stats[k] > wall; });
+    for (var i = 0; i < SS_LIFT_MAX && Dopa.engine.teammateEval(p).rank !== 'SS'; i++) {
+      Object.keys(p.stats).forEach(function (k) { p.stats[k] = Math.min(over[k] ? C.breakthrough.cap : wall, p.stats[k] + 1); });
+      p.overall = Dopa.view.overall(p.stats);
+    }
+    p.v = C.save.breakthroughPlayerVersion;
+    // 見本の名鑑の選手（同じ seed から作る）と id が重ならないようにする
+    p.id += 'ss';
+    return p;
+  };
+
   // 見本の印：見つからなかったら画面にそう書く（さがした seed の範囲で起きなかった場面など）
   ui.sceneMissing = function (what) {
     return { presetMissing: what + 'の場面が見つかりませんでした（ふつうの状態を表示）' };

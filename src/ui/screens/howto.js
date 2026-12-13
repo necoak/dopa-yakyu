@@ -175,12 +175,11 @@
     return s && s.draftYears && s.draftYears.length ? s.draftYears[0] : '';
   }
 
-  // モード（M9 の U11：能力の上限〔modes[mode].statCap〕と、超接待でも必ず指名されるわけではないこと）
+  // モード（M14 の X4：当たりやすく指名されやすい代わりに1回の伸びが少ない。超接待でも必ず指名されるわけではない〔M9 の U11〕）
   function modeWords() {
     var m = cfg().modes;
-    var caps = Object.keys(m).map(function (k) { return m[k].label + ' ' + m[k].statCap; }).join('・');
-    return m.normal.label + 'がいちばん手ごたえがあります。' + m.easy.label + '・' + m.veryEasy.label + 'は指名されやすい代わりに、育つ選手は小粒になります（' +
-      m.veryEasy.label + 'でも必ず指名されるわけではありません）。能力の上限は' + caps + 'です。';
+    return m.normal.label + 'がいちばん手ごたえがあり、いちばん強い選手が育ちます。' + m.easy.label + '・' + m.veryEasy.label + 'は当たりやすく指名されやすい代わりに、1回の伸びが少なくなります（' +
+      m.veryEasy.label + 'でも必ず指名されるわけではありません）。';
   }
 
   // 伸びの倍率（M9 の U4）。かける順の名前は config の内訳の名前（slot.breakdownLabels）。数値の細部は書かない
@@ -191,8 +190,14 @@
       'プレイ画面の「伸び×」を押すと、その年の内訳が見られます（成長型は判明するまで「？」）。';
   }
 
+  // 半減・上限の札と、限界突破（M14 の X5）。モード・上限・ランクの名前と数は config から読む
   function capWords() {
-    return '能力が' + cfg().slot.highStatThreshold + '以上になると伸びが半分になり（「半減」の札）、モードの能力の上限で止まります（「上限」の札）。札の付いたリールを押すと意味が出ます。';
+    var C = cfg();
+    var B = C.breakthrough;
+    var modes = B.modes.map(function (k) { return C.modes[k].label; }).join('・');
+    return '能力が' + C.slot.highStatThreshold + '以上になると伸びが半分になり（「半減」の札）、' + C.modes.normal.statCap + 'で止まります（「上限」の札）。札の付いたリールを押すと意味が出ます。' +
+      modes + 'モードだけ、' + C.modes.normal.statCap + 'に届いた能力がレギュラーとして大会の上位を取ると「' + B.label + '」して' + B.cap + 'まで伸び、' +
+      C.modes.normal.statCap + 'を超えると' + C.stats.ranks[0].rank + 'になります。';
   }
 
   // 特殊能力の一覧（M9 の U5）：名前と効果（Dopa.view.abilityDescription）。〇〇の才はまとめて1行

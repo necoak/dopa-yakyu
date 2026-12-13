@@ -491,8 +491,11 @@ html[data-keyboard] .create .head__sub {
   box-shadow: var(--fx-ring);
 }
 
+/* 演出中の「引き直す」は押せない（押すと早送り）ので、disabled と同じ見た目にする（D-161 (2)。base.css の .btn:disabled） */
 .create[data-fx="run"] [data-action="reroll"] {
-  filter: saturate(0.25) brightness(0.9);
+  opacity: 0.45;
+  cursor: default;
+  box-shadow: none;
 }
 
 .foot--row {
@@ -999,18 +1002,6 @@ button.pcard--same[data-picked] {
   margin: 0 0 6px;
   font-size: 13px;
   color: var(--c-text-dim);
-}
-
-/* モード選択の能力の上限（M9 の U11） */
-.mode-btn__cap {
-  align-self: flex-start;
-  margin-top: 2px;
-  padding: 0 6px;
-  border-radius: 6px;
-  background: rgba(255, 255, 255, 0.92);
-  font-size: 12px;
-  font-weight: 700;
-  color: var(--c-text);
 }
 
 /* 確認用の URL で開いたチームメイト選択の知らせ（M9 の U11） */

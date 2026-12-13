@@ -340,6 +340,17 @@
     ]);
   }
 
+  // 見出しの下の文の終わりの SUB_TAIL 文字は折らない（長い名前で「た」だけが次の行に残らないように。D-160 (D)。
+  // CSS の text-wrap: pretty も付けるが、効かない環境でもこれで1字だけの行を作らない）
+  var SUB_TAIL = 4;
+  function keepTail(parts) {
+    parts = [].concat(parts);
+    var chars = Array.from(typeof parts[parts.length - 1] === 'string' ? parts[parts.length - 1] : '');
+    if (chars.length <= SUB_TAIL) return parts;
+    return parts.slice(0, -1).concat([chars.slice(0, -SUB_TAIL).join(''), el('span', { class: 'nobr', text: chars.slice(-SUB_TAIL).join('') })]);
+  }
+  ui.resultSubParts = keepTail;
+
   // 「名鑑がいっぱいです」（rosterFull。M14 の X2、D-154 (1)）で決めたことの見出しの下の文。決めていなければ null
   function choiceSub(choice, saved) {
     if (!choice) return null;
@@ -369,7 +380,7 @@
           : '名鑑に入れました（保存はできていません）');
     root.appendChild(
       el('section', { class: 'screen result', 'data-one-screen': true, 'data-ending': 'joined', 'data-reason': 'joined', 'data-drafted': '1', 'data-saved': saved && ui.isPersisted() ? '1' : '0', 'data-save-choice': choice ? choice.kind : null }, [
-        ui.head(Dopa.view.draftRankLabel(r.draftRank) + '指名で入団！', sub, { extra: shareHead(ctx) }),
+        ui.head(Dopa.view.draftRankLabel(r.draftRank) + '指名で入団！', keepTail(sub), { extra: shareHead(ctx) }),
         el('div', { class: 'body' }, [
           ui.saveNote(),
           over
@@ -410,7 +421,7 @@
     var marks = ui.resultMarks(state);
     var section = root.appendChild(
       el('section', { class: 'screen result', 'data-one-screen': true, 'data-ending': 'retired', 'data-reason': ending.reason || null, 'data-drafted': '0', 'data-saved': '0' }, [
-        ui.head(released ? Dopa.view.endingLabel(ending) : '現役引退', 'この選手は名鑑に残りません', { extra: shareHead(ctx) }),
+        ui.head(released ? Dopa.view.endingLabel(ending) : '現役引退', keepTail('この選手は名鑑に残りません'), { extra: shareHead(ctx) }),
         el('div', { class: 'body' }, [
           released ? releaseBanner(released) : null,
           // V9（M11、T-1110）：称号と記録の小札をカードに足したぶん、ここは1行に畳む
@@ -653,6 +664,14 @@
     Object.keys(extra).forEach(function (k) { found[k] = extra[k]; });
     return found;
   }
+
+  // M14 の X5（T-1413）：能力に SS（100超え。限界突破した能力）のある入団の結果カード
+  ui.registerPreset('result', 'ss', function (params) {
+    var scene = ui.ssResultScene(params);
+    if (!ui.useScene(scene)) return ui.sceneMissing('SS の能力のある入団');
+    ui.addPlayer(scene.state.result);
+    return null;
+  });
 
   // 超接待の天才型（モードの印と天才型の印）
   ui.registerPreset('result', 'genius', function (params) {
