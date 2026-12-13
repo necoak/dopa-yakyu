@@ -42,7 +42,8 @@ const GRAMMAR = {
   // spin：大会のある年は spin と能力の獲得で止まる。ないときは出られない通知と年の終わり。
   // 年の終わりは、次の年の始め / 段階の終わり / （M9）社会人の戦力外の判定 / （M9）段階の途中のドラフト待ち（何も出ない）
   spin: '^spin' + GAINS + '( tournamentSkipped)?( ' + YEAR_START + '|' + STAGE_END + '|' + RELEASE_TAIL + ')?$',
-  playTournament: '^tournament( ' + YEAR_START + '|' + STAGE_END + '|' + RELEASE_TAIL + ')?$',
+  // M14（X5、D-151 (4)）：突破（breakthrough）は tournament のすぐあと、年の終わりのイベントより前
+  playTournament: '^tournament( breakthrough)?( ' + YEAR_START + '|' + STAGE_END + '|' + RELEASE_TAIL + ')?$',
   // draft：高校・大学は draft だけで draftChoice に止まる。社会人は選択なしで、続けて自動の選択（draftDecision）と終わり。
   // M9：高卒社会人の3・4年目の指名漏れは releaseCheck → 残れば draftChoice で止まる（draft releaseCheck）／戦力外なら
   // draftDecision（自動の引退）→ stageEnded → gameEnded。段階の途中の入団には stageEnded が付かない
@@ -64,7 +65,7 @@ const KNOWN_EVENTS = new Set([
   'modeChosen', 'playerCreated', 'geniusRevealed', 'abilityGained', 'abilityMissed', 'abilityLost', 'teammatesJoined',
   'stageStarted', 'yearStarted', 'regularCheck', 'zone', 'poorLuck', 'spin', 'tournamentSkipped', 'tournament', 'milestone',
   'growthTypeRevealed', 'stageEnded', 'draft', 'draftDecision', 'draftBonus', 'routeDecided', 'gameEnded', 'wentBack', 'releaseCheck',
-  'playerRerolled',
+  'playerRerolled', 'breakthrough',
 ]);
 
 function deepFreeze(o) {
@@ -96,6 +97,16 @@ function assertPlain(v, path, seen) {
 
 // 状態の上限（モードごとの能力の上限。docs/game-design.md の難易度モードの表）
 const MODE_CAPS = { normal: 100, easy: 85, veryEasy: 75 };
+
+// 能力突破（M14、X5。企画書「改善の反映（M14）」X5、docs/api.md 18.3、D-151）。config を読まずに、企画書の値をここに書いて照らす：
+// 突破するのは通常モードだけ、大会の立場がレギュラーのときだけ、段が全国ベスト8（段3。トーナメント）／リーグ優勝（段3。リーグ戦）以上、
+// 突破した能力の上限は120。minTier だけは T-1405 の調整で上がりうる（企画書は「全国ベスト4以上」＝段3か段4）ので、範囲で見る
+const BREAKTHROUGH = { modes: ['normal'], role: 'regular', cap: 120, minTierRange: [3, 4] };
+
+// 能力ごとの上限（statCapOf と別に、企画書の決まりで書く）：突破した能力は120、ほかはモードの上限（壁）
+function capOfStat(player, stat, mode) {
+  return (player.breakthroughs || []).includes(stat) ? BREAKTHROUGH.cap : MODE_CAPS[mode];
+}
 
 // 指名順位（docs/game-design.md 進路とドラフト ＞ 指名順位の表。D-055）：margin = スカウト評価 − 指名ライン。
 // 設定の表とは別に、企画書の値をここに書いて照らす（育成はなく、−3 未満でも6位）
@@ -129,11 +140,13 @@ function assertBonus(Dopa, before, action, after, events, e) {
   if (before.pending && before.pending.type === 'decideDraft') assert.ok(Math.abs(before.pending.joinGrowth - e.growth) < 1e-12, '選ぶ前の pending.joinGrowth と draftBonus の growth');
   assert.ok(after.ending && Math.abs(after.ending.joinGrowth - e.growth) < 1e-12, 'ending.joinGrowth と draftBonus の growth');
   const limitless = before.player.abilities.some((a) => a.id === 'limitless');
-  const cap = MODE_CAPS[mode];
   const stats = C.player.stats[before.player.kind];
   const halved = [];
   const capped = [];
   for (const k of stats) {
+    // M14（X5）：上限は能力ごと（突破した能力は120。入団時の伸びでは突破しない）
+    const cap = capOfStat(before.player, k, mode);
+    assert.equal(Dopa.engine.statCapOf(before.player, k, mode), cap, 'statCapOf(' + k + ')');
     const b = before.player.stats[k];
     let g = e.amount * mult;
     if (g > 0 && b >= HIGH_STAT && !limitless) { g /= 2; halved.push(k); }
@@ -142,7 +155,8 @@ function assertBonus(Dopa, before, action, after, events, e) {
     assert.ok(Math.abs(e.gains[k] - (a - b)) < 1e-9, k + ' の伸び ' + e.gains[k] + ' / 期待 ' + (a - b));
     assert.ok(e.gains[k] >= 0 && e.gains[k] <= e.amount * mult + 1e-9, k + ' の伸びが量を超えた');
     assert.ok(Math.abs(after.player.stats[k] - a) < 1e-9, k + ' が state に反映されている');
-    assert.ok(after.player.stats[k] <= cap + 1e-9, k + ' がモードの上限を超えた');
+    assert.ok(after.player.stats[k] <= cap + 1e-9, k + ' が能力ごとの上限を超えた');
+    assert.equal(JSON.stringify(after.player.breakthroughs), JSON.stringify(before.player.breakthroughs), '入団時の伸びでは突破しない');
   }
   assert.equal(JSON.stringify(Object.keys(e.gains)), JSON.stringify(stats));
   assert.equal(JSON.stringify(e.halved), JSON.stringify(halved), '半減した能力');
@@ -180,6 +194,12 @@ function playThrough(Dopa, opts) {
   while (state.phase !== 'result') {
     if (++steps > 200) throw new Error('終わらない: seed ' + opts.seed);
     assertState(Dopa, state, caps);
+    // 能力の値を操作する口（M14、T-1404。突破の通しプレイで、能力を壁・上限の近くに置く）。
+    // opts.mutate(state, rand)：JSON で写した state を書き換えて返す（返した state も assertState で確かめる）
+    if (opts.mutate) {
+      state = opts.mutate(json(state), rand);
+      assertState(Dopa, state, caps);
+    }
     if (opts.back) {
       if (!(state.phase in firstSeen)) firstSeen[state.phase] = JSON.stringify(state);
       state = backDetour(Dopa, state, rand, { firstSeen, doneWith, backChecked, detours, steps });
@@ -593,10 +613,20 @@ function assertState(Dopa, s, caps) {
   if (s.player) {
     const stats = C.player.stats[s.player.kind];
     assert.equal(JSON.stringify(Object.keys(s.player.stats)), JSON.stringify(stats));
-    const cap = caps[s.mode];
+    // M14（X5）：能力の範囲は能力ごと。突破していない能力は 0〜モードの上限、突破した能力は 100〜120。
+    // 突破は通常モードだけ。突破した能力は、突破の時点で壁（100）に届いているので、100未満には戻らない
+    const br = s.player.breakthroughs;
+    assert.ok(Array.isArray(br), 'player.breakthroughs は配列');
+    assert.equal(new Set(br).size, br.length, 'breakthroughs に重複');
+    assert.ok(br.every((k) => stats.includes(k)), 'breakthroughs は能力の識別子: ' + br);
+    if (!BREAKTHROUGH.modes.includes(s.mode)) assert.equal(br.length, 0, s.mode + ' で突破した能力がある');
     for (const k of stats) {
       const v = s.player.stats[k];
-      assert.ok(Number.isFinite(v) && v >= 0 && v <= cap, k + ' が範囲外: ' + v);
+      const broken = br.includes(k);
+      const cap = broken ? BREAKTHROUGH.cap : caps[s.mode];
+      assert.ok(Number.isFinite(v) && v >= 0 && v <= cap, k + ' が範囲外: ' + v + '（上限 ' + cap + (broken ? '・突破済み' : '') + '）');
+      if (broken) assert.ok(v >= MODE_CAPS[s.mode], '突破した能力 ' + k + ' が壁 ' + MODE_CAPS[s.mode] + ' を下回った: ' + v);
+      assert.equal(Dopa.engine.statCapOf(s.player, k, s.mode), cap, 'statCapOf（' + k + '）');
     }
     const ab = s.player.abilities;
     assert.ok(ab.length <= C.abilities.maxCount, '特殊能力が多すぎる');
@@ -635,6 +665,19 @@ function assertState(Dopa, s, caps) {
       }
     }
     assert.equal(rec.years[rec.years.length - 1].role, c.role, '今年の YearRecord.role は career.role');
+    // M14（X5）：YearRecord.breakthrough は null か空でない能力の配列。突破した年は、通常モード・レギュラー・段が境目以上の大会の年。
+    // 全段階の年の記録の breakthrough をつなぐと、player.breakthroughs（起きた順）になる
+    const flat = [];
+    for (const st of c.stages) {
+      for (const y of st.years) {
+        assert.ok('breakthrough' in y, 'YearRecord に breakthrough のキーがない');
+        if (y.breakthrough === null) continue;
+        assert.ok(Array.isArray(y.breakthrough) && y.breakthrough.length > 0, 'YearRecord.breakthrough は空でない配列か null');
+        assert.ok(BREAKTHROUGH.modes.includes(s.mode) && y.role === BREAKTHROUGH.role && y.tier !== null && y.tier >= BREAKTHROUGH.minTierRange[0], '突破の条件を満たさない年の記録に breakthrough: ' + JSON.stringify(y.breakthrough));
+        flat.push(...y.breakthrough);
+      }
+    }
+    assert.equal(JSON.stringify(flat), JSON.stringify(s.player.breakthroughs), 'YearRecord.breakthrough をつなぐと player.breakthroughs');
     if (c.school.type === 'rising' || c.school.type === 'poor') assert.ok(rec.years.every((y) => y.role === 'regular'), '確定の学校は常にレギュラー');
     // 一度レギュラーを取ったら、その段階の終わりまでレギュラー
     let got = false;
@@ -664,6 +707,61 @@ const SPEC_TOURNAMENT = {
   workHigh: { format: 'league', title: '鋼星リーグ', local: '鋼星リーグ 前期', national: '鋼星リーグ 後期', tiers: ['リーグ4位以下', 'リーグ3位', 'リーグ2位', 'リーグ優勝', '前後期完全優勝'] },
   workUniv: { format: 'league', title: '鋼星リーグ', local: '鋼星リーグ 前期', national: '鋼星リーグ 後期', tiers: ['リーグ4位以下', 'リーグ3位', 'リーグ2位', 'リーグ優勝', '前後期完全優勝'] },
 };
+
+// 能力突破の確認（M14、X5、D-151 (4)。docs/api.md 18.3）。tournament イベント e のステップで、突破が決まりどおりに起きている（または
+// 起きていない）ことを、企画書の値（BREAKTHROUGH）から別に計算して照らす：
+//   条件 ＝ 通常モード かつ レギュラー かつ 段 ≧ 境目（config の minTier。3〜4であること）。
+//   条件がそろえば、大会の伸びのあとで壁（モードの上限、100）に届いたまだ突破していない能力を、能力の並び順にすべて突破させる。
+//   そろわなければ、突破しない（breakthrough イベントも、breakthroughs の増加もない）
+//   乱数は引かない：突破を切った config（breakthrough.modes: []）で同じ入力を step した結果と、乱数・イベント（breakthrough を除く）が同じ
+function assertBreakthrough(Dopa, before, action, after, events, e) {
+  const C = Dopa.config;
+  const stats = C.player.stats[before.player.kind];
+  const minTier = C.breakthrough.minTier[e.stage];
+  assert.ok(Number.isInteger(minTier) && minTier >= BREAKTHROUGH.minTierRange[0] && minTier <= BREAKTHROUGH.minTierRange[1], 'minTier[' + e.stage + '] が企画書の範囲（全国ベスト4以上＝段3〜4）にない: ' + minTier);
+  assert.equal(C.breakthrough.cap, BREAKTHROUGH.cap);
+  assert.equal(JSON.stringify(C.breakthrough.modes), JSON.stringify(BREAKTHROUGH.modes));
+  assert.equal(C.breakthrough.role, BREAKTHROUGH.role);
+  const cond = BREAKTHROUGH.modes.includes(before.mode) && e.role === BREAKTHROUGH.role && e.tier >= minTier;
+  const wall = MODE_CAPS[before.mode];
+  const had = before.player.breakthroughs;
+  const want = cond ? stats.filter((k) => after.player.stats[k] >= wall && !had.includes(k)) : [];
+  const got = events.filter((x) => x.type === 'breakthrough');
+  assert.equal(action.type, 'playTournament');
+  if (want.length === 0) {
+    assert.equal(got.length, 0, '突破の条件を満たさないのに breakthrough イベント（' + before.mode + '・' + e.role + '・段' + e.tier + '）: ' + JSON.stringify(got));
+    assert.equal(JSON.stringify(after.player.breakthroughs), JSON.stringify(had), '突破していないのに breakthroughs が変わった');
+  } else {
+    assert.equal(got.length, 1, 'breakthrough イベントは1年に1つ');
+    const b = got[0];
+    assert.equal(JSON.stringify(b.stats), JSON.stringify(want), '突破した能力（能力の並び順、壁に届いたすべて）');
+    assert.equal(b.stage, e.stage);
+    assert.equal(b.year, e.year);
+    assert.equal(b.tier, e.tier);
+    assert.equal(b.cap, BREAKTHROUGH.cap);
+    assert.equal(b.wall, wall);
+    assert.equal(JSON.stringify(after.player.breakthroughs), JSON.stringify(had.concat(want)), 'breakthroughs に起きた順で足す');
+    // tournament のすぐあと
+    const types = events.map((x) => x.type);
+    assert.equal(types[types.indexOf('tournament') + 1], 'breakthrough', 'breakthrough は tournament のすぐあと');
+    // YearRecord.breakthrough
+    const rec = after.career.stages[after.career.stages.length - 1];
+    assert.equal(JSON.stringify(rec.years[e.year - 1].breakthrough), JSON.stringify(want), 'YearRecord.breakthrough');
+    // 突破した能力は、突破したときは壁ちょうど（その年の伸びでは120まで伸びない）
+    for (const k of want) assert.equal(after.player.stats[k], wall, k + ' は突破の年は壁ちょうど');
+  }
+  // 大会の伸びのあと、突破していない能力が壁を超えない・突破していた能力が120を超えない
+  for (const k of stats) assert.ok(after.player.stats[k] <= capOfStat(after.player, k, before.mode) + 1e-9, k + ' が上限を超えた');
+  // 乱数を引かない：突破を切った config と、乱数・能力・イベント（breakthrough を除く）が同じ
+  {
+    const off = Dopa.createConfig({ breakthrough: { modes: [] } });
+    const r0 = Dopa.engine.step(JSON.parse(JSON.stringify(before)), action, off);
+    assert.equal(JSON.stringify(r0.state.rng), JSON.stringify(after.rng), '突破は乱数を引かない（突破あり・なしで乱数の状態が同じ）');
+    assert.equal(JSON.stringify(r0.state.player.stats), JSON.stringify(after.player.stats), '突破の有無で能力の値が変わった');
+    assert.equal(JSON.stringify(r0.events.filter((x) => x.type !== 'breakthrough')), JSON.stringify(events.filter((x) => x.type !== 'breakthrough')), 'breakthrough 以外のイベントが同じ');
+    assert.equal(r0.state.player.breakthroughs.length, had.length, '突破を切った config では突破しない');
+  }
+}
 
 function assertEventsDetail(Dopa, before, action, after, events) {
   const C = Dopa.config;
@@ -712,6 +810,7 @@ function assertEventsDetail(Dopa, before, action, after, events) {
       assert.ok(Math.abs(e.scout - C.tournament.tiers[e.tier].scout * (poor ? 2 : 1) * e.roleMult) < 1e-9, 'tournament.scout（段のスカウト点 × 下剋上 × 立場）: ' + e.scout);
       if (e.upset) assert.ok(poor, '下剋上は貧乏校だけ');
       assert.ok(Math.abs(e.growth - C.tournament.tiers[e.tier].growth * (e.upset ? 2 : 1) * C.modes[before.mode].growthMult * e.roleMult) < 1e-9, 'tournament.growth（段の伸び × 下剋上 × モード × 立場）: ' + e.growth);
+      assertBreakthrough(Dopa, before, action, after, events, e);
     }
     if (e.type === 'regularCheck') {
       // M9（D-074・D-078）：立場の判定。年の始めの総合（このステップで能力は動かない）で確率が決まる
@@ -1132,9 +1231,14 @@ function assertResult(Dopa, state, expectedMode, log) {
   const rnd = (v) => Math.round(v * 10 ** dec) / 10 ** dec;
   for (const k of C.player.stats[state.player.kind]) {
     assert.equal(res.stats[k], rnd(state.player.stats[k]), k + ' の保存値');
-    assert.ok(res.stats[k] >= 0 && res.stats[k] <= MODE_CAPS[expectedMode]);
+    // M14（X5）：突破した能力は 0〜120、ほかはモードの上限まで
+    assert.ok(res.stats[k] >= 0 && res.stats[k] <= capOfStat(state.player, k, expectedMode), k + ' の保存値が範囲外: ' + res.stats[k]);
   }
   assert.ok(Math.abs(res.overall - rnd(Dopa.view.overall(state.player.stats))) < 0.011);
+  // SavedPlayer の版（M14、X5、D-151 (7)）：丸めたあとの能力か総合が100を超える選手だけ v: 2、ほかは今までどおり v: 1
+  const over = res.overall > 100 || Object.keys(res.stats).some((k) => res.stats[k] > 100);
+  assert.equal(res.v, over ? 2 : 1, 'SavedPlayer.v（100超の能力か総合があれば 2）');
+  if (expectedMode !== 'normal') assert.equal(res.v, 1, '接待・超接待は突破しないので v: 1');
   // 伸びしろ補正（M9：高卒社会人は入団の年齢ごと。企画書の表 +3・+2・+1。接待・超接待は 0）
   assert.equal(res.potentialAdjust, expectedPotential(res), '伸びしろ補正（' + res.route + ' ' + res.draftAge + '歳 ' + res.mode + '）');
   if (log) {
