@@ -52,6 +52,8 @@ const GRAMMAR = {
   decideDraft: '^draftDecision( draftBonus gameEnded| gameEnded| stageEnded gameEnded| routeDecided| ' + YEAR_START + ')$',
   // back（M8、D-070）：1つ前の局面に戻るだけ（events は wentBack の1つ）
   back: '^wentBack$',
+  // reroll（M14、X3、D-150）：抽選をやり直す（playerRerolled のあとは createPlayer と同じ並び）
+  reroll: '^playerRerolled playerCreated( geniusRevealed)?( abilityGained)*$',
 };
 
 function typesOf(events) {
@@ -62,6 +64,7 @@ const KNOWN_EVENTS = new Set([
   'modeChosen', 'playerCreated', 'geniusRevealed', 'abilityGained', 'abilityMissed', 'abilityLost', 'teammatesJoined',
   'stageStarted', 'yearStarted', 'regularCheck', 'zone', 'poorLuck', 'spin', 'tournamentSkipped', 'tournament', 'milestone',
   'growthTypeRevealed', 'stageEnded', 'draft', 'draftDecision', 'draftBonus', 'routeDecided', 'gameEnded', 'wentBack', 'releaseCheck',
+  'playerRerolled',
 ]);
 
 function deepFreeze(o) {
@@ -158,6 +161,7 @@ function assertBonus(Dopa, before, action, after, events, e) {
 function playThrough(Dopa, opts) {
   const C = Dopa.config;
   const rand = makeRand(opts.seed + 7919);
+  const rerollRand = makeRand(opts.seed + 104729);
   const policy = opts.policy || 'smart';
   const mode = opts.mode;
   const positions = Object.keys(C.player.positions).filter((p) => opts.kind === 'any' || !opts.kind || C.player.positions[p].kind === opts.kind);
@@ -172,13 +176,24 @@ function playThrough(Dopa, opts) {
   const firstSeen = {}; // phase → その局面に最初に来たときの state（JSON）
   const doneWith = {}; // phase → その局面で最初に送った行動
   const backChecked = {};
-  const detours = { back1: 0, back2: 0, modeAgain: 0, badPhase: 0, jsonCopy: 0 };
+  const detours = { back1: 0, back2: 0, modeAgain: 0, badPhase: 0, jsonCopy: 0, rerolls: 0, rerollRuns: 0, rerollBack: 0, rerollLimit: 0 };
   while (state.phase !== 'result') {
     if (++steps > 200) throw new Error('終わらない: seed ' + opts.seed);
     assertState(Dopa, state, caps);
     if (opts.back) {
       if (!(state.phase in firstSeen)) firstSeen[state.phase] = JSON.stringify(state);
       state = backDetour(Dopa, state, rand, { firstSeen, doneWith, backChecked, detours, steps });
+    }
+    // 引き直し（M14、X3）：opts.reroll が true なら、抽選の結果の局面で引き直しをはさむ（rerollDetour）。
+    // テスト側の乱数は別に持つので、ほかの操作の並びは変わらない（引き直した選手でゲームが変わるだけ）
+    if (opts.reroll) {
+      const out = { events: null };
+      state = rerollDetour(Dopa, state, rerollRand, { doneWith, detours, caps, back: !!opts.back, out, onStep: opts.onStep });
+      // events の通し（log）は、最後に引いた抽選の events だけを createPlayer の行に残す（天才型の演出などを数える assertLog が、最後の選手と合うように）
+      if (out.events) {
+        const at = log.map((l) => l.action.type).lastIndexOf('createPlayer');
+        log[at].events = out.events.filter((e) => e.type !== 'playerRerolled');
+      }
     }
     let action = Dopa.sim.autoAction(state, { policy, mode, position, name: opts.name, teammates: opts.teammates || [] }); // name（M10。省けば config.sim.autoPlayerName）
     if (state.pending.type === 'chooseSchool' && policy === 'random') action = { type: 'chooseSchool', index: rand.int(0, state.pending.offers.length - 1) };
@@ -352,6 +367,89 @@ function backDetour(Dopa, state, rand, ctx) {
   return cur;
 }
 
+
+// 引き直しの確認（M14、X3、D-150）。state は、抽選の結果（teammates）に来たところ。0〜3回（乱数で選ぶ）引き直し、
+// 1回ごとに次を確かめる：events の並びと値、選手ID・名前・守備位置・モードが同じ、setup.prev は変わらない、draws・rerolls・
+// pending.rerollsLeft の数え方、入力の state が変わらない、同じ入力なら同じ結果（JSON の写しでも）、能力が範囲内。
+// 3回引いたら4回目は BAD_PHASE で state が変わらない。乱数で選んだ回は、戻って（create まで）同じ入力で作り直すと、同じ選手・同じ
+// 乱数・同じ回数になる（PO の変更：戻っても回数は3に戻らず、番号は進まない）。戻り値は、続けてよい state
+function rerollDetour(Dopa, state, rand, ctx) {
+  if (state.phase !== 'teammates') return state;
+  const E = Dopa.engine;
+  const C = Dopa.config;
+  const max = C.player.reroll.max;
+  const codeOf = (fn) => {
+    try { fn(); } catch (e) { return e.code || 'NOCODE:' + e.message; }
+    return null;
+  };
+  const n = [0, 0, 1, 2, 3, 3][rand.int(0, 5)];
+  if (n === 0) return state;
+  ctx.detours.rerollRuns++;
+  const plain = (st) => JSON.stringify(Object.assign({}, st, { setup: Object.assign({}, st.setup, { prev: null }) }));
+  let cur = state;
+  const seen = new Set([JSON.stringify(cur.player.stats) + JSON.stringify(cur.player.abilities)]);
+  for (let k = 1; k <= n; k++) {
+    const before = JSON.stringify(cur);
+    assert.equal(cur.pending.rerollsMax, max);
+    assert.equal(cur.pending.rerollsLeft, max - (k - 1), 'pending.rerollsLeft（引き直し前）');
+    const input = rand.int(0, 2) === 0 ? json(cur) : cur;
+    const r = E.step(input, { type: 'reroll' });
+    assert.equal(JSON.stringify(cur), before, 'reroll が入力の state を書き換えた');
+    assert.match(typesOf(r.events), new RegExp(GRAMMAR.reroll), 'reroll の events の並び: ' + typesOf(r.events));
+    assert.equal(JSON.stringify(r.events[0]), JSON.stringify({ type: 'playerRerolled', reroll: k, left: max - k, draw: cur.setup.draws + 1 }));
+    assert.equal(JSON.stringify(E.step(json(cur), { type: 'reroll' })), JSON.stringify(r), '同じ入力なら同じ結果');
+    ctx.out.events = r.events;
+    if (ctx.onStep) ctx.onStep(r.state, { type: 'reroll' }, r.events);
+    const nx = r.state;
+    assert.equal(nx.phase, 'teammates');
+    assert.equal(nx.pending.type, 'chooseTeammates');
+    assert.equal(nx.pending.rerollsLeft, max - k);
+    assert.equal(nx.pending.rerollsMax, max);
+    assert.equal(nx.pending.canBack, true);
+    assert.equal(nx.setup.draws, cur.setup.draws + 1);
+    assert.equal(nx.setup.rerolls, cur.setup.rerolls + 1);
+    assert.equal(JSON.stringify(nx.setup.prev), JSON.stringify(cur.setup.prev), 'setup.prev は変わらない');
+    assert.equal(nx.setup.playerId, cur.setup.playerId);
+    for (const key of ['id', 'name', 'position', 'kind']) assert.equal(nx.player[key], cur.player[key], '引き直しで ' + key + ' が変わった');
+    assert.equal(nx.mode, cur.mode);
+    assert.equal(nx.teammates.length, 0);
+    assert.equal(nx.career, null);
+    assertState(Dopa, nx, ctx.caps);
+    seen.add(JSON.stringify(nx.player.stats) + JSON.stringify(nx.player.abilities));
+    ctx.detours.rerolls++;
+    cur = nx;
+  }
+  // 3回引いたら、4回目は BAD_PHASE
+  if (cur.pending.rerollsLeft === 0) {
+    const before = JSON.stringify(cur);
+    assert.equal(codeOf(() => E.step(cur, { type: 'reroll' })), 'BAD_PHASE', '4回目の reroll は BAD_PHASE');
+    assert.equal(JSON.stringify(cur), before, 'BAD_PHASE で state が変わった');
+    ctx.detours.rerollLimit++;
+  }
+  // 戻って同じ入力で作り直す（create の入力は doneWith.create。back を使わない通しでは、同じ名前・守備位置を自分で作る）
+  if (ctx.back && rand.int(0, 2) === 0) {
+    const input = ctx.doneWith.create || { type: 'createPlayer', name: cur.player.name, position: cur.player.position };
+    const b = E.step(cur, { type: 'back' });
+    assert.equal(b.state.phase, 'create');
+    assert.equal(b.state.setup.draws, cur.setup.draws, '戻っても番号は進まない・戻らない');
+    assert.equal(b.state.setup.rerolls, cur.setup.rerolls, '戻っても回数は戻らない');
+    assert.equal(b.state.player, null);
+    if (ctx.onStep) ctx.onStep(b.state, { type: 'back' }, b.events);
+    const again = E.step(b.state, input);
+    if (ctx.onStep) ctx.onStep(again.state, input, again.events);
+    assert.equal(again.state.phase, 'teammates');
+    assert.equal(again.state.pending.rerollsLeft, cur.pending.rerollsLeft, '戻って作り直しても残りの回数は同じ（3に戻らない）');
+    assert.equal(JSON.stringify(again.state.player), JSON.stringify(cur.player), '戻って同じ入力なら同じ選手');
+    assert.equal(JSON.stringify(again.state.rng), JSON.stringify(cur.rng), '戻って同じ入力なら同じ乱数');
+    assert.equal(plain(again.state), plain(cur), '戻って同じ入力なら、戻る先（setup.prev）を除いて同じ state');
+    assertState(Dopa, again.state, ctx.caps);
+    ctx.out.events = again.events;
+    ctx.detours.rerollBack++;
+    cur = again.state;
+  }
+  return cur;
+}
+
 // 企画書「レギュラーとベンチ入り」の基準の総合の表（普通・強豪）。小学（少年野球チーム）は 15
 const REGULAR_BASE = {
   junior: { public: 25, elite: 40 }, high: { public: 35, elite: 50 }, university: { public: 47, elite: 62 },
@@ -484,6 +582,14 @@ function assertState(Dopa, s, caps) {
     assert.ok(prev.setup.prev && prev.setup.prev.phase === 'mode' && prev.setup.prev.setup.prev === null);
     assert.equal(prev.setup.playerId, s.setup.playerId);
   } else assert.equal(prev, null, s.phase + ' の setup.prev は null');
+  // 引き直し（M14、X3）：setup.draws・setup.rerolls は0以上の整数で、rerolls ≦ draws ≦ ... ＝ reroll で両方が増えるので draws ≧ rerolls。
+  // 抽選の結果では pending.rerollsLeft ＋ setup.rerolls ＝ rerollsMax（config.player.reroll.max）
+  assert.ok(Number.isInteger(s.setup.draws) && s.setup.draws >= 0 && Number.isInteger(s.setup.rerolls) && s.setup.rerolls >= 0, 'setup.draws・rerolls');
+  assert.ok(s.setup.rerolls <= C.player.reroll.max && s.setup.rerolls <= s.setup.draws, 'setup.rerolls は上限以下で draws 以下');
+  if (s.phase === 'teammates') {
+    assert.equal(s.pending.rerollsMax, C.player.reroll.max);
+    assert.equal(s.pending.rerollsLeft, C.player.reroll.max - s.setup.rerolls, 'pending.rerollsLeft');
+  } else if (s.pending) assert.ok(!('rerollsLeft' in s.pending) && !('rerollsMax' in s.pending), s.phase + ' の pending に rerollsLeft がある');
   if (s.player) {
     const stats = C.player.stats[s.player.kind];
     assert.equal(JSON.stringify(Object.keys(s.player.stats)), JSON.stringify(stats));
@@ -1158,4 +1264,4 @@ function assertLog(Dopa, state, log, end, joined, records, withDraft) {
   });
 }
 
-module.exports = { assertPlain, loadEngine, makeRand, playThrough, assertResult, assertState, deepFreeze, json, typesOf, GRAMMAR, backDetour, endingKey, NEW_ENDINGS, OLD_ENDINGS, ALL_ENDINGS, expectedPotential, expectedTournamentScout };
+module.exports = { assertPlain, loadEngine, makeRand, playThrough, assertResult, assertState, deepFreeze, json, typesOf, GRAMMAR, backDetour, rerollDetour, endingKey, NEW_ENDINGS, OLD_ENDINGS, ALL_ENDINGS, expectedPotential, expectedTournamentScout };

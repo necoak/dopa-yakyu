@@ -5,7 +5,7 @@
 // そのまま書き出したもの。M6 の形に直していない。中身：
 //   指名されなかった選手（drafted: false）5人、育成で指名された選手（draftRank: 'development'）5人、
 //   指名された選手 18人（高卒・大卒・社会人、通常・接待・超接待、順位1〜6）。全員が球団（team）を持ち、
-//   経歴の draft に decision がない。入団して保存できる選手は 23人（M6 の上限20人を超えている）。
+//   経歴の draft に decision がない。入団して保存できる選手は 23人（M6〜M13 の上限20人を超えていた。M14 の上限100人には届かない）。
 // 読み替えの規則：指名漏れの選手は捨てる / 育成は6位 / team は除く / decision は 指名＝join・指名漏れ＝continue /
 //   能力・総合はそのまま（入団時の伸びは足さない）
 const test = require('node:test');
@@ -132,19 +132,38 @@ test('読んだ選手はチームメイトにできる（評価・成長ボー�
   assert.equal(code(() => Dopa.save.addPlayer(Dopa.save.emptyStore(), dev)), 'BAD_PLAYER');
 });
 
-test('上限20人（D-058）：読んだ選手が23人でも parse は捨てない。足すと overLimit。古い順に消せば20人に戻る', () => {
-  assert.equal(C.save.maxPlayers, 20);
-  const r = Dopa.save.parse(TEXT);
-  assert.ok(r.store.players.length > C.save.maxPlayers);
+test('上限100人（D-153。M14 で D-058 の20人から変更）：古い形の選手が上限を超えて名鑑に残っていても parse は捨てない。足すと overLimit。古い順に消せば上限に戻る', () => {
+  assert.equal(C.save.maxPlayers, 100);
+  // M5 の実例（23人）は、もう上限に届かない。上限を超える名鑑は、実例の選手の id を変えて増やして作る（古い形のまま）
+  const base = keep.map((p) => JSON.parse(JSON.stringify(p)));
+  const over = [];
+  for (let i = 0; over.length < C.save.maxPlayers + 3; i++) {
+    const src = JSON.parse(JSON.stringify(base[i % base.length]));
+    src.id = src.id + '-copy' + i;
+    over.push(src);
+  }
+  const r = Dopa.save.parse(JSON.stringify({ v: 1, players: over }));
+  assert.equal(r.ok, true);
+  assert.equal(r.dropped, 0);
+  assert.equal(r.store.players.length, C.save.maxPlayers + 3, '上限を超えていても parse は捨てない');
+  assert.equal(Dopa.save.isFull(r.store), true);
   const extra = Dopa.save.parse(JSON.stringify({ v: 1, players: raw.filter((p) => p.drafted).slice(0, 1) })).store.players[0];
   const one = Object.assign({}, JSON.parse(JSON.stringify(extra)), { id: extra.id + 'x' });
+  // addPlayer は前の版と同じ（上限を超えても足し、overLimit と excess を返す。止めるのは UI の役目：D-153）
   const added = Dopa.save.addPlayer(r.store, one);
   assert.equal(added.overLimit, true);
   assert.equal(added.excess, added.store.players.length - C.save.maxPlayers);
+  assert.equal(added.excess, 4);
   let store = added.store;
   while (store.players.length > C.save.maxPlayers) store = Dopa.save.removePlayer(store, store.players[0].id);
   assert.equal(store.players.length, C.save.maxPlayers);
+  assert.equal(Dopa.save.isFull(store), true, '上限ちょうどは isFull');
   assert.equal(Dopa.save.addPlayer(Dopa.save.emptyStore(), one).overLimit, false);
+  // 実例の23人は上限未満（100人まで保存できる）。M5 の23人はそのまま読め、足しても overLimit にならない
+  const r23 = Dopa.save.parse(TEXT);
+  assert.equal(r23.store.players.length, keep.length);
+  assert.equal(Dopa.save.isFull(r23.store), false);
+  assert.equal(Dopa.save.addPlayer(r23.store, one).overLimit, false);
 });
 
 test('古いデータの壊れ方：育成の順位が6位に読めるのは古い形のときだけ。指名なのに順位がない・指名漏れなのに順位がある選手は捨てる', () => {
