@@ -29,6 +29,10 @@
  },
  {
   "screen": "create",
+  "preset": "fx-talent-hold"
+ },
+ {
+  "screen": "create",
   "preset": "genius"
  },
  {
@@ -45,11 +49,31 @@
  },
  {
   "screen": "create",
+  "preset": "reel-spin"
+ },
+ {
+  "screen": "create",
+  "preset": "reroll-back"
+ },
+ {
+  "screen": "create",
+  "preset": "reroll-out"
+ },
+ {
+  "screen": "create",
+  "preset": "rerolled"
+ },
+ {
+  "screen": "create",
   "preset": "reveal"
  },
  {
   "screen": "create",
   "preset": "reveal-pitcher"
+ },
+ {
+  "screen": "create",
+  "preset": "talent"
  },
  {
   "screen": "draft",
