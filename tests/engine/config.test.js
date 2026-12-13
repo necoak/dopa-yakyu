@@ -235,8 +235,8 @@ test('ドラフトのあとの選択（D-054）と入団時の伸び（D-056、�
   assert.ok(Number.isInteger(C.sim.fixtureSearchMax) && C.sim.fixtureSearchMax >= 10);
 });
 
-test('保存の上限は20人（D-058。D-008 の200人から変更）', () => {
-  assert.equal(C.save.maxPlayers, 20);
+test('保存の上限は100人（M14 の X1・D-153。D-058 の20人から変更）', () => {
+  assert.equal(C.save.maxPlayers, 100);
   assert.equal(C.save.storageKey, 'dopadama.v1');
 });
 

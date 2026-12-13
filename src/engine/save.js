@@ -3,7 +3,8 @@
 // 企画書：実装方針とMVPスコープ ＞ 技術方針、保存する選手データ / 未決事項（保存できる選手の上限）
 // docs/api.md 11節（Store、SavedPlayer、Dopa.save の関数、伸びしろ補正）、9節（toSavedPlayer）
 // 決定：D-006・D-024（接待・超接待は補正0）、D-053（保存するのは入団した選手だけ。補正 −5 はない）、
-//   D-055（育成はない）、D-057（球団はない）、D-058（20人まで。超えても足し、削除を促すのは UI）
+//   D-055（育成はない）、D-057（球団はない）、D-058（20人まで。超えても足し、削除を促すのは UI）、
+//   D-153（M14 の X1・X2：100人まで。上限で止めるのは UI。isFull・replacePlayer）
 //
 // 古い保存データの読み替え（M6。parse だけが行う。addPlayer と chooseTeammates は読み替えずに検査する）：
 //   M5 までの選手は版（v: 1）を変えずに次のように読む
@@ -324,6 +325,39 @@
     return { store: { v: C.save.storeVersion, players }, overLimit: excess > 0, excess };
   }
 
+  // docs/api.md 18.6 isFull（M14、X2、D-153）：選手の数が save.maxPlayers 以上なら true
+  function isFull(store, config) {
+    return playersOf(store).length >= cfg(config).save.maxPlayers;
+  }
+
+  // docs/api.md 18.6 replacePlayer（M14、X2、D-153）：removeId の選手を消し、player を末尾に足した新しい Store。
+  // 戻り値 { store, removed }（removed は消した SavedPlayer）。元の Store と player は変えない。
+  // player の形が正しくなければ BAD_PLAYER、removeId の選手がいなければ NOT_FOUND、
+  // player.id が removeId と違う id で名鑑にいれば BAD_PLAYER（同じ id が2人になるため）
+  function replacePlayer(store, removeId, player, config) {
+    const C = cfg(config);
+    const p = normalizePlayer(player, C);
+    if (!p) {
+      const err = new Error('保存する選手の形が正しくありません');
+      err.code = 'BAD_PLAYER';
+      throw err;
+    }
+    const list = playersOf(store);
+    const at = list.findIndex((x) => x.id === removeId);
+    if (at < 0) {
+      const err = new Error('入れ替える選手が名鑑にいません: ' + removeId);
+      err.code = 'NOT_FOUND';
+      throw err;
+    }
+    if (p.id !== removeId && list.some((x) => x.id === p.id)) {
+      const err = new Error('保存する選手はすでに名鑑にいます: ' + p.id);
+      err.code = 'BAD_PLAYER';
+      throw err;
+    }
+    const players = list.filter((x, i) => i !== at).concat([p]);
+    return { store: { v: C.save.storeVersion, players }, removed: list[at] };
+  }
+
   // docs/api.md 11節 removePlayer
   function removePlayer(store, id, config) {
     const C = cfg(config);
@@ -574,6 +608,8 @@
     parse,
     serialize,
     addPlayer,
+    isFull, // M14（X2、D-153）
+    replacePlayer, // M14（X2、D-153）
     removePlayer,
     findPlayer,
     toSavedPlayer,

@@ -14,6 +14,7 @@
 //   --n-big N       段階2で I4（通常・接待のチームメイトなし）と I8（通常 +9%）に使う行の人数（既定 nBig）
 //   --n-i9 N        段階2で I9（通常 +9%。I8 と同じ行）に使う行の人数（既定 nI9。nBig 未満なら nBig。D-045）
 //   --n-school N    段階2で高校の種類を固定する各種類の人数（既定 nSchool）
+//   --n-reroll-best N  段階2の参考「4回引いていちばんよいもの」の行の人数（既定 nRerollBest。M14、X3、D-150 (6)）
 //   --mode a,b      --overview の行のモード（normal,easy,veryEasy）
 //   --bonus a,b     --overview の行のチームメイトボーナス（例 0,0.09）
 //   --reference     --overview を参照モードで回す
@@ -30,6 +31,9 @@
 // M9（D-078）：段階2と --overview の出力に、ルート別の表（指名率・総合・補正後の評価。高卒社会人は年齢別も。
 // 高卒社会人は I10 の外の参考）、終わり方の理由別の人数、戦力外の段階・学年別の人数、段階ごとの立場の割合を足した。
 // 段階2の「高校での全国優勝」はベンチ入りで出た大会も数え、レギュラーだけの数も参考に出す
+//
+// M14（X3、D-150 (6)）：段階2の出力に参考の表「4回引いていちばんよいもの」を足した（不変条件ではない。合否なし）。
+// 不変条件は今までどおり引き直さない選手で測る
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -86,7 +90,7 @@ function parseArgs(argv) {
 }
 
 const FLAGS = ['stage1', 'stage2', 'overview', 'reference', 'json', 'help', 'refuse'];
-const VALUES = ['seed', 'scale', 'n', 'n-big', 'n-school', 'n-i9', 'mode', 'bonus', 'workers', 'big-bonus'];
+const VALUES = ['seed', 'scale', 'n', 'n-big', 'n-school', 'n-i9', 'n-reroll-best', 'mode', 'bonus', 'workers', 'big-bonus'];
 
 function num(args, key, def) {
   if (args[key] === undefined) return def;
@@ -534,6 +538,23 @@ function boundaryTable(C, rows, modes) {
   return table([head].concat(body), [1, 4]);
 }
 
+// M14（X3、D-150 (6)）：参考「4回引いていちばんよいもの」。同じモード・ボーナスの引き直さない行（概要の行）と並べる
+function rerollBestText(C, overview, rows) {
+  const draws = C.player.reroll.max + 1;
+  const head = ['抽選', '人数', '天才型', '指名率', 'p50', 'p99', 'p99.9', '最高'];
+  const line = (label, r) => [label, String(r.n), pct(r.extra.population.genius, 2), pct(r.draftRate), fx(r.extra.quantiles.p50), fx(r.extra.quantiles.p99), fx(r.extra.quantiles.p999), fx(r.finalOverall.max)];
+  const body = [];
+  for (const r of rows) {
+    const base = overview.find((x) => x.mode === r.mode && Math.abs(x.teammateBonus - r.teammateBonus) < 1e-9);
+    if (base) body.push(line(modeLabel(C, r.mode) + ' ' + bonusLabel(r.teammateBonus) + '・引き直さない', base));
+    body.push(line(modeLabel(C, r.mode) + ' ' + bonusLabel(r.teammateBonus) + '・' + draws + '回でいちばんよい', r));
+  }
+  return [
+    '[参考] ' + draws + '回引いていちばんよいもの（M14 の X3、D-150 (6)。不変条件ではない）：最初の抽選と引き直し' + C.player.reroll.max + '回の中から、天才型 → 初期の総合 → 才の数−マイナスの数 の順でいちばんよい抽選で続けたとき。最終総合の分位',
+    table([head].concat(body), [1, 2, 3, 4, 5, 6, 7]),
+  ].join('\n');
+}
+
 // 不変条件の値を1行の文字列に
 function invariantValue(C, item) {
   const v = item.result.value;
@@ -578,17 +599,18 @@ async function stage2(Dopa, args, workers) {
   const bigBonus = bigBonusArg(args, Dopa.config);
   const C = bigBonus === null ? Dopa.config : bigBonusConfig(Dopa, bigBonus);
   const seed = seedArg(args);
-  const plan = Dopa.sim.stage2Plan({ seed, scale: num(args, 'scale', 1), n: num(args, 'n'), nBig: num(args, 'n-big'), nSchool: num(args, 'n-school'), nI9: num(args, 'n-i9') }, C);
-  const jobs = plan.overview.concat(plan.schools).map((spec) => ({ spec, reference: false }));
+  const plan = Dopa.sim.stage2Plan({ seed, scale: num(args, 'scale', 1), n: num(args, 'n'), nBig: num(args, 'n-big'), nSchool: num(args, 'n-school'), nI9: num(args, 'n-i9'), nRerollBest: num(args, 'n-reroll-best') }, C);
+  const jobs = plan.overview.concat(plan.schools, plan.rerollBest).map((spec) => ({ spec, reference: false }));
   const t0 = Date.now();
   const reports = await runSpecs(Dopa, jobs, workers, makeProgress(!args.json && process.stderr.isTTY));
   const seconds = (Date.now() - t0) / 1000;
   const overview = reports.slice(0, plan.overview.length);
   const schools = {};
   plan.schools.forEach((s, i) => (schools[s.forcedSchools.high] = reports[plan.overview.length + i]));
+  const rerollBest = reports.slice(plan.overview.length + plan.schools.length);
   const judged = Dopa.sim.stage2({ overview, schools }, C);
   if (args.json) {
-    process.stdout.write(JSON.stringify({ stage: 2, seed, workers, seconds, bigBonus, overview, schools, invariants: judged }, null, 1) + '\n');
+    process.stdout.write(JSON.stringify({ stage: 2, seed, workers, seconds, bigBonus, overview, schools, rerollBest, invariants: judged }, null, 1) + '\n');
     return judged.pass ? 0 : 1;
   }
   const I = C.sim.invariants;
@@ -622,6 +644,8 @@ async function stage2(Dopa, args, workers) {
     out.push(m9Tables(C, r0, modeLabel(C, m) + '・チームメイトなし、' + r0.n + '人'));
     out.push('');
   }
+  out.push(rerollBestText(C, overview, rerollBest));
+  out.push('');
   out.push('[不変条件 I1〜I10]');
   const rows = [['番号', '合否', '人数', '条件', '値']].concat(judged.items.map((x) => [x.id, ok(x.result.pass), String(x.n), x.label, invariantValue(C, x)]));
   out.push(table(rows, [2]));

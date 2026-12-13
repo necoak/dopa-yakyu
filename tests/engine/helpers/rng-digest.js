@@ -4,7 +4,8 @@
 // 各 step の events と、そのあとの state.rng、最後の state を順に JSON にして sha256 に通す。
 // T-921 で足した項目（spin の multInfo.growthTypeRevealed、regularCheck の roleChances）と、M11 の T-1103 で
 // 足した項目（spin の playsGames。V6）と M12 の T-1201 で足した項目（spin の zoneYears。Z1）と M13 の T-1306 で足した項目
-// （zone の end の summary、career.zoneRun。W5）は除いてから要約するので、前のコミットのエンジンで同じ関数を回した値と比べられる。
+// （zone の end の summary、career.zoneRun。W5）と M14 の T-1401 で足した項目（setup.draws・setup.rerolls、
+// pending の rerollsLeft・rerollsMax。X3）は除いてから要約するので、前のコミットのエンジンで同じ関数を回した値と比べられる。
 // config は呼ぶ側が渡す（T-916 で config の値が変わっても比べられるよう、比べるときの config を固定するため）。
 // M11（T-1103、V7）で変わった学校の名前と進学先の呼び名は、withM10Names で M10 の値に戻してから比べる。
 const crypto = require('node:crypto');
@@ -35,10 +36,29 @@ function stripT921(events) {
   });
 }
 
-// M13（T-1306、W5）で足した state の項目（career.zoneRun）を除いた写し（入力は変えない）
+// M13（T-1306、W5）で足した state の項目（career.zoneRun）を除いた写し（入力は変えない）。
+// M14（T-1401、X3。D-149 (3)）で足した state の項目（setup.draws・setup.rerolls〔setup.prev の入れ子の中も〕、
+// pending chooseTeammates の rerollsLeft・rerollsMax）も除く。引き直さない通しプレイでは、これらを除けば
+// M14 の前のエンジンと同じ state になる
 function stripM13State(state) {
   const s = JSON.parse(JSON.stringify(state));
   if (s.career) delete s.career.zoneRun;
+  stripM14State(s);
+  return s;
+}
+
+// M14（T-1401、X3）で足した state の項目をその場で除く（setup.prev の入れ子もたどる）。戻り値は s
+function stripM14State(s) {
+  for (let x = s; x && typeof x === 'object'; x = x.setup ? x.setup.prev : null) {
+    if (x.setup && typeof x.setup === 'object') {
+      delete x.setup.draws;
+      delete x.setup.rerolls;
+    }
+    if (x.pending && x.pending.type === 'chooseTeammates') {
+      delete x.pending.rerollsLeft;
+      delete x.pending.rerollsMax;
+    }
+  }
   return s;
 }
 
@@ -120,4 +140,4 @@ function stepDigest(Dopa, config, plays) {
   return { hash: h.digest('hex'), steps, plays, zoneEnds };
 }
 
-module.exports = { rngDigest, stepDigest, stripT921, stripM13State, withM10Names, playOptions, PLAYS };
+module.exports = { rngDigest, stepDigest, stripT921, stripM13State, stripM14State, withM10Names, playOptions, PLAYS };

@@ -19,6 +19,10 @@
 //   - そのほか：{ type: pending.type }
 //
 // playOne(opts, config)：newGame から autoAction で最後まで進める。
+//   opts.rerollBest が true なら（M14、X3、D-150 (6)。参考の測定だけ）、選手を作った直後に引き直しを使い切り、
+//   最初の抽選と引き直しの中から天才型 → 初期の総合 → （才の数 − マイナスの数）の順でいちばんよい抽選
+//   （同じなら先の抽選）の state から続ける（pickBestDraw。ゲームでは前の抽選に戻れないので、届く上限の参考）。
+//   ふだん（rerollBest なし）は引き直さない（不変条件は引き直さない選手で測る）
 //   opts.forcedSchoolsStrict が true なら、forcedSchools の種類が候補になくても、候補の最後の1枚をその種類に
 //   差し替えてから選ぶ（参照シミュレーションの school 分析と同じく「4種類を固定して選ばせる」ため。sim 専用）
 //
@@ -142,14 +146,48 @@
     offers[i] = core.school.makeOffer(i, school, core.draft.overall(s.player.stats), C);
   }
 
+  // 抽選のよさ（M14、X3、D-150 (6)）：[天才型か, 初期の総合, 才の数 − マイナスの数]。大きいほどよい
+  function drawKey(player, C) {
+    let talents = 0;
+    for (const a of player.abilities) {
+      const kind = core.abilities.kindOf(a.id, C);
+      if (kind === 'minus') talents--;
+      else if (kind) talents++;
+    }
+    return [player.genius ? 1 : 0, core.draft.overall(player.initialStats), talents];
+  }
+
+  function betterDraw(a, b) {
+    for (let i = 0; i < a.length; i++) if (a[i] !== b[i]) return a[i] > b[i];
+    return false;
+  }
+
+  // 選手を作った直後の state（phase 'teammates'）から引き直しを使い切り、いちばんよい抽選の state を返す（s は変えない）
+  function pickBestDraw(s, C) {
+    let best = s;
+    let bestKey = drawKey(s.player, C);
+    let cur = s;
+    while (cur.pending.rerollsLeft > 0) {
+      cur = core.game.step(cur, { type: 'reroll' }, C).state;
+      const key = drawKey(cur.player, C);
+      if (betterDraw(key, bestKey)) {
+        best = cur;
+        bestKey = key;
+      }
+    }
+    return best;
+  }
+
   // newGame から最後まで進めた state と、高校入学時の総合（hIn）
   function playTracked(o, C) {
     const g = core.game;
     // newGame の state は新しく作ったものなので、写さずにその場で進めてよい
-    const s = g.newGame({ seed: o.seed, now: o.now || 0, id: o.id, teammateBonus: o.teammateBonus }, C).state;
+    let s = g.newGame({ seed: o.seed, now: o.now || 0, id: o.id, teammateBonus: o.teammateBonus }, C).state;
     let hIn = null;
     for (let i = 0; s.phase !== 'result'; i++) {
       if (i >= MAX_STEPS) throw new Error('自動プレイが終わりません（seed ' + o.seed + '）');
+      // M14（X3）：参考の「いちばんよい抽選」（opts.rerollBest。ふだんは通らない）
+      if (o.rerollBest && s.pending.type === 'chooseTeammates' && s.setup.rerolls === 0) s = pickBestDraw(s, C);
       if (s.pending.type === 'chooseSchool') {
         if (s.pending.stage === HIGH) hIn = core.draft.overall(s.player.stats);
         const forced = o.forcedSchools && o.forcedSchools[s.pending.stage];
@@ -267,7 +305,7 @@
   // 集計の条件（RunSpec）。opts：{ n, seed, mode, teammateBonus, policy, forcedSchools, forcedSchoolsStrict }
   function specOf(opts, C) {
     const o = opts || {};
-    return {
+    const spec = {
       n: o.n || C.sim.browser.defaultN,
       seed: o.seed === undefined || o.seed === null ? 1 : o.seed,
       mode: o.mode || Object.keys(C.modes)[0],
@@ -276,6 +314,9 @@
       forcedSchools: o.forcedSchools || null,
       forcedSchoolsStrict: !!o.forcedSchoolsStrict,
     };
+    // M14（X3、D-150 (6)）：参考の「いちばんよい抽選」の行だけキーを足す（ふだんの spec の形は変えない）
+    if (o.rerollBest) spec.rerollBest = true;
+    return spec;
   }
 
   // spec の from 人目から to 人目の手前までを回して Acc に足す（acc を省くと新しく作る）。戻り値 acc
@@ -290,6 +331,7 @@
         policy: spec.policy,
         forcedSchools: spec.forcedSchools || undefined,
         forcedSchoolsStrict: spec.forcedSchoolsStrict,
+        rerollBest: !!spec.rerollBest,
       };
       const t = playTracked(o, C);
       pushRecord(out, recordOf(t.state, t.hIn, C));
@@ -520,7 +562,7 @@
 
     const m9 = m9Extra(acc, n, C);
 
-    return {
+    const report = {
       n,
       mode: spec.mode,
       teammateBonus: spec.teammateBonus,
@@ -555,6 +597,9 @@
         roles: m9.roles,
       },
     };
+    // M14（X3、D-150 (6)）：参考の「いちばんよい抽選」の行の印（docs/api.md 18.9 SimReport.extra.rerollBest）
+    if (spec.rerollBest) report.extra.rerollBest = true;
+    return report;
   }
 
   // M9（docs/api.md 14節 SimReport.extra の routesByAge・endings・released・roles。D-078）
@@ -838,9 +883,11 @@
     return rows.find((r) => r.mode === mode && sameBonus(r.teammateBonus, bonus)) || null;
   }
 
-  // 段階2で回す条件。opts：{ seed, n, nBig, nSchool, nI9, scale }（省くと config.sim.cli.stage2）。
+  // 段階2で回す条件。opts：{ seed, n, nBig, nSchool, nI9, nRerollBest, scale }（省くと config.sim.cli.stage2）。
   // 戻り値 { overview: RunSpec[]（9行。I4・I8 に使う行は nBig 人、I9 に使う行は nI9 人〔nBig 未満なら nBig〕）,
-  //          schools: RunSpec[]（4種類、nSchool 人） }
+  //          schools: RunSpec[]（4種類、nSchool 人）,
+  //          rerollBest: RunSpec[]（M14、X3、D-150 (6)。参考の「いちばんよい抽選」の1行。config.sim.rerollBest の
+  //                      モード・ボーナスで nRerollBest 人。不変条件の判定には使わない） }
   // I9 の行は I8 と同じ条件（通常 +9%）なので、別に回さず1行を大きくする（同じ seed の先頭 nBig 人は共通）
   function stage2Plan(opts, config) {
     const C = cfg(config);
@@ -859,7 +906,10 @@
     const sizeOf = (s) => (isI9(s) ? Math.max(nBig, nI9) : isBig(s) ? nBig : n);
     const overviewList = overviewSpecs({ n, seed: o.seed }, C).map((s) => Object.assign(s, { n: sizeOf(s) }));
     const schoolList = schoolSpecs({ n: nSchool, seed: o.seed, mode: I.I1.mode, teammateBonus: 0 }, C);
-    return { overview: overviewList, schools: schoolList };
+    const rb = C.sim.rerollBest;
+    const nRerollBest = size(o.nRerollBest, d.nRerollBest);
+    const rerollBest = [specOf({ n: nRerollBest, seed: o.seed, mode: rb.mode, teammateBonus: rb.bonus, rerollBest: true }, C)];
+    return { overview: overviewList, schools: schoolList, rerollBest };
   }
 
   // 帯をまとめた指名率（種類ごと）。select(band) が true の帯だけ
@@ -1011,6 +1061,7 @@
     autoAction,
     playOne,
     playTracked,
+    pickBestDraw, // M14（X3、D-150 (6)）
     recordOf,
     emptyAcc,
     mergeAcc,

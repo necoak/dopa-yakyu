@@ -327,9 +327,9 @@ test('addPlayer：同じ id があれば、その場所で置き換える', () =
   assert.equal(store.players[1].name, '選手1');
 });
 
-test('addPlayer：20人を超えても足し、overLimit と超えた人数で知らせる（D-058）', () => {
+test('addPlayer：上限（100人）を超えても足し、overLimit と超えた人数で知らせる（D-058。M14 の D-153 でも addPlayer は止めない）', () => {
   const max = C.save.maxPlayers;
-  assert.equal(max, 20);
+  assert.equal(max, 100);
   const atMax = storeOf(max - 1);
   const rMax = S.addPlayer(atMax, saved({ id: 'plast' }));
   assert.equal(rMax.store.players.length, max);

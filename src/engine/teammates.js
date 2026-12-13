@@ -43,7 +43,8 @@
 //   filterList・filterMatch（view.teammateFilters・teammateFilterMatch）：config.teammates.filters の6区分
 //   recommend（engine.recommendTeammates）：0〜max 人のすべての組み合わせから、合計（上限で切る）→ 継承の数の和
 //     （各人 min(受け継げる候補の数, inherit.maxPerTeammate) の和。2026-12-09 の PO 判断：実際の効き目に合わせる）
-//     → 評価の和 → sortFor の並びの番号の列の辞書順 で1つ選ぶ
+//     → 評価の和 → sortFor の並びの番号の列の辞書順 で1つ選ぶ。
+//     M14（X1、D-153 (3)）：結果を変えずに速くした（配列を作らずに数える。100人で約16万通り）
 (function (Dopa) {
   'use strict';
 
@@ -363,25 +364,6 @@
     return Math.max(0, Math.min(inheritCountOf(player, saved, config), max));
   }
 
-  // 番号の列の辞書順（短いほうが前の一部なら短いほうが小さい）。a が小さければ負の値
-  function compareIndexLists(a, b) {
-    const n = Math.min(a.length, b.length);
-    for (let k = 0; k < n; k++) {
-      if (a[k] !== b[k]) return a[k] - b[k];
-    }
-    return a.length - b.length;
-  }
-
-  // 組み合わせ x が y より良ければ true（D-121 の4段：合計 → 継承の数 → 評価の和 → 並びの番号の辞書順）
-  function betterCombo(x, y) {
-    const byTotal = descByValue(x.total, y.total);
-    if (byTotal !== 0) return byTotal < 0;
-    if (x.inheritCount !== y.inheritCount) return x.inheritCount > y.inheritCount;
-    const byEval = descByValue(x.evalSum, y.evalSum);
-    if (byEval !== 0) return byEval < 0;
-    return compareIndexLists(x.idx, y.idx) < 0;
-  }
-
   // docs/api.md 9節 recommendTeammates（engine.recommendTeammates）。戻り値 RecommendResult
   // { ids（sortFor の並び）, total（上限のあと）, inheritCount（各人の inheritEffectOf の和）, evalSum }。
   // max は省くと teammates.maxCount。0〜maxCount に収める（小数は切り捨て）。3番目の引数が object なら config として読む
@@ -410,27 +392,48 @@
       inherit: inheritEffectOf(player, s, C),
       score: evalOf(s, C).score,
     }));
-    const make = (idx) => {
-      // 足す順は並びの順（teammateBonusTotalFor に並びの順で渡したときと同じ値になる）
-      const bonuses = idx.map((k) => info[k].bonus);
-      return {
-        idx,
-        total: capTotal(bonuses, C),
-        inheritCount: idx.reduce((a, k) => a + info[k].inherit, 0),
-        evalSum: idx.reduce((a, k) => a + info[k].score, 0),
-      };
-    };
-    let best = make([]);
+    // M14（X1、D-153 (3)）：100人で重くならないよう、配列を作らずに数える。調べる組み合わせとその順番
+    // （0人 → 番号の小さい順の深さ優先：[0]、[0,1]、[0,1,2]、…）、足し算の順番（並びの順に左から足す）、
+    // 比べ方（D-121 の4段：合計 → 継承の数 → 評価の和 → 並びの番号の列の辞書順）は M13 の全部を調べる実装と同じなので、結果は同じ（tests/engine/m14-t1401.test.js で
+    // 全部を調べる実装と照らし合わせる）。部分の和は左から足した途中の値なので、M13 の reduce と同じ小数になる
     const n = info.length;
-    const walk = (start, idx) => {
+    const bonusOf = info.map((x) => x.bonus);
+    const inheritOf = info.map((x) => x.inherit);
+    const scoreOf = info.map((x) => x.score);
+    const cap = C.teammates.bonusCap;
+    const idx = new Array(count);
+    let best = { idx: [], total: capTotal([], C), inheritCount: 0, evalSum: 0 };
+    // 番号の列の辞書順で、いまの組み合わせ idx[0..len−1] が best.idx より前か（短いほうが前の一部なら短いほうが前）
+    const beforeBest = (len) => {
+      const b = best.idx;
+      const m = Math.min(len, b.length);
+      for (let j = 0; j < m; j++) if (idx[j] !== b[j]) return idx[j] < b[j];
+      return len < b.length;
+    };
+    const walk = (start, depth, bonusSum, inheritSum, evalSum) => {
       for (let k = start; k < n; k++) {
-        const next = idx.concat(k);
-        const cand = make(next);
-        if (betterCombo(cand, best)) best = cand;
-        if (next.length < count) walk(k + 1, next);
+        idx[depth] = k;
+        const bs = bonusSum + bonusOf[k];
+        const is = inheritSum + inheritOf[k];
+        const es = evalSum + scoreOf[k];
+        // capTotal と同じ min(cap, max(0, 和))。数は有限なので比べるだけで同じ値になる（Math を引かないのは、
+        // vm で読み込んだとき〔tools/sim.mjs・テスト〕に大域の名前を引くのが遅いため）
+        const total = bs > 0 ? (bs < cap ? bs : cap) : 0;
+        // いまの組み合わせが best より良いか（D-121 の4段。合計と評価の和は差 TIE_EPS 未満を同じとみなす。
+        // descByValue と同じ：差 d が −TIE_EPS < d < TIE_EPS なら同じ、d < 0 なら いまのほうが大きい）
+        let better;
+        const dTotal = best.total - total;
+        if (dTotal >= TIE_EPS || dTotal <= -TIE_EPS) better = dTotal < 0;
+        else if (is !== best.inheritCount) better = is > best.inheritCount;
+        else {
+          const dEval = best.evalSum - es;
+          better = dEval >= TIE_EPS || dEval <= -TIE_EPS ? dEval < 0 : beforeBest(depth + 1);
+        }
+        if (better) best = { idx: idx.slice(0, depth + 1), total, inheritCount: is, evalSum: es };
+        if (depth + 1 < count) walk(k + 1, depth + 1, bs, is, es);
       }
     };
-    if (count > 0) walk(0, []);
+    if (count > 0) walk(0, 0, 0, 0, 0);
     return {
       ids: best.idx.map((k) => info[k].id),
       total: best.total,

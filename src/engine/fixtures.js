@@ -7,6 +7,8 @@
 // M6（D-053・D-054）：smart の autoAction は「指名なら入団、指名漏れなら進む」。社会人で指名されなかったら引退で
 // 終わる（保存しない）ので、result の仮の状態と見本の選手（samplePlayers）は、入団で終わった seed だけを使う。
 // 引退で終わったら seed を1つずつずらして探す（最大 config.sim.fixtureSearchMax 回）
+// M14（X2・X3。docs/api.md 18.7）：rosterFull（入団で終わった state と、上限ちょうどの名鑑）。引き直したあとの抽選の結果は
+// forScreen('teammates') の state に step(state, { type: 'reroll' }) を送って作る（見本の口は足さない）
 (function (Dopa) {
   'use strict';
 
@@ -105,6 +107,9 @@
         return { state: r.state, events: r.events, players: [] };
       case 'roster':
         return { state: null, events: [], players: samplePlayers(sd, C.sim.fixtureSampleCount, C) };
+      case 'rosterFull':
+        // M14（X2、D-153。docs/api.md 18.7）：result と同じ入団で終わった状態と、上限ちょうど（save.maxPlayers 人）の名鑑
+        return Object.assign(joinedResult(sd, C), { players: samplePlayers(sd, C.save.maxPlayers, C) });
       default:
         return none();
     }

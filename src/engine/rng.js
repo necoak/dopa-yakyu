@@ -127,6 +127,25 @@
     return cursor;
   }
 
+  // 抽選の番号 n の別の列（M14、X3。docs/api.md 18.2 core.rng.fork。エンジン内部で使い、公開しない）。純粋。
+  // - n === 0：state の写し（だから引き直さない選手は今までと同じ乱数の並び）
+  // - n >= 1：state の4つの値に、n を種にした splitmix32 の4つの値を XOR で混ぜ、WARMUP 回捨てた状態。
+  //   n が違えば別の種なので別の列になる。同じ state と n なら必ず同じ列
+  // n は0以上の整数（ほかはエラー）
+  const FORK_SALT = 0x6a09e667; // fork の種を create の種と分けるための定数（ゲームの数値ではない）
+  function fork(state, n) {
+    if (!isState(state)) throw new Error('乱数の状態の形が正しくありません');
+    if (!Number.isInteger(n) || n < 0 || n >= TWO_POW_32) throw new Error('fork の番号は0以上の整数にしてください: ' + n);
+    if (n === 0) return toState(state);
+    const sm = splitmix32((Math.imul(n, GOLDEN) ^ FORK_SALT) >>> 0);
+    const s = { a: (state.a ^ sm()) | 0, b: (state.b ^ sm()) | 0, c: (state.c ^ sm()) | 0, d: (state.d ^ sm()) | 0 };
+    for (let i = 0; i < WARMUP; i++) step(s);
+    const out = toState(s);
+    // 全部0の状態は使わない（isState が壊れた状態とみなす）。起きる見込みはないが、そのときは d を1にする
+    if (out.a === 0 && out.b === 0 && out.c === 0 && out.d === 0) out.d = 1;
+    return out;
+  }
+
   // 1つだけ引く純粋な関数：{ value: 0 以上 1 未満, rng: 新しい状態 }
   function float(state) {
     const r = stream(state);
@@ -134,5 +153,5 @@
     return { value, rng: r.state() };
   }
 
-  core.rng = { create, stream, float, isState, normalizeSeed };
+  core.rng = { create, stream, float, isState, normalizeSeed, fork };
 })(globalThis.Dopa);

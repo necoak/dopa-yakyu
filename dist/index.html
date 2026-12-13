@@ -417,6 +417,9 @@ finesse: { label: '技巧派', bonusStats: ['control', 'breaking'] },
 },
 
 pitcherPowerStyleProb: 0.5,
+
+
+reroll: { max: 3 },
 },
 
 
@@ -1111,7 +1114,10 @@ veryEasy: { label: '超接待', tripleOrBetterMult: 2.5, zoneEnterProb: 0.30, gr
 
 save: {
 storageKey: 'dopadama.v1',
-maxPlayers: 20,
+
+
+
+maxPlayers: 100,
 storeVersion: 1,
 playerVersion: 1,
 statDecimals: 2,
@@ -1172,10 +1178,16 @@ poor: ['poor', 'public', 'rising', 'elite'],
 
 
 
+
 cli: {
 stage1: { n: 15000 },
-stage2: { n: 20000, nBig: 120000, nSchool: 50000, nI9: 500000 },
+stage2: { n: 20000, nBig: 120000, nSchool: 50000, nI9: 500000, nRerollBest: 120000 },
 },
+
+
+
+
+rerollBest: { mode: 'normal', bonus: 0.09 },
 
 stage1: {
 draftRateDiff: 0.02,
@@ -1451,13 +1463,32 @@ return cursor;
 }
 
 
+
+
+
+
+const FORK_SALT = 0x6a09e667;
+function fork(state, n) {
+if (!isState(state)) throw new Error('乱数の状態の形が正しくありません');
+if (!Number.isInteger(n) || n < 0 || n >= TWO_POW_32) throw new Error('fork の番号は0以上の整数にしてください: ' + n);
+if (n === 0) return toState(state);
+const sm = splitmix32((Math.imul(n, GOLDEN) ^ FORK_SALT) >>> 0);
+const s = { a: (state.a ^ sm()) | 0, b: (state.b ^ sm()) | 0, c: (state.c ^ sm()) | 0, d: (state.d ^ sm()) | 0 };
+for (let i = 0; i < WARMUP; i++) step(s);
+const out = toState(s);
+
+if (out.a === 0 && out.b === 0 && out.c === 0 && out.d === 0) out.d = 1;
+return out;
+}
+
+
 function float(state) {
 const r = stream(state);
 const value = r.float();
 return { value, rng: r.state() };
 }
 
-core.rng = { create, stream, float, isState, normalizeSeed };
+core.rng = { create, stream, float, isState, normalizeSeed, fork };
 })(globalThis.Dopa);
 //# sourceURL=src/engine/rng.js
 </script>
@@ -3670,6 +3701,7 @@ applyJoinBonus,
 
 
 
+
 (function (Dopa) {
 'use strict';
 
@@ -3990,25 +4022,6 @@ return Math.max(0, Math.min(inheritCountOf(player, saved, config), max));
 }
 
 
-function compareIndexLists(a, b) {
-const n = Math.min(a.length, b.length);
-for (let k = 0; k < n; k++) {
-if (a[k] !== b[k]) return a[k] - b[k];
-}
-return a.length - b.length;
-}
-
-
-function betterCombo(x, y) {
-const byTotal = descByValue(x.total, y.total);
-if (byTotal !== 0) return byTotal < 0;
-if (x.inheritCount !== y.inheritCount) return x.inheritCount > y.inheritCount;
-const byEval = descByValue(x.evalSum, y.evalSum);
-if (byEval !== 0) return byEval < 0;
-return compareIndexLists(x.idx, y.idx) < 0;
-}
-
-
 
 
 function recommend(player, savedPlayers, max, config) {
@@ -4036,27 +4049,48 @@ bonus: matchOf(player, s, C).bonus,
 inherit: inheritEffectOf(player, s, C),
 score: evalOf(s, C).score,
 }));
-const make = (idx) => {
 
-const bonuses = idx.map((k) => info[k].bonus);
-return {
-idx,
-total: capTotal(bonuses, C),
-inheritCount: idx.reduce((a, k) => a + info[k].inherit, 0),
-evalSum: idx.reduce((a, k) => a + info[k].score, 0),
-};
-};
-let best = make([]);
+
+
+
 const n = info.length;
-const walk = (start, idx) => {
+const bonusOf = info.map((x) => x.bonus);
+const inheritOf = info.map((x) => x.inherit);
+const scoreOf = info.map((x) => x.score);
+const cap = C.teammates.bonusCap;
+const idx = new Array(count);
+let best = { idx: [], total: capTotal([], C), inheritCount: 0, evalSum: 0 };
+
+const beforeBest = (len) => {
+const b = best.idx;
+const m = Math.min(len, b.length);
+for (let j = 0; j < m; j++) if (idx[j] !== b[j]) return idx[j] < b[j];
+return len < b.length;
+};
+const walk = (start, depth, bonusSum, inheritSum, evalSum) => {
 for (let k = start; k < n; k++) {
-const next = idx.concat(k);
-const cand = make(next);
-if (betterCombo(cand, best)) best = cand;
-if (next.length < count) walk(k + 1, next);
+idx[depth] = k;
+const bs = bonusSum + bonusOf[k];
+const is = inheritSum + inheritOf[k];
+const es = evalSum + scoreOf[k];
+
+
+const total = bs > 0 ? (bs < cap ? bs : cap) : 0;
+
+
+let better;
+const dTotal = best.total - total;
+if (dTotal >= TIE_EPS || dTotal <= -TIE_EPS) better = dTotal < 0;
+else if (is !== best.inheritCount) better = is > best.inheritCount;
+else {
+const dEval = best.evalSum - es;
+better = dEval >= TIE_EPS || dEval <= -TIE_EPS ? dEval < 0 : beforeBest(depth + 1);
+}
+if (better) best = { idx: idx.slice(0, depth + 1), total, inheritCount: is, evalSum: es };
+if (depth + 1 < count) walk(k + 1, depth + 1, bs, is, es);
 }
 };
-if (count > 0) walk(0, []);
+if (count > 0) walk(0, 0, 0, 0, 0);
 return {
 ids: best.idx.map((k) => info[k].id),
 total: best.total,
@@ -4093,6 +4127,7 @@ inheritHook,
 </script>
 <script>
 /* ---- src/engine/save.js ---- */
+
 
 
 
@@ -4420,6 +4455,39 @@ return { store: { v: C.save.storeVersion, players }, overLimit: excess > 0, exce
 }
 
 
+function isFull(store, config) {
+return playersOf(store).length >= cfg(config).save.maxPlayers;
+}
+
+
+
+
+
+function replacePlayer(store, removeId, player, config) {
+const C = cfg(config);
+const p = normalizePlayer(player, C);
+if (!p) {
+const err = new Error('保存する選手の形が正しくありません');
+err.code = 'BAD_PLAYER';
+throw err;
+}
+const list = playersOf(store);
+const at = list.findIndex((x) => x.id === removeId);
+if (at < 0) {
+const err = new Error('入れ替える選手が名鑑にいません: ' + removeId);
+err.code = 'NOT_FOUND';
+throw err;
+}
+if (p.id !== removeId && list.some((x) => x.id === p.id)) {
+const err = new Error('保存する選手はすでに名鑑にいます: ' + p.id);
+err.code = 'BAD_PLAYER';
+throw err;
+}
+const players = list.filter((x, i) => i !== at).concat([p]);
+return { store: { v: C.save.storeVersion, players }, removed: list[at] };
+}
+
+
 function removePlayer(store, id, config) {
 const C = cfg(config);
 return { v: C.save.storeVersion, players: playersOf(store).filter((x) => x.id !== id) };
@@ -4669,6 +4737,8 @@ isValidPlayer,
 parse,
 serialize,
 addPlayer,
+isFull,
+replacePlayer,
 removePlayer,
 findPlayer,
 toSavedPlayer,
@@ -5384,6 +5454,20 @@ shareText,
 
 
 
+
+
+
+
+
+
+
+
+
+
+
+
+
+
 (function (Dopa) {
 'use strict';
 
@@ -5467,7 +5551,7 @@ teammateBonus: fixedBonus === null ? 0 : fixedBonus,
 career: null,
 result: null,
 ending: null,
-setup: { playerId, teammateBonus: fixedBonus, prev: null },
+setup: { playerId, teammateBonus: fixedBonus, prev: null, draws: 0, rerolls: 0 },
 };
 return { state, events: [] };
 }
@@ -5699,14 +5783,52 @@ canBack: true,
 });
 }
 
+
+function drawsOf(s) {
+return s.setup && Number.isInteger(s.setup.draws) && s.setup.draws > 0 ? s.setup.draws : 0;
+}
+
+function rerollsOf(s) {
+return s.setup && Number.isInteger(s.setup.rerolls) && s.setup.rerolls > 0 ? s.setup.rerolls : 0;
+}
+
+
+function teammatesPending(s, C) {
+const max = C.player.reroll.max;
+return { type: 'chooseTeammates', max: C.teammates.maxCount, canBack: true, rerollsLeft: Math.max(0, max - rerollsOf(s)), rerollsMax: max };
+}
+
 function createPlayer(s, action, events, C) {
-const r = core.player.create({ name: action.name, position: action.position, mode: s.mode, id: s.setup.playerId }, s.rng, C);
+
+const rng = core.rng.fork(s.rng, drawsOf(s));
+const r = core.player.create({ name: action.name, position: action.position, mode: s.mode, id: s.setup.playerId }, rng, C);
 const prev = clone(s);
 s.player = r.player;
 s.rng = r.rng;
 s.setup.prev = prev;
 for (const e of r.events) events.push(e);
-setPhase(s, 'teammates', { type: 'chooseTeammates', max: C.teammates.maxCount, canBack: true });
+setPhase(s, 'teammates', teammatesPending(s, C));
+}
+
+
+function reroll(s, action, events, C) {
+const base = s.setup && s.setup.prev;
+if (!base || typeof base !== 'object' || base.phase !== 'create' || !s.player) {
+throw badPhase('引き直す元の局面がありません（phase: ' + s.phase + '）');
+}
+const max = C.player.reroll.max;
+const used = rerollsOf(s);
+if (!(s.pending.rerollsLeft > 0) || used >= max) throw badPhase('もう引き直せません（' + used + '/' + max + '回）');
+const draw = drawsOf(s) + 1;
+const opts = { name: s.player.name, position: s.player.position, mode: s.mode, id: s.setup.playerId };
+const r = core.player.create(opts, core.rng.fork(base.rng, draw), C);
+s.setup.draws = draw;
+s.setup.rerolls = used + 1;
+events.push({ type: 'playerRerolled', reroll: used + 1, left: max - (used + 1), draw });
+s.player = r.player;
+s.rng = r.rng;
+for (const e of r.events) events.push(e);
+setPhase(s, 'teammates', teammatesPending(s, C));
 }
 
 function chooseTeammates(s, action, events, C) {
@@ -5932,18 +6054,25 @@ s.result = joined ? core.save.toSavedPlayer(s, C) : null;
 }
 
 
+
 function back(s, action, events) {
 const prev = s.setup && s.setup.prev;
 if (!prev || typeof prev !== 'object') throw badPhase('戻る先がありません（phase: ' + s.phase + '）');
 const from = s.phase;
+const carry = { draws: s.setup.draws, rerolls: s.setup.rerolls };
 const next = clone(prev);
 for (const k of Object.keys(s)) delete s[k];
 Object.assign(s, next);
+if (s.setup && typeof s.setup === 'object') {
+for (const k of Object.keys(carry)) if (carry[k] !== undefined) s.setup[k] = carry[k];
+}
 events.push({ type: 'wentBack', from, to: s.phase });
 }
 
 const HANDLERS = { chooseMode, createPlayer, chooseTeammates, chooseSchool, spin, playTournament, draft, decideDraft };
 const BACK = 'back';
+
+const REROLL = 'reroll';
 
 
 
@@ -5958,6 +6087,12 @@ if (s.pending.canBack !== true) throw badPhase('いまは戻れません（phase
 const backEvents = [];
 back(s, action, backEvents);
 return backEvents;
+}
+if (action.type === REROLL) {
+if (s.pending.type !== 'chooseTeammates') throw badPhase('いまは引き直せません（phase: ' + s.phase + '）');
+const rerollEvents = [];
+reroll(s, action, rerollEvents, cfg(config));
+return rerollEvents;
 }
 if (action.type !== s.pending.type) {
 throw badPhase('いまは ' + s.pending.type + ' を待っています（受け取った行動: ' + action.type + '）');
@@ -5983,6 +6118,10 @@ core.game = { STATE_VERSION, newGame, step, apply };
 </script>
 <script>
 /* ---- src/engine/sim.js ---- */
+
+
+
+
 
 
 
@@ -6128,13 +6267,47 @@ offers[i] = core.school.makeOffer(i, school, core.draft.overall(s.player.stats),
 }
 
 
+function drawKey(player, C) {
+let talents = 0;
+for (const a of player.abilities) {
+const kind = core.abilities.kindOf(a.id, C);
+if (kind === 'minus') talents--;
+else if (kind) talents++;
+}
+return [player.genius ? 1 : 0, core.draft.overall(player.initialStats), talents];
+}
+
+function betterDraw(a, b) {
+for (let i = 0; i < a.length; i++) if (a[i] !== b[i]) return a[i] > b[i];
+return false;
+}
+
+
+function pickBestDraw(s, C) {
+let best = s;
+let bestKey = drawKey(s.player, C);
+let cur = s;
+while (cur.pending.rerollsLeft > 0) {
+cur = core.game.step(cur, { type: 'reroll' }, C).state;
+const key = drawKey(cur.player, C);
+if (betterDraw(key, bestKey)) {
+best = cur;
+bestKey = key;
+}
+}
+return best;
+}
+
+
 function playTracked(o, C) {
 const g = core.game;
 
-const s = g.newGame({ seed: o.seed, now: o.now || 0, id: o.id, teammateBonus: o.teammateBonus }, C).state;
+let s = g.newGame({ seed: o.seed, now: o.now || 0, id: o.id, teammateBonus: o.teammateBonus }, C).state;
 let hIn = null;
 for (let i = 0; s.phase !== 'result'; i++) {
 if (i >= MAX_STEPS) throw new Error('自動プレイが終わりません（seed ' + o.seed + '）');
+
+if (o.rerollBest && s.pending.type === 'chooseTeammates' && s.setup.rerolls === 0) s = pickBestDraw(s, C);
 if (s.pending.type === 'chooseSchool') {
 if (s.pending.stage === HIGH) hIn = core.draft.overall(s.player.stats);
 const forced = o.forcedSchools && o.forcedSchools[s.pending.stage];
@@ -6252,7 +6425,7 @@ return a;
 
 function specOf(opts, C) {
 const o = opts || {};
-return {
+const spec = {
 n: o.n || C.sim.browser.defaultN,
 seed: o.seed === undefined || o.seed === null ? 1 : o.seed,
 mode: o.mode || Object.keys(C.modes)[0],
@@ -6261,6 +6434,9 @@ policy: o.policy || 'smart',
 forcedSchools: o.forcedSchools || null,
 forcedSchoolsStrict: !!o.forcedSchoolsStrict,
 };
+
+if (o.rerollBest) spec.rerollBest = true;
+return spec;
 }
 
 
@@ -6275,6 +6451,7 @@ teammateBonus: spec.teammateBonus,
 policy: spec.policy,
 forcedSchools: spec.forcedSchools || undefined,
 forcedSchoolsStrict: spec.forcedSchoolsStrict,
+rerollBest: !!spec.rerollBest,
 };
 const t = playTracked(o, C);
 pushRecord(out, recordOf(t.state, t.hIn, C));
@@ -6505,7 +6682,7 @@ band.p95 = quantile(f, Q.p95);
 
 const m9 = m9Extra(acc, n, C);
 
-return {
+const report = {
 n,
 mode: spec.mode,
 teammateBonus: spec.teammateBonus,
@@ -6540,6 +6717,9 @@ released: m9.released,
 roles: m9.roles,
 },
 };
+
+if (spec.rerollBest) report.extra.rerollBest = true;
+return report;
 }
 
 
@@ -6827,6 +7007,8 @@ return rows.find((r) => r.mode === mode && sameBonus(r.teammateBonus, bonus)) ||
 
 
 
+
+
 function stage2Plan(opts, config) {
 const C = cfg(config);
 const o = opts || {};
@@ -6844,7 +7026,10 @@ const isI9 = (s) => s.mode === I.I9.mode && sameBonus(s.teammateBonus, I.I9.bonu
 const sizeOf = (s) => (isI9(s) ? Math.max(nBig, nI9) : isBig(s) ? nBig : n);
 const overviewList = overviewSpecs({ n, seed: o.seed }, C).map((s) => Object.assign(s, { n: sizeOf(s) }));
 const schoolList = schoolSpecs({ n: nSchool, seed: o.seed, mode: I.I1.mode, teammateBonus: 0 }, C);
-return { overview: overviewList, schools: schoolList };
+const rb = C.sim.rerollBest;
+const nRerollBest = size(o.nRerollBest, d.nRerollBest);
+const rerollBest = [specOf({ n: nRerollBest, seed: o.seed, mode: rb.mode, teammateBonus: rb.bonus, rerollBest: true }, C)];
+return { overview: overviewList, schools: schoolList, rerollBest };
 }
 
 
@@ -6996,6 +7181,7 @@ WORK_STAGES,
 autoAction,
 playOne,
 playTracked,
+pickBestDraw,
 recordOf,
 emptyAcc,
 mergeAcc,
@@ -7028,6 +7214,8 @@ stage1,
 </script>
 <script>
 /* ---- src/engine/fixtures.js ---- */
+
+
 
 
 
@@ -7135,6 +7323,9 @@ r = advance(start, (s) => s.phase === 'spin' && s.career !== null && s.career.sp
 return { state: r.state, events: r.events, players: [] };
 case 'roster':
 return { state: null, events: [], players: samplePlayers(sd, C.sim.fixtureSampleCount, C) };
+case 'rosterFull':
+
+return Object.assign(joinedResult(sd, C), { players: samplePlayers(sd, C.save.maxPlayers, C) });
 default:
 return none();
 }
@@ -7188,6 +7379,9 @@ emptyStore: core.save.emptyStore,
 parse: core.save.parse,
 serialize: core.save.serialize,
 addPlayer: core.save.addPlayer,
+
+isFull: core.save.isFull,
+replacePlayer: core.save.replacePlayer,
 removePlayer: core.save.removePlayer,
 findPlayer: core.save.findPlayer,
 careerRoles: core.save.careerRoles,

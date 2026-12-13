@@ -583,7 +583,8 @@ test('行動ごとの events（7節の例）：chooseMode・createPlayer・choos
   deq(r.events[0].player, r.state.player);
   assert.equal(r.events.filter((e) => e.type === 'geniusRevealed').length, r.state.player.genius ? 1 : 0);
   assert.equal(r.events.filter((e) => e.type === 'abilityGained').length, r.state.player.abilities.length);
-  deq(r.state.pending, { type: 'chooseTeammates', max: 3, canBack: true });
+  // M14（T-1401、X3）：rerollsLeft・rerollsMax（docs/api.md 18.2）
+  deq(r.state.pending, { type: 'chooseTeammates', max: 3, canBack: true, rerollsLeft: 3, rerollsMax: 3 });
   r = E.step(r.state, { type: 'chooseTeammates', teammates: [] });
   deq(r.events[0], { type: 'teammatesJoined', teammates: [], bonusTotal: 0 });
   const ss = r.events[1];

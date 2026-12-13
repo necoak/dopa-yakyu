@@ -40,6 +40,9 @@
     parse: core.save.parse,
     serialize: core.save.serialize,
     addPlayer: core.save.addPlayer,
+    // M14（X2、D-153）：名鑑がいっぱいか、入れ替えて保存（上限で止めるのは UI。docs/api.md 18.6）
+    isFull: core.save.isFull,
+    replacePlayer: core.save.replacePlayer,
     removePlayer: core.save.removePlayer,
     findPlayer: core.save.findPlayer,
     careerRoles: core.save.careerRoles, // M9：経歴の年ごとの立場（古いデータは null）
