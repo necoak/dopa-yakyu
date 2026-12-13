@@ -603,10 +603,13 @@
   // (2) 見えている押すもの（ボタン・押せる札など）の高さが --tap-min（44px）以上
   // (3) 見えている文字はすべて noteMin（11px）以上。[data-note]（小さな注）の中にない文字は bodyMin（14px）以上
   // 対象でない画面では空の配列。値は見た目の決まりなので UI に置く（ゲームの数値ではない）
+  // M14 の X2（D-154 (1)）：「名鑑がいっぱいです」（rosterFull）は名鑑の一覧（listBy の箱）の中だけスクロールしてよい
+  // （チームメイト選択と同じ扱い）。ほかの箱と画面の根はあふれず、見出し・今回の選手のカード・下の列はどの高さでも見える
   var ONE_SCREEN = (ui.ONE_SCREEN = {
     minHeight: 553,
     minHeightBy: { result: 844 },
-    mustSee: { result: ['.head', '.rcard__outcome', '.foot'] },
+    mustSee: { result: ['.head', '.rcard__outcome', '.foot'], rosterFull: ['.head', '.rfull__me', '.rfull__sorts', '.foot'] },
+    listBy: { rosterFull: '.scroll:has(> .rfull__list)' },
     bodyMin: 14,
     noteMin: 11,
   });
@@ -655,8 +658,9 @@
       Array.prototype.forEach.call(screen.querySelectorAll('*'), function (n) {
         if (SCROLLY.test(getComputedStyle(n).overflowY)) boxes.push(n);
       });
+      var listSel = ONE_SCREEN.listBy[screenName()];
       boxes.forEach(function (b) {
-        if (!isVisible(b)) return;
+        if (!isVisible(b) || (listSel && b.matches(listSel))) return;
         var over = b.scrollHeight - b.clientHeight;
         if (over > EPSILON_PX) bad.push(describe(b).split(' ')[0] + ' の中身が ' + over + 'px あふれる（見える高さ ' + vh + 'px）');
       });

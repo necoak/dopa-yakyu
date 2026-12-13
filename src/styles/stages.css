@@ -2157,6 +2157,83 @@
   box-shadow: inset 0 0 0 2px var(--c-minus);
 }
 
+/* ---- 名鑑がいっぱいです（rosterFull。M14 の X2、T-1407） ----
+   上の今回の選手のカードと下の列はいつも見え、一覧の中だけがスクロールする（低い画面 375x553 でも一覧に高さを残す） */
+.rfull__body {
+  gap: 8px;
+}
+
+.rfull__me {
+  flex: 0 0 auto;
+  box-shadow: inset 0 0 0 2px var(--c-gold), var(--c-shadow);
+}
+
+.rfull__new {
+  background: var(--c-gold);
+  color: var(--c-gold-ink);
+}
+
+.rfull__mate {
+  background: var(--c-tint-2);
+  color: var(--c-text-dim);
+}
+
+.rfull__hint {
+  display: flex;
+  justify-content: center;
+  min-width: 0;
+  margin: 0;
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--c-text-dim);
+  text-align: center;
+}
+
+.rfull__hint > span {
+  display: flex;
+  min-width: 0;
+}
+
+.rfull__hint-name {
+  color: var(--c-minus);
+}
+
+.rfull__sorts {
+  flex: 0 0 auto;
+  margin-bottom: 0;
+}
+
+.rfull__sorts .seg__btn {
+  font-size: 14px;
+}
+
+.rfull__list {
+  gap: 8px;
+}
+
+/* 消す選手に選んだ札：赤い枠と「消す」の札 */
+button.rfull__card[aria-pressed="true"] {
+  border-color: var(--c-minus);
+  background: #fff1f2;
+  box-shadow: 0 0 0 3px rgba(184, 31, 42, 0.25);
+}
+
+.rfull__card .pcard__picked {
+  background: var(--c-minus);
+}
+
+/* 下の列：1回押した文（もう一度押すと〇〇を消して保存します）は長いので、入らなければ「もう一度押すと」のあとで折り返す */
+.rfull .foot .btn {
+  flex-wrap: wrap;
+  gap: 0;
+  letter-spacing: 0;
+  text-align: center;
+}
+
+.rfull__armed-part {
+  display: inline-block;
+}
+
 /* ---- 遊び方 ---- */
 .howto__item {
   display: flex;

@@ -532,4 +532,10 @@
   ui.registerPreset('teammates', 'many', function (params) {
     return withPlayers(samples(seedOf(params), MANY), [1]);
   });
+
+  // M14 の X1（D-153）：名鑑が上限ちょうど（config.save.maxPlayers＝100人）。1人を選んだ形。
+  // 人数が多いので、見本の選手はエンジンの見本（Dopa.fixtures.samplePlayers。名前は config の見本の名前）で作る
+  ui.registerPreset('teammates', 'max', function (params) {
+    return withPlayers(ui.fixtures.samplePlayers(seedOf(params) + 1000, Dopa.config.save.maxPlayers), [1]);
+  });
 })();
