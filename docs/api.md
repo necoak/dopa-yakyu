@@ -1881,6 +1881,7 @@ M1 の各タスクで dev-engine が足す。名前はこのとおりにする�
 | 2026-12-13 | M14 の T-1403 の実装との照合（T-1404 の QA 合格のあと。PM。D-157）。18.1：突破しないときは `breakthroughs` のキーを足さない。18.3：`core.tournament.breakthroughOf` と `play` の戻り値の `breakthrough`。18.4：rng の要約で YearRecord の `breakthrough` も除く。18.5：`gainNote(kind, mode, cap?, config?)`。18.9：`sim.m14Goals`、行の番号 X4a・X4b・X5、`stage2().goals`、`SimReport.extra.breakthrough`、PlayerRecord の `breaks`。18.10：`minTier` は3のまま | PM |
 | 2026-12-13 | M14 の T-1405 の実装との照合（T-1406 の QA 合格のあと。PM。D-158）。18.9：`SimReport.extra.breakthrough.byStage`（段階ごとの `{ events, stats }`）。18.10：調整の値（`statCap` 100・100、`growthMult` 0.87・0.70、接待の `draftLineShift` −8） | PM |
 | 2026-12-13 | M14 の T-1407 の実装との照合（T-1409 の QA 合格のあと。PM。D-159・D-160）。18.8：保存の分かれの口（`ui.needsFullChoice`・`ui.pendingSave`・`ui.awaitingFullChoice`・`ui.saveChoice`・`ui.replacePlayer`）、2回押しの時間（`ui.choiceGuard.GUARD`）、`data-confirm-foot`、見本7つの名前 | PM |
+| 2026-12-13 | M14 の T-1410 の実装との照合（T-1412 の QA 合格のあと。PM。D-161）。18.8 の X3：「あと3回」の文と `data-left`、`.foot--row`、素質のリール `.greel`、拍の名前、印（`data-draw-level`・`data-fx-color`・`.stat--reel`・`.sroll`・`.tag--growth`）、口 `ui.drawFx`、見本6つの名前 | PM |
 
 ## 18. M14 の約束（X1〜X5。T-1400、D-146〜D-155。PM 承認）
 
@@ -1962,6 +1963,7 @@ M1 の各タスクで dev-engine が足す。名前はこのとおりにする�
 - **前の版で上限を超えて残っている名鑑**：読んだときに消さない。上限以上なら入団するたびに `rosterFull`。名鑑の「古い順に削除を促す帯」は上限を超えているときだけ出してよい
 - 名鑑・遊び方・空の名鑑の文の「20人」「超えたら古い順に削除」は、`maxPlayers` と X2 の決まりの言い方にする
 - **(X3) 抽選のリール**（T-1410。D-154 (2)）：抽選の結果（`create` の後半）で、能力ごとのリールが回って順に止まり数値とランクが出る。天才型・最初の特殊能力は W5 の期待度の色の決まり（`ui.playFx.expectColors` の考え方。色と結果の対応はいつも同じ、ガセなし）と当たりの演出、天才型は今の金色の演出につなぐ。成長型は「？」。1回の抽選の演出は3秒まで、長押しで早送り、`prefers-reduced-motion` で短く。「引き直す（あと N 回）」（`[data-action="reroll"]`）は `state.pending.rerollsLeft` が0なら `disabled` で文は「引き直しは終わり」。押すと `step(state, { type: 'reroll' })` の events でリールをもう一度回す。チームメイト選択から戻ったとき（`ctx.still`）は止まった形。高さ553px以上で1画面（W3）
+- T-1410 の実装で決まった細部（T-1412 の QA 合格のあと PM が記入）：「引き直す（あと3回）」は空白なしの「あと3回」、0回は「引き直しは」「終わり」の2行。ボタンに `data-left`（残りの回数）。下の列は `.foot--row` で、右は2行の「つぎへ／（チームメイト選び）」。天才型の溜めは金の玉 `.gorb` をやめ、素質のリール `.greel` に置きかえた。拍の名前は `spin`・`s0`〜`sN`（能力ごと）・`ov`（総合）・`c0`〜`c3`・`burst`。印：`section.create[data-draw-level]`（期待度の段）・`[data-fx-color]`・`.stat--reel`・`.sroll`・`.tag--growth`（成長型の「？」。成長型の名前は DOM に出さない）。口 `ui.drawFx`（`MS`・`level`・`colors`・`beats`・`total`）。見本：`create:reel-spin`・`create:talent`・`create:fx-talent-hold`・`create:rerolled`・`create:reroll-out`・`create:reroll-back`。止まったあとの札の色は W5 の決まりどおり溜めの色と別（D-161 (1)）
 - **(X4) モード選択・遊び方**（T-1413。D-155 (1)）：能力の上限の表示（`.mode-btn__cap`）をやめ、「接待・超接待は当たりやすく指名されやすい代わりに、1回の伸びが少ない」。伸びの「上限」の札の数は `Dopa.engine.statCapOf`
 - **(X5) SS と限界突破**（T-1413。D-155 (2)(3)）：ランク `SS` は S と違う色（新しい色の変数。明るい配色でも読める）。結果カード・名鑑・チームメイトのカード・プレイ画面の能力と総合。大会の結果のあと、events に `breakthrough` があれば「限界突破！」と能力の名前（同じ年の複数の能力は1回にまとめる。2秒まで、長押しで早送り、動きを減らす設定で短く）。球速は170km/h まで出る
 - **自己テスト**（dev-ui が足す。ファイルは `src/ui/selftest-m14.js`）：名鑑がいっぱいのときの分かれ（上限ちょうど・前の版で超えた名鑑・上限未満・確認用の URL・メモリだけ）／2回押しの守りと入れ替え・保存しないの結果／引き直すと能力が変わり回数が減り0回で押せない／抽選の演出が3秒以内に止まり長押しで短くなる／抽選の期待度の色と結果の対応／SS が S と違う色／突破のイベントの年だけ演出が出る／モード選択に上限の数字がない。見本の名前は dev-ui が決め、T-1417 で PM がここに写す
