@@ -40,7 +40,12 @@
 //     hsWinsReg・hsStreakReg はレギュラーで出た大会だけ（参考）。endReason（ENDINGS の番号）、draftAge（最後に受けた
 //     ドラフトの年齢）、workStage（入った社会人の段階 WORK_STAGES の番号、入っていなければ −1）、relStage・relYear
 //     （戦力外になった段階の WORK_STAGES の番号と学年。戦力外でなければ −1 と 0）、roleCode（段階ごとの立場の年数を
-//     7進数で詰めた数。段階 i・立場 j の年数が 7^(i×3+j) の桁。1段階は最長6年なので桁があふれない）
+//     7進数で詰めた数。段階 i・立場 j の年数が 7^(i×3+j) の桁。1段階は最長6年なので桁があふれない）。
+//     M14（X5、D-152 (3)）：breaks（最後の state で突破していた能力の数。player.breakthroughs の長さ）
+//
+// M14 の目標（D-152 (2)(3)。docs/api.md 18.9）：stage2 の戻り値の goals に、X4a（上位1%の 通常 − 接待）・
+//   X4b（通常 − 超接待）・X5（通常 +9% で突破した選手の割合）の合否。I1〜I10 の items・pass とは別に数える。
+//   SimReport.extra.breakthrough に突破した選手の人数・割合・内訳（天才型・強豪の1年レギュラー・両方の割合）
 (function (Dopa) {
   'use strict';
 
@@ -53,6 +58,8 @@
     'route', 'overall', 'evalScore', 'genius', 'eliteYear1', 'hsWins', 'hsStreak', 'hIn', 'h3',
     // M9（D-078）
     'hsWinsReg', 'hsStreakReg', 'endReason', 'draftAge', 'workStage', 'relStage', 'relYear', 'roleCode',
+    // M14（X5）
+    'breaks',
   ];
   // 終わり方の理由（docs/api.md 4節 Ending.reason。M9）と、社会人の段階、立場の並び（集計の番号）
   const ENDINGS = ['joined', 'quit', 'lastDraft', 'released'];
@@ -279,6 +286,7 @@
       relStage: rel ? WORK_STAGES.indexOf(rel.stage) : -1,
       relYear: rel ? rel.year : 0,
       roleCode: roleCodeOf(s.career.stages, C),
+      breaks: core.slot.breakthroughsOf(s.player).length,
     };
   }
 
@@ -561,6 +569,7 @@
     });
 
     const m9 = m9Extra(acc, n, C);
+    const breakthrough = breakthroughExtra(spec, acc, n, C);
 
     const report = {
       n,
@@ -595,11 +604,42 @@
         endings: m9.endings,
         released: m9.released,
         roles: m9.roles,
+        breakthrough,
       },
     };
     // M14（X3、D-150 (6)）：参考の「いちばんよい抽選」の行の印（docs/api.md 18.9 SimReport.extra.rerollBest）
     if (spec.rerollBest) report.extra.rerollBest = true;
     return report;
+  }
+
+  // M14（X5、D-152 (3)）：突破した選手（1つ以上の能力が突破）の人数と割合、その内訳。
+  // enabled はそのモードで突破が起きうるか（breakthrough.modes にある）。genius・eliteYear1・both は突破した選手の中の割合
+  // （突破した選手がいなければ null）、stats は突破した能力の数の平均（同じく null）、byCount[k] は k 個突破した人数
+  function breakthroughExtra(spec, acc, n, C) {
+    const out = { enabled: C.breakthrough.modes.includes(spec.mode), count: 0, rate: null, genius: null, eliteYear1: null, both: null, stats: null, byCount: [] };
+    let g = 0;
+    let e = 0;
+    let b = 0;
+    let sum = 0;
+    for (let i = 0; i < n; i++) {
+      const k = acc.breaks[i] || 0;
+      while (out.byCount.length <= k) out.byCount.push(0);
+      out.byCount[k]++;
+      if (k === 0) continue;
+      out.count++;
+      sum += k;
+      g += acc.genius[i];
+      e += acc.eliteYear1[i];
+      b += acc.genius[i] && acc.eliteYear1[i] ? 1 : 0;
+    }
+    out.rate = rateOf(out.count, n);
+    if (out.count > 0) {
+      out.genius = g / out.count;
+      out.eliteYear1 = e / out.count;
+      out.both = b / out.count;
+      out.stats = sum / out.count;
+    }
+    return out;
   }
 
   // M9（docs/api.md 14節 SimReport.extra の routesByAge・endings・released・roles。D-078）
@@ -865,6 +905,20 @@
       const perUnit = n > 0 ? (count / n) * t.per : null;
       return { value: { count, n, perUnit }, pass: perUnit !== null && perUnit >= 0 && perUnit <= t.max + EPS };
     },
+    // M14 の目標 X4（D-152 (2)）：最終総合の上位1%（m14Goals.bonus）の 通常 − 接待 が easyGap、通常 − 超接待 が veryEasyGap
+    // の範囲。p99ByMode：{ normal, easy, veryEasy }。戻り値 { value: { p99, easy, veryEasy }, pass: { easy, veryEasy } }
+    X4(p99ByMode, config) {
+      const t = cfg(config).sim.m14Goals;
+      const inRange = (v, r) => v !== null && Number.isFinite(v) && v >= r.min - EPS && v <= r.max + EPS;
+      const easy = p99ByMode.normal - p99ByMode.easy;
+      const veryEasy = p99ByMode.normal - p99ByMode.veryEasy;
+      return { value: { p99: p99ByMode, easy, veryEasy }, pass: { easy: inRange(easy, t.easyGap), veryEasy: inRange(veryEasy, t.veryEasyGap) } };
+    },
+    // M14 の目標 X5（D-152 (2)）：突破した選手の割合が m14Goals.breakthrough の min〜max
+    X5(rate, config) {
+      const t = cfg(config).sim.m14Goals.breakthrough;
+      return { value: rate, pass: rate !== null && Number.isFinite(rate) && rate >= t.min - EPS && rate <= t.max + EPS };
+    },
     // I10：補正後の評価の平均が、高卒・大卒・大卒社会人で maxSpread 以内。means：{ ルート: 平均 }
     I10(means, config) {
       const t = inv(cfg(config)).I10;
@@ -1004,6 +1058,36 @@
     for (const k of I.I10.routes) means[k] = r10.routes[k].count > 0 ? r10.routes[k].meanEval : null;
     items.push({ id: 'I10', label: '補正後の評価の平均が高卒・大卒・大卒社会人で3以内', n: r10.n, result: judge.I10(means, C) });
 
+    return { items, pass: items.every((x) => x.result.pass), goals: m14Goals(rows, C) };
+  }
+
+  // M14 の目標（D-152 (2)(3)。docs/api.md 18.9）。rows は概要の SimReport。戻り値 { items: [{ id, label, n, result }], pass }。
+  // result は { value, pass, detail? }。X5 の detail は突破した選手の内訳（SimReport.extra.breakthrough）
+  function m14Goals(rows, config) {
+    const C = cfg(config);
+    const G = C.sim.m14Goals;
+    const need = (mode, bonus) => {
+      const r = findRow(rows, mode, bonus);
+      if (!r) throw new Error('M14 の目標の判定に要る行がありません: ' + mode + ' +' + bonus);
+      return r;
+    };
+    const p99 = {};
+    for (const m of ['normal', 'easy', 'veryEasy']) p99[m] = need(m, G.bonus).finalOverall.p99;
+    const x4 = judge.X4(p99, C);
+    const n4 = Math.min(need('normal', G.bonus).n, need('easy', G.bonus).n, need('veryEasy', G.bonus).n);
+    const pctText = (v) => String(Math.round(v * 1000) / 10) + '%';
+    const label = (m) => C.modes[m].label;
+    const head = '上位1%（+' + pctText(G.bonus) + '）の ' + label('normal') + ' − ';
+    const items = [
+      { id: 'X4a', label: head + label('easy') + ' が' + G.easyGap.min + '〜' + G.easyGap.max, n: n4, result: { value: { p99, gap: x4.value.easy, range: G.easyGap }, pass: x4.pass.easy } },
+      { id: 'X4b', label: head + label('veryEasy') + ' が' + G.veryEasyGap.min + '〜' + G.veryEasyGap.max, n: n4, result: { value: { p99, gap: x4.value.veryEasy, range: G.veryEasyGap }, pass: x4.pass.veryEasy } },
+    ];
+    const r5 = need(G.breakthrough.mode, G.breakthrough.bonus);
+    const bt = r5.extra.breakthrough;
+    const x5 = judge.X5(bt ? bt.rate : null, C);
+    const b5 = G.breakthrough;
+    const label5 = label(b5.mode) + ' +' + pctText(b5.bonus) + ' で1つ以上の能力が突破した選手が' + pctText(b5.min) + '〜' + pctText(b5.max);
+    items.push({ id: 'X5', label: label5, n: r5.n, result: { value: x5.value, pass: x5.pass, detail: bt } });
     return { items, pass: items.every((x) => x.result.pass) };
   }
 
@@ -1087,6 +1171,7 @@
     judge,
     stage2Plan,
     stage2,
+    m14Goals, // M14（D-152 (3)）
     stage1,
   };
 })(globalThis.Dopa);

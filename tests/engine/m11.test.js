@@ -97,9 +97,14 @@ test('企画書の表（M11、V5）：球速の表示の式が config.player.vel
     assert.ok(m, '式が読めない: ' + formula);
     const capM = /^(\d+)km\/h$/.exec(cap);
     assert.ok(capM, '上限が読めない: ' + cap);
+    // M14（X5、D-151 (6)）：企画書の X5 の節「高校以上の表示の上限を 160km/h から 170km/h に上げる」が表より先に入った。
+    // 表がまだ 160km/h のあいだは、X5 の文に書かれた値（170）と照合する（PO が表を直したら表の値のまま照合できる）
+    let capV = Number(capM[1]);
+    const x5 = /上限を (\d+)km\/h から (\d+)km\/h に上げる/.exec(DESIGN);
+    if (label === '高校・大学・社会人' && x5 && capV === Number(x5[1])) capV = Number(x5[2]);
     for (const stage of stages) {
       seen.push(stage);
-      deq(B[stage], { base: Number(m[1]), per: Number(m[2]), cap: Number(capM[1]) }, stage);
+      deq(B[stage], { base: Number(m[1]), per: Number(m[2]), cap: capV }, stage);
     }
   }
   deq(seen.slice().sort(), STAGES.slice().sort(), '全段階がそろう');

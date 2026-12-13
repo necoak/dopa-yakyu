@@ -14,7 +14,8 @@
 //   - 練習の倍率：進学先とレギュラーで決まる値（T-103 で計算して渡す。貧乏校は当たり年の倍率）
 //   - チームメイト：成長ボーナスの合計。スロットの伸びにだけかける（D-017）
 //   - そのあと、能力が slot.highStatThreshold（80）以上なら highStatGainMult（半分）。80ちょうども対象（D-018）。
-//     伸びしろ無限は例外。最後にモードの上限（modes[mode].statCap）で切る
+//     伸びしろ無限は例外。最後にその能力の上限（statCapOf。M14 の X5：突破した能力は breakthrough.cap、
+//     ほかはモードの上限 modes[mode].statCap）で切る
 //   - 能力は小数のまま持つ（D-022）
 // ケガがち：その年のはじめに yearlyProb で全リールが伸びなし
 // 超特大以上が出たリールは acquisition.homeRunTalentProb でその能力の「〇〇の才」を得る（上限5つ）
@@ -119,8 +120,24 @@
     };
   }
 
-  // 能力1つに伸びを足す（スロットと大会で共通）。amount は倍率をかけたあとの伸び。
-  // opts：{ mode, limitless }。戻り値 { gain, after, halved, capped }
+  // 選手の突破した能力の識別子の配列（M14、X5）。キーのない古い state の選手は []
+  function breakthroughsOf(player) {
+    return player && Array.isArray(player.breakthroughs) ? player.breakthroughs : [];
+  }
+
+  // 能力ごとの上限（M14、X5、D-151 (3)。docs/api.md 18.4 Dopa.engine.statCapOf）：
+  // player.breakthroughs に stat があれば breakthrough.cap、なければモードの上限（壁）modes[mode].statCap
+  function statCapOf(player, stat, mode, config) {
+    const C = cfg(config);
+    if (breakthroughsOf(player).includes(stat)) return C.breakthrough.cap;
+    const m = C.modes[mode];
+    if (!m) throw new Error('知らないモードです: ' + mode);
+    return m.statCap;
+  }
+
+  // 能力1つに伸びを足す（スロット・大会・入団時の伸びで共通）。amount は倍率をかけたあとの伸び。
+  // opts：{ mode, limitless, cap }。cap はその能力の上限（M14、X5：呼ぶ側が statCapOf で渡す）。
+  // 省くと（null も）モードの上限 modes[mode].statCap。戻り値 { gain, after, halved, capped }
   function applyGain(before, amount, opts, config) {
     const C = cfg(config);
     let g = amount;
@@ -129,7 +146,7 @@
       g *= C.slot.highStatGainMult;
       halved = true;
     }
-    const cap = C.modes[opts.mode].statCap;
+    const cap = opts.cap === undefined || opts.cap === null ? C.modes[opts.mode].statCap : opts.cap;
     let after = before + g;
     let capped = false;
     if (g > 0 && after > cap) {
@@ -194,7 +211,7 @@
         roll = r.int(table[index].min, table[index].max);
       }
       const before = stats[stat];
-      const applied = applyGain(before, roll * mult, { mode: input.mode, limitless }, C);
+      const applied = applyGain(before, roll * mult, { mode: input.mode, limitless, cap: statCapOf(player, stat, input.mode, C) }, C);
       stats[stat] = applied.after;
       reels.push({
         stat,
@@ -251,5 +268,5 @@
     return { player: next, events, rng: r.state() };
   }
 
-  core.slot = { outcomeTable, growthMult, applyGain, spin };
+  core.slot = { outcomeTable, growthMult, applyGain, spin, statCapOf, breakthroughsOf };
 })(globalThis.Dopa);

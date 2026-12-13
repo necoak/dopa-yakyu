@@ -4,7 +4,15 @@
 // docs/api.md 11節（Store、SavedPlayer、Dopa.save の関数、伸びしろ補正）、9節（toSavedPlayer）
 // 決定：D-006・D-024（接待・超接待は補正0）、D-053（保存するのは入団した選手だけ。補正 −5 はない）、
 //   D-055（育成はない）、D-057（球団はない）、D-058（20人まで。超えても足し、削除を促すのは UI）、
-//   D-153（M14 の X1・X2：100人まで。上限で止めるのは UI。isFull・replacePlayer）
+//   D-153（M14 の X1・X2：100人まで。上限で止めるのは UI。isFull・replacePlayer）、
+//   D-151 (7)（M14 の X5：100を超える能力か総合がある選手は SavedPlayer.v を 2 にする。下の説明）
+//
+// SavedPlayer の版（M14、X5。docs/api.md 18.6）：形（キー）は同じで、能力・総合の範囲だけが違う。
+//   v: 1（save.playerVersion）            … 能力・総合 stats.min〜stats.max（0〜100）
+//   v: 2（save.breakthroughPlayerVersion）… 能力・総合 stats.min〜breakthrough.cap（0〜120）
+//   toSavedPlayer は、丸めたあとの能力か総合が stats.max を超える選手だけ v: 2 で書く（ほかは v: 1。前の版のアプリでも読める）。
+//   parse・addPlayer・replacePlayer は両方を読み、版ごとの範囲で検査する（v: 1 で100を超える選手は形が正しくないとして捨てる）。
+//   Store の版（storeVersion、1）は変えない
 //
 // 古い保存データの読み替え（M6。parse だけが行う。addPlayer と chooseTeammates は読み替えずに検査する）：
 //   M5 までの選手は版（v: 1）を変えずに次のように読む
@@ -46,8 +54,15 @@
   const isFiniteNumber = (v) => typeof v === 'number' && Number.isFinite(v);
   const isNonEmptyString = (v) => typeof v === 'string' && v.length > 0;
   const isIntIn = (v, min, max) => Number.isInteger(v) && v >= min && v <= max;
-  // 能力・総合の範囲（config.stats.min〜max。T-308）
-  const isStatValue = (v, C) => isFiniteNumber(v) && v >= C.stats.min && v <= C.stats.max;
+  // 能力・総合の範囲（config.stats.min〜max。T-308）。M14（X5）：max は版ごと（statMaxOfVersion）
+  const isStatValue = (v, C, max) => isFiniteNumber(v) && v >= C.stats.min && v <= (max === undefined ? C.stats.max : max);
+
+  // SavedPlayer の版ごとの能力・総合の上限（M14、X5）。知らない版は null
+  function statMaxOfVersion(v, C) {
+    if (v === C.save.playerVersion) return C.stats.max;
+    if (v === C.save.breakthroughPlayerVersion) return C.breakthrough.cap;
+    return null;
+  }
 
   // 小数第 statDecimals 位に丸める
   function round(v, config) {
@@ -162,13 +177,13 @@
     return { id: t.id, name: t.name, evalRank: t.evalRank, inherited: t.inherited };
   }
 
-  function normalizeStats(stats, kind, C) {
+  function normalizeStats(stats, kind, C, max) {
     if (!isObject(stats)) return null;
     const keys = C.player.stats[kind];
     if (Object.keys(stats).length !== keys.length) return null;
     const out = {};
     for (const k of keys) {
-      if (!isStatValue(stats[k], C)) return null;
+      if (!isStatValue(stats[k], C, max)) return null;
       out[k] = stats[k];
     }
     return out;
@@ -201,15 +216,18 @@
   function normalizePlayer(p, config, opts) {
     const C = cfg(config);
     const legacy = !!(opts && opts.legacy);
-    if (!isObject(p) || p.v !== C.save.playerVersion) return null;
+    if (!isObject(p)) return null;
+    // M14（X5）：v: 1 は 0〜100、v: 2 は 0〜breakthrough.cap。ほかの版は読まない
+    const statMax = statMaxOfVersion(p.v, C);
+    if (statMax === null) return null;
     if (!isNonEmptyString(p.id) || !p.id.startsWith(C.player.id.prefix) || !isValidName(p.name, C)) return null;
     if (!has(C.player.stats, p.kind)) return null;
     const pos = has(C.player.positions, p.position) ? C.player.positions[p.position] : null;
     if (!pos || pos.kind !== p.kind) return null;
     if (p.kind === 'pitcher' ? !(p.pitcherStyle === null || has(C.player.pitcherStyles, p.pitcherStyle)) : p.pitcherStyle !== null) return null;
     if (!isFiniteNumber(p.createdAt)) return null;
-    const stats = normalizeStats(p.stats, p.kind, C);
-    if (!stats || !isStatValue(p.overall, C)) return null;
+    const stats = normalizeStats(p.stats, p.kind, C, statMax);
+    if (!stats || !isStatValue(p.overall, C, statMax)) return null;
     if (Array.isArray(p.abilities) && p.abilities.length > C.abilities.maxCount) return null;
     const abilities = normalizeAbilities(p.abilities, C);
     if (!abilities) return null;
@@ -457,6 +475,13 @@
     throw new Error('ドラフトをまだ受けていません');
   }
 
+  // SavedPlayer の版（M14、X5、D-151 (7)）：丸めたあとの能力か総合が stats.max（100）を超えれば
+  // save.breakthroughPlayerVersion（2）、ほかは save.playerVersion（1）
+  function savedVersionOf(stats, overall, C) {
+    const over = overall > C.stats.max || Object.keys(stats).some((k) => stats[k] > C.stats.max);
+    return over ? C.save.breakthroughPlayerVersion : C.save.playerVersion;
+  }
+
   // 入団して終わったプレイの state から SavedPlayer を作る（docs/api.md 9節 toSavedPlayer）。
   // 引退（ending.type が 'retired'）と、まだ終わっていない state（ending がない）では null（D-053）
   function toSavedPlayer(state, config) {
@@ -471,8 +496,9 @@
     const stats = {};
     for (const k of C.player.stats[player.kind]) stats[k] = round(player.stats[k], C);
     const route = last.kind;
+    const overall = round(core.draft.overall(stats), C);
     return {
-      v: C.save.playerVersion,
+      v: savedVersionOf(stats, overall, C),
       id: player.id,
       name: player.name,
       kind: player.kind,
@@ -480,7 +506,7 @@
       pitcherStyle: player.pitcherStyle === undefined ? null : player.pitcherStyle,
       createdAt: isFiniteNumber(state.createdAt) ? state.createdAt : 0,
       stats,
-      overall: round(core.draft.overall(stats), C),
+      overall,
       abilities: player.abilities.map((a) => a.id),
       growthType: player.growthType,
       genius: player.genius === true,
@@ -613,6 +639,7 @@
     removePlayer,
     findPlayer,
     toSavedPlayer,
+    savedVersionOf, // M14（X5）
     round,
     careerRoles,
     careerDrafts,

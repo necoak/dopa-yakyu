@@ -32,8 +32,10 @@
 
   // 企画書：能力値システム ＞ 能力項目 の球速の表示の式（M11、V5。player.velocity.byStage の
   // high・university・workHigh・workUniv。createConfig が写すので、4つの段階は別々のオブジェクトになる）。
-  // 段階が分からないときの既定は player.velocity.defaultStage（= high）の行（tests/engine/m11.test.js で照合）
-  const VELOCITY_LATE = { base: 110, per: 0.5, cap: 160 };
+  // 段階が分からないときの既定は player.velocity.defaultStage（= high）の行（tests/engine/m11.test.js で照合）。
+  // M14（X5、D-151 (6)。企画書：改善の反映（M14）X5「球速は高校以上の表示の上限を 160km/h から 170km/h に上げる
+  // （120 で 170km/h）」）：cap 160 → 170。数値100以下の表示（110 + v × 0.5 ≦ 160）は変わらない
+  const VELOCITY_LATE = { base: 110, per: 0.5, cap: 170 };
 
   const DEFAULTS = {
     // =====================================================================
@@ -220,16 +222,20 @@
         multPrefix: '×', // 倍率の文字（×1.4）。小数2桁まで、末尾の0は付けない
       },
       // 企画書：テストプレイの反映（M9）U4「『半減』『上限』も押すと意味が出る」（M9 の追加、T-918。view.gainNote）。
-      // threshold は highStatThreshold、cap は modes[mode].statCap。半分は highStatGainMult（0.5）に合わせた言い方
+      // threshold は highStatThreshold、cap はその能力の上限（view.gainNote の第3引数。省くと modes[mode].statCap）。
+      // 半分は highStatGainMult（0.5）に合わせた言い方。
+      // M14（X5、D-155 (1)。docs/api.md 18.5）：上限は能力ごと（突破した能力は breakthrough.cap）になったので、
+      // 「このモードの」を外した
       gainNotes: {
         halved: '能力が{threshold}以上なので伸びが半分',
-        capped: 'このモードの能力の上限 {cap} に届いた',
+        capped: '能力の上限 {cap} に届いた',
       },
       // 「〇〇以上」の倍率がかかる役の先頭（outcomes の id）
       doubleOrBetterFrom: 'double', // 〇〇の才
       tripleOrBetterFrom: 'triple', // モード、天才型、ドパゾーン
       homeRunOrBetterFrom: 'homeRun', // 〇〇の才の獲得、波が大きい
-      // 「能力が80（Sランク）を超えると、伸びは半分」。80ちょうども半分にする
+      // 「能力が80（Sランク）を超えると、伸びは半分」。80ちょうども半分にする。
+      // M14（X5）：突破して100を超えた能力（上限120）も、80以上なので半分のまま（伸びしろ無限は半分にならない）
       // （伸びしろ無限の「能力80以上でも」と、参照シミュレーションの st >= 80 に合わせる）
       highStatThreshold: 80,
       highStatGainMult: 0.5,
@@ -395,10 +401,15 @@
     // 球速の表示（式・上限・km/h を添える能力）は player.velocity（T-1110 で旧キー velocityDisplay を消した）
     // =====================================================================
     stats: {
+      // 能力の数値の範囲（突破していない能力の範囲。保存データ v1 の検査の範囲）。
+      // 突破した能力の上限は breakthrough.cap（M14、X5）
       min: 0,
       max: 100,
-      // ランクの表。上から順に見て、min 以上なら そのランク
+      // ランクの表。上から順に見て、min 以上なら そのランク（値は切り捨ててから比べる）。
+      // M14（X5、D-151 (5)。企画書：能力値システム「100を超えた数値は SS」、改善の反映（M14）X5「表示は切り捨てなので、
+      // 101以上が SS」）：先頭に SS（101以上）。能力・総合・チームメイトの評価で同じ表を使う
       ranks: [
+        { rank: 'SS', min: 101 },
         { rank: 'S', min: 80 },
         { rank: 'A', min: 70 },
         { rank: 'B', min: 60 },
@@ -529,8 +540,9 @@
     // =====================================================================
     teammates: {
       maxCount: 3,
-      // 評価ランク → 1人あたりの成長ボーナス。D以下は D の値（E・F・G も +1%）
-      bonusByRank: { S: 0.05, A: 0.04, B: 0.03, C: 0.02, D: 0.01, E: 0.01, F: 0.01, G: 0.01 },
+      // 評価ランク → 1人あたりの成長ボーナス。D以下は D の値（E・F・G も +1%）。
+      // M14（X5、D-151 (5)）：SS（評価 101以上）は S と同じ +5%（バランスは変えない）
+      bonusByRank: { SS: 0.05, S: 0.05, A: 0.04, B: 0.03, C: 0.02, D: 0.01, E: 0.01, F: 0.01, G: 0.01 },
       // 3人合計の上限（頼れる先輩の+2%を足したあとにも上限をかける。M8：相性の倍率をかけたあとの和にかける）
       bonusCap: 0.15,
       // 企画書：チームメイト ＞ 成長ボーナス（相性の表。M8、D-068。倍率は PO の仮の値）。
@@ -1035,6 +1047,26 @@
     },
 
     // =====================================================================
+    // 企画書：画面構成・UI ＞ 改善の反映（M14）X5「能力突破と SS（通常モードだけ）」（D-151。docs/api.md 18.3・18.4・18.10）
+    // - modes：突破するモード（通常だけ）。接待・超接待は100が天井
+    // - cap：突破した能力の上限（突破していない能力の上限＝壁は modes[mode].statCap）
+    // - role：突破できる大会の立場（レギュラーだけ。ベンチ入りは突破しない）
+    // - minTier：段階ごとの境目の段（tournament.tiers の番号。この段以上で突破）。企画書は「トーナメントは全国ベスト4以上、
+    //   リーグ戦はリーグ優勝」だが、全国ベスト4の段はゲームにないので、それを含む段3（全国ベスト8／リーグ優勝）を初期値にした。
+    //   目安（通常・+9% で突破した選手が全体の 0.5〜3%。D-152）に合わなければ T-1405 で段4に上げる（仮）
+    // - label：演出の文字（画面は「限界突破！」と出す）
+    // 起きるとき：大会の伸びを足したあと、モード・立場・段がそろえば、壁に届いた（stats[stat] >= statCap）まだ突破して
+    // いない能力を能力の並び順にすべて突破させる（core.tournament.breakthroughOf。乱数は引かない）
+    // =====================================================================
+    breakthrough: {
+      modes: ['normal'],
+      cap: 120,
+      role: 'regular',
+      minTier: { elementary: 3, junior: 3, high: 3, university: 3, workHigh: 3, workUniv: 3 },
+      label: '限界突破',
+    },
+
+    // =====================================================================
     // 企画書：実装方針とMVPスコープ ＞ 技術方針、保存する選手データ、未決事項（保存できる選手の上限、D-008）
     // docs/api.md 11節（T-107）
     // =====================================================================
@@ -1045,7 +1077,10 @@
       // addPlayer は今までどおり上限を超えても足す（前の版で超えて残っている名鑑・見本のため）
       maxPlayers: 100,
       storeVersion: 1, // Store.v（保存データ全体の形の版）。違う版は読まない
-      playerVersion: 1, // SavedPlayer.v（選手1人の形の版）。違う版の選手は捨てる
+      playerVersion: 1, // SavedPlayer.v（選手1人の形の版）。能力・総合は stats.min〜stats.max（0〜100）。知らない版の選手は捨てる
+      // M14（X5、D-151 (7)。docs/api.md 18.6）：100を超える能力か総合がある選手の SavedPlayer.v。形（キー）は v1 と同じで、
+      // 能力・総合を stats.min〜breakthrough.cap（0〜120）で検査する。100以下の選手は今までどおり playerVersion で書く
+      breakthroughPlayerVersion: 2,
       statDecimals: 2, // 保存する能力・総合・スカウト評価は小数第2位に丸める
       // 企画書：技術方針（前回の設定。M10、T-1001、D-095、PO の決定 P1・P5）。キーは storageKey + '.' + pref
       // （'dopadama.v1.last'）。version は LastSetup.v（形の版）。違う版は読まない（Dopa.save.parseLastSetup）
@@ -1142,6 +1177,15 @@
         // 補正後の評価の平均が、高卒・大卒・大卒社会人で maxSpread 以内（通常、チームメイトなし）
         I10: { mode: 'normal', bonus: 0, routes: ['high', 'university', 'workUniv'], maxSpread: 3 },
       },
+      // M14 の目標（D-152 (2)(3)。docs/api.md 18.9）。I1〜I10 とは別に数え、tools/sim.mjs の終了コードは両方の合格で0。
+      // X4a・X4b：最終総合の上位1%（チームメイト bonus）の 通常 − 接待 が easyGap、通常 − 超接待 が veryEasyGap の範囲
+      // X5：mode・bonus の行で、1つ以上の能力が突破した選手の割合が min〜max
+      m14Goals: {
+        bonus: 0.09,
+        easyGap: { min: 3, max: 5 },
+        veryEasyGap: { min: 6, max: 8 },
+        breakthrough: { mode: 'normal', bonus: 0.09, min: 0.005, max: 0.03 },
+      },
     },
   };
 
@@ -1162,9 +1206,16 @@
   //   段階1は「企画書の試算の前提で移植を確かめる検査」なので、参照モードは調整前の値で回す。
   //   対象：指名ライン（71・68・75・79）、接待・超接待の指名ラインの補正（−10・−16）、新設の練習（1.2倍）、
   //   新設の大会の確率（[.50, .32, .14, .03, .01]）、貧乏校の外れ年（0.6倍）
+  // - D-149 (1)（M14）：参照シミュレーションは上限85・75・突破なしの前提のまま。M14 で動く値を M13 までの値に固定する：
+  //   接待の statCap 85・growthMult 0.8、超接待の statCap 75・growthMult 0.65、超接待の天才型（prob 0.2・initialBonus 5・
+  //   tripleOrBetterMult 1.2。T-1405 で既定値を変えたときだけ効く）、突破なし（breakthrough.modes を空に）
   const REFERENCE_PATCH = {
     player: { positionBonus: 0, initialStatInteger: false },
-    genius: { normal: { startingRareCount: 0 }, easy: { startingRareCount: 0 }, veryEasy: { startingRareCount: 0 } },
+    genius: {
+      normal: { startingRareCount: 0 },
+      easy: { startingRareCount: 0 },
+      veryEasy: { prob: 0.2, initialBonus: 5, tripleOrBetterMult: 1.2, startingRareCount: 0 },
+    },
     startingAbilities: { talentProb: 0, minusProb: 0 },
     acquisition: { homeRunTalentProb: 0, inspirationTalentProb: 0, inspirationRareProb: 0, overcomeProb: 0 },
     schools: {
@@ -1195,7 +1246,11 @@
       joinBonusByRank: [0, 0, 0, 0, 0, 0],
       release: { thresholds: { workHigh: [], workUniv: [] } },
     },
-    modes: { easy: { draftLineShift: -10 }, veryEasy: { draftLineShift: -16 } },
+    modes: {
+      easy: { draftLineShift: -10, statCap: 85, growthMult: 0.8 },
+      veryEasy: { draftLineShift: -16, statCap: 75, growthMult: 0.65 },
+    },
+    breakthrough: { modes: [] },
     teammates: {
       tournament: { normalize: 'renormalize' },
       inherit: { baseProb: 0, samePositionAdd: 0, highSchoolDraftedAdd: 0 },

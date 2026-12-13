@@ -225,7 +225,11 @@ test('parse：形の正しくない選手は捨て、読める分だけを返す
     'p1',
     [],
     {},
-    saved({ id: 'pb1', v: 2 }), // 選手の版が違う
+    saved({ id: 'pb1', v: 3 }), // 選手の版が違う（M14 の X5 で v: 2 は読む版になった）
+    saved({ id: 'pb1b', v: 1, stats: Object.assign(saved().stats, { contact: 100.01 }) }), // M14：v: 1 の範囲（0〜100）の外
+    saved({ id: 'pb1c', v: 1, overall: 101 }),
+    saved({ id: 'pb1d', v: 2, stats: Object.assign(saved().stats, { contact: 120.01 }) }), // M14：v: 2 の範囲（0〜120）の外
+    saved({ id: 'pb1e', v: '2' }),
     saved({ id: 'qb2' }), // id が p で始まらない
     saved({ id: 'pb3', name: '' }),
     Object.assign(saved({ id: 'pb4' }), { kind: 'catcher' }),

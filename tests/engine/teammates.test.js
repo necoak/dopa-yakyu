@@ -68,7 +68,7 @@ test('評価：score = 総合 + 伸びしろ補正。overall・potentialAdjust�
   deq(Object.keys(e).sort(), ['bonus', 'overall', 'potentialAdjust', 'rank', 'score']);
 });
 
-test('評価ランクの境目：切り捨てた score で決める（80 で S、79.99 で A、…、D以下は1%）', () => {
+test('評価ランクの境目：切り捨てた score で決める（101 で SS、80 で S、79.99 で A、…、D以下は1%）', () => {
   const cases = [
     [72, 8, 'S', 0.05],
     [71.99, 8, 'A', 0.04],
@@ -83,7 +83,9 @@ test('評価ランクの境目：切り捨てた score で決める（80 で S�
     [25, 0, 'F', 0.01],
     [10, 0, 'G', 0.01],
     [3, -5, 'G', 0.01], // score が負でも最下位
-    [100, 8, 'S', 0.05], // 100 を超えても S
+    [92.99, 8, 'S', 0.05], // 100.99 は切り捨てて100で S
+    [93, 8, 'SS', 0.05], // M14（X5、D-151 (5)）：101 以上は SS（ボーナスは S と同じ）
+    [100, 8, 'SS', 0.05],
   ];
   for (const [ov, adj, rank, bonus] of cases) {
     const e = T.evalOf(scored(ov, adj));

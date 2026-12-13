@@ -145,6 +145,8 @@
       initialStats,
       stats: Object.assign({}, initialStats),
       abilities,
+      // M14（X5、docs/api.md 18.1）：突破した能力の識別子（起きた順）。キーのない古い state は [] と読む（core.slot.breakthroughsOf）
+      breakthroughs: [],
     };
 
     const events = [{ type: 'playerCreated', player: clonePlayer(player) }];

@@ -50,7 +50,7 @@
 // 入団時の伸び（joinBonus。D-056）：
 //   amount = draft.joinBonusByRank[rank − 1]、growth = amount × modes[モード].growthMult（PO の決定：大会の伸びと
 //   同じくモードの補正をかける）。全能力に core.slot.applyGain で足す（80以上は半分。伸ばす前の値で判定し、
-//   伸びしろ無限は半分にしない。モードの上限で切る）。チームメイト・成長型の倍率はかけない。乱数は使わない
+//   伸びしろ無限は半分にしない。能力ごとの上限〔M14 の X5：core.slot.statCapOf〕で切る）。チームメイト・成長型の倍率はかけない。乱数は使わない
 //   draftChoice の pending と ending には amount（joinBonus）と、モードの補正後の growth（joinGrowth。半減・上限の
 //   前。D-059：画面の「目安」）を入れる。growth は draftBonus と同じ joinGrowth 関数で出す
 (function (Dopa) {
@@ -530,7 +530,9 @@
     const halved = [];
     const capped = [];
     for (const stat of C.player.stats[player.kind]) {
-      const applied = core.slot.applyGain(stats[stat], growth, { mode: input.mode, limitless }, C);
+      // M14（X5、D-151 (3)）：上限は能力ごと（突破した能力は breakthrough.cap）
+      const cap = core.slot.statCapOf(player, stat, input.mode, C);
+      const applied = core.slot.applyGain(stats[stat], growth, { mode: input.mode, limitless, cap }, C);
       stats[stat] = applied.after;
       gains[stat] = applied.gain;
       if (applied.halved) halved.push(stat);

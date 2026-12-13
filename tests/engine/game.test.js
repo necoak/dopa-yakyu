@@ -35,6 +35,7 @@ const EVENT_TYPES = [
   'modeChosen', 'playerCreated', 'geniusRevealed', 'abilityGained', 'abilityMissed', 'abilityLost', 'teammatesJoined', 'stageStarted',
   'yearStarted', 'regularCheck', 'zone', 'poorLuck', 'spin', 'tournamentSkipped', 'tournament', 'milestone', 'growthTypeRevealed',
   'stageEnded', 'draft', 'draftDecision', 'draftBonus', 'routeDecided', 'gameEnded', 'releaseCheck',
+  'breakthrough', // M14（X5）
 ];
 // 年表どおりの段階の並び（ルートごと）と、そのスピン数
 const STAGE_PATHS = {
@@ -255,10 +256,14 @@ function checkPlay(log, mode, kind) {
     deq(Object.keys(st), STATE_KEYS);
     if (st.phase === 'spin') assert.equal(st.pending.reels, C.player.stats[kind].length);
     if (st.player) {
-      const cap = C.modes[mode].statCap;
       deq(Object.keys(st.player.stats), C.player.stats[kind]);
+      // M14（X5）：上限は能力ごと（突破した能力は breakthrough.cap、ほかはモードの上限）。突破は通常モードだけ
+      const broken = st.player.breakthroughs || [];
+      if (!C.breakthrough.modes.includes(mode)) assert.equal(broken.length, 0, label + ' 突破しないモード');
       for (const k of Object.keys(st.player.stats)) {
         const v = st.player.stats[k];
+        const cap = E.statCapOf(st.player, k, mode);
+        assert.equal(cap, broken.includes(k) ? C.breakthrough.cap : C.modes[mode].statCap);
         assert.ok(Number.isFinite(v) && v >= 0 && v <= cap, label + ' ' + k + '=' + v);
       }
       const ids = st.player.abilities.map((a) => a.id);

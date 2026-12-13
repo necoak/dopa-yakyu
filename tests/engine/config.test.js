@@ -88,21 +88,23 @@ test('モードと天才型：3モードがそろい、天才型の表どおり'
   assert.deepEqual(json(C.genius.normal), { prob: 0.02, initialBonus: 10, tripleOrBetterMult: 1.5, startingRareCount: 1 });
   assert.deepEqual(json(C.genius.veryEasy), { prob: 0.2, initialBonus: 5, tripleOrBetterMult: 1.2, startingRareCount: 1 });
   assert.equal(C.modes.normal.statCap, C.stats.max);
-  assert.ok(C.modes.veryEasy.statCap < C.stats.ranks[0].min, '超接待の上限はSに届かない');
+  assert.ok(C.modes.veryEasy.statCap < C.stats.ranks.find((r) => r.rank === 'S').min, '超接待の上限はSに届かない');
 });
 
-test('ランクの境目：S〜Gの8段階で、下限が降順、最後は0', () => {
+test('ランクの境目：SS〜Gの9段階で、下限が降順、最後は0（SS は M14 の X5。101以上）', () => {
   const r = C.stats.ranks;
-  assert.deepEqual(r.map((x) => x.rank).join(''), 'SABCDEFG');
-  assert.deepEqual(json(r.map((x) => x.min)), [80, 70, 60, 50, 40, 30, 20, 0]);
-  assert.equal(C.slot.highStatThreshold, r[0].min);
+  assert.deepEqual(json(r.map((x) => x.rank)), ['SS', 'S', 'A', 'B', 'C', 'D', 'E', 'F', 'G']);
+  assert.deepEqual(json(r.map((x) => x.min)), [101, 80, 70, 60, 50, 40, 30, 20, 0]);
+  assert.equal(C.slot.highStatThreshold, r[1].min, '伸びが半分になるのは S（80）から');
+  assert.equal(r[0].min, C.stats.max + 1, 'SS は100を超えた数値（切り捨てて101以上）');
 });
 
-test('球速の表示：数値100で最大の160km/h（既定の段階＝高校以降の式。T-1110 で player.velocity から読む）', () => {
+test('球速の表示：数値100で160km/h、突破の上限（120）で最大の170km/h（既定の段階＝高校以降の式。M14 の X5）', () => {
   const vel = C.player.velocity;
   const v = vel.byStage[vel.defaultStage];
-  assert.equal(v.base + C.stats.max * v.per, v.cap);
-  assert.equal(v.cap, 160);
+  assert.equal(v.base + C.stats.max * v.per, 160);
+  assert.equal(v.base + C.breakthrough.cap * v.per, v.cap);
+  assert.equal(v.cap, 170);
 });
 
 test('球速の能力（player.velocity.stat。T-1110）：投手の能力項目の1つで、成績の表の values が null の能力と同じ', () => {

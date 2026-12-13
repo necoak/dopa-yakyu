@@ -277,7 +277,18 @@ function checkTournament(ctx, label) {
   );
   deq(events[0], exp.event, label + '：tournament の event（tournament.play）');
   assert.equal(exp.event.role, c.role, label);
-  checkYearEnd(ctx, c, exp.player, exp.rng, core.tournament.recordResult(lastRecord(before), exp.event.tier), 1, label);
+  // M14（X5、D-151 (4)）：突破があれば tournament のすぐあとに breakthrough、その年の YearRecord.breakthrough に能力の配列
+  const record = json(core.tournament.recordResult(lastRecord(before), exp.event.tier));
+  let at = 1;
+  if (exp.breakthrough) {
+    deq(events[1], exp.breakthrough, label + '：breakthrough の event（tournament.play）');
+    record.years[record.years.length - 1].breakthrough = exp.breakthrough.stats.slice();
+    ctx.tally('breakthrough');
+    at = 2;
+  } else {
+    assert.ok(!events[1] || events[1].type !== 'breakthrough', label + '：突破がないのに breakthrough');
+  }
+  checkYearEnd(ctx, c, exp.player, exp.rng, record, at, label);
 }
 
 // 段階の終わり（T-310）。c は操作の前の career、player・rng・record はその段階の最後の操作（スピンか大会）のあと、
@@ -524,6 +535,8 @@ test('配線：6段階 × 3モードで、step の結果が規則の関数を単
     }
   }
 
+  // M14（X5）：突破の event を step と tournament.play の両方で確かめた回がある（通常モードの上位だけに起きる）
+  assert.ok((count.breakthrough || 0) >= 1, '突破を確かめた回がない');
   // 6段階 × 3モードのそれぞれで、スピン・大会（ドラフト・進学先選び）を十分な回数確かめた
   const short = [];
   for (const mode of MODES) {

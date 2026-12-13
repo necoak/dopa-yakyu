@@ -55,7 +55,7 @@
 //   chooseTeammates… 地元チームの名前（core.school.kidsSchool）→ 小1の年の始め
 //   年の始め       … レギュラー →（外れて、ベンチ入りの判定があれば）ベンチ入り → ゾーン → 当たり年（core.school.yearStart）
 //   spin           … core.slot.spin（大会のない年・出られない年は、続けて年の終わりへ）
-//   playTournament … core.tournament.play → 年の終わりへ
+//   playTournament … core.tournament.play（M14：突破は乱数を引かない）→ 年の終わりへ
 //   年の終わり     … 最終年でなければ次の年の始め（M9：社会人の戦力外の判定は引かない）。最終年なら
 //                    節目（克服 → ひらめき → 継承）→ 次の段階の候補（core.school.rollOffers。ドラフトのある段階はドラフトを待つ）
 //   chooseSchool   … 引かない → 1年目の年の始め
@@ -230,6 +230,8 @@
       injured: false,
       tier: null,
       release: null,
+      // M14（X5、docs/api.md 18.1）：その年の大会で突破した能力の配列（なければ null）
+      breakthrough: null,
     });
     for (const e of res.events) {
       if (e.type === 'zone') {
@@ -513,6 +515,11 @@
     s.rng = r.rng;
     c.stages[c.stages.length - 1] = core.tournament.recordResult(record, r.event.tier);
     events.push(r.event);
+    // M14（X5、D-151 (4)）：突破は tournament のすぐあと（年の終わりのイベントより前）。YearRecord.breakthrough に入れる
+    if (r.breakthrough) {
+      events.push(r.breakthrough);
+      lastYear(lastRecord(s)).breakthrough = r.breakthrough.stats.slice();
+    }
     endYear(s, events, C);
   }
 

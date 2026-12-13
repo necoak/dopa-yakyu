@@ -13,6 +13,8 @@
 //   reelLine の能力ランクでのずらし・公式戦に出られない年（role 'none'）・ベンチ入りの年の半分
 // - M11（T-1106、D-109。企画書 テストプレイの反映 V9）：titles（結果カードの称号）・recordUpdates（名鑑の記録の更新）
 // - M13（T-1302、D-121。企画書 改善の反映 W1）：sortTeammates・teammateFilters・teammateFilterMatch
+// - M14（T-1403、D-151。企画書 改善の反映 X5）：rank の SS（切り捨てて101以上。config.stats.ranks の先頭）、
+//   gainNote の第3引数 cap（能力ごとの上限）、velocityKmh の高校以上の上限170（config の値）
 (function (Dopa) {
   'use strict';
 
@@ -27,7 +29,7 @@
     return Math.floor(v);
   }
 
-  // 'S'〜'G'（切り捨てた値で決める）
+  // 'SS'〜'G'（切り捨てた値で決める。SS は101以上。M14、X5）
   function rank(v, config) {
     return core.teammates.rankOf(v, cfg(config));
   }
@@ -48,7 +50,8 @@
 
   // 球速の表示（km/h、整数）：min(cap, floor(base + v × per))。
   // M11（T-1103、V5）：段階ごとの式（config.player.velocity.byStage。企画書「能力項目」の表）。
-  // 小学 70 + v × 0.8（上限115）／中学 90 + v × 0.7（上限140）／高校・大学・社会人 110 + v × 0.5（上限160）。
+  // 小学 70 + v × 0.8（上限115）／中学 90 + v × 0.7（上限140）／高校・大学・社会人 110 + v × 0.5（上限170。M14 の X5 で
+  // 160 から上げた。突破した球速 120 で 170）。
   // stage を省く・null・知らない段階なら byStage[config.player.velocity.defaultStage]（高校の行＝高校以降と
   // 同じ式。M10 までと同じ見え方）。M11（T-1110、PO の決定）で旧キー stats.velocityDisplay は消したので、
   // 既定もこの表から読む。
@@ -327,15 +330,22 @@
     return { mult: e.mult, rows: rows.filter((r) => r.id === 'zone' || typeof r.mult === 'number') };
   }
 
-  // 「半減」「上限」の札の意味（M9 の追加、T-918。U4）。kind：'halved' | 'capped'。知らない kind は空文字
-  function gainNote(kind, mode, config) {
+  // 「半減」「上限」の札の意味（M9 の追加、T-918。U4）。kind：'halved' | 'capped'。知らない kind は空文字。
+  // M14（X5、docs/api.md 18.5）：gainNote(kind, mode, cap?, config?)。cap はその能力の上限（Dopa.engine.statCapOf の値。
+  // 突破した能力は120）。省く・null なら modes[mode].statCap。3番目の引数が object なら config として読む
+  // （M13 までの呼び方 gainNote(kind, mode, config) も動く）
+  function gainNote(kind, mode, cap, config) {
+    if (cap !== null && typeof cap === 'object') {
+      config = cap;
+      cap = null;
+    }
     const C = cfg(config);
     const N = C.slot.gainNotes;
     if (kind === 'halved') return fillText(N.halved, { threshold: C.slot.highStatThreshold });
     if (kind === 'capped') {
       const m = C.modes[mode];
       if (!m) throw new Error('知らないモードです: ' + mode);
-      return fillText(N.capped, { cap: m.statCap });
+      return fillText(N.capped, { cap: typeof cap === 'number' && Number.isFinite(cap) ? cap : m.statCap });
     }
     return '';
   }

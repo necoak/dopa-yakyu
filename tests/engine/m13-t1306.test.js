@@ -9,7 +9,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const { loadEngine } = require('./helpers/load-engine.js');
 const { json } = require('./helpers/stats.js');
-const { stepDigest, stripM13State } = require('./helpers/rng-digest.js');
+const { stepDigest, stripM13State, withM13Values } = require('./helpers/rng-digest.js');
 
 const Dopa = loadEngine();
 const C = Dopa.config;
@@ -235,7 +235,8 @@ test('W5：zoneRun のない古い state（見本など）では、end の summa
 test('W5：乱数の並びと state が M13 の起点（d2f1b32）と同じ（zone の summary と career.zoneRun を除く。600人の全 step）', () => {
   // M13 の起点のエンジン（git archive d2f1b32 の src/engine）で stepDigest(Dopa, Dopa.config, 600) を回した値（T-1306 の作業で測った）
   const HEAD_DIGEST = { hash: '09d21be79bb4e784d756afe8121568566b0392fa2af4a3b15e74b20b934378ba', steps: 18075, plays: 600, zoneEnds: 1182 };
-  deq(stepDigest(Dopa, C, 600), HEAD_DIGEST);
+  // M14（T-1403、D-149 (3)）：M14 で変える値を M13 の値に戻した config で比べる
+  deq(stepDigest(Dopa, withM13Values(C), 600), HEAD_DIGEST);
 });
 
 test('W5：保存データ（toSavedPlayer・state.result）に zoneRun と summary は入らず、zoneRun を除いた state と同じ', () => {

@@ -10,7 +10,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const { loadEngine } = require('./helpers/load-engine.js');
 const { json } = require('./helpers/stats.js');
-const { rngDigest, withM10Names, playOptions, PLAYS } = require('./helpers/rng-digest.js');
+const { rngDigest, withM10Names, withM13Values, playOptions, PLAYS } = require('./helpers/rng-digest.js');
 
 const Dopa = loadEngine();
 const C = Dopa.config;
@@ -275,7 +275,8 @@ const T918_DIGEST = { hash: '8b4ee1f1228aad95ad4f6fffca9bd73621b139d4e7837663859
 
 function t918Config() {
   // M11（T-1103、V7）で変わった学校の名前と進学先の呼び名も M10 の値に戻す（乱数の並びは同じ）
-  const c = withM10Names(C);
+  // M14（T-1403、D-149 (3)）：M14 で変える値も M13 の値に戻す
+  const c = withM13Values(withM10Names(C));
   c.draft.linesByAge.workHigh[23] = 88;
   return c;
 }

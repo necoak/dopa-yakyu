@@ -12,12 +12,15 @@ const C = Dopa.config;
 const V = Dopa.view;
 const deq = (a, b, msg) => assert.deepEqual(json(a), json(b), msg);
 
-test('statValue・rank：切り捨て。79.9 は 79 で A、80 で S（D-022）', () => {
+test('statValue・rank：切り捨て。79.9 は 79 で A、80 で S（D-022）。100.99 は S、101 で SS（M14、X5）', () => {
   assert.equal(V.statValue(79.9), 79);
   assert.equal(V.statValue(0.5), 0);
   assert.equal(V.rank(79.9), 'A');
   assert.equal(V.rank(80), 'S');
   assert.equal(V.rank(100), 'S');
+  assert.equal(V.rank(100.99), 'S', '切り捨てて100は S');
+  assert.equal(V.rank(101), 'SS');
+  assert.equal(V.rank(120), 'SS');
   assert.equal(V.rank(69.99), 'B');
   assert.equal(V.rank(19.9), 'G');
   assert.equal(V.rank(0), 'G');
@@ -31,14 +34,16 @@ test('overall・overallRank：全能力の平均（規則と同じ値）', () =>
   assert.equal(V.overallRank(stats), 'A');
 });
 
-test('velocityKmh：110 + 数値 × 0.5 を切り捨て、最大160', () => {
+test('velocityKmh：110 + 数値 × 0.5 を切り捨て、最大170（M14、X5。100 で 160、120 で 170）', () => {
   assert.equal(V.velocityKmh(40), 130);
   assert.equal(V.velocityKmh(41), 130);
   assert.equal(V.velocityKmh(41.9), 130);
   assert.equal(V.velocityKmh(42), 131);
   assert.equal(V.velocityKmh(0), 110);
   assert.equal(V.velocityKmh(100), 160);
-  assert.equal(V.velocityKmh(120), 160);
+  assert.equal(V.velocityKmh(110), 165);
+  assert.equal(V.velocityKmh(120), 170);
+  assert.equal(V.velocityKmh(150), 170);
 });
 
 test('gradeLabel：小1〜小6、中1〜中3、高1〜高3、大1〜大4、社会人1年目〜', () => {
