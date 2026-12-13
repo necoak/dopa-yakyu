@@ -1882,8 +1882,9 @@ M1 の各タスクで dev-engine が足す。名前はこのとおりにする�
 | 2026-12-13 | M14 の T-1405 の実装との照合（T-1406 の QA 合格のあと。PM。D-158）。18.9：`SimReport.extra.breakthrough.byStage`（段階ごとの `{ events, stats }`）。18.10：調整の値（`statCap` 100・100、`growthMult` 0.87・0.70、接待の `draftLineShift` −8） | PM |
 | 2026-12-13 | M14 の T-1407 の実装との照合（T-1409 の QA 合格のあと。PM。D-159・D-160）。18.8：保存の分かれの口（`ui.needsFullChoice`・`ui.pendingSave`・`ui.awaitingFullChoice`・`ui.saveChoice`・`ui.replacePlayer`）、2回押しの時間（`ui.choiceGuard.GUARD`）、`data-confirm-foot`、見本7つの名前 | PM |
 | 2026-12-13 | M14 の T-1410 の実装との照合（T-1412 の QA 合格のあと。PM。D-161）。18.8 の X3：「あと3回」の文と `data-left`、`.foot--row`、素質のリール `.greel`、拍の名前、印（`data-draw-level`・`data-fx-color`・`.stat--reel`・`.sroll`・`.tag--growth`）、口 `ui.drawFx`、見本6つの名前 | PM |
+| 2026-12-13 | M14 の仕上げ（T-1417。T-1415・T-1416 の QA 合格のあと。PM。D-162・D-163）。18節の見出しを T-1400〜T-1417・D-146〜D-163 に。18.3：`minTier` 3 の意味（トーナメントは全国ベスト8以上、リーグ戦はリーグ優勝以上。D-162）。18.8：T-1413 の細部（SS の色の変数と `.rank--SS`、結果カードの文の `text-wrap: pretty`・`.nobr`、「限界突破！」の置き場所と動きを減らす設定の450ms、`ui.breakthroughScene`・`ui.ssResultScene`・`ui.ssPlayer`、見本の名前、e2e の見本223件） | PM |
 
-## 18. M14 の約束（X1〜X5。T-1400、D-146〜D-155。PM 承認）
+## 18. M14 の約束（X1〜X5。T-1400〜T-1417、D-146〜D-163。PM 承認）
 
 企画書「画面構成・UI ＞ 改善の反映（M14。GitHub の Issue #17〜#21）」の X1〜X5。M13 と違い**バランスは動く**（X4・X5。D-146 (2)）。ただし X1〜X3 の変更は、引き直さない選手について同じシードで同じ結果（乱数の並び・events・state の値は M14 の前と同じ。足したキーを除く）。下の値の初期値は config（16節の表の書き方）に置き、T-1405 の調整で変えた値は T-1417 で PM がここに写す。
 
@@ -1916,7 +1917,7 @@ M1 の各タスクで dev-engine が足す。名前はこのとおりにする�
 | `playerRerolled`（X3） | `reroll`（何回目の引き直しか、1〜3）、`left`（あと何回）、`draw`（この抽選で使った番号 = 引き直したあとの `setup.draws`。D-156 (3)） | `reroll` の最初。続けて `createPlayer` と同じ `playerCreated` →（天才型なら）`geniusRevealed` → `abilityGained`… |
 | `breakthrough`（X5） | `stage`、`year`、`tier`（大会の段）、`stats`（今回突破した能力の識別子、能力の並び順）、`cap`（`breakthrough.cap`、120）、`wall`（`modes[mode].statCap`、100） | `playTournament` の `tournament` のすぐあと（年の終わりのイベントより前）。突破が起きた年だけ |
 
-**突破の決まり（X5、D-151 (4)）**（T-1403 の実装：`core.tournament.breakthroughOf({ player〔伸びを足したあと〕, mode, stage, role, tier }, config)` が今回突破する能力の配列を返し、`core.tournament.play` の戻り値に `breakthrough`〔上のイベント、なければ null〕と、突破したときは `breakthroughs` を足した `player` を入れる。`game.js` がイベントを `tournament` のあとに出し、YearRecord に写す。`minTier` にない段階では突破しない）：大会の伸びを全能力に足したあと、`config.breakthrough.modes` にモードがあり（通常だけ）、その大会の立場が `breakthrough.role`（`'regular'`。ベンチ入りは突破しない）で、段 `tier` が `breakthrough.minTier[stage]` 以上なら、`stats[stat] >= modes[mode].statCap` でまだ `breakthroughs` にない能力を、能力の並び順にすべて `breakthroughs` に足す。乱数は引かない。突破した能力の上限は `breakthrough.cap`。
+**突破の決まり（X5、D-151 (4)）**（`minTier` の値3は0から数えた段の番号で、トーナメントは全国ベスト8以上、リーグ戦はリーグ優勝以上。企画書は D-162 で合わせた。T-1403 の実装：`core.tournament.breakthroughOf({ player〔伸びを足したあと〕, mode, stage, role, tier }, config)` が今回突破する能力の配列を返し、`core.tournament.play` の戻り値に `breakthrough`〔上のイベント、なければ null〕と、突破したときは `breakthroughs` を足した `player` を入れる。`game.js` がイベントを `tournament` のあとに出し、YearRecord に写す。`minTier` にない段階では突破しない）：大会の伸びを全能力に足したあと、`config.breakthrough.modes` にモードがあり（通常だけ）、その大会の立場が `breakthrough.role`（`'regular'`。ベンチ入りは突破しない）で、段 `tier` が `breakthrough.minTier[stage]` 以上なら、`stats[stat] >= modes[mode].statCap` でまだ `breakthroughs` にない能力を、能力の並び順にすべて `breakthroughs` に足す。乱数は引かない。突破した能力の上限は `breakthrough.cap`。
 
 ### 18.4 規則の補助関数（9節への追加）
 
@@ -1966,6 +1967,7 @@ M1 の各タスクで dev-engine が足す。名前はこのとおりにする�
 - T-1410 の実装で決まった細部（T-1412 の QA 合格のあと PM が記入）：「引き直す（あと3回）」は空白なしの「あと3回」、0回は「引き直しは」「終わり」の2行。ボタンに `data-left`（残りの回数）。下の列は `.foot--row` で、右は2行の「つぎへ／（チームメイト選び）」。天才型の溜めは金の玉 `.gorb` をやめ、素質のリール `.greel` に置きかえた。拍の名前は `spin`・`s0`〜`sN`（能力ごと）・`ov`（総合）・`c0`〜`c3`・`burst`。印：`section.create[data-draw-level]`（期待度の段）・`[data-fx-color]`・`.stat--reel`・`.sroll`・`.tag--growth`（成長型の「？」。成長型の名前は DOM に出さない）。口 `ui.drawFx`（`MS`・`level`・`colors`・`beats`・`total`）。見本：`create:reel-spin`・`create:talent`・`create:fx-talent-hold`・`create:rerolled`・`create:reroll-out`・`create:reroll-back`。止まったあとの札の色は W5 の決まりどおり溜めの色と別（D-161 (1)）
 - **(X4) モード選択・遊び方**（T-1413。D-155 (1)）：能力の上限の表示（`.mode-btn__cap`）をやめ、「接待・超接待は当たりやすく指名されやすい代わりに、1回の伸びが少ない」。伸びの「上限」の札の数は `Dopa.engine.statCapOf`
 - **(X5) SS と限界突破**（T-1413。D-155 (2)(3)）：ランク `SS` は S と違う色（新しい色の変数。明るい配色でも読める）。結果カード・名鑑・チームメイトのカード・プレイ画面の能力と総合。大会の結果のあと、events に `breakthrough` があれば「限界突破！」と能力の名前（同じ年の複数の能力は1回にまとめる。2秒まで、長押しで早送り、動きを減らす設定で短く）。球速は170km/h まで出る
+- T-1413 の実装で決まった細部（T-1415 の QA 合格のあと PM が記入）：SS の色は `src/styles/parts.css` の変数 `--rank-SS`（#c2187a）・`--rank-SS-2`（#6a2bd9）・`--rank-SS-ink`（白）と `.rank--SS`（S の金と違う紅紫〜紫の地、白い字）。結果カードの見出しの下の文は `text-wrap: pretty` と、終わりの数文字を折らない `.nobr`（D-160 (D)）。「限界突破！」は大会の画面（`src/ui/screens/tournament.js`）で出し、動きを減らす設定では450ms（実機で確かめる）。見本の場面を作る口は `src/ui/scene.js` の `ui.breakthroughScene`・`ui.ssResultScene`・`ui.ssPlayer`。見本：`tournament:brk`・`tournament:brk-show`・`tournament:brk-multi`・`tournament:brk-multi-show`・`result:ss`・`roster:ss`・`roster:ss-detail`・`teammates:ss`・`teammates:cap`、`play:capped`（`play-capped`・`play-note`。D-160 (A) で上限の札が出る場面に作り直した）。e2e の見本は223件
 - **自己テスト**（dev-ui が足す。ファイルは `src/ui/selftest-m14.js`）：名鑑がいっぱいのときの分かれ（上限ちょうど・前の版で超えた名鑑・上限未満・確認用の URL・メモリだけ）／2回押しの守りと入れ替え・保存しないの結果／引き直すと能力が変わり回数が減り0回で押せない／抽選の演出が3秒以内に止まり長押しで短くなる／抽選の期待度の色と結果の対応／SS が S と違う色／突破のイベントの年だけ演出が出る／モード選択に上限の数字がない。見本の名前は dev-ui が決め、T-1417 で PM がここに写す
 
 ### 18.9 バランス検証（14節への追加）
