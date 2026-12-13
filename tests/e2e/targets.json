@@ -361,6 +361,10 @@
  },
  {
   "screen": "play",
+  "preset": "note-wall"
+ },
+ {
+  "screen": "play",
   "preset": "out"
  },
  {
@@ -573,6 +577,10 @@
  },
  {
   "screen": "result",
+  "preset": "ss"
+ },
+ {
+  "screen": "result",
   "preset": "titles"
  },
  {
@@ -638,6 +646,14 @@
  {
   "screen": "roster",
   "preset": "records"
+ },
+ {
+  "screen": "roster",
+  "preset": "ss"
+ },
+ {
+  "screen": "roster",
+  "preset": "ss-detail"
  },
  {
   "screen": "rosterFull",
@@ -769,6 +785,10 @@
  },
  {
   "screen": "teammates",
+  "preset": "ss"
+ },
+ {
+  "screen": "teammates",
   "preset": "unpick"
  },
  {
@@ -794,6 +814,22 @@
  {
   "screen": "tournament",
   "preset": "bench"
+ },
+ {
+  "screen": "tournament",
+  "preset": "brk"
+ },
+ {
+  "screen": "tournament",
+  "preset": "brk-multi"
+ },
+ {
+  "screen": "tournament",
+  "preset": "brk-multi-show"
+ },
+ {
+  "screen": "tournament",
+  "preset": "brk-show"
  },
  {
   "screen": "tournament",
