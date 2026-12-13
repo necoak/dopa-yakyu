@@ -65,7 +65,7 @@
     if ($('[data-save-note]', app()) && text($('[data-save-note]', app()))) err('知らせが出ている「' + text($('[data-save-note]', app())) + '」');
     banCheck('タイトル');
     $('[data-action="roster"]').click();
-    if (text($('.roster__count', app())) !== raw.length + '/20人') err('件数の表示 ' + text($('.roster__count', app())));
+    if (text($('.roster__count', app())) !== raw.length + '/' + Dopa.config.save.maxPlayers + '人') err('件数の表示 ' + text($('.roster__count', app())));
     banCheck('名鑑');
     overflow('名鑑');
     if ($$('[data-player]', app()).length !== raw.length) err('名鑑のカードの数');

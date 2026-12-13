@@ -11,7 +11,7 @@
 //   D. 結果：join → 結果カード（入団・名鑑に入る）。retire → 結果カード（現役引退・名鑑に入らない）。refuse・continue → 次の進路の選択（school）で、
 //      イベントの routeDecided.reason が refused / undrafted、進む先が pending.nextRoute、能力は変わらない
 //   E. 社会人のドラフト：選択のボタンがなく、入団か引退が決まった形（入団決定／現役引退）。結果カードへ進める
-//   F. 本物の localStorage（クエリなしで開く経路）：入団は保存に足され、引退は保存に触れない（本体も .bak も同じ）。20人を超えたら名鑑に帯。「球団」「育成」が画面に出ない
+//   F. 本物の localStorage（クエリなしで開く経路）：入団は保存に足され、引退は保存に触れない（本体も .bak も同じ）。上限（100人）の内は足し、上限ちょうどでは rosterFull（入れ替え・保存しない）、前の版で上限を超えた名鑑には帯。「球団」「育成」が画面に出ない
 //   G6（M9 の U2）：指名漏れの選択は受け付け待ちなし。指名漏れが出た拍から押せる（G1〜G3 の受け付け待ちは指名された場面だけ）
 //   G. 押し間違い対策（D-059、ui.choiceGuard）：早送りの直後（演出が終わって選択のボタンが出た直後）は押下を受け付けない。時間・早送り・長押しのどれで
 //      出ても同じ。受け付けない間は薄い（data-locked・aria-disabled）。lockMs 過ぎたら受け付ける。2回押しは1回目から gapMs 未満の2回目を受け付けず、
@@ -119,7 +119,9 @@
     const btn = btns.find((b) => b.getAttribute('data-choice') === choice);
     if (!btn) return err(tag + ' ' + choice + ' のボタンがない（' + btns.map((b) => b.getAttribute('data-choice')) + '）');
     // A. ボタンは pending.options のとおり
-    if (btns.map((b) => b.getAttribute('data-choice')).join() !== pend.options.join()) err(tag + ' ボタン ' + btns.map((b) => b.getAttribute('data-choice')) + ' ≠ options ' + pend.options);
+    // 並びは V1（M11、T-1104）で options の逆になった（最下段が確かめの要らない主ボタン）ので、集合で比べ、主ボタンがいちばん下であることを別に確かめる
+    if (btns.map((b) => b.getAttribute('data-choice')).sort().join() !== pend.options.slice().sort().join()) err(tag + ' ボタン ' + btns.map((b) => b.getAttribute('data-choice')) + ' ≠ options ' + pend.options);
+    if (btns.length && !btns[btns.length - 1].hasAttribute('data-primary')) err(tag + ' 主ボタンがいちばん下にない（V1）: ' + btns.map((b) => b.getAttribute('data-choice')));
     if (!btns.every((b) => b.getClientRects().length && cs(b).visibility !== 'hidden' && cs(b).display !== 'none')) err(tag + ' 演出が終わったのに選択のボタンが見えない');
     const prims = btns.filter((b) => b.hasAttribute('data-primary')).map((b) => b.getAttribute('data-choice'));
     if (prims.length !== 1 || !['join', 'continue'].includes(prims[0])) err(tag + ' 主ボタンが確かめの要らない方でない: ' + prims);
@@ -380,6 +382,10 @@
       stateSame(tag, before);
       if ($$('[data-armed]', app()).length) err(tag + ' 受け付け待ちの間のタップが2回押しの1回目になった');
     };
+    // 「解ける・戻る少し前」の確かめは、その時刻の手前にいるときだけ行う（headless Chrome がソフトウェア描画で遅いと、前の確かめの計算だけで
+    // lockMs・gapMs・armMs を過ぎてしまい、「手前のはず」の押下が正当に通る。M14 の T-1409 で、HEAD でも落ちるのを確かめて直した）。飛ばした数は出力に書く
+    let slowSkips = 0;
+    const stillEarly = (t, limitMs) => { if (Date.now() - t < limitMs - 40) return true; slowSkips++; return false; };
     const gtally = {};
     const gcount = (k) => { gtally[k] = (gtally[k] || 0) + 1; };
     // 受け付けが解けるのを待ち、解けた形（薄くない・押せる）を確かめる
@@ -420,9 +426,11 @@
       $$('[data-choice]', app()).forEach((b) => { if (Number(cs(b).opacity) > 0.75) err(tag + ' 受け付け待ちの間に薄くならない opacity=' + cs(b).opacity); });
       // 解ける少し前（lockMs の 120ms 手前）もまだ押せない
       await sleep(Math.max(0, REAL.lockMs - 120 - (Date.now() - t0)));
-      primBtn().click();
-      anyAct(tag, '受け付け待ちの終わりの少し前に選択が決まった');
-      stateSame(tag, before);
+      if (stillEarly(t0, REAL.lockMs)) {
+        primBtn().click();
+        anyAct(tag, '受け付け待ちの終わりの少し前に選択が決まった');
+        stateSame(tag, before);
+      }
       await waitUnlocked(tag, t0);
       primBtn().click();
       if (acts.length !== 1 || acts[0].choice !== pc) err(tag + ' 受け付け待ちが解けたのに選択が送られない ' + JSON.stringify(acts));
@@ -495,8 +503,10 @@
         allLockedLook(tag + ' 離した直後', true);
         stateSame(tag, before);
         await sleep(Math.max(0, REAL.lockMs - 120 - (Date.now() - tr)));
-        primBtn().click();
-        anyAct(tag, '離してから lockMs の少し前に選択が決まった');
+        if (stillEarly(tr, REAL.lockMs)) {
+          primBtn().click();
+          anyAct(tag, '離してから lockMs の少し前に選択が決まった');
+        }
         await waitUnlocked(tag, tr);
         primBtn().click();
         if (acts.length !== 1 || acts[0].choice !== pc) err(tag + ' 離して lockMs たったのに選択が送られない ' + JSON.stringify(acts));
@@ -524,9 +534,11 @@
       if (!choiceBtn(c).hasAttribute('data-armed') || !choiceBtn(c).classList.contains('btn--danger')) err(tag + ' 速すぎる2回目で押した形が崩れた');
       stateSame(tag, before);
       await sleep(Math.max(0, REAL.gapMs - 120 - (Date.now() - t1)));
-      choiceBtn(c).click(); // gapMs の少し前
-      anyAct(tag, 'gapMs の少し前の2回目が決まった');
-      stateSame(tag, before);
+      if (stillEarly(t1, REAL.gapMs)) {
+        choiceBtn(c).click(); // gapMs の少し前
+        anyAct(tag, 'gapMs の少し前の2回目が決まった');
+        stateSame(tag, before);
+      }
       await sleep(Math.max(0, REAL.gapMs + 100 - (Date.now() - t1)));
       if (!choiceBtn(c).hasAttribute('data-armed')) err(tag + ' 待っている間に押した形が戻った');
       choiceBtn(c).click();
@@ -610,7 +622,7 @@
       gcount(tag);
     }
     G.gapMs = 0; // F は2回押しの間を待たない
-    out.push('G 押し間違い対策（本物の待ち時間 lockMs ' + REAL.lockMs + '・gapMs ' + REAL.gapMs + '・armMs ' + REAL.armMs + '）：' + JSON.stringify(gtally));
+    out.push('G 押し間違い対策（本物の待ち時間 lockMs ' + REAL.lockMs + '・gapMs ' + REAL.gapMs + '・armMs ' + REAL.armMs + '）：' + JSON.stringify(gtally) + (slowSkips ? '（この環境が遅く、手前の確かめを ' + slowSkips + ' 回飛ばした）' : ''));
     ['G1-tap', 'G1-skip', 'G2-time', 'G3-hold', 'G6-skip', 'G6-time', 'G4-refuse', 'G4-retire', 'G5-refuse-before', 'G5-retire'].forEach((k) => { if (!gtally[k]) err('G の確認を通っていない: ' + k); });
 
     // H. 選択の画面の目安（全能力 +N（目安））＝ pending.joinGrowth（モード補正後）＝ 結果カードの伸びの帯の値（通常・接待・超接待）
@@ -733,65 +745,157 @@
     if (!refusedJoin) err('拒否のあと入団した選手が作れなかった');
     out.push('本物の localStorage：やめる（引退）は保存を変えず、入団は1人足される。拒否のあと入団した経歴に「拒否」・「入団」');
 
-    // 4) 20人の上限：20人は帯なし、21人で帯、削除で20人に戻ると帯が消える。入団は上限を超えても足される（削除を促すのは UI）
+    // 4) 上限（config.save.maxPlayers＝100人。M14 の X1・X2。D-153・D-154 (1)）。M13 までは「20人は帯なし、21人で帯、入団は上限を超えても足す」だった。
+    //    今は：上限未満は今までどおり足す／上限ちょうどの名鑑に入団すると「名鑑がいっぱいです」（rosterFull。何も書かない）で入れ替えか保存しないを選ぶ／
+    //    前の版で上限を超えて残っている名鑑は消さず、帯を出し、入団のたびに rosterFull／減らして上限未満に戻れば帯が消える
+    G.lockMs = 0; // この節は受け付け待ちを待たない（本物の時間の確かめは G と src/ui/selftest-m14.js）。終わりの finally で REAL に戻す
     localStorage.clear();
-    const pl = Dopa.fixtures.samplePlayers(7, MAXP + 1);
-    if (pl.length < MAXP + 1) err('見本の選手が足りない ' + pl.length);
+    const pl = Dopa.fixtures.samplePlayers(7, MAXP + 3);
+    if (pl.length < MAXP + 3) err('見本の選手が足りない ' + pl.length);
     const mk = (n) => Dopa.save.serialize({ v: Dopa.config.save.storeVersion, players: pl.slice(0, n) });
+    const idsOf = (raw) => Dopa.save.parse(raw).store.players.map((p) => p.id);
     const warnShown = () => { const w = $('.roster__warn', app()); return !!w && w.getClientRects().length > 0; };
     const countText = () => text($('.roster__count', app()));
     const openRoster = () => { ui.show('title'); $('[data-action="roster"]').click(); };
-    localStorage.setItem(K, mk(MAXP));
+    const sub = () => text($('.head__sub', app()));
+    // n 人の名鑑（本物の localStorage）で、チームメイトを1人連れて入団するまで進め、入団のボタンを押す。押したあとの画面名を返す
+    const joinWith = (n) => {
+      localStorage.clear();
+      localStorage.setItem(K, mk(n));
+      for (let i = 0; i < 80; i++) {
+        reopen('');
+        ui.show('title');
+        $('[data-action="start"]').click();
+        stepOnce.mode = 'normal';
+        if (!advance()) return null;
+        if (ui.currentScreen() === 'result') continue; // 選択のない終わり（引退など）は別の進み方で
+        if (!st().pending.options.includes('join')) continue;
+        settleChoice();
+        const b = $('[data-choice="join"]', app());
+        if (!b) return null;
+        b.click();
+        return ui.currentScreen();
+      }
+      return null;
+    };
+    // rosterFull の下のボタンを2回押す（2回押しの間 gapMs は冒頭で0にしてある）
+    const press2 = (action, tag) => {
+      const b = $('[data-action="' + action + '"]', app());
+      if (!b || b.disabled) return err(tag + ' ' + action + ' が押せない');
+      b.click();
+      if (ui.currentScreen() !== 'rosterFull') return err(tag + ' 1回目で画面が変わった');
+      if (!b.hasAttribute('data-armed') || text(b).indexOf('もう一度押すと') < 0) err(tag + ' 1回目の文 ' + text(b));
+      b.click();
+    };
+
+    // a. 上限未満（99人）：今までどおり末尾に足して100人。rosterFull は出ない
+    let scr = joinWith(MAXP - 1);
+    if (scr !== 'result') err('a. ' + (MAXP - 1) + '人で入団したら結果カードのはず（' + scr + '）');
+    else {
+      const ids = idsOf(localStorage.getItem(K));
+      if (ids.length !== MAXP || ids[ids.length - 1] !== st().result.id) err('a. 末尾に足されて ' + MAXP + '人にならない（' + ids.length + '人）');
+      if (sub().indexOf(MAXP + '人目') < 0) err('a. 結果カードの「' + MAXP + '人目」がない: ' + sub());
+    }
+    // b. 上限ちょうど：rosterFull。何も書かない。「保存しない」は2回押しで、名鑑も書き込み先も変わらない
+    scr = joinWith(MAXP);
+    const rawB = localStorage.getItem(K);
+    if (scr !== 'rosterFull') err('b. ' + MAXP + '人で入団したら rosterFull のはず（' + scr + '）');
+    else {
+      if (rawB !== mk(MAXP)) err('b. rosterFull を出しただけで書き込み先が変わった');
+      if (text(app()).indexOf('名鑑がいっぱいです') < 0) err('b. 見出し「名鑑がいっぱいです」がない');
+      if ($$('.rfull__card', app()).length !== MAXP) err('b. 一覧の札の数 ' + $$('.rfull__card', app()).length);
+      if ($('.rfull__me', app()).getAttribute('data-player') !== st().result.id) err('b. 上のカードが今回の選手でない');
+      if (!$('[data-action="replace-save"]', app()).disabled) err('b. 選ぶ前に「入れ替えて保存」が押せる');
+      banCheck('rosterFull');
+      press2('skip-save', 'b.');
+      if (ui.currentScreen() !== 'result') err('b. 「保存しない」のあと結果カードでない ' + ui.currentScreen());
+      if (localStorage.getItem(K) !== rawB) err('b. 「保存しない」で書き込み先が変わった');
+      if (sub() !== '保存しませんでした') err('b. 結果カードの文「' + sub() + '」');
+      if (ui.hasPlayer(st().result.id)) err('b. 保存しないのに名鑑にいる');
+      if ($('.warn', app())) err('b. 結果カードに警告の帯が出ている');
+    }
+    // c. 上限ちょうど：1人を選んで入れ替え。選んだ選手が消え、今回の選手が末尾に入り、100人のまま（書き込み先も）
+    scr = joinWith(MAXP);
+    if (scr !== 'rosterFull') err('c. rosterFull にならない（' + scr + '）');
+    else {
+      const raw0 = localStorage.getItem(K);
+      const me = st().result;
+      const victim = $$('.rfull__card', app())[2];
+      victim.click();
+      const vid = victim.getAttribute('data-player');
+      const vname = ui.players().find((p) => p.id === vid).name;
+      press2('replace-save', 'c.');
+      if (ui.currentScreen() !== 'result') err('c. 入れ替えたあと結果カードでない ' + ui.currentScreen());
+      const ids = idsOf(localStorage.getItem(K));
+      const want = idsOf(raw0).filter((id) => id !== vid).concat([me.id]);
+      if (JSON.stringify(ids) !== JSON.stringify(want)) err('c. 書き込み先の並びが違う（消した選手が残る・今回の選手が末尾でない・ほかが変わった）');
+      if (ids.length !== MAXP) err('c. 入れ替えたあと ' + ids.length + '人');
+      if (sub() !== vname + 'と入れ替えて保存しました') err('c. 結果カードの文「' + sub() + '」（期待「' + vname + 'と入れ替えて保存しました」）');
+      if (!ui.hasPlayer(me.id) || ui.hasPlayer(vid)) err('c. 画面の名鑑が入れ替わっていない');
+      // 開き直しても同じ（書き込み先から読み直す）
+      reopen('');
+      if (idsOf(localStorage.getItem(K)).join() !== ids.join() || ui.players().length !== MAXP) err('c. 開き直したら名鑑が変わった');
+    }
+    // d. 前の版で上限を超えて残っている名鑑（103人）：読んでも消さず、帯が出る。入団のたびに rosterFull。減らして上限に戻ると帯が消える
+    localStorage.clear();
+    localStorage.setItem(K, mk(MAXP + 3));
     reopen('');
     openRoster();
-    if (warnShown()) err('ちょうど' + MAXP + '人なのに帯が出ている');
-    if (countText().indexOf(MAXP + '/' + MAXP) < 0 && countText().indexOf(String(MAXP)) < 0) err('件数の表示 ' + countText());
-    // 20人のところへ入団 → 21人
-    let over = false;
-    for (let i = 0; i < 80 && !over; i++) {
-      reopen('');
-      ui.show('title');
-      $('[data-action="start"]').click();
-      stepOnce.mode = 'normal';
-      // チームメイトの選択（20人いるので出る）では何も選ばずに進む
-      if (!advance()) break;
-      if (ui.currentScreen() === 'result') { if (st().ending.type === 'joined') over = true; if (over) break; continue; }
-      if (!st().pending.options.includes('join')) continue;
-      press('join', 'direct', 'over20#' + i);
-      over = true;
+    if (ui.players().length !== MAXP + 3) err('d. 読んだときに消えた ' + ui.players().length);
+    if (!warnShown()) err('d. ' + (MAXP + 3) + '人なのに削除を促す帯が出ていない');
+    else if (text($('.roster__warn', app())).indexOf(String(MAXP)) < 0) err('d. 帯に上限の人数が出ていない: ' + text($('.roster__warn', app())));
+    if (countText().indexOf((MAXP + 3) + '/' + MAXP) < 0) err('d. 件数の表示 ' + countText());
+    banCheck('名鑑' + (MAXP + 3) + '人');
+    scr = joinWith(MAXP + 3);
+    if (scr !== 'rosterFull') err('d. ' + (MAXP + 3) + '人で入団したら rosterFull のはず（' + scr + '）');
+    else {
+      if (text($('.head', app())).indexOf('いま' + (MAXP + 3) + '人') < 0) err('d. 見出しの人数「' + text($('.head', app())) + '」');
+      $$('.rfull__card', app())[0].click();
+      press2('replace-save', 'd.');
+      if (idsOf(localStorage.getItem(K)).length !== MAXP + 3) err('d. 入れ替えで人数が変わった ' + idsOf(localStorage.getItem(K)).length);
     }
-    const after = store();
-    if (!over || !after.ok || after.store.players.length !== MAXP + 1) err('20人のところへ入団して21人にならない ' + (after.store ? after.store.players.length : after.error));
+    // 減らす：3人消すと100人（上限ちょうど。帯が消える）
     reopen('');
     openRoster();
-    if (!warnShown()) err('21人なのに削除を促す帯が出ていない');
-    if (countText().indexOf((MAXP + 1) + '/' + MAXP) < 0 && countText().indexOf('21') < 0) err('21人の件数の表示 ' + countText());
-    if (text($('.roster__warn', app())).indexOf(String(MAXP)) < 0) err('帯に上限の人数が出ていない: ' + text($('.roster__warn', app())));
-    banCheck('名鑑21人');
-    // 削除して20人に戻る
-    const target = ui.players()[ui.players().length - 1].id;
-    const del = $('[data-player="' + target + '"] [data-action="delete"]', app());
-    del.click();
-    $('[data-player="' + target + '"] [data-action="delete"]', app()).click();
-    if (store().store.players.length !== MAXP) err('削除して' + MAXP + '人にならない');
-    if (warnShown()) err('20人に戻っても帯が残る');
-    out.push('上限' + MAXP + '人：' + MAXP + '人は帯なし、入団で' + (MAXP + 1) + '人になり帯が出て、削除で戻ると帯が消える');
-    // 結果カードの「〇人目」と、上限を超えたときの知らせ
+    const delOne = () => {
+      const target = ui.players()[ui.players().length - 1].id;
+      $('[data-player="' + target + '"] [data-action="delete"]', app()).click();
+      $('[data-player="' + target + '"] [data-action="delete"]', app()).click();
+    };
+    delOne(); delOne(); delOne();
+    if (idsOf(localStorage.getItem(K)).length !== MAXP) err('d. 3人消して ' + MAXP + '人にならない');
+    if (warnShown()) err('d. ' + MAXP + '人に戻っても帯が残る');
+    // e. 社会人のドラフト（選択のボタンがなく、入団が自動で決まる）でも、上限ちょうどなら「結果カードへ」のあと rosterFull。引退は結果カードのまま。書き込みは変わらない
+    localStorage.clear();
     localStorage.setItem(K, mk(MAXP));
     reopen('');
-    let overText = '';
-    for (let i = 0; i < 80 && !overText; i++) {
-      reopen('');
-      ui.show('title');
-      $('[data-action="start"]').click();
+    const rawE = localStorage.getItem(K);
+    let eJoin = 0, eRetire = 0;
+    for (let seed = 1; seed <= 120 && !(eJoin >= 1 && eRetire >= 1); seed++) {
+      ui.startNewGame(52000 + seed * 7);
       stepOnce.mode = 'normal';
-      if (!advance() || ui.currentScreen() === 'result') { if (ui.currentScreen() === 'result' && st().ending.type === 'joined') overText = text(app()); continue; }
-      if (!st().pending.options.includes('join')) continue;
-      press('join', 'direct', 'over20b#' + i);
-      overText = text(app());
+      let guard = 0;
+      while (guard++ < 8) {
+        if (!advance(true)) break;
+        if (ui.currentScreen() === 'result') break;
+        if (st().phase === 'result' && ui.currentScreen() === 'draft') {
+          const d = ev('draft');
+          ui.beats.skip();
+          $('[data-primary]', app()).click();
+          const want = d.drafted ? 'rosterFull' : 'result';
+          if (ui.currentScreen() !== want) err('e. work' + seed + ' 「結果カードへ」のあと ' + ui.currentScreen() + '（' + want + ' のはず）');
+          if (localStorage.getItem(K) !== rawE) err('e. work' + seed + ' 書き込み先が変わった');
+          if (d.drafted) eJoin++; else eRetire++;
+          break;
+        }
+        const pend = st().pending;
+        if (!press(pend.options.includes('continue') ? 'continue' : 'refuse', 'direct', 'e.work' + seed)) break;
+      }
     }
-    out.push('上限を超えた入団の結果カードの文：' + (overText.match(/名鑑[^。]*?\d+[^。]*?(人|目)[^。]*/) || ['（見つからず）'])[0].slice(0, 80));
-    if (overText.indexOf('名鑑に保存しました') < 0 && overText.indexOf(MAXP + '人') < 0) err('上限を超えた入団の結果カードに保存の知らせも上限の知らせもない');
+    if (!eJoin) err('e. 社会人の自動入団の例が見つからない');
+    if (!eRetire) err('e. 社会人の自動引退の例が見つからない');
+    out.push('社会人の自動入団（上限ちょうど）：入団 ' + eJoin + ' 回は rosterFull、引退 ' + eRetire + ' 回は結果カード、書き込みなし');
+    out.push('上限' + MAXP + '人：99人は足して' + MAXP + '人（「' + MAXP + '人目」）／' + MAXP + '人は rosterFull（書き込み0・保存しないで名鑑も書き込み先も不変・入れ替えで末尾に今回の選手、' + MAXP + '人のまま、開き直しても同じ）／前の版の' + (MAXP + 3) + '人は消さず帯が出て入団のたびに rosterFull、減らして' + MAXP + '人で帯が消える');
   } catch (e) {
     err('例外 ' + e.message + ' ' + (e.stack || '').split('\n').slice(0, 4).join('|'));
   } finally {
