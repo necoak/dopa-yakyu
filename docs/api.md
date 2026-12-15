@@ -1268,7 +1268,8 @@ M12 で撮る画像が変わった既存の見本：上の帯の札と台の光�
 - 主ボタン以外（右ボタン・2本目の指、`isPrimary === false`）は見ない。`slop` を超える動き・スクロール・`pointercancel` で取り消す
 - `ms` たったときに演出が動いていなければ何もしない（印を出さず、続く click も捨てない）
 - 早送りしなかった押し方（短押し）は、続く click を捨てない（タップのまま）
-- 長押しで早送りした間と演出中は `contextmenu` を出さない。演出中の画面（`.screen[data-beats][data-fx="run"]`、`.play[data-fx="spin"]`）は文字選択と端末の長押しメニューを止める（CSS）
+- 長押しで早送りした間と演出中は `contextmenu` を出さない。文字選択と端末の長押しメニューは、演出中に限らずアプリ全体（`body` 以下）で止める（CSS。D-164。入力欄 `input`・`textarea`・`[contenteditable]` だけは選択と長押しメニューを使える）
+- **触ったときの文字選択とズーム**（D-164、T-1419）：`html`・`body`・`.app` は `touch-action: manipulation`（ダブルタップのズームなし。スピンのボタン `.play__spin` だけ `none`）。viewport の meta は `width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover, interactive-widget=resizes-content`。`Dopa.ui.blockZoom()`（`ui.start` が呼ぶ。2回目からは何もしない）が `document` の `gesturestart`・`gesturechange`・`gestureend` と、指が2本以上の `touchmove` を preventDefault する（`{ passive: false }`。指1本の touchmove・pointerdown・音の解錠には触らない）。自己テスト用の口 `Dopa.ui.zoomGuard`（`{ gesture(e), touchmove(e), installed() }`）。入力欄の文字は 16px 以上（フォーカスで自動ズームしない）。自己テスト「文字選択とズームを止める（D-164）」（`src/ui/selftest-touch.js`、全画面）
 
 **動きを減らす設定**（`prefers-reduced-motion: reduce`）：リールは `TIMING.reduce`、光は `softMs`、ドパゾーンの知らせ（M13 から中央の演出）は `ZONE_BANNER_MS.reduce`、画面の演出は時刻を `REDUCE` 倍にする。CSS はすべての animation・transition を 1ms にし、遅れ（delay）を 0 にする（`base.css`）。自己テスト用の差し口（`src/ui/selftest-motion.js`）：
 
@@ -1883,6 +1884,7 @@ M1 の各タスクで dev-engine が足す。名前はこのとおりにする�
 | 2026-12-13 | M14 の T-1407 の実装との照合（T-1409 の QA 合格のあと。PM。D-159・D-160）。18.8：保存の分かれの口（`ui.needsFullChoice`・`ui.pendingSave`・`ui.awaitingFullChoice`・`ui.saveChoice`・`ui.replacePlayer`）、2回押しの時間（`ui.choiceGuard.GUARD`）、`data-confirm-foot`、見本7つの名前 | PM |
 | 2026-12-13 | M14 の T-1410 の実装との照合（T-1412 の QA 合格のあと。PM。D-161）。18.8 の X3：「あと3回」の文と `data-left`、`.foot--row`、素質のリール `.greel`、拍の名前、印（`data-draw-level`・`data-fx-color`・`.stat--reel`・`.sroll`・`.tag--growth`）、口 `ui.drawFx`、見本6つの名前 | PM |
 | 2026-12-13 | M14 の仕上げ（T-1417。T-1415・T-1416 の QA 合格のあと。PM。D-162・D-163）。18節の見出しを T-1400〜T-1417・D-146〜D-163 に。18.3：`minTier` 3 の意味（トーナメントは全国ベスト8以上、リーグ戦はリーグ優勝以上。D-162）。18.8：T-1413 の細部（SS の色の変数と `.rank--SS`、結果カードの文の `text-wrap: pretty`・`.nobr`、「限界突破！」の置き場所と動きを減らす設定の450ms、`ui.breakthroughScene`・`ui.ssResultScene`・`ui.ssPlayer`、見本の名前、e2e の見本223件） | PM |
+| 2026-12-15 | スマホで触ったときの文字選択とズームを止める（T-1419。D-164。PM）。13節の長押しの節：文字選択と長押しメニューを演出中だけでなくアプリ全体で止める形に直し、`touch-action`・viewport・`Dopa.ui.blockZoom`・`Dopa.ui.zoomGuard`・自己テストの行を足した |
 
 ## 18. M14 の約束（X1〜X5。T-1400〜T-1417、D-146〜D-163。PM 承認）
 

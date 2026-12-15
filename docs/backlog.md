@@ -562,6 +562,12 @@ PO の決まり（D-146）：(1) 中身は X1〜X5。(2) **バランスは動く
 | 14 | qa：T-1415 → qa：T-1416 | T-1415・T-1416 の行、T-1413・T-1414 の報告 | 1体で続けてよい。合格したら PM がコミット。**済み**（2026-12-13。f3369f1〔T-1413〕・5fbd496〔T-1414〕・6cb1682〔T-1415・T-1416〕。企画書の直しは cfb5a6f〔D-162〕） |
 | 15 | PM：T-1417 → PMO：T-1418 → PM：コミット → PO：受け入れと push | QA の合格の報告 | 「続きから」で PM を呼ぶ。**T-1417 は済み**（2026-12-13）。T-1418 も済み。PO が受け入れ、PR を作成 |
 
+## M14 のあとの小さな修正（D-164。PO の指示：2026-12-15）
+
+| ID | タスク | 担当 | 依存 | 状態 | 完了条件 |
+| --- | --- | --- | --- | --- | --- |
+| T-1419 | **スマホで触ったときの文字選択とズームを止める**（D-164）。`src/styles/base.css`：`html`・`body`・`.app` に `touch-action: manipulation`、`body` に `user-select: none`・`-webkit-user-select: none`・`-webkit-touch-callout: none`、入力欄（`input`・`textarea`・`[contenteditable]`）は `user-select: text` と長押しメニューを戻す。`src/index.html` の viewport に `maximum-scale=1, user-scalable=no`。`src/ui/app.js` で `gesturestart`・`gesturechange`・`gestureend` と2本指以上の `touchmove` を preventDefault。自己テストを足す。`docs/api.md` 13節の文を直す（PM）。`docs/qa/device-check.md` に実機の項目（qa） | dev-ui・qa（Agent ツールがなく PM が代行） | — | 完了（qa の検証は合格。e2e は node_modules がなく未実行） | `node tools/build.mjs`、`node --test tests/`、`node tools/check.mjs`、`node tools/shot.mjs` の自己テストがすべて合格。自己テストで「html の touch-action が manipulation」「入力欄の user-select が none でない」「viewport に user-scalable=no」「`.play__spin` は none のまま」を確かめる。e2e（見た目は変わらない想定） |
+
 ## M11 以降の候補（M9・M10 で次に回したもの、M12 の QA の情報。D-080・D-089・D-093・D-095・D-102・D-104・D-113）
 
 PO が企画書「画面構成・UI ＞ テストプレイの反映（M9）」で次に回したものと、M9 の QA（T-914）の指摘で PO が次に回したもの。M10（「入力の手間を減らす」、ユーザーの指示、2026-12-06）では、このうち「名前のおまかせと前回と同じ設定」（T-1001・T-1004）、「段階に合わせた能力の数の見せ方」（T-1001・T-1004）、「320px で名前が2行に折れる件」（T-1002）を入れた。残りはユーザーの指示で M10 に入れない。次のマイルストーンを組むときに PM がタスクに分ける（番号はそのとき付ける）。

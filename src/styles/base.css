@@ -52,6 +52,8 @@ body {
 html {
   -webkit-text-size-adjust: 100%;
   text-size-adjust: 100%;
+  /* ダブルタップのズームを止める（D-164 (2)）。スピンのボタン .play__spin だけは touch-action: none（D-082 (4)） */
+  touch-action: manipulation;
 }
 
 body {
@@ -63,6 +65,21 @@ body {
   overflow-x: hidden;
   -webkit-tap-highlight-color: transparent;
   overscroll-behavior: none;
+  touch-action: manipulation;
+  /* 触ったときの文字選択と端末の長押しメニューを画面全体で止める（D-164 (1)）。入力欄だけは下で戻す */
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+}
+
+/* 入力欄（選手名の .input など）は文字の選択・長押しメニュー・貼り付けを使える（D-164 (1)）。
+   入力欄の文字は 16px 以上にしておく（フォーカスしたときの自動ズームを起こさない。D-164 (4)。.input は 18px） */
+input,
+textarea,
+[contenteditable]:not([contenteditable="false"]) {
+  user-select: text;
+  -webkit-user-select: text;
+  -webkit-touch-callout: default;
 }
 
 button {
@@ -79,6 +96,7 @@ button {
   height: 100dvh;
   margin: 0 auto;
   overflow: hidden;
+  touch-action: manipulation;
   background: linear-gradient(180deg, var(--c-sky) 0, var(--c-bg) 260px);
   display: flex;
   flex-direction: column;
