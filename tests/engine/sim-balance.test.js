@@ -323,16 +323,39 @@ test('judge.I5：強豪が高い帯で最高（同点は可）、低い帯で最
   assert.equal(SIM.judge.I5(high, Object.assign({}, low, { rising: 0.039 })).pass, false);
 });
 
-test('judge.I6：貧乏は中央値≦普通、上位5%≧普通、+3以上の帯で単独の最高にならない', () => {
+test('judge.I6：貧乏は中央値≦普通、上位5%≧普通（ゆれの幅 topTolerance 内は同じ）、+3以上の帯で単独の最高にならない', () => {
+  const tol = Dopa.config.sim.invariants.I6.topTolerance;
+  assert.equal(tol, 0.15, 'D-177 の幅');
   const pub = { p50: 64, p95: 75 };
   const bands = [{ lo: 2.5, hi: 7.5, rates: { public: 0.5, elite: 0.4, rising: 0.5, poor: 0.5 } }, { lo: 17.5, hi: 100, rates: { public: 1, elite: 1, rising: 1, poor: 1 } }];
   assert.equal(SIM.judge.I6({ p50: 64, p95: 75 }, pub, bands).pass, true);
-  assert.equal(SIM.judge.I6({ p50: 64.01, p95: 75 }, pub, bands).pass, false);
-  assert.equal(SIM.judge.I6({ p50: 63, p95: 74.99 }, pub, bands).pass, false);
+  // 上位5%：差が −0.15 ちょうどまでは合格、それより下は不合格
+  assert.equal(SIM.judge.I6({ p50: 63, p95: 74.99 }, pub, bands).pass, true, '差 −0.01 は幅の内');
+  const edge = SIM.judge.I6({ p50: 63, p95: 74.85 }, pub, bands);
+  assert.equal(edge.pass, true, '差 −0.15 ちょうどは合格');
+  assert.ok(Math.abs(edge.value.topDiff + 0.15) < 1e-9);
+  assert.equal(edge.value.topTolerance, 0.15);
+  const out = SIM.judge.I6({ p50: 63, p95: 74.8499 }, pub, bands);
+  assert.equal(out.pass, false, '差 −0.1501 は不合格');
+  assert.equal(out.value.topOk, false);
+  assert.equal(out.value.medianOk, true);
+  assert.equal(SIM.judge.I6({ p50: 63, p95: 74.5 }, pub, bands).pass, false);
+  // 幅は config から読む
+  const wide = Dopa.createConfig({ sim: { invariants: { I6: { topTolerance: 0.6 } } } });
+  assert.equal(wide.sim.invariants.I6.fromBand, C.sim.invariants.I6.fromBand);
+  assert.equal(SIM.judge.I6({ p50: 63, p95: 74.5 }, pub, bands, wide).pass, true, '幅 0.6 なら差 −0.5 は合格');
+  // 中央値は厳密（幅を入れない）
+  const med = SIM.judge.I6({ p50: 64.01, p95: 75 }, pub, bands);
+  assert.equal(med.pass, false);
+  assert.equal(med.value.medianOk, false);
+  assert.equal(SIM.judge.I6({ p50: 64.01, p95: 80 }, pub, bands, wide).pass, false, '上位5%に余裕があっても中央値は厳密');
+  // 帯も厳密（幅を入れない）
   const worse = [{ lo: 2.5, hi: 7.5, rates: { public: 0.5, elite: 0.4, rising: 0.5, poor: 0.5001 } }];
   const r = SIM.judge.I6({ p50: 60, p95: 80 }, pub, worse);
   assert.equal(r.pass, false);
   assert.equal(r.value.bands[0].ok, false);
+  assert.equal(r.value.medianOk, true);
+  assert.equal(r.value.topOk, true);
 });
 
 test('judge.I7：普通と新設の差が、どこかの帯で3ポイント以上', () => {

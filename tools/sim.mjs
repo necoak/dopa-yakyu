@@ -700,7 +700,10 @@ function invariantValue(C, item) {
     }
     case 'I6': {
       const bad = v.bands.filter((b) => !b.ok).map((b) => bandLabel(b));
-      return '中央 貧乏' + fx(v.poor.p50) + '・普通' + fx(v.public.p50) + '、上位5% 貧乏' + fx(v.poor.p95) + '・普通' + fx(v.public.p95) + '、+3以上で最高の帯 ' + (bad.length ? bad.join('・') : 'なし');
+      return '中央 貧乏' + fx(v.poor.p50, 2) + '・普通' + fx(v.public.p50, 2) +
+        '、上位5% 貧乏' + fx(v.poor.p95, 2) + '・普通' + fx(v.public.p95, 2) +
+        '（差 ' + sgn(v.topDiff, 2) + '、−' + fx(v.topTolerance, 2) + ' まで）' +
+        '、+3以上で最高の帯 ' + (bad.length ? bad.join('・') : 'なし');
     }
     case 'I7':
       return v === null ? '比べられる帯なし' : '最大の差 ' + fx(v.diff * 100) + 'pt（' + bandLabel(v) + '）（' + I.I7.minDiff * 100 + 'pt以上）';

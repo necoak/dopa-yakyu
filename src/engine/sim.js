@@ -1020,16 +1020,22 @@
       return { value: { high, low }, pass: okHigh && okLow };
     },
     // I6：貧乏は、最終総合の中央値が普通以下、上位5%が普通以上。fromBand 以上の各帯で指名率が単独の最高にならない。
+    // 上位5%だけは測定のゆれの幅（topTolerance、D-177）を入れ、貧乏 − 普通 が −topTolerance 以上で合格。中央値と帯は厳密。
     // poor・pub：{ p50, p95 }、bands：[{ lo, rates: { 種類: rate } }]
     I6(poor, pub, bands, config) {
+      const t = inv(cfg(config)).I6;
       const POOR = 'poor';
       const medianOk = poor.p50 <= pub.p50 + EPS;
-      const topOk = poor.p95 >= pub.p95 - EPS;
+      const topDiff = poor.p95 - pub.p95;
+      const topOk = topDiff >= -t.topTolerance - EPS;
       const bandOk = bands.map((b) => {
         const others = Object.keys(b.rates).filter((k) => k !== POOR).map((k) => b.rates[k]);
         return { lo: b.lo, hi: b.hi, ok: !(b.rates[POOR] > Math.max.apply(null, others) + EPS) };
       });
-      return { value: { poor, public: pub, bands: bandOk }, pass: medianOk && topOk && bandOk.every((b) => b.ok) };
+      return {
+        value: { poor, public: pub, topDiff, topTolerance: t.topTolerance, medianOk, topOk, bands: bandOk },
+        pass: medianOk && topOk && bandOk.every((b) => b.ok),
+      };
     },
     // I7：普通と急成長新設は、どこかの帯で指名率に minDiff 以上の差。bands：[{ lo, hi, public, rising }]
     I7(bands, config) {
@@ -1186,7 +1192,7 @@
       });
     const poorQ = { p50: sch.poor.extra.quantiles.p50, p95: sch.poor.extra.quantiles.p95 };
     const pubQ = { p50: sch.public.extra.quantiles.p50, p95: sch.public.extra.quantiles.p95 };
-    items.push({ id: 'I6', label: '貧乏は中央値≦普通・上位5%≧普通、+3以上の帯で最高にならない', n: nSchool, result: judge.I6(poorQ, pubQ, bands6, C) });
+    items.push({ id: 'I6', label: '貧乏は中央値≦普通・上位5%≧普通（ゆれの幅内は同じ）、+3以上の帯で最高にならない', n: nSchool, result: judge.I6(poorQ, pubQ, bands6, C) });
 
     const bands7 = bandIdx.map((i) => ({ lo: bandOf(i).lo, hi: bandOf(i).hi, public: sch.public.extra.entryBands[i].rate, rising: sch.rising.extra.entryBands[i].rate }));
     items.push({ id: 'I7', label: '普通と新設に、どこかの帯で3pt以上の差', n: nSchool, result: judge.I7(bands7, C) });
