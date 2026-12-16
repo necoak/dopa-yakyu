@@ -15,6 +15,8 @@
 //   「ガセなし：回っている間に光るのは止まる段まで（M15）」：各段の拍で止めた絵で、止まる段より上が光らない、色が上がらない
 //   「長さ：2秒まで・早送り・動きを減らす設定（M15）」：時刻表の上限、本当に回した長さ、早送り（ui.beats.skip。長押しと同じ口）
 //     とタップで終わりの絵になる
+// - 「Y3：進学先の4枚の並び・2列×2段・1画面（M15）」（school の全部の見本。T-1507）：カードの数と並びが pending.offers・
+//   config の offerOrder と同じ、4枚なら2列×2段、押す前とどのカードを押したあとも1画面に収まる
 // どれも終わったら ui.game と画面を元に戻す。
 (function () {
   'use strict';
@@ -426,5 +428,60 @@
       });
     },
     { screen: 'regular' },
+  );
+
+  // Y3（T-1507。D-169 (5)、api.md 19.5）：進学先のカード。school の全部の見本・全部のサイズで動く（DOM を見るだけで軽い）。
+  // カードの数と並びが pending.offers と同じで、config の offerOrder（普通・急成長新設・無名・強豪）のとおり。
+  // 4枚なら2列×2段（上の段に1・2枚目、下の段に3・4枚目）。どのカードを押しても（確認の知らせが出ても）1画面に収まる
+  // （ui.oneScreenProblems。「1画面に収める（M13）」と同じ物差し）。終わったら押す前の形に描き直す
+  ui.registerSelfTest(
+    'Y3：進学先の4枚の並び・2列×2段・1画面（M15）',
+    function (ctx) {
+      var st = ui.game && ui.game.state;
+      if (!st || st.phase !== 'school' || !st.pending) return { ok: true, detail: '進学先の局面でない' };
+      var cards = qa('[data-offer]');
+      if (!cards.length) return { ok: true, detail: '段階のまとめ（カードの前）' };
+      var bad = [];
+      var offers = st.pending.offers;
+      var order = ui.cfg().schools.offerOrder;
+      if (cards.length !== offers.length) bad.push('カード ' + cards.length + '枚（候補は ' + offers.length + 'つ）');
+      if (order && offers.length !== order.length) bad.push('候補が ' + offers.length + 'つ（offerOrder は ' + order.length + 'つ）');
+      var types = cards.map(function (c) { return c.getAttribute('data-type'); });
+      var want = offers.map(function (o) { return o.school.type; });
+      if (types.join() !== want.join()) bad.push('カードの並び ' + types.join('・') + '（pending.offers は ' + want.join('・') + '）');
+      if (order && want.join() !== order.join()) bad.push('候補の並び ' + want.join('・') + '（offerOrder は ' + order.join('・') + '）');
+      cards.forEach(function (c, i) {
+        if (c.getAttribute('data-offer') !== String(offers[i] && offers[i].index)) bad.push((i + 1) + '枚目の data-offer ' + c.getAttribute('data-offer'));
+      });
+      if (cards.length === 4) {
+        var r = cards.map(function (c) { return c.getBoundingClientRect(); });
+        var near = function (a, b) { return Math.abs(a - b) < 1; };
+        if (!near(r[0].top, r[1].top) || !near(r[2].top, r[3].top)) bad.push('段がそろっていない（上 ' + Math.round(r[0].top) + '・' + Math.round(r[1].top) + '、下 ' + Math.round(r[2].top) + '・' + Math.round(r[3].top) + '）');
+        if (!(r[2].top >= r[0].bottom - 1)) bad.push('3・4枚目が下の段にない');
+        if (!near(r[0].left, r[2].left) || !near(r[1].left, r[3].left) || !(r[1].left >= r[0].right - 1)) bad.push('2列になっていない');
+        if (r.some(function (x) { return x.height < 44; })) bad.push('押す場所が 44px より低いカードがある');
+      }
+      var cur = ui.currentContext() || {};
+      var before = ui.oneScreenProblems(ctx.root);
+      if (before.length) bad.push('押す前：' + before[0]);
+      var pressed = 0;
+      try {
+        cards.forEach(function (c, i) {
+          c.click();
+          pressed++;
+          var p = ui.oneScreenProblems(ctx.root);
+          var warn = q('.school__warn[data-confirm]');
+          if (p.length) bad.push((i + 1) + '枚目（' + types[i] + (warn && !warn.hidden ? '、確認あり' : '') + '）を押したとき：' + p[0]);
+          if (c.getAttribute('aria-pressed') !== 'true') bad.push((i + 1) + '枚目を押しても選ばれない');
+        });
+      } finally {
+        ui.show('school', cur);
+      }
+      return {
+        ok: !bad.length,
+        detail: bad.length ? bad.slice(0, 6).join(' / ') : cards.length + '枚（' + types.join('・') + '）が pending.offers の並びで' + (cards.length === 4 ? '2列×2段、' : '、') + '押す前と ' + pressed + '枚それぞれを押したときに1画面（見える高さ ' + window.innerHeight + 'px）',
+      };
+    },
+    { screen: 'school' },
   );
 })();
