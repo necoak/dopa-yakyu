@@ -1228,7 +1228,8 @@
       position: 'outfield',
       match: function (prev, r, a) {
         var sp = spinOf(r);
-        return a.type === 'spin' && sp && sp.zone && r.state.phase === 'spin' && r.state.career.zoneYears >= 2;
+        // M15（Y1）：年の始めのガチャ（regular）を通る年は、ゾーンの知らせをガチャの画面で見せるので外す
+        return a.type === 'spin' && sp && sp.zone && r.state.phase === 'spin' && r.state.career.zoneYears >= 2 && ui.screenFor(r.state, r.events) === 'play';
       },
     });
   });
@@ -1406,7 +1407,8 @@
       play: VX_PLAY,
       match: function (prev, r, a) {
         var sp = spinOf(r);
-        return a.type === 'spin' && sp && sp.zone && r.state.phase === 'spin' && r.state.career.zoneYears >= 2;
+        // M15（Y1）：年の始めのガチャ（regular）を通る年は、ゾーンの知らせをガチャの画面で見せるので外す
+        return a.type === 'spin' && sp && sp.zone && r.state.phase === 'spin' && r.state.career.zoneYears >= 2 && ui.screenFor(r.state, r.events) === 'play';
       },
     });
   });
@@ -1434,7 +1436,7 @@
     });
   });
 
-  // 貧乏校の外れ年
+  // 無名校のハズレ年
   ui.registerPreset('play', 'bust', function (params) {
     return findScene(params, {
       position: 'catcher',
@@ -1442,6 +1444,19 @@
       match: function (prev, r, a) {
         return r.state.phase === 'spin' && r.state.career.luck === 'bust' && r.events.some(function (e) { return e.type === 'poorLuck'; });
       },
+    });
+  });
+
+  // M15（Y4）：無名校の当たり年・ふつうの年・大ハズレ年（上の帯の5段階の札。大当たり年と外れ年は上の jackpot・bust）
+  ['good', 'normal', 'bigBust'].forEach(function (id) {
+    ui.registerPreset('play', id, function (params) {
+      return findScene(params, {
+        position: 'third',
+        play: { policy: 'smart', mode: 'normal', forcedSchools: { junior: 'poor', high: 'poor', university: 'poor', workHigh: 'poor', workUniv: 'poor' } },
+        match: function (prev, r) {
+          return r.state.phase === 'spin' && r.state.career.luck === id && r.events.some(function (e) { return e.type === 'poorLuck'; });
+        },
+      });
     });
   });
 

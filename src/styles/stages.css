@@ -663,7 +663,7 @@
   max-width: none;
 }
 
-/* 貧乏校のその年 */
+/* 無名校のその年（部費ガチャの結果） */
 .yr__luck {
   display: flex;
   align-items: center;
@@ -740,6 +740,162 @@
 
 .yr__luck--bust .yr__luck-icon {
   color: var(--c-minus);
+}
+
+/* M15（Y1・Y4、T-1505）：年の始めのガチャ。段の札は下の段から右へ並ぶ。色は段ごとにいつも同じ（W5 の並び）、
+   光るのは止まる段まで（[data-on]）。止まった段は [data-hit] */
+.yr__title {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  margin: 0;
+  font-size: 15px;
+  font-weight: 900;
+  letter-spacing: 0.06em;
+}
+
+.yr__title-icon {
+  width: 22px;
+  height: 22px;
+  color: var(--c-accent);
+}
+
+.yr__gacha {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px;
+  border-radius: 18px;
+  background: var(--c-surface);
+}
+
+.gacha {
+  --gc: #9aa3b5;
+  display: flex;
+  gap: 4px;
+  width: 100%;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.gacha__tier {
+  --tc: #9aa3b5;
+  --tb: #eef0f5;
+  position: relative;
+  display: flex;
+  flex: 1 1 0;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  min-width: 0;
+  padding: 7px 2px 5px;
+  border-radius: 10px;
+  border: 2px solid transparent;
+  background: var(--c-bg);
+  color: var(--c-text-dim);
+  transition: background-color 0.12s, border-color 0.12s;
+}
+
+.gacha__tier[data-color="gray"] { --tc: #7d8596; --tb: #e4e7ee; }
+.gacha__tier[data-color="blue"] { --tc: #2f7bff; --tb: #d9e7ff; }
+.gacha__tier[data-color="green"] { --tc: #18a957; --tb: #d4f3e1; }
+.gacha__tier[data-color="gold"] { --tc: #e09b00; --tb: #ffedb0; }
+.gacha__tier[data-color="rainbow"] { --tc: #c23cc8; --tb: #ffe3f6; }
+
+.gacha__lamp {
+  width: 70%;
+  height: 5px;
+  border-radius: 3px;
+  background: var(--tc);
+  opacity: 0.45;
+}
+
+.gacha__tier[data-color="rainbow"] .gacha__lamp {
+  background: linear-gradient(90deg, #ff3b5c, #ffb300, #2fd16f, #2f9bff, #b04dff);
+}
+
+.gacha__label {
+  max-width: 100%;
+  font-size: 12px;
+  font-weight: 800;
+  line-height: 1.25;
+}
+
+.gacha__prob {
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+
+.gacha__tier[data-on] {
+  border-color: var(--tc);
+  background: var(--tb);
+  color: var(--c-text);
+}
+
+.gacha__tier[data-on] .gacha__lamp {
+  opacity: 1;
+}
+
+.gacha__tier[data-hit] {
+  box-shadow: 0 0 0 2px var(--tc), 0 3px 10px rgba(20, 30, 60, 0.2);
+  z-index: 1;
+}
+
+.gacha__tier[data-hit][data-color="rainbow"] {
+  border-color: #ff3b5c;
+  box-shadow: 0 0 0 2px #ffb300, 0 0 0 4px #2f9bff, 0 0 14px #b04dff;
+}
+
+.gacha__tier[data-hit] .gacha__label {
+  color: var(--c-text);
+}
+
+/* 光らないうちの段（回る前）は色の印だけ */
+.gacha:not([data-fx-color]) .gacha__tier {
+  border-color: transparent;
+}
+
+.yr__regular .gacha {
+  max-width: 300px;
+}
+
+/* 大ハズレ：明るい「ガーン！」の吹き出し（がっかりするが沈ませない） */
+.yr__luck--bigBust {
+  position: relative;
+  background: #eaf4ff;
+  border: 1px dashed rgba(47, 123, 255, 0.55);
+}
+
+.yr__luck--bigBust .yr__luck-label,
+.yr__luck--bigBust .yr__luck-mult-value,
+.yr__luck--bigBust .yr__luck-icon {
+  color: #2f5fb3;
+}
+
+.yr__dud {
+  position: absolute;
+  top: -12px;
+  right: 10px;
+  padding: 1px 10px;
+  border-radius: 999px;
+  background: #fff36b;
+  color: #23407a;
+  font-size: 15px;
+  font-weight: 900;
+  transform: rotate(-6deg);
+  box-shadow: 0 2px 0 rgba(35, 64, 122, 0.35);
+}
+
+.yr__luck--good {
+  background: #fff6d6;
+  box-shadow: 0 0 0 2px rgba(224, 155, 0, 0.5);
+}
+
+.yr__luck--good .yr__luck-label,
+.yr__luck--good .yr__luck-mult-value {
+  color: #a66a00;
 }
 
 /* ドパゾーンの出入り */
@@ -2604,4 +2760,27 @@ button.rfull__card[aria-pressed="true"] {
   .scard__growth-list {
     column-gap: 6px;
   }
+}
+
+/* M15（Y4）：無名校の1年目は「レギュラー確定」と部費ガチャが並ぶので、確定の札を1段に詰める */
+.yr__body:has(.yr__gacha) .yr__regular--sure {
+  flex-direction: row;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 2px 10px;
+  padding: 10px 14px;
+}
+
+.yr__body:has(.yr__gacha) .yr__regular--sure .yr__regular-icon {
+  width: 30px;
+  height: 30px;
+}
+
+.yr__body:has(.yr__gacha) .yr__regular--sure .yr__big {
+  font-size: 24px;
+}
+
+.yr__body:has(.yr__gacha) .yr__regular--sure .yr__sub {
+  flex-basis: 100%;
+  font-size: 13px;
 }

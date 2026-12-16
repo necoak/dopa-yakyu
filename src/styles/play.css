@@ -150,6 +150,19 @@
   color: #4a5468;
 }
 
+/* M15（Y4）：部費ガチャの5段階の札（大当たり＞当たり＞ふつう＞ハズレ＞大ハズレ） */
+.flag--good {
+  background: #fff0b8;
+  color: #6a4700;
+  box-shadow: inset 0 0 0 1px rgba(224, 155, 0, 0.55);
+}
+
+.flag--bigBust {
+  background: #d3d8e3;
+  color: #33405a;
+  box-shadow: inset 0 0 0 1px rgba(51, 64, 90, 0.45);
+}
+
 /* スカウトの注目度と大学進学の目安（M9 の U9）。高校・大学・社会人の年だけ（hidden なら出さない） */
 .phud__scout {
   grid-column: 1 / -1;
