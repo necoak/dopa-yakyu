@@ -362,6 +362,7 @@
   ui.start = function () {
     var params = ui.parseParams(location.search);
     ui.params = params;
+    ui.blockZoom();
     try {
       var extra = null;
       // ふつうに開いたときだけ localStorage を読む。見本・自己テスト・検証・確認用の ?seed では読み書きしない（storage.js、D-043）
@@ -388,6 +389,29 @@
       // 画面の描画で例外が出ても自己テストは走らせ、結果を DOM に残す（src/ui/selftest.js）
       if (params.selftest && typeof ui.runSelfTest === 'function') ui.runSelfTest();
     }
+  };
+
+  // ---- ピンチのズームを止める（D-164 (3)） ----
+  // viewport の meta の user-scalable=no を iOS Safari は無視するので、JS でも止める。
+  // iOS の gesturestart・gesturechange・gestureend と、指が2本以上の touchmove だけを preventDefault する。
+  // 1本指の touchmove（スクロール）、pointerdown（スピン・長押しの早送り）、音の解錠（fx.js）には触らない
+  var zoomBlocked = false;
+  function stopGesture(e) {
+    if (e && e.cancelable !== false && typeof e.preventDefault === 'function') e.preventDefault();
+  }
+  function stopPinch(e) {
+    if (e && e.touches && e.touches.length > 1) stopGesture(e);
+  }
+  // 自己テスト用の口（作りもののイベントを渡して、止めるかを確かめる）
+  ui.zoomGuard = { gesture: stopGesture, touchmove: stopPinch, installed: function () { return zoomBlocked; } };
+
+  ui.blockZoom = function () {
+    if (zoomBlocked || typeof document === 'undefined' || !document.addEventListener) return;
+    zoomBlocked = true;
+    ['gesturestart', 'gesturechange', 'gestureend'].forEach(function (type) {
+      document.addEventListener(type, stopGesture, { passive: false });
+    });
+    document.addEventListener('touchmove', stopPinch, { passive: false });
   };
 
   // ---- スマホのキーボード ----
