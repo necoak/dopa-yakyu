@@ -1,6 +1,6 @@
 # エンジンとUIの約束（API）
 
-更新日：2026-12-10（main の M12 のマージの e2e〔T-1326〕で見つかった直しを写した：`ui.playShow.zoneLog` の `at`、期待度の色の台の縁取り `--fx-ring`。D-145 (7)）。2026-12-09（main の M12 のマージ〔T-1324、D-145〕：M12 と M13 の節〔13節・16節・17節〕を両方残し、ドパゾーンの見せ方は M13 の W5 の中央の演出に寄せた〔T-1321 の実装から PM が記入：13節 M12 の Z1〜Z3 をマージのあとの形に書き直し、口と目印を「残した・変えた・なくした」で整理。`.zone-banner`・`ui.playFx.zoneBanner`・`zoneSeen` などと M13 の `[data-flag="zone-spin"]` はなくし、Z1 は `ui.playHud.spinZoneOf`・`showNext`、Z2 は `ui.playFx.zoneNotice`〈`summary` を足した〉と `ui.playShow.arrive(root, ctx, notice)`・`seen`・`markSeen`、Z3 は「ドパゾーン再突入!!」。8節 `zone` の注、12節 M12 の見本の説明、13節の土台の `ZONE_BANNER_MS`・`.play[data-zone-status]`・`.zone-banner` の行、M13 の W5 の口と目印も合わせた〕。その前はこのブランチの M13：M13「改善 Issue の反映（#9〜#14）」の約束を足した〔T-1300、D-114〜D-126〕。T-1302・T-1303 の実装との照合〔D-127〕。T-1305・T-1306 の実装との照合〔D-128・D-129〕。main の M12 とそれより前：M12 の記録 T-1204〔PM。T-1203 の QA 合格のあと、D-113〕：9節 `randomName` の引き方と順送り・M12 の材料の例、12節 M12 の見本9つ、13節 M12 の口と DOM の目印・発表へ進む年の帯は1回だけ。その前は M12 の計画 T-1200〔D-112〕：8節 `spin` の `zoneYears`、9節 `randomName` の `avoid` の配列、13節「ゲームの仕組みの再点検（M12）」〔Z1〜Z3・N1・N3、`playFx.zoneNotice`〕、16節 `player.namePool` の姓80×名60。その前は M11 の計画 T-1100〔17節〕。その前は M10 の T-1001・T-1002 の実装との照合〔PM。PO が受け入れた細部 D-097：`randomName` の avoid、`parseLastSetup` の判定の順と文字列でない値、`lastSetupOf` の null、チームメイトの id の形、社会人の表、`[data-name]` の値〕。その前は M10 の計画 T-1000：おまかせの名前 `randomName`、前回の設定 LastSetup〔`dopadama.v1.last`〕と `Dopa.save` の4つ、`reelLine` の段階ごとの物差し〔`byStage`〕、名前の折れ〔`[data-name]`・`nameFitProblems`〕、M10 の見本と見本の名前。9・10・11・12・13・16節の「M10」と17節。その前は M9 の仕上げ T-915：12節に M9 の画面の口〔`Dopa.ui.tip`・`textSizeProblems`・`playAuto`・`schoolConfirm`・`draftLevelOf` など〕、13節に D-088〜D-092 の反映〔帯の位置と重なり、項目名は12px 以上で可、内訳の注、`tools/shot.mjs` の上限1800秒〕。M9 の PO の決定 D-084：成長型の伏せ方〔`multInfo.growthTypeRevealed`・内訳の行の `hidden`〕、`regularCheck` の `roleChances`、発表の確率とドラフト画面の「ライン」。M9 の追加：D-079 の T-910 の実装との違いの反映と、D-080・D-081 のテストプレイの反映〔伸びの内訳、注目度、ベンチ外のリール、ことばなど。「M9 の追加」の記述〕。M9：D-074〜D-078 の立場の3段階〔レギュラー・ベンチ入り・ベンチ外〕、高卒社会人の最長5年と毎年のドラフト、社会人の戦力外、チームメイトの選んだカードを押して外す。17節。その前は M8：D-067〜D-071 のチームメイトの重複の禁止とポジションの相性、明るい配色、始めるまでの「戻る」。その前は M7：D-061〜D-065 のバージョンの表示、役の格とリールの「今年の成績」、大学・社会人のリーグ戦など）。初版 2026-12-05（T-006）
+更新日：2026-12-16（M15 の仕上げ〔T-1512〕：19節を実装に合わせた。調整の値、見本の名前、`ui.gacha.benchNoTourFrom`・`ui.veryEasyLuckWords`・`ui.veryEasyLuckNodes`、`stage2` の `m15Goals` の形と PlayerRecord に足したもの、`judge.I6` の幅 `topTolerance` と返す値。D-177・D-178）。2026-12-10（main の M12 のマージの e2e〔T-1326〕で見つかった直しを写した：`ui.playShow.zoneLog` の `at`、期待度の色の台の縁取り `--fx-ring`。D-145 (7)）。2026-12-09（main の M12 のマージ〔T-1324、D-145〕：M12 と M13 の節〔13節・16節・17節〕を両方残し、ドパゾーンの見せ方は M13 の W5 の中央の演出に寄せた〔T-1321 の実装から PM が記入：13節 M12 の Z1〜Z3 をマージのあとの形に書き直し、口と目印を「残した・変えた・なくした」で整理。`.zone-banner`・`ui.playFx.zoneBanner`・`zoneSeen` などと M13 の `[data-flag="zone-spin"]` はなくし、Z1 は `ui.playHud.spinZoneOf`・`showNext`、Z2 は `ui.playFx.zoneNotice`〈`summary` を足した〉と `ui.playShow.arrive(root, ctx, notice)`・`seen`・`markSeen`、Z3 は「ドパゾーン再突入!!」。8節 `zone` の注、12節 M12 の見本の説明、13節の土台の `ZONE_BANNER_MS`・`.play[data-zone-status]`・`.zone-banner` の行、M13 の W5 の口と目印も合わせた〕。その前はこのブランチの M13：M13「改善 Issue の反映（#9〜#14）」の約束を足した〔T-1300、D-114〜D-126〕。T-1302・T-1303 の実装との照合〔D-127〕。T-1305・T-1306 の実装との照合〔D-128・D-129〕。main の M12 とそれより前：M12 の記録 T-1204〔PM。T-1203 の QA 合格のあと、D-113〕：9節 `randomName` の引き方と順送り・M12 の材料の例、12節 M12 の見本9つ、13節 M12 の口と DOM の目印・発表へ進む年の帯は1回だけ。その前は M12 の計画 T-1200〔D-112〕：8節 `spin` の `zoneYears`、9節 `randomName` の `avoid` の配列、13節「ゲームの仕組みの再点検（M12）」〔Z1〜Z3・N1・N3、`playFx.zoneNotice`〕、16節 `player.namePool` の姓80×名60。その前は M11 の計画 T-1100〔17節〕。その前は M10 の T-1001・T-1002 の実装との照合〔PM。PO が受け入れた細部 D-097：`randomName` の avoid、`parseLastSetup` の判定の順と文字列でない値、`lastSetupOf` の null、チームメイトの id の形、社会人の表、`[data-name]` の値〕。その前は M10 の計画 T-1000：おまかせの名前 `randomName`、前回の設定 LastSetup〔`dopadama.v1.last`〕と `Dopa.save` の4つ、`reelLine` の段階ごとの物差し〔`byStage`〕、名前の折れ〔`[data-name]`・`nameFitProblems`〕、M10 の見本と見本の名前。9・10・11・12・13・16節の「M10」と17節。その前は M9 の仕上げ T-915：12節に M9 の画面の口〔`Dopa.ui.tip`・`textSizeProblems`・`playAuto`・`schoolConfirm`・`draftLevelOf` など〕、13節に D-088〜D-092 の反映〔帯の位置と重なり、項目名は12px 以上で可、内訳の注、`tools/shot.mjs` の上限1800秒〕。M9 の PO の決定 D-084：成長型の伏せ方〔`multInfo.growthTypeRevealed`・内訳の行の `hidden`〕、`regularCheck` の `roleChances`、発表の確率とドラフト画面の「ライン」。M9 の追加：D-079 の T-910 の実装との違いの反映と、D-080・D-081 のテストプレイの反映〔伸びの内訳、注目度、ベンチ外のリール、ことばなど。「M9 の追加」の記述〕。M9：D-074〜D-078 の立場の3段階〔レギュラー・ベンチ入り・ベンチ外〕、高卒社会人の最長5年と毎年のドラフト、社会人の戦力外、チームメイトの選んだカードを押して外す。17節。その前は M8：D-067〜D-071 のチームメイトの重複の禁止とポジションの相性、明るい配色、始めるまでの「戻る」。その前は M7：D-061〜D-065 のバージョンの表示、役の格とリールの「今年の成績」、大学・社会人のリーグ戦など）。初版 2026-12-05（T-006）
 
 この文書は、ゲームエンジン（dev-engine、`src/engine/`）と画面（dev-ui、`src/ui/`）のあいだの約束です。M1（本物のエンジン）と M2（仮のエンジン T-201 で作る画面）は、この文書だけを頼りに並行して進めます。
 
@@ -1886,6 +1886,7 @@ M1 の各タスクで dev-engine が足す。名前はこのとおりにする�
 | 2026-12-13 | M14 の仕上げ（T-1417。T-1415・T-1416 の QA 合格のあと。PM。D-162・D-163）。18節の見出しを T-1400〜T-1417・D-146〜D-163 に。18.3：`minTier` 3 の意味（トーナメントは全国ベスト8以上、リーグ戦はリーグ優勝以上。D-162）。18.8：T-1413 の細部（SS の色の変数と `.rank--SS`、結果カードの文の `text-wrap: pretty`・`.nobr`、「限界突破！」の置き場所と動きを減らす設定の450ms、`ui.breakthroughScene`・`ui.ssResultScene`・`ui.ssPlayer`、見本の名前、e2e の見本223件） | PM |
 | 2026-12-15 | スマホで触ったときの文字選択とズームを止める（T-1419。D-164。PM）。13節の長押しの節：文字選択と長押しメニューを演出中だけでなくアプリ全体で止める形に直し、`touch-action`・viewport・`Dopa.ui.blockZoom`・`Dopa.ui.zoomGuard`・自己テストの行を足した |
 | 2026-12-16 | M15 の計画（T-1500。D-165〜D-172。PM）。19節「M15 の約束」を足す：Y2 の小学の学年ごとの基準・小学だけの幅（暫定）・ベンチ入りの基準、判定の関数の5番目の引数 `opts`（`year`・`mode`）、小学の大会を小1から毎年（小1〜小5はレギュラーだけ。`benchTournamentFromYear`）、Y3 の候補4つ（`offerOrder`）、Y4 の部費ガチャ5段階（`jackpot`・`good`・`normal`・`bust`・`bigBust`）と `poorLuck.probs`、Y5 の `modes.veryEasy.luck`（基準・大会のいちばん下の段・部費の確率）、Y1 の発表を出す決まり、`regular` 画面のガチャ、4枚のカード、自己テスト、M15 の目標の表、参照モードの固定 | PM |
+| 2026-12-16 | M15 の仕上げ（T-1512。T-1510・T-1511 の QA 合格のあと。PM。D-177・D-178）。19節の見出しを T-1500〜T-1516・D-165〜D-178 に。19.1：小学の基準・幅・ベンチ入りの基準の値、部費ガチャの倍率（大当たり 2.0・ハズレ 0.45）、`playsGames` の扱い、調整で動いた値（`growthMult`・`draftLineShift`・`draft.lines`・`tournament.dist.elite`）。19.4：見本の名前（`regular:kids-bench`・`tournament:kids` ほか）。19.5：`ui.gacha`（`benchNoTourFrom`）、小1〜小5のベンチ入りの年の文、`ui.veryEasyLuckWords`・`ui.veryEasyLuckNodes`、`.nobr` の折れ方（自己テストは見ていない）。19.6：`stage2` の戻り値と `m15Goals` の形、PlayerRecord の `genius`・`kidsRoles`・`kidsYears`・`kidsTours`・`tierCode`・`luckCode`、`SimReport.extra.m15`、**`judge.I6` の上位5%の幅 `topTolerance` と返す値**（T-1516、D-177）。19.7：実装の値の表と `sim.invariants.I6.topTolerance` | PM |
 
 ## 18. M14 の約束（X1〜X5。T-1400〜T-1417、D-146〜D-163。PM 承認）
 
@@ -1999,9 +2000,9 @@ M1 の各タスクで dev-engine が足す。名前はこのとおりにする�
 | `modes.*.growthMult`・`draftLineShift`、`genius.veryEasy` | T-1405 の値：`modes.easy.growthMult` 0.87（M13 は0.8）、`modes.veryEasy.growthMult` 0.70（同 0.65）、`modes.easy.draftLineShift` −8（同 −12）。超接待の補正 −18 と `genius.veryEasy` は変えない（D-158） | T-1405 |
 | `configPatches.reference` | M13 までの値を固定（D-149 (1)） | T-1403・T-1405 |
 
-## 19. M15 の約束（Y1〜Y5。T-1500〜、D-165〜。PM 承認）
+## 19. M15 の約束（Y1〜Y5。T-1500〜T-1516、D-165〜D-178。PM 承認）
 
-企画書「画面構成・UI ＞ 改善の反映（M15。ユーザーの指示 2026-12-16）」の Y1〜Y5。**バランスは動く**（D-165 (2)）。Y3 で候補の乱数がなくなるので、同じシードでも結果は M15 の前と変わる。ただし M15 で変える値を M14 の値に戻した config では、M15 の前と同じ乱数の並び・events・state（足したキーを除く。D-172 (2)）。下の値は仮の値（企画書の表）で、T-1503 の調整で変えた値は M15 の仕上げで PM がここに写す。
+企画書「画面構成・UI ＞ 改善の反映（M15。ユーザーの指示 2026-12-16）」の Y1〜Y5。**バランスは動く**（D-165 (2)）。Y3 で候補の乱数がなくなるので、同じシードでも結果は M15 の前と変わる。ただし M15 で変える値を M14 の値に戻した config では、M15 の前と同じ乱数の並び・events・state（足したキーを除く。D-172 (2)）。下の値は **M15 の仕上げ（T-1512）で実装に合わせた値**（T-1503 の調整の値〔D-175 (1)〕と T-1516 の I6 の幅〔D-177〕を含む。HEAD `1b6e3e8` の `src/engine/config.js`）。
 
 ### 19.1 規則（7節・9節への追加。dev-engine）
 
@@ -2010,13 +2011,14 @@ M1 の各タスクで dev-engine が足す。名前はこのとおりにする�
 - 段階 `stage`・学年 `year` のレギュラーの基準の総合 = `schools.regularBaseByYear[stage][year − 1]`（あれば）か `schools.regularBase[stage]`、＋ 学校の `regularOffset`、＋ モードの `modes[mode].luck.regularBaseShift`（あれば。D-171）
 - 確率 = `1 / (1 + exp(−(総合 − 基準) / 幅))`。幅 = `schools.regularLogisticScaleByStage[stage]`（あれば）か `schools.regularLogisticScale`（3）。ベンチ入りも同じ幅
 - ベンチ入りの基準 = レギュラーの基準 + (`schools.benchOffsetByStage[stage]` があればそれ、なければ `schools.benchOffset`)。`benchOffset` が null（参照モード）なら判定しない（今のまま）
+- 値（T-1503、D-175 (1)）：`schools.regularBaseByYear.elementary: [23, 23, 23, 23.5, 24, 24.5]`、`schools.regularLogisticScaleByStage.elementary: 1.5`（小学だけ。ほかの段階は `regularLogisticScale` 3 のまま）、`schools.benchOffsetByStage.elementary: −12`（ほかの段階は `benchOffset` −8 のまま）。sim の測定（6シード）で小1のレギュラー率は天才型 83.7〜85.6%・それ以外 4.4〜4.5%、小6 89.8〜90.0%（Y2a〜Y2c）
 - 9節の `regularChance(overall, schoolType, stage, config?, opts?)`・`roleChances(...同じ)`・`regularBase`・`benchBase`・`benchChance` は5番目の引数 `opts = { year, mode }` を受ける。`year` を省くと1、`mode` を省くと寄せない。4つまでの呼び方は今と同じ値（小学以外。小学は1年目の基準）
 - 進学先カードの `SchoolOffer.regularChance`・`roleChances` は1年目・そのプレイのモードの値（`rollOffers` の input に `mode` を足す）。`regularCheck.roleChances`・`chance`・`benchChance` はその年・そのモードの値
 
 **(Y2) 小学の大会**（D-168 (1)）：
 
 - `timeline.stages.elementary.tournamentYears: [1, 2, 3, 4, 5, 6]`、`schools.types.kids.tournamentFromYear: 1`、`schools.types.kids.benchTournamentFromYear: 6`
-- `tournamentEntry({ schoolType, stage, year, role })`：大会のある学年で、立場がベンチ入りかベンチ外で、`year < benchTournamentFromYear`（その学校にキーがあるときだけ）なら `{ held: false, ok: false, reason: null }`（その学年の大会はない扱い。`tournamentSkipped` は出さない）。ほかは今のまま（小6のベンチ外は `notRegular`）
+- `tournamentEntry({ schoolType, stage, year, role })`：大会のある学年で、立場がベンチ入りかベンチ外で、`year < benchTournamentFromYear`（その学校にキーがあるときだけ）なら `{ held: false, ok: false, reason: null }`（その学年の大会はない扱い。`tournamentSkipped` は出さない）。ほかは今のまま（小6のベンチ外は `notRegular`）。`playsGames` もこの年を「公式戦に出られない年」とは言わない（小学の物差しは練習試合を含む表のまま）
 - 出た大会の確率・伸び・スカウト点・節目・突破（X5）は今の小学の大会と同じ（`tournament.dist.kids`、ドパっ子杯）。その段階で一度も大会に出なかったときの −3 も今のまま
 
 **(Y3) 進学先の候補**（D-169）：
@@ -2026,7 +2028,7 @@ M1 の各タスクで dev-engine が足す。名前はこのとおりにする�
 
 **(Y4) 無名校の部費ガチャ**（D-167 (2)・D-170）：
 
-- `schools.poorLuck` は5行（この順）：`{ id: 'jackpot', label: '大当たり年', prob: 0.10, growthMult: 1.8, zone: true }`、`{ id: 'good', label: '当たり年', prob: 0.20, growthMult: 1.25, zone: false }`、`{ id: 'normal', label: 'ふつうの年', prob: 0.35, growthMult: 1.0, zone: false }`、`{ id: 'bust', label: 'ハズレ年', prob: 0.30, growthMult: 0.5, zone: false }`、`{ id: 'bigBust', label: '大ハズレ年', prob: 0.05, growthMult: 0.2, zone: false }`
+- `schools.poorLuck` は5行（この順）：`{ id: 'jackpot', label: '大当たり年', prob: 0.10, growthMult: 2.0, zone: true }`、`{ id: 'good', label: '当たり年', prob: 0.20, growthMult: 1.25, zone: false }`、`{ id: 'normal', label: 'ふつうの年', prob: 0.35, growthMult: 1.0, zone: false }`、`{ id: 'bust', label: 'ハズレ年', prob: 0.30, growthMult: 0.45, zone: false }`、`{ id: 'bigBust', label: '大ハズレ年', prob: 0.05, growthMult: 0.2, zone: false }`（倍率の大当たり 2.0・ハズレ 0.45 は T-1503 の調整。通常の期待値 0.945。D-175 (1)）
 - 抽選の確率は `modes[mode].luck.poorLuckProbs`（あれば。`schools.poorLuck` と同じ並び・同じ長さ）か各行の `prob`。乱数は今と同じく1つ（`weightedIndex`）
 - 前の版の id（`jackpot`・`normal`・`bust`）はこの表でそのまま引ける。表にない id を見せるとき（UI）は「ふつうの年」と同じ扱いでよい（例外を投げない）
 
@@ -2035,6 +2037,13 @@ M1 の各タスクで dev-engine が足す。名前はこのとおりにする�
 - `modes.veryEasy.luck = { regularBaseShift: -5, tournamentLowCut: 0.3, poorLuckProbs: [0.20, 0.30, 0.33, 0.15, 0.02] }`。通常・接待にはキーを置かない（寄せない）
 - 大会：`distFor({ schoolType, teammateBonus, abilities, mode })` は、`tournament.dist[type]` のいちばん下の段を `(1 − tournamentLowCut)` 倍にし、減らした分を上の段（index 1 以上）へ元の比で足した表に、今の上位の倍率（チームメイト・大舞台の申し子）をかける。`mode` を省くと寄せない。`core.tournament.play` は input の `mode` を渡す
 - スロット・ゾーン・天才型・指名ラインは今のまま（調整で `growthMult` などは動く）
+- `luck` の3つは T-1503 でも弱めていない（企画書の値のまま）。X4（超接待で育つ選手は通常より少し弱い）は成長の補正で守る：`modes.veryEasy.growthMult` 0.70 → 0.65、`modes.easy.growthMult` 0.87 → 0.85、接待の `draftLineShift` −8 → −10（超接待は −18 のまま）。D-175 (1)
+
+**調整で動いたほかの値**（T-1503、D-173・D-175 (1)。全モード共通）：
+
+- 指名ライン `draft.lines`：高卒 77（変えない）・高卒社会人 78・大学 84・大卒社会人 90、`draft.linesByAge.workHigh`：22歳 85・23歳 89。`draft.refuseOutlook` も測り直した
+- 強豪の大会 `tournament.dist.elite`：`[0.28, 0.32, 0.29, 0.08, 0.03]`
+- 小学の大会の表 `tournament.dist.kids`、段の伸び、`offerCount` は動かしていない（D-173）
 
 ### 19.2 イベント（8節への追加）
 
@@ -2052,7 +2061,11 @@ M1 の各タスクで dev-engine が足す。名前はこのとおりにする�
 ### 19.4 画面ID と見本（12節への追加）
 
 - 新しい画面IDはない。`regular` の画面を Y1・Y4 のガチャにする（19.5）
-- 見本の名前は dev-ui が決め、各タスクの QA 合格のあと PM がここに写す。少なくとも：`regular` のレギュラー入りガチャ（レギュラー・ベンチ入り・ベンチ外の止まった形と、回っている途中）、小学の年の初め（`regular:kids` を残す）、部費ガチャの5段階（`regular:jackpot`・`regular:bust` は残す。足すのは当たり年・ふつうの年・大ハズレ年と、回っている途中）、`school` の4枚（中学・高校・社会人、`roleWarning` の確認を出した形）、`tournament` の小1〜小5の大会、`play` の上の帯の5段階の札
+- 見本（実装に合わせた。`?screen=<画面>&preset=<名前>`、`tools/shot.mjs` の画像は `docs/qa/shots/<画面>-<名前>-<幅>x<高さ>.png`）：
+  - `regular`（T-1505・T-1509）：レギュラー入りガチャの止まった形 `win`（レギュラー獲得）・`lose`（レギュラーに外れた年）・`bench`（ベンチ入り。小学以外）・`out`（ベンチ外。小学以外）、確定の学校 `sure`、回っている途中 `fx-drum`・`fx-dud`・`fx-luck`、小学の年の初め `kids`（残した）、**小1〜小5のベンチ入りの年 `kids-bench`**（大会に出られない年の文。T-1509）、部費ガチャの5段階 `jackpot`・`good`・`normal`・`bust`・`bigBust`（`jackpot`・`bust` は残した）、ゾーンの知らせと重なる形 `zone`・`zone-reenter`
+  - `school`（T-1507）：4枚の `offers`（既定）・`elite`・`rising-poor`・`kids-win`・`growth`・`route`・`work`・`warn`（`roleWarning` の確認を出した形）・`refused`・`skip-summary`・`fx-inherit`
+  - `tournament`（T-1509）：**小1〜小5のレギュラーの年の大会 `kids`**（勝ち上がった年を先に探す。演出は今の小学の大会と同じ）
+  - `play`（T-1505）：上の帯の当たり年の札と「伸び×」の内訳の5段階 `jackpot`・`good`・`normal`・`bust`・`bigBust`（`jackpot`・`bust` は残した）
 
 ### 19.5 画面（13節への追加。dev-ui）
 
@@ -2062,28 +2075,35 @@ M1 の各タスクで dev-engine が足す。名前はこのとおりにする�
 - プレイ画面の上の帯の当たり年の札と「伸び×」の内訳は、5段階の `label`（config）を出す。色の印 `flag--<id>` は5つ
 - **(Y3) 進学先の4枚**（D-169 (5)）：学校カード4枚を1画面（横スクロールなし、360x640・375x553・390x664 を含む）。並びは `pending.offers` の順（普通・急成長新設・無名・強豪）。★、「レギュラー◯%・ベンチ入り以上◯%」、U8 の確認は保つ。遊び方の「3つの候補」は「4つの候補（いつも同じ4種類）」に
 - **(Y2) 小学の毎年の大会**：小1〜小5のレギュラーの年も今の大会の画面と演出（「ドパっ子杯」）。プレイ画面・遊び方で「小学の大会は小6だけ」と読める文があれば直す
-- **(Y5) 文**：遊び方とモード選択の超接待の説明に「レギュラー・部費・大会の運もよくなる」の一言
+- **(Y2) 小1〜小5のベンチ入りの年のガチャの文**（T-1509、D-176 (4)）：`ui.gacha.benchNoTourFrom(state, y)` は、その学校の `schools.types.<type>.benchTournamentFromYear` より前の学年なら `{ stage, year: benchTournamentFromYear }`（ベンチ入りで大会に出られる最初の学年）、出られる学年とキーのない学校は null を返す（段階と学年は `yearStarted` のイベントの値、なければ state）。null でないとき、ベンチ入りの文は「レギュラーにはとどかず。今年は大会に出られない（ベンチ入りで出られるのは小6から）」（学年の名前は `Dopa.view.gradeLabel`、立場の名前は `Dopa.view.roleLabel`）。null のとき（小6とほかの段階）は今の「レギュラーにはとどかず。大会にはベンチから出る（伸びと評価は半分）」。決まりは UI に持たない
+- **(Y5) 文**：遊び方とモード選択の超接待の説明に「レギュラー・部費・大会の運もよくなる」の一言。文は `ui.veryEasyLuckWords()`（モードの名前は config）、画面に置くときは同じ文を句ごとの `span.nobr` に分けた `ui.veryEasyLuckNodes()`（textContent は同じ）
+- **折れ方**（T-1509 の追加2・3、D-178 (1)）：超接待の一言・小1〜小5のベンチ入りの文・モード選択の注は、語の途中で折らず句の切れ目でだけ折る（`.nobr` の句で包む）。幅320〜359px の部費ガチャの札は折れない大きさ（`stages.css`）。**自己テストは textContent だけを見ていて、`.nobr` の折れ方は見ていない**（画像の目視と、e2e の基準画像で守る。T-1514）
+- `ui.gacha = { ROLE_COLORS, LUCK_COLORS, MS, benchNoTourFrom }`：ガチャの立場と部費の段の色（期待度の色。W5）、演出の時間、上の関数。自己テスト（`selftest-m15.js`）と見本が読む
 - **自己テスト**（dev-ui が足す。ファイルは `src/ui/selftest-m15.js`）：まだレギュラーでない年は毎年ガチャが出る（確定の学校の1年目だけの年は出ない）／ガチャの止まる立場が `regularCheck.role` と同じ、確率の文が `roleChances` と同じ／部費ガチャが毎年出て、止まる段が `poorLuck.luck` と同じ、5段階の色の対応がいつも同じ／ガチャの演出が2秒以内に止まり長押しで短くなる／押す回数が1回／進学先のカードが4枚でその並び、1画面に収まる／小1〜小5のレギュラーの年に大会の画面が出る／超接待の説明の文。古い3段階の id（`bust` など）の見本でも札が出る
 
 ### 19.6 バランス検証（14節への追加）
 
-- 段階2の出力に「**M15 の目標**」の表（D-172 (1)。しきい値は `config.sim.m15Goals`。行の番号は Y2a・Y2b・Y2c・Y2d・Y4a・Y4b・Y5・N1）。`Dopa.sim.stage2(...)` の戻り値に `m15Goals`（各項目の `{ value, pass, detail? }`。名前は dev-engine が決めてよい。M15 の仕上げで PM がここに写す）。結果の行は「I1〜I10：10件中N件合格／M14 の目標：3件中M件合格／M15 の目標：8件中K件合格」。終了コードは3つとも全部合格で0
+- 段階2の出力に「**M15 の目標**」の表（D-172 (1)。しきい値は `config.sim.m15Goals`。行の番号は Y2a・Y2b・Y2c・Y2d・Y4a・Y4b・Y5・N1）。`Dopa.sim.stage2(...)` の戻り値は `{ items, pass, goals, m15Goals }`。`m15Goals` は `{ items: [{ id, label, n, result: { value, pass, detail? } }], pass }`（`goals` は M14 の目標で同じ形）。Y2a〜Y2d・N1 は `m15Goals.mode`・`bonus`（通常・なし）の行、Y5 は `veryEasyGap.bonus`（+9%）の行で測る。Y4a・Y4b は config から計算（人数 `n` は null）。`Dopa.sim.m15Goals(rows, config)` も単体で呼べる。結果の行は「I1〜I10：10件中N件合格／M14 の目標：3件中M件合格／M15 の目標：8件中K件合格」。終了コードは3つとも全部合格で0
 - 参考の表（合否なし）：小学の学年ごとの立場の割合（天才型とそれ以外。通常・なし）、小学で出た大会の回数の分布、部費ガチャの段階ごとの出た割合（通常・超接待）、超接待の立場の割合と大会の段の分布
-- 小1のレギュラー率を天才型で分けて数えるため、PlayerRecord に小学の学年ごとの立場（`kidsRoles` など）と `genius` を足してよい（名前は dev-engine が決める）
+- PlayerRecord に足したもの（T-1501）：`genius`（天才型なら1）、`kidsRoles`（小学の学年ごとの立場を3進数で詰めた数。小 y の立場の `ROLES` の番号が 3^(y−1) の桁）、`kidsYears`（小学の年数。記録のない学年は数えない）、`kidsTours`（小学で出た大会の数）、`tierCode`（全段階で出た大会の段ごとの回数を詰めた数）、`luckCode`（部費ガチャの段ごとの年数を詰めた数。段は `schools.poorLuck` の並び）。`SimReport.extra.m15` に `kidsRoles: { genius, nonGenius, all }`（それぞれ小1〜小6の `{ n, regular, bench, out }`）と、大会の回数・段の分布、部費ガチャの段ごとの年数
+- **I6 の判定の変更**（T-1516、D-177）：`Dopa.sim.judge.I6(poor, pub, bands, config)` は、上位5%だけ測定のゆれの幅 `config.sim.invariants.I6.topTolerance`（0.15）を入れ、`poor.p95 − pub.p95 ≧ −topTolerance` で合格（差 −0.15 ちょうどは合格）。中央値（`poor.p50 ≦ pub.p50`）と帯（`fromBand` 以上の各帯で貧乏が単独の最高にならない）は幅なし。戻り値の `value` は `{ poor, public, topDiff, topTolerance, medianOk, topOk, bands }`（`bands` は `[{ lo, hi, ok }]`）。`tools/sim.mjs` の I6 の行は「中央 貧乏◯・普通◯、上位5% 貧乏◯・普通◯（差 ±◯、−0.15 まで）、+3以上で最高の帯 ◯」（小数2桁）
 - 段階1（`--stage1`）は参照モード（M15 で変える値を固定。19.7）で、出力が M15 の前と同じ
 
 ### 19.7 config（16節への追加）
 
-| 置き場所 | 中身（仮の値） | タスク |
+| 置き場所 | 中身（実装の値。T-1512 で写した） | タスク |
 | --- | --- | --- |
-| `schools.regularBaseByYear.elementary` | 小1〜小6の基準の総合（6つ）。目安（Y2a〜Y2d）に近い仮の値を T-1501 で置き、T-1503 で詰める | T-1501・T-1503 |
-| `schools.regularLogisticScaleByStage.elementary` | 小学だけの幅（暫定。D-168 (2)）。目安：1〜2 | T-1501・T-1503 |
-| `schools.benchOffsetByStage.elementary` | 小学だけのベンチ入りの基準の加減（なければ −8） | T-1501・T-1503 |
+| `schools.regularBaseByYear.elementary` | `[23, 23, 23, 23.5, 24, 24.5]`（小1〜小6の基準の総合） | T-1501・T-1503 |
+| `schools.regularLogisticScaleByStage.elementary` | 1.5（小学だけの幅。暫定。D-168 (2)） | T-1501・T-1503 |
+| `schools.benchOffsetByStage.elementary` | −12（小学だけのベンチ入りの基準の加減。ほかの段階は `benchOffset` −8） | T-1501・T-1503 |
 | `timeline.stages.elementary.tournamentYears` | `[1, 2, 3, 4, 5, 6]` | T-1501 |
 | `schools.types.kids.tournamentFromYear`・`benchTournamentFromYear` | 1・6 | T-1501 |
 | `schools.offerCount`・`schools.offerOrder` | 4・`['public', 'rising', 'poor', 'elite']` | T-1501 |
-| `schools.poorLuck` | 5行（19.1） | T-1501・T-1503 |
-| `modes.veryEasy.luck` | `{ regularBaseShift: -5, tournamentLowCut: 0.3, poorLuckProbs: [0.20, 0.30, 0.33, 0.15, 0.02] }` | T-1501・T-1503 |
-| `modes.*.growthMult`・`draftLineShift` | 調整で動く（D-172 (3)） | T-1503 |
-| `sim.m15Goals` | M15 の目標のしきい値（D-172 (1)） | T-1501 |
-| `configPatches.reference` | M15 の前の値を固定：`schools.offerOrder: null`・`offerCount: 3`、小学の大会は `[6]`、`regularBaseByYear`・`regularLogisticScaleByStage`・`benchOffsetByStage` なし、`kids.tournamentFromYear: 6`、`poorLuck` は今の3行（すでにある）、`modes.veryEasy.luck` なし | T-1501 |
+| `schools.poorLuck` | 5行（19.1。大当たり 2.0倍・ハズレ 0.45倍、通常の期待値 0.945） | T-1501・T-1503 |
+| `modes.veryEasy.luck` | `{ regularBaseShift: -5, tournamentLowCut: 0.3, poorLuckProbs: [0.20, 0.30, 0.33, 0.15, 0.02] }`（部費の期待値 1.14。T-1503 でも変えていない） | T-1501 |
+| `modes.*.growthMult`・`draftLineShift` | 通常 1.0・0、接待 0.85・−10、超接待 0.65・−18（D-175 (1)） | T-1503 |
+| `draft.lines`・`draft.linesByAge` | 高卒 77・高卒社会人 78・大学 84・大卒社会人 90、高卒社会人の22歳 85・23歳 89（全モード共通。D-175 (1)） | T-1503 |
+| `tournament.dist.elite` | `[0.28, 0.32, 0.29, 0.08, 0.03]`（D-175 (1)） | T-1503 |
+| `sim.m15Goals` | `{ mode: 'normal', bonus: 0, kidsYear1: { genius: { min: 0.8 }, nonGenius: { max: 0.05 } }, kidsYear6: { min: 0.85, max: 0.95 }, kidsOut: { max: 0.1 }, poorLuckMean: { min: 0.88, max: 0.96 }, poorLuckShape: { bigBustMax: 0.05, mode: 'veryEasy' }, veryEasyGap: { bonus: 0.09, min: 6, max: 8 }, draftRate: { min: 0.35, max: 0.39 } }`（D-172 (1)） | T-1501 |
+| `sim.invariants.I6.topTolerance` | 0.15（I6 の上位5%の測定のゆれの幅。各5万人の1回の測定で、差の標準偏差は約0.09。測る人数を変えたら見直す。D-177） | T-1516 |
+| `configPatches.reference` | M15 の前の値を固定：`schools.offerOrder: null`・`offerCount: 3`、小学の大会は `[6]`、`regularBaseByYear`・`regularLogisticScaleByStage`・`benchOffsetByStage` なし、`kids.tournamentFromYear: 6`、`poorLuck` は M14 までの3行（外れ年 0.6）、`modes.veryEasy.luck` なし | T-1501 |
