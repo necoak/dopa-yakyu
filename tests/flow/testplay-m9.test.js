@@ -128,7 +128,7 @@ function checkBreakdown(e, stage, stats) {
   const head = V.schoolTypeLabel(info.schoolType, e.stage);
   assert.ok(byId.school.label.startsWith(head), '学校の行は学校の種類の呼び名で始まる: ' + byId.school.label + ' / ' + head);
   if (info.poorLuck) {
-    const luckLabel = { jackpot: '大当たり年', normal: 'ふつうの年', bust: '外れ年' }[info.poorLuck];
+    const luckLabel = C.schools.poorLuck.find((x) => x.id === info.poorLuck).label; // M15：5段階の名前（config）
     assert.equal(byId.school.label, head + '・' + luckLabel);
     assert.ok(!byId.school.label.includes(ROLE_LABEL[info.role]), '貧乏校は立場でなく運の名前');
     stats.poorLabels[info.poorLuck]++;
@@ -157,7 +157,7 @@ test('通しプレイ（M9 の追加の検査）：spin の stage・year・grade
   const stats = {
     runs: 0, spins: 0, prevRole: { first: 0, same: 0, changed: 0 }, roles: { regular: 0, bench: 0, out: 0 },
     outlook: { sure: 0, strong: 0, watch: 0, none: 0 }, outlookNull: 0, outlookStage: {}, univReached: [0, 0], outlookDraftCross: 0,
-    poorLabels: { jackpot: 0, normal: 0, bust: 0 }, plateau: 0, withMates: 0, zoneRows: 0,
+    poorLabels: { jackpot: 0, good: 0, normal: 0, bust: 0, bigBust: 0 }, plateau: 0, withMates: 0, zoneRows: 0,
     practiceLines: 0, velocityUp: 0, velocityGainSame: 0, velocityNoGain: 0, otherLines: 0,
     offers: 0, clubs: 0, warn: 0, nonWarn: 0, workOffers: 0,
   };
@@ -222,7 +222,7 @@ test('通しプレイ（M9 の追加の検査）：spin の stage・year・grade
         assert.equal(m.role, e.role);
         assert.equal(m.schoolType, rec.school.type);
         assert.equal(m.poorLuck, rec.school.type === 'poor' ? yr.luck : null, 'poorLuck は貧乏校だけ');
-        if (rec.school.type === 'poor') assert.ok(['jackpot', 'normal', 'bust'].includes(m.poorLuck));
+        if (rec.school.type === 'poor') assert.ok(['jackpot', 'good', 'normal', 'bust', 'bigBust'].includes(m.poorLuck));
         assert.equal(m.zone, e.zone);
         assert.equal(m.mode, combo.mode);
         assert.equal(m.growthType, r.state.player.growthType);
@@ -320,7 +320,7 @@ test('通しプレイ（M9 の追加の検査）：spin の stage・year・grade
     for (const s of ['high', 'university', 'workHigh', 'workUniv']) assert.ok(stats.outlookStage[s] > 0, s);
     assert.ok(stats.univReached[0] > 0 && stats.univReached[1] > 0, '大学進学の目安の届いた・届かない: ' + stats.univReached);
     assert.ok(stats.outlookDraftCross > 0 && stats.outlookNull > 0);
-    for (const k of ['jackpot', 'normal', 'bust']) assert.ok(stats.poorLabels[k] > 0, '貧乏校の ' + k);
+    for (const k of ['jackpot', 'good', 'normal', 'bust']) assert.ok(stats.poorLabels[k] > 0, '貧乏校の ' + k); // bigBust は5%程度で件数が少ないので必須にしない（別のテストで作った spin で確かめる）
     assert.ok(stats.plateau > 0 && stats.withMates > 0 && stats.zoneRows > 0, JSON.stringify(stats));
     assert.ok(stats.practiceLines > 0 && stats.otherLines > 0);
     assert.ok(stats.velocityUp > 0 && stats.velocityNoGain > 0, '球速：' + JSON.stringify(stats));
@@ -372,7 +372,7 @@ test('growthBreakdown：作った spin イベント（伸び悩み・貧乏校�
   for (const stage of stages) {
     for (const mode of MODES) {
       for (const plateau of [0, -0.1]) {
-        for (const luck of [null, 'jackpot', 'normal', 'bust']) {
+        for (const luck of [null, 'jackpot', 'good', 'normal', 'bust', 'bigBust']) {
           if (luck && stage === 'elementary') continue; // 小学は少年野球チーム（kids）だけ
           for (const tb of [0, 0.09, 0.15]) {
             for (const zone of [false, true]) {
