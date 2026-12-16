@@ -43,6 +43,13 @@
 //     7進数で詰めた数。段階 i・立場 j の年数が 7^(i×3+j) の桁。1段階は最長6年なので桁があふれない）。
 //     M14（X5、D-152 (3)）：breaks（最後の state で突破していた能力の数。player.breakthroughs の長さ）
 //
+// M15（D-172 (1)。docs/api.md 19.6）：PlayerRecord に kidsRoles（小学の学年ごとの立場を3進数で詰めた数。小 y の立場
+//   ROLES の番号が 3^(y−1) の桁。記録のない学年は数えない〔kidsYears〕）・kidsYears（小学の年数）・kidsTours（小学で出た大会の数）・
+//   tierCode（全段階で出た大会の段ごとの回数を TIER_BASE 進数で詰めた数）・luckCode（部費ガチャの段階ごとの年数を
+//   LUCK_BASE 進数で詰めた数。段階は config.schools.poorLuck の並び）を足した。SimReport.extra.m15 に、小学の学年ごとの
+//   立場の割合（天才型・天才型でない選手・全体）、小学で出た大会の回数の分布、大会の段の分布、部費ガチャの段階ごとの年数。
+//   stage2 の戻り値の m15Goals に「M15 の目標」（Y2a・Y2b・Y2c・Y2d・Y4a・Y4b・Y5・N1）の合否
+//
 // M14 の目標（D-152 (2)(3)。docs/api.md 18.9）：stage2 の戻り値の goals に、X4a（上位1%の 通常 − 接待）・
 //   X4b（通常 − 超接待）・X5（通常 +9% で突破した選手の割合）の合否。I1〜I10 の items・pass とは別に数える。
 //   SimReport.extra.breakthrough に突破した選手の人数・割合・内訳（天才型・強豪の1年レギュラー・両方の割合）
@@ -62,6 +69,8 @@
     'breaks',
     // M14（T-1405、D-157 (4)）：段階ごとの突破の回数（イベントの数）と突破した能力の数。BREAK_BASE 進数で段階ごとに詰める
     'breakEvents', 'breakStats',
+    // M15（D-172 (1)）：小学の学年ごとの立場・小学の年数・小学で出た大会の数・大会の段ごとの回数・部費ガチャの段階ごとの年数
+    'kidsRoles', 'kidsYears', 'kidsTours', 'tierCode', 'luckCode',
   ];
   // 終わり方の理由（docs/api.md 4節 Ending.reason。M9）と、社会人の段階、立場の並び（集計の番号）
   const ENDINGS = ['joined', 'quit', 'lastDraft', 'released'];
@@ -70,6 +79,11 @@
   const ROLE_BASE = 7;
   // 段階ごとの突破の数を詰める進数（1段階の年数と能力の数〔6〕より大きい数。集計の番号で、ゲームの数値ではない）
   const BREAK_BASE = 8;
+  // M15：小学の段階（config の識別子）と、大会の段・部費ガチャの段階ごとの回数を詰める進数（1プレイの大会は最多で
+  // 6 + 3 + 3 + 4 + 5 = 21 回、無名校の年は最多で 3 + 3 + 4 + 5 = 15 年なので、桁があふれない。集計の番号で、ゲームの数値ではない）
+  const ELEMENTARY = 'elementary';
+  const TIER_BASE = 32;
+  const LUCK_BASE = 16;
   // 高校の段階と、強豪の種類の識別子（config の識別子。docs/api.md 3節）
   const HIGH = 'high';
   const ELITE = 'elite';
@@ -154,7 +168,7 @@
     const i = offers.length - 1;
     const old = offers[i].school;
     const school = core.school.makeSchool(type, old.stage, old.name, C);
-    offers[i] = core.school.makeOffer(i, school, core.draft.overall(s.player.stats), C);
+    offers[i] = core.school.makeOffer(i, school, core.draft.overall(s.player.stats), C, { mode: s.mode });
   }
 
   // 抽選のよさ（M14、X3、D-150 (6)）：[天才型か, 初期の総合, 才の数 − マイナスの数]。大きいほどよい
@@ -280,6 +294,32 @@
     return Math.floor(code / Math.pow(BREAK_BASE, si)) % BREAK_BASE;
   }
 
+  // M15（D-172 (1)）：小学の学年ごとの立場（3進数）・年数・出た大会の数、全段階の大会の段ごとの回数、部費ガチャの段階ごとの年数
+  function m15CodesOf(stages, C) {
+    let kidsRoles = 0;
+    let kidsYears = 0;
+    let kidsTours = 0;
+    let tierCode = 0;
+    let luckCode = 0;
+    const lucks = C.schools.poorLuck.map((l) => l.id);
+    for (const r of stages) {
+      for (const y of r.years) {
+        if (r.stage === ELEMENTARY) {
+          const ri = ROLES.indexOf(y.role);
+          if (ri >= 0 && y.year >= 1) {
+            kidsRoles += ri * Math.pow(ROLES.length, y.year - 1);
+            kidsYears = Math.max(kidsYears, y.year);
+          }
+          if (y.tier !== null && y.tier !== undefined) kidsTours++;
+        }
+        if (y.tier !== null && y.tier !== undefined && y.tier >= 0) tierCode += Math.pow(TIER_BASE, y.tier);
+        const li = y.luck ? lucks.indexOf(y.luck) : -1;
+        if (li >= 0) luckCode += Math.pow(LUCK_BASE, li);
+      }
+    }
+    return { kidsRoles, kidsYears, kidsTours, tierCode, luckCode };
+  }
+
   // 最後まで進めた state から PlayerRecord を作る
   function recordOf(s, hIn, C) {
     const ending = s.ending;
@@ -294,6 +334,7 @@
     const work = s.career.stages.find((r) => WORK_STAGES.includes(r.stage));
     const rel = ending.release;
     const bc = breakCodesOf(s.career.stages, C);
+    const m15 = m15CodesOf(s.career.stages, C);
     const reasonKey = ending.reason || (joined ? 'joined' : 'quit');
     return {
       route,
@@ -316,6 +357,11 @@
       breaks: core.slot.breakthroughsOf(s.player).length,
       breakEvents: bc.events,
       breakStats: bc.stats,
+      kidsRoles: m15.kidsRoles,
+      kidsYears: m15.kidsYears,
+      kidsTours: m15.kidsTours,
+      tierCode: m15.tierCode,
+      luckCode: m15.luckCode,
     };
   }
 
@@ -599,6 +645,7 @@
 
     const m9 = m9Extra(acc, n, C);
     const breakthrough = breakthroughExtra(spec, acc, n, C);
+    const m15 = m15Extra(acc, n, C);
 
     const report = {
       n,
@@ -634,6 +681,7 @@
         released: m9.released,
         roles: m9.roles,
         breakthrough,
+        m15,
       },
     };
     // M14（X3、D-150 (6)）：参考の「いちばんよい抽選」の行の印（docs/api.md 18.9 SimReport.extra.rerollBest）
@@ -680,6 +728,66 @@
       out.stats = sum / out.count;
     }
     return out;
+  }
+
+  // M15（D-172 (1)。docs/api.md 19.6）：SimReport.extra.m15。
+  // kidsRoles：{ genius, nonGenius, all } のそれぞれが学年ごと（小1〜小6）の { n, regular, bench, out }（割合。n はその学年の
+  //   記録がある人数。n が0なら割合は null）。kidsTournaments[k]：小学で k 回大会に出た人数。
+  // tiers[i]：全段階で出た大会のうち段 i の回数（tournament.tiers の並び）と tiersTotal。
+  // poorLuck：{ ids（schools.poorLuck の並び）, years[i]（その段階の年数）, total }。古い記録（acc に列がない）は数えない
+  function m15Extra(acc, n, C) {
+    const spins = C.timeline.stages[ELEMENTARY].spins;
+    const empty = () => Array.from({ length: spins }, () => [0, 0, 0]);
+    const counts = { genius: empty(), nonGenius: empty() };
+    const kidsTournaments = new Array(spins + 1).fill(0);
+    const tiers = C.tournament.tiers.map(() => 0);
+    const lucks = C.schools.poorLuck.map((l) => l.id);
+    const luckYears = lucks.map(() => 0);
+    const has = (k) => Array.isArray(acc[k]) && acc[k].length === n;
+    for (let i = 0; i < n; i++) {
+      if (has('kidsRoles')) {
+        const rows = acc.genius[i] ? counts.genius : counts.nonGenius;
+        let code = acc.kidsRoles[i];
+        for (let y = 0; y < acc.kidsYears[i] && y < spins; y++) {
+          rows[y][code % ROLES.length]++;
+          code = Math.floor(code / ROLES.length);
+        }
+      }
+      if (has('kidsTours')) {
+        const k = acc.kidsTours[i];
+        while (kidsTournaments.length <= k) kidsTournaments.push(0);
+        kidsTournaments[k]++;
+      }
+      if (has('tierCode')) {
+        let code = acc.tierCode[i];
+        for (let t = 0; t < tiers.length; t++) {
+          tiers[t] += code % TIER_BASE;
+          code = Math.floor(code / TIER_BASE);
+        }
+      }
+      if (has('luckCode')) {
+        let code = acc.luckCode[i];
+        for (let l = 0; l < lucks.length; l++) {
+          luckYears[l] += code % LUCK_BASE;
+          code = Math.floor(code / LUCK_BASE);
+        }
+      }
+    }
+    const rates = (rows) =>
+      rows.map((c) => {
+        const total = c[0] + c[1] + c[2];
+        const out = { n: total };
+        ROLES.forEach((r, ri) => (out[r] = total > 0 ? c[ri] / total : null));
+        return out;
+      });
+    const all = counts.genius.map((c, y) => c.map((v, ri) => v + counts.nonGenius[y][ri]));
+    return {
+      kidsRoles: { genius: rates(counts.genius), nonGenius: rates(counts.nonGenius), all: rates(all) },
+      kidsTournaments,
+      tiers,
+      tiersTotal: tiers.reduce((a, b) => a + b, 0),
+      poorLuck: { ids: lucks, years: luckYears, total: luckYears.reduce((a, b) => a + b, 0) },
+    };
   }
 
   // M9（docs/api.md 14節 SimReport.extra の routesByAge・endings・released・roles。D-078）
@@ -1098,7 +1206,75 @@
     for (const k of I.I10.routes) means[k] = r10.routes[k].count > 0 ? r10.routes[k].meanEval : null;
     items.push({ id: 'I10', label: '補正後の評価の平均が高卒・大卒・大卒社会人で3以内', n: r10.n, result: judge.I10(means, C) });
 
-    return { items, pass: items.every((x) => x.result.pass), goals: m14Goals(rows, C) };
+    return { items, pass: items.every((x) => x.result.pass), goals: m14Goals(rows, C), m15Goals: m15Goals(rows, C) };
+  }
+
+  // 部費ガチャの期待値（M15、D-170）。probs は確率（schools.poorLuck の並び）。倍率は各行の growthMult
+  function poorLuckMean(probs, C) {
+    return C.schools.poorLuck.reduce((a, l, i) => a + probs[i] * l.growthMult, 0);
+  }
+
+  // 部費ガチャの形（M15、D-170。Y4b）。戻り値 { normal, veryEasy, checks: { bigBust, jackpotSmallest, veryEasyHigher }, pass }。
+  // 表に bigBust・jackpot がない（参照モードの3段階）ときは、その項目を false にする
+  function poorLuckShape(C) {
+    const G = C.sim.m15Goals.poorLuckShape;
+    const table = C.schools.poorLuck;
+    const ids = table.map((l) => l.id);
+    const probs = table.map((l) => l.prob);
+    const other = core.school.poorLuckProbs(G.mode, C);
+    const at = (id) => ids.indexOf(id);
+    const big = at('bigBust');
+    const jp = at('jackpot');
+    const rivals = ['good', 'normal', 'bust'].map(at).filter((i) => i >= 0);
+    const bigBust = big >= 0 && probs[big] > 0 && probs[big] <= G.bigBustMax + EPS;
+    const jackpotSmallest = jp >= 0 && rivals.length > 0 && rivals.every((i) => probs[jp] < probs[i] - EPS);
+    const normalMean = poorLuckMean(probs, C);
+    const otherMean = poorLuckMean(other, C);
+    const veryEasyHigher = otherMean > normalMean + EPS;
+    return {
+      normal: { probs, mean: normalMean },
+      veryEasy: { probs: other, mean: otherMean },
+      checks: { bigBust, jackpotSmallest, veryEasyHigher },
+      pass: bigBust && jackpotSmallest && veryEasyHigher,
+    };
+  }
+
+  // M15 の目標（D-172 (1)。docs/api.md 19.6）。rows は概要の SimReport。戻り値 { items: [{ id, label, n, result }], pass }。
+  // result は { value, pass, detail? }。Y2a〜Y2d・N1 は m15Goals.mode・bonus の行、Y5 は veryEasyGap.bonus の行
+  function m15Goals(rows, config) {
+    const C = cfg(config);
+    const G = C.sim.m15Goals;
+    const need = (mode, bonus) => {
+      const r = findRow(rows, mode, bonus);
+      if (!r) throw new Error('M15 の目標の判定に要る行がありません: ' + mode + ' +' + bonus);
+      return r;
+    };
+    const inRange = (v, r) => v !== null && v !== undefined && Number.isFinite(v) && (r.min === undefined || v >= r.min - EPS) && (r.max === undefined || v <= r.max + EPS);
+    const pctText = (v) => String(Math.round(v * 1000) / 10) + '%';
+    const label = (m) => C.modes[m].label;
+    const base = need(G.mode, G.bonus);
+    const kr = base.extra.m15.kidsRoles;
+    const items = [];
+    const y1g = kr.genius[0].regular;
+    const y1n = kr.nonGenius[0].regular;
+    items.push({ id: 'Y2a', label: '小1の年のレギュラー：天才型が' + pctText(G.kidsYear1.genius.min) + '以上', n: kr.genius[0].n, result: { value: y1g, pass: inRange(y1g, G.kidsYear1.genius) } });
+    items.push({ id: 'Y2b', label: '小1の年のレギュラー：天才型でない選手が' + pctText(G.kidsYear1.nonGenius.max) + '以下', n: kr.nonGenius[0].n, result: { value: y1n, pass: inRange(y1n, G.kidsYear1.nonGenius) } });
+    const last = kr.all.length - 1;
+    const y6 = kr.all[last].regular;
+    items.push({ id: 'Y2c', label: '小6の年のレギュラーが' + pctText(G.kidsYear6.min) + '〜' + pctText(G.kidsYear6.max), n: kr.all[last].n, result: { value: y6, pass: inRange(y6, G.kidsYear6) } });
+    const outs = kr.all.map((x) => x.out);
+    const maxOut = outs.some((x) => x === null) ? null : Math.max.apply(null, outs);
+    items.push({ id: 'Y2d', label: '小学のどの学年でもベンチ外が' + pctText(G.kidsOut.max) + '以下', n: base.n, result: { value: maxOut, pass: inRange(maxOut, G.kidsOut), detail: outs } });
+    const shape = poorLuckShape(C);
+    items.push({ id: 'Y4a', label: '部費ガチャの通常の期待値（config から計算）が' + G.poorLuckMean.min + '〜' + G.poorLuckMean.max, n: null, result: { value: shape.normal.mean, pass: inRange(shape.normal.mean, G.poorLuckMean) } });
+    items.push({ id: 'Y4b', label: '部費ガチャの形：大ハズレは0より大きく' + pctText(G.poorLuckShape.bigBustMax) + '以下、大当たりは上の4段でいちばん少ない、' + label(G.poorLuckShape.mode) + 'の期待値が通常より大きい', n: null, result: { value: shape, pass: shape.pass } });
+    const gb = G.veryEasyGap.bonus;
+    const pn = need('normal', gb);
+    const pv = need('veryEasy', gb);
+    const gap = pn.finalOverall.p99 - pv.finalOverall.p99;
+    items.push({ id: 'Y5', label: '上位1%（+' + pctText(gb) + '）の ' + label('normal') + ' − ' + label('veryEasy') + ' が' + G.veryEasyGap.min + '〜' + G.veryEasyGap.max + '（M14 の X4b と同じ値）', n: Math.min(pn.n, pv.n), result: { value: { gap, normal: pn.finalOverall.p99, veryEasy: pv.finalOverall.p99 }, pass: inRange(gap, G.veryEasyGap) } });
+    items.push({ id: 'N1', label: label(G.mode) + '・チームメイトなしの指名率が' + pctText(G.draftRate.min) + '〜' + pctText(G.draftRate.max), n: base.n, result: { value: base.draftRate, pass: inRange(base.draftRate, G.draftRate) } });
+    return { items, pass: items.every((x) => x.result.pass) };
   }
 
   // M14 の目標（D-152 (2)(3)。docs/api.md 18.9）。rows は概要の SimReport。戻り値 { items: [{ id, label, n, result }], pass }。
@@ -1212,6 +1388,9 @@
     stage2Plan,
     stage2,
     m14Goals, // M14（D-152 (3)）
+    m15Goals, // M15（D-172 (1)）
+    poorLuckMean, // M15（D-170）
+    poorLuckShape, // M15（D-170）
     stage1,
   };
 })(globalThis.Dopa);

@@ -11,6 +11,9 @@
 // M14（T-1403、D-149 (3)）：M14 で変える値（接待・超接待の statCap・growthMult、draftLineShift、genius.veryEasy、突破）は
 // withM13Values で M13 の値に戻した config で回し、M14 で足した項目（player.breakthroughs〔playerCreated の player の中も〕、
 // YearRecord の breakthrough）を除いてから要約する。これで M14 の前のエンジンと同じ要約になる
+// M15（T-1501、D-172 (2)）：M15 で変える値（候補4つ、小学の大会を毎年、小学の基準・幅・ベンチ入りの加減、部費ガチャ5段階、
+// 超接待の寄せ方）は withM14Values で M14 の値に戻す（withM13Values もはじめに withM14Values を通すので、M14 より前の要約の
+// テストもそのまま比べられる）。M15 で足した項目（poorLuck の probs）は除いてから要約する
 const crypto = require('node:crypto');
 
 const PLAYS = 160;
@@ -36,6 +39,7 @@ function stripT921(events) {
     if (e.type === 'spin') delete e.zoneYears; // M12（T-1201、Z1）
     if (e.type === 'zone') delete e.summary; // M13（T-1306、W5）
     if (e.type === 'playerCreated' && e.player) delete e.player.breakthroughs; // M14（T-1403、X5）
+    if (e.type === 'poorLuck') delete e.probs; // M15（T-1501、D-167 (3)）
     return e;
   });
 }
@@ -101,11 +105,43 @@ const M13_VALUES = {
   geniusVeryEasy: { prob: 0.2, initialBonus: 5, tripleOrBetterMult: 1.2 },
 };
 
+// M14 の値（D-172 (2)）。M15 で変える値をここに戻す（参照モードの M14 の値とは別。外れ年は 0.5倍）
+const M14_VALUES = {
+  offerCount: 3,
+  elementaryTournamentYears: [6],
+  kidsTournamentFromYear: 6,
+  poorLuck: [
+    { id: 'jackpot', label: '大当たり年', prob: 0.15, growthMult: 1.8, zone: true },
+    { id: 'normal', label: 'ふつうの年', prob: 0.45, growthMult: 1.0, zone: false },
+    { id: 'bust', label: '外れ年', prob: 0.40, growthMult: 0.5, zone: false },
+  ],
+};
+
+// M15 で変える値を M14 の値に戻した config の写し（入力は変えない。D-172 (2)）：候補3つ（offerOrder なし、offerCount 3）、
+// 小学の大会は小6だけ（tournamentYears [6]、kids.tournamentFromYear 6、benchTournamentFromYear なし）、小学の基準・幅・
+// ベンチ入りの加減の段階ごとの値なし、部費ガチャは M14 の3段階、超接待の寄せ方（modes.*.luck）なし。
+// ほかの値は渡した config のまま（withM10Names・withM13Values と重ねられる）
+function withM14Values(config) {
+  const c = JSON.parse(JSON.stringify(config));
+  c.schools.offerCount = M14_VALUES.offerCount;
+  delete c.schools.offerOrder;
+  c.timeline.stages.elementary.tournamentYears = M14_VALUES.elementaryTournamentYears.slice();
+  c.schools.types.kids.tournamentFromYear = M14_VALUES.kidsTournamentFromYear;
+  delete c.schools.types.kids.benchTournamentFromYear;
+  delete c.schools.regularBaseByYear;
+  delete c.schools.regularLogisticScaleByStage;
+  delete c.schools.benchOffsetByStage;
+  c.schools.poorLuck = JSON.parse(JSON.stringify(M14_VALUES.poorLuck));
+  for (const m of Object.keys(c.modes)) delete c.modes[m].luck;
+  return c;
+}
+
 // M14 で変える値を M13 の値に戻した config の写し（入力は変えない。D-149 (3)）：modes.*.statCap・growthMult・draftLineShift、
 // genius.veryEasy の prob・initialBonus・tripleOrBetterMult、breakthrough.modes を []（突破なし）。
+// M15（D-172 (2)）：はじめに withM14Values で M15 の値も戻す（M13 では M15 で変える値は M14 と同じ）。
 // ほかの値（学校の名前など）は渡した config のまま（withM10Names と重ねられる）
 function withM13Values(config) {
-  const c = JSON.parse(JSON.stringify(config));
+  const c = withM14Values(config);
   for (const m of Object.keys(M13_VALUES.modes)) Object.assign(c.modes[m], M13_VALUES.modes[m]);
   Object.assign(c.genius.veryEasy, M13_VALUES.geniusVeryEasy);
   if (c.breakthrough) c.breakthrough.modes = [];
@@ -159,6 +195,7 @@ function stepDigest(Dopa, config, plays) {
         if (e.type === 'zone') delete e.summary;
         if (e.type === 'spin') delete e.zoneYears; // M12（T-1201、Z1）
         if (e.type === 'playerCreated' && e.player) delete e.player.breakthroughs; // M14（T-1403、X5）
+        if (e.type === 'poorLuck') delete e.probs; // M15（T-1501、D-167 (3)）
         return e;
       });
       h.update(JSON.stringify(events));
@@ -171,4 +208,4 @@ function stepDigest(Dopa, config, plays) {
   return { hash: h.digest('hex'), steps, plays, zoneEnds };
 }
 
-module.exports = { rngDigest, stepDigest, stripT921, stripM13State, stripM14State, withM10Names, withM13Values, M13_VALUES, playOptions, PLAYS };
+module.exports = { rngDigest, stepDigest, stripT921, stripM13State, stripM14State, withM10Names, withM13Values, withM14Values, M13_VALUES, M14_VALUES, playOptions, PLAYS };

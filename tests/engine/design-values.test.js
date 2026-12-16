@@ -326,3 +326,38 @@ for (const [name, phrase, read, value] of M14_MODE_TABLE) {
     assert.deepEqual(JSON.parse(JSON.stringify(read())), value);
   });
 }
+
+// M15（T-1501。D-167〜D-172）：企画書「改善の反映（M15）」と「進学先とレギュラー」の表と config の照合。
+// 企画書にすでにある値（候補4つとその並び、部費ガチャの5段階の仮の値、超接待の寄せ方の仮の値、小学の大会の年）を確かめる。
+// 部費ガチャ・超接待の寄せ方は T-1503 で動かしうる値なので FIXED には入れない。config を動かしたら、
+// 企画書の表の更新（PO）が要ることをこのテストが落ちて知らせる
+const POOR_ROW = (l) => [l.prob, l.growthMult, Boolean(l.zone)];
+const M15_TABLES = [
+  ['進学先の候補は4つ・いつも同じ並び（Y3）', '候補を**普通・急成長新設・無名・強豪の4つ全部**にする', () => [C.schools.offerCount, C.schools.offerOrder], [4, ['public', 'rising', 'poor', 'elite']]],
+  ['小学の大会は小1〜小6（Y2）', '**レギュラーなら小1〜小6の毎年出る**', () => [C.timeline.stages.elementary.tournamentYears, C.schools.types.kids.tournamentFromYear], [[1, 2, 3, 4, 5, 6], 1]],
+  ['小学の大会のベンチ入りは小6だけ（Y2）', '小6は今までどおりレギュラーとベンチ入りが出る', () => C.schools.types.kids.benchTournamentFromYear, 6],
+  ['部費ガチャ：大当たり年（Y4）', '| 大当たり年（伝説のOBがコーチに来た） | 10% | 20% | 1.8倍、さらにドパゾーン突入 |', () => [POOR_ROW(C.schools.poorLuck[0]), C.modes.veryEasy.luck.poorLuckProbs[0]], [[0.1, 1.8, true], 0.2]],
+  ['部費ガチャ：当たり年（Y4）', '| 当たり年（OB会から差し入れ） | 20% | 30% | 1.25倍 |', () => [POOR_ROW(C.schools.poorLuck[1]), C.modes.veryEasy.luck.poorLuckProbs[1]], [[0.2, 1.25, false], 0.3]],
+  ['部費ガチャ：ふつうの年（Y4）', '| ふつうの年 | 35% | 33% | 1.0倍 |', () => [POOR_ROW(C.schools.poorLuck[2]), C.modes.veryEasy.luck.poorLuckProbs[2]], [[0.35, 1.0, false], 0.33]],
+  ['部費ガチャ：ハズレ年（Y4）', '| ハズレ年（部費が足りない） | 30% | 15% | 0.5倍 |', () => [POOR_ROW(C.schools.poorLuck[3]), C.modes.veryEasy.luck.poorLuckProbs[3]], [[0.3, 0.5, false], 0.15]],
+  ['部費ガチャ：大ハズレ年（Y4）', '| 大ハズレ年（部費が尽きた） | 5% | 2% | 0.2倍 |', () => [POOR_ROW(C.schools.poorLuck[4]), C.modes.veryEasy.luck.poorLuckProbs[4]], [[0.05, 0.2, false], 0.02]],
+  ['超接待の基準の寄せ方（Y5）', '学校の基準の総合を下げる（仮 −5）', () => C.modes.veryEasy.luck.regularBaseShift, -5],
+  ['超接待の大会の寄せ方（Y5）', 'いちばん下の段（地方で敗退・リーグ4位以下）の確率を3割減らし', () => C.modes.veryEasy.luck.tournamentLowCut, 0.3],
+  ['通常の部費ガチャの期待値（Y4。仮の値で約0.94）', '（仮の値で約0.94）', () => Math.round(C.schools.poorLuck.reduce((a, l) => a + l.prob * l.growthMult, 0) * 100) / 100, 0.94],
+];
+
+for (const [name, phrase, read, value] of M15_TABLES) {
+  test('企画書の表（M15）：' + name, () => {
+    assert.ok(DESIGN.includes(phrase), '企画書に「' + phrase + '」が見つからない');
+    assert.deepEqual(JSON.parse(JSON.stringify(read())), value);
+  });
+}
+
+// M15 で測ってから PO が企画書を直す値（D-172 (3)。「測った値が出たら、PO が本書の数値を直す」）。
+// T-1501 では仮の値で、T-1503 の調整のあとに企画書が直ったら todo を外して照合する
+test('企画書の表（M15）：小学の学年ごとの基準と幅、ベンチ入りの基準（Y2。企画書に値がまだない）', { todo: 'T-1503 の調整のあと PO が企画書に値を書いたら照合する' }, () => {
+  assert.ok(DESIGN.includes(String(C.schools.regularBaseByYear.elementary[0])) && DESIGN.includes('regularBaseByYear'));
+});
+test('企画書の表（M15）：立場の割合の表の小学の行（M9 の測定値 91%・8%・0.5% のまま）', { todo: 'T-1503 で測り直し、PO が企画書の表を直したら照合する' }, () => {
+  assert.ok(!DESIGN.includes('| 小学 | 91% | 8% | 0.5% |'));
+});

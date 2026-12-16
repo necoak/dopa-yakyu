@@ -287,7 +287,12 @@ test('growthBreakdown：行の名前と文字（学校と立場・貧乏校の�
   const poor = ev({ multParts: { growthType: 1.2, school: 1.8, teammates: 1.09, mode: 1 }, multInfo: Object.assign({}, ev().multInfo, { schoolType: 'poor', poorLuck: 'jackpot' }) });
   assert.equal(V.growthBreakdown(poor).rows[0].label, '無名私立高・大当たり年');
   const bust = ev({ multInfo: Object.assign({}, ev().multInfo, { schoolType: 'poor', poorLuck: 'bust' }) });
-  assert.equal(V.growthBreakdown(bust).rows[0].label, '無名私立高・外れ年');
+  // M15（Y4、D-167 (2)）：前の版の id 'bust' は5段階の表の「ハズレ年」（同じ0.5倍）として読む
+  assert.equal(V.growthBreakdown(bust).rows[0].label, '無名私立高・ハズレ年');
+  const big = ev({ multInfo: Object.assign({}, ev().multInfo, { schoolType: 'poor', poorLuck: 'bigBust' }) });
+  assert.equal(V.growthBreakdown(big).rows[0].label, '無名私立高・大ハズレ年');
+  const good = ev({ multInfo: Object.assign({}, ev().multInfo, { schoolType: 'poor', poorLuck: 'good' }) });
+  assert.equal(V.growthBreakdown(good).rows[0].label, '無名私立高・当たり年');
   // 小学（少年野球チーム）、社会人（企業チーム）
   assert.equal(V.growthBreakdown(ev({ stage: 'elementary', multInfo: Object.assign({}, ev().multInfo, { schoolType: 'kids', role: 'out' }) })).rows[0].label, '少年野球チーム・ベンチ外');
   assert.equal(V.growthBreakdown(ev({ stage: 'workHigh', multInfo: Object.assign({}, ev().multInfo, { schoolType: 'public' }) })).rows[0].label, '一般企業チーム・レギュラー');

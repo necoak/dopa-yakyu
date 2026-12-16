@@ -7,9 +7,11 @@ const assert = require('node:assert/strict');
 const { loadEngine } = require('./helpers/load-engine.js');
 const { json } = require('./helpers/stats.js');
 const { makeSaved } = require('./helpers/saved.js');
+const { withM14Values } = require('./helpers/rng-digest.js');
 
 const Dopa = loadEngine();
 const C = Dopa.config;
+const M14C = withM14Values(C);
 const R = Dopa.createConfig(Dopa.configPatches.reference);
 const SIM = Dopa.sim;
 const core = Dopa.core;
@@ -166,10 +168,14 @@ test('forcedSchoolsStrict：候補になくても高校をその種類にする�
       const plain = SIM.playOne({ seed }).state;
       deq(s.career.stages.slice(0, 2), plain.career.stages.slice(0, 2));
     }
+    // M15（Y3）：候補はいつも4種類すべてなので、strict でなくても強豪を選べる
     const loose = SIM.playOne({ seed, forcedSchools: { high: 'elite' } }).state;
-    if (loose.career.stages.find((r) => r.stage === 'high').school.type !== 'elite') notOffered++;
+    assert.equal(loose.career.stages.find((r) => r.stage === 'high').school.type, 'elite');
+    // M14 の値（候補は普通+ランダム2）では、strict でなければ候補にないとき強豪にならない
+    const old = Dopa.core.sim.playOne({ seed, forcedSchools: { high: 'elite' } }, M14C).state;
+    if (old.career.stages.find((r) => r.stage === 'high').school.type !== 'elite') notOffered++;
   }
-  assert.ok(notOffered > 0, 'strict でなければ、候補にないとき強豪にならない');
+  assert.ok(notOffered > 0, 'strict でなければ、候補にないとき強豪にならない（M14 の値）');
 });
 
 test('schools：4種類を固定した SimReport。高校入学時の総合は4種類で同じ（同じ seed で高校の前までは同じ）', () => {

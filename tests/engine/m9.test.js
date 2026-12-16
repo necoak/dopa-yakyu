@@ -12,6 +12,7 @@ const assert = require('node:assert/strict');
 const { loadEngine } = require('./helpers/load-engine.js');
 const { json } = require('./helpers/stats.js');
 const { makeSaved } = require('./helpers/saved.js');
+const { withM14Values } = require('./helpers/rng-digest.js');
 
 const Dopa = loadEngine();
 const C = Dopa.config;
@@ -26,7 +27,7 @@ const SHARP = Dopa.createConfig({ draft: { logisticScale: 1e-9 } });
 const deq = (a, b, msg) => assert.deepEqual(json(a), json(b), msg);
 const EPS = 1e-12;
 const near = (a, b, msg) => assert.ok(Math.abs(a - b) < 1e-9, (msg || '') + ' ' + a + ' / ' + b);
-const logistic = (ov, base) => 1 / (1 + Math.exp(-(ov - base) / C.schools.regularLogisticScale));
+const logistic = (ov, base, scale) => 1 / (1 + Math.exp(-(ov - base) / (scale || C.schools.regularLogisticScale)));
 
 // ---------------------------------------------------------------------------
 // 立場の確率と判定（D-074）
@@ -35,22 +36,26 @@ const logistic = (ov, base) => 1 / (1 + Math.exp(-(ov - base) / C.schools.regula
 test('roleChances：レギュラー → ベンチ入り（基準−8、外れたときの条件付き）→ ベンチ外。和は1', () => {
   assert.equal(C.schools.benchOffset, -8);
   assert.equal(C.schools.regularBase.elementary, 15);
-  const cases = [['public', 'junior'], ['elite', 'high'], ['public', 'university'], ['kids', 'elementary'], ['public', 'workHigh']];
-  for (const [type, stage] of cases) {
-    const base = SC.regularBase(type, stage);
-    assert.equal(SC.benchBase(type, stage), base + C.schools.benchOffset, type + ' ' + stage);
+  // M15（Y2、D-168 (2)）：小学は段階ごとの基準・幅・ベンチ入りの加減（regularBaseByYear など）を使う。
+  // M14 までの値（基準15・幅3・−8）は withM14 の config で確かめる（M15 の値は m15-t1501.test.js）
+  const M14C = withM14Values(C);
+  const cases = [['public', 'junior', C], ['elite', 'high', C], ['public', 'university', C], ['kids', 'elementary', M14C], ['public', 'workHigh', C]];
+  for (const [type, stage, cf] of cases) {
+    const base = SC.regularBase(type, stage, cf);
+    if (stage === 'elementary') assert.equal(base, 15);
+    assert.equal(SC.benchBase(type, stage, cf), base + C.schools.benchOffset, type + ' ' + stage);
     for (const ov of [0, base - 10, base - 8, base, base + 5, 100]) {
-      const rc = SC.roleChances(ov, type, stage);
+      const rc = SC.roleChances(ov, type, stage, cf);
       deq(Object.keys(rc), ['regular', 'bench', 'out']);
       near(rc.regular, logistic(ov, base), 'regular');
-      near(rc.regular, SC.regularChance(ov, type, stage));
+      near(rc.regular, SC.regularChance(ov, type, stage, cf));
       near(rc.bench, (1 - rc.regular) * logistic(ov, base - 8), 'bench');
       near(rc.regular + rc.bench + rc.out, 1, 'sum');
       assert.ok(rc.out >= 0);
     }
     // 基準ちょうどでレギュラー50%、ベンチ入りの基準ちょうどならベンチ入りの判定が50%
-    near(SC.roleChances(base, type, stage).regular, 0.5);
-    near(SC.benchChance(base - 8, type, stage), 0.5);
+    near(SC.roleChances(base, type, stage, cf).regular, 0.5);
+    near(SC.benchChance(base - 8, type, stage, cf), 0.5);
   }
   // 確定の学校（新設・貧乏）はレギュラー確定
   for (const type of ['rising', 'poor']) deq(SC.roleChances(10, type, 'high'), { regular: 1, bench: 0, out: 0 });
@@ -472,7 +477,9 @@ test('保存：経歴に roles と drafts。M8 までのデータは項目を足
     const saved = state.result;
     saved.career.forEach((e, i) => {
       const rec = state.career.stages[i];
-      deq(e.roles, rec.years.map((y) => y.role));
+      // 段階の途中で終わった年（高卒社会人の3・4年目の入団など）は null（M15 で乱数の並びが変わり、この seed の範囲に入った）
+      deq(e.roles, rec.years.map((y) => y.role).concat(new Array(e.roles.length - rec.years.length).fill(null)));
+      assert.equal(e.roles.length, C.timeline.stages[e.stage].spins);
       assert.equal(e.drafts.length, rec.drafts.length);
       if (e.draft) deq(e.drafts[e.drafts.length - 1].kind, e.draft.kind);
     });

@@ -39,7 +39,9 @@ test('公開名：Dopa.engine（kind real）・view・save・fixtures・sim が�
 
 test('Dopa.save：保存の往復と、emptyStore の形', () => {
   deq(Dopa.save.emptyStore(), { v: 1, players: [] });
-  const saved = SIM.playOne({ seed: 3 }).saved;
+  // 入団で終わる最初の seed（M15 で乱数の並びが変わり、seed 3 は引退で終わるようになった）
+  let saved = null;
+  for (let seed = 3; !saved; seed++) saved = SIM.playOne({ seed }).saved;
   const store = Dopa.save.addPlayer(Dopa.save.emptyStore(), saved).store;
   const back = Dopa.save.parse(Dopa.save.serialize(store));
   assert.equal(back.ok, true);
@@ -103,28 +105,34 @@ test('autoAction：forcedSchools は候補にあれば優先、なければ smar
   for (const t of types) {
     assert.equal(SIM.autoAction(s, { forcedSchools: { [s.pending.stage]: t } }).index, types.indexOf(t));
   }
-  const missing = ['elite', 'rising', 'poor'].find((t) => !types.includes(t));
-  deq(SIM.autoAction(s, { forcedSchools: { [s.pending.stage]: missing } }), SIM.autoAction(s, { policy: 'smart' }));
+  // M15（Y3）：候補はいつも4種類すべてなので、候補にない種類は表にない種類で確かめる
+  deq(types, json(C.schools.offerOrder));
+  deq(SIM.autoAction(s, { forcedSchools: { [s.pending.stage]: 'kids' } }), SIM.autoAction(s, { policy: 'smart' }));
   const before = JSON.stringify(s);
-  const counts = [0, 0, 0];
+  const counts = new Array(C.schools.offerCount).fill(0);
   for (let i = 0; i < 300; i++) {
     const st = stateAt(100 + i, (x) => x.phase === 'school');
     counts[SIM.autoAction(st, { policy: 'random' }).index]++;
   }
   assert.equal(JSON.stringify(s), before);
-  for (const c of counts) assert.ok(c > 60, 'random はどの候補も選ぶ: ' + counts);
+  for (const c of counts) assert.ok(c > 45, 'random はどの候補も選ぶ: ' + counts);
 });
 
 test('playOne：結果まで進め、saved は state.result。同じ opts なら同じ結果', () => {
-  // seed 22 は入団で終わる（M9 で高卒社会人の21歳のラインが上がり、seed 21 は指名されず引退になった）
-  const r = SIM.playOne({ seed: 22, mode: 'veryEasy', now: 5 });
+  // 入団で終わる seed と、指名されず引退で終わる seed を探す（M15 で乱数の並びが変わり、M14 までの seed 22・21 から変わった。
+  // 超接待の指名率は9割を超えるので、引退の seed は通常モードで探す）
+  let joinSeed = 1;
+  while (!SIM.playOne({ seed: joinSeed, mode: 'veryEasy', now: 5 }).saved) joinSeed++;
+  const r = SIM.playOne({ seed: joinSeed, mode: 'veryEasy', now: 5 });
   assert.equal(r.state.phase, 'result');
   deq(r.saved, r.state.result);
   assert.equal(r.saved.mode, 'veryEasy');
   assert.equal(r.saved.createdAt, 5);
-  deq(SIM.playOne({ seed: 22, mode: 'veryEasy', now: 5 }), r);
+  deq(SIM.playOne({ seed: joinSeed, mode: 'veryEasy', now: 5 }), r);
   // 引退で終わったときは保存しない（saved は null）
-  const q = SIM.playOne({ seed: 21, mode: 'veryEasy', now: 5 });
+  let quitSeed = 1;
+  while (SIM.playOne({ seed: quitSeed, mode: 'normal', now: 5 }).state.ending.reason !== 'lastDraft') quitSeed++;
+  const q = SIM.playOne({ seed: quitSeed, mode: 'normal', now: 5 });
   assert.equal(q.state.phase, 'result');
   assert.equal(q.state.ending.reason, 'lastDraft');
   assert.equal(q.saved, null);

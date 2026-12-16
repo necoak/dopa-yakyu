@@ -132,7 +132,9 @@ timeline: {
 
 
 stages: {
-elementary: { label: '小学', spins: 6, chooseSchool: false, tournamentYears: [6], draft: null, draftYears: [] },
+
+
+elementary: { label: '小学', spins: 6, chooseSchool: false, tournamentYears: [1, 2, 3, 4, 5, 6], draft: null, draftYears: [] },
 junior: { label: '中学', spins: 3, chooseSchool: true, tournamentYears: [1, 2, 3], draft: null, draftYears: [] },
 high: { label: '高校', spins: 3, chooseSchool: true, tournamentYears: [1, 2, 3], draft: 'high', draftYears: [3] },
 university: { label: '大学', spins: 4, chooseSchool: true, tournamentYears: [1, 2, 3, 4], draft: 'university', draftYears: [4] },
@@ -690,7 +692,12 @@ recommendLabel: 'おすすめで選ぶ',
 
 schools: {
 
-offerCount: 3,
+
+
+
+
+offerCount: 4,
+offerOrder: ['public', 'rising', 'poor', 'elite'],
 alwaysOffered: 'public',
 randomOfferTypes: ['elite', 'rising', 'poor'],
 
@@ -703,6 +710,10 @@ out: { label: 'ベンチ外' },
 
 
 benchOffset: -8,
+
+
+
+benchOffsetByStage: { elementary: -12 },
 types: {
 
 
@@ -759,6 +770,10 @@ stars: { regular: 3, growth: 0, tournament: 1, scout: 1 },
 },
 
 
+
+
+
+
 kids: {
 label: '少年野球チーム',
 regularOffset: 0,
@@ -766,7 +781,8 @@ growthRegular: 1.0,
 growthBench: 1.0,
 growthOut: 0.6,
 scout: 0,
-tournamentFromYear: 6,
+tournamentFromYear: 1,
+benchTournamentFromYear: 6,
 },
 },
 
@@ -837,13 +853,28 @@ workUniv: 60,
 regularLogisticScale: 3,
 
 
+
+
+
+
+
+regularBaseByYear: { elementary: [23, 23, 23, 23.5, 24, 24.5] },
+regularLogisticScaleByStage: { elementary: 1.5 },
+
+
 roleWarnBelow: 0.2,
 
-poorLuck: [
-{ id: 'jackpot', label: '大当たり年', prob: 0.15, growthMult: 1.8, zone: true },
-{ id: 'normal', label: 'ふつうの年', prob: 0.45, growthMult: 1.0, zone: false },
 
-{ id: 'bust', label: '外れ年', prob: 0.40, growthMult: 0.5, zone: false },
+
+
+
+
+poorLuck: [
+{ id: 'jackpot', label: '大当たり年', prob: 0.10, growthMult: 1.8, zone: true },
+{ id: 'good', label: '当たり年', prob: 0.20, growthMult: 1.25, zone: false },
+{ id: 'normal', label: 'ふつうの年', prob: 0.35, growthMult: 1.0, zone: false },
+{ id: 'bust', label: 'ハズレ年', prob: 0.30, growthMult: 0.5, zone: false },
+{ id: 'bigBust', label: '大ハズレ年', prob: 0.05, growthMult: 0.2, zone: false },
 ],
 },
 
@@ -1000,16 +1031,22 @@ meetingLabel: 'ドラフト会議',
 
 
 
+
+
+
+
+
+
 refuseOutlook: {
 high: {
-normal: { chance: 0.91, n: 16991 },
-easy: { chance: 0.95, n: 47626 },
-veryEasy: { chance: 0.98, n: 89067 },
+normal: { chance: 0.96, n: 32067 },
+easy: { chance: 0.98, n: 64153 },
+veryEasy: { chance: 0.99, n: 147207 },
 },
 university: {
-normal: { chance: 0.54, n: 36229 },
-easy: { chance: 0.69, n: 43149 },
-veryEasy: { chance: 0.79, n: 20190 },
+normal: { chance: 0.63, n: 44021 },
+easy: { chance: 0.76, n: 60063 },
+veryEasy: { chance: 0.94, n: 19428 },
 },
 },
 
@@ -1118,10 +1155,25 @@ hashtag: '#ドパ球',
 
 
 
+
+
+
+
+
+
+
 modes: {
 normal: { label: '通常', tripleOrBetterMult: 1.0, zoneEnterProb: 0.12, growthMult: 1.0, statCap: 100, draftLineShift: 0 },
 easy: { label: '接待', tripleOrBetterMult: 1.6, zoneEnterProb: 0.20, growthMult: 0.87, statCap: 100, draftLineShift: -8 },
-veryEasy: { label: '超接待', tripleOrBetterMult: 2.5, zoneEnterProb: 0.30, growthMult: 0.70, statCap: 100, draftLineShift: -18 },
+veryEasy: {
+label: '超接待',
+tripleOrBetterMult: 2.5,
+zoneEnterProb: 0.30,
+growthMult: 0.70,
+statCap: 100,
+draftLineShift: -18,
+luck: { regularBaseShift: -5, tournamentLowCut: 0.3, poorLuckProbs: [0.20, 0.30, 0.33, 0.15, 0.02] },
+},
 },
 
 
@@ -1265,8 +1317,33 @@ easyGap: { min: 3, max: 5 },
 veryEasyGap: { min: 6, max: 8 },
 breakthrough: { mode: 'normal', bonus: 0.09, min: 0.005, max: 0.03 },
 },
+
+
+
+
+
+
+
+
+
+
+m15Goals: {
+mode: 'normal',
+bonus: 0,
+kidsYear1: { genius: { min: 0.8 }, nonGenius: { max: 0.05 } },
+kidsYear6: { min: 0.85, max: 0.95 },
+kidsOut: { max: 0.1 },
+poorLuckMean: { min: 0.88, max: 0.96 },
+poorLuckShape: { bigBustMax: 0.05, mode: 'veryEasy' },
+veryEasyGap: { bonus: 0.09, min: 6, max: 8 },
+draftRate: { min: 0.35, max: 0.39 },
+},
 },
 };
+
+
+
+
 
 
 
@@ -1301,11 +1378,18 @@ schools: {
 
 
 benchOffset: null,
+
+
+offerCount: 3,
+offerOrder: null,
+benchOffsetByStage: null,
+regularBaseByYear: null,
+regularLogisticScaleByStage: null,
 types: {
 public: { growthOut: 1.0 },
 elite: { growthOut: 0.5 },
 rising: { growthRegular: 1.2, growthBench: 1.2, growthOut: 1.2 },
-kids: { regularOffset: null },
+kids: { regularOffset: null, tournamentFromYear: 6 },
 },
 
 poorLuck: [
@@ -1317,7 +1401,8 @@ clampTournamentFromYear: false,
 },
 tournament: { dist: { rising: [0.50, 0.32, 0.14, 0.03, 0.01] } },
 
-timeline: { stages: { workHigh: { spins: 3, tournamentYears: [1, 2, 3], draftYears: [3] } } },
+
+timeline: { stages: { elementary: { tournamentYears: [6] }, workHigh: { spins: 3, tournamentYears: [1, 2, 3], draftYears: [3] } } },
 
 
 draft: {
@@ -1327,7 +1412,8 @@ release: { thresholds: { workHigh: [], workUniv: [] } },
 },
 modes: {
 easy: { draftLineShift: -10, statCap: 85, growthMult: 0.8 },
-veryEasy: { draftLineShift: -16, statCap: 75, growthMult: 0.65 },
+
+veryEasy: { draftLineShift: -16, statCap: 75, growthMult: 0.65, luck: null },
 },
 breakthrough: { modes: [] },
 teammates: {
@@ -2358,6 +2444,18 @@ core.zone = { enterProb, yearStart, enterByJackpot, newRun, addSpin, summaryOf }
 
 
 
+
+
+
+
+
+
+
+
+
+
+
+
 (function (Dopa) {
 'use strict';
 
@@ -2391,49 +2489,97 @@ return typeOf(schoolType, cfg(config)).regularOffset === null;
 }
 
 
-function regularBase(schoolType, stage, config) {
+function byStage(table, stage) {
+if (table === null || table === undefined) return undefined;
+return Object.prototype.hasOwnProperty.call(table, stage) ? table[stage] : undefined;
+}
+
+
+function yearOf(opts) {
+return opts && opts.year !== undefined && opts.year !== null ? opts.year : 1;
+}
+
+
+function luckOf(mode, C) {
+if (mode === undefined || mode === null) return null;
+const m = C.modes[mode];
+if (!m) throw new Error('知らないモードです: ' + mode);
+return m.luck || null;
+}
+
+
+function stageBase(stage, year, C) {
+const list = byStage(C.schools.regularBaseByYear, stage);
+if (Array.isArray(list)) {
+const v = list[year - 1];
+if (typeof v !== 'number') throw new Error(stage + ' の ' + year + '年目の基準がありません');
+return v;
+}
+const base = C.schools.regularBase[stage];
+if (base === undefined) throw new Error('レギュラーの基準がない段階です: ' + stage);
+return base;
+}
+
+
+
+function regularBase(schoolType, stage, config, opts) {
 const C = cfg(config);
 const off = typeOf(schoolType, C).regularOffset;
 if (off === null) return null;
-const base = C.schools.regularBase[stage];
-if (base === undefined) throw new Error('レギュラーの基準がない段階です: ' + stage);
+const luck = luckOf(opts && opts.mode, C);
+const shift = luck && typeof luck.regularBaseShift === 'number' ? luck.regularBaseShift : 0;
+return stageBase(stage, yearOf(opts), C) + off + shift;
+}
+
+
+function scaleOf(stage, C) {
+const v = byStage(C.schools.regularLogisticScaleByStage, stage);
+return typeof v === 'number' ? v : C.schools.regularLogisticScale;
+}
+
+function logistic(overall, base, scale) {
+return 1 / (1 + Math.exp(-(overall - base) / scale));
+}
+
+
+function regularChance(overall, schoolType, stage, config, opts) {
+const C = cfg(config);
+const base = regularBase(schoolType, stage, C, opts);
+if (base === null) return 1;
+return logistic(overall, base, scaleOf(stage, C));
+}
+
+
+
+function benchOffsetOf(stage, C) {
+if (C.schools.benchOffset === null) return null;
+const v = byStage(C.schools.benchOffsetByStage, stage);
+return typeof v === 'number' ? v : C.schools.benchOffset;
+}
+
+
+
+function benchBase(schoolType, stage, config, opts) {
+const C = cfg(config);
+const base = regularBase(schoolType, stage, C, opts);
+const off = benchOffsetOf(stage, C);
+if (base === null || off === null) return null;
 return base + off;
 }
 
-function logistic(overall, base, C) {
-return 1 / (1 + Math.exp(-(overall - base) / C.schools.regularLogisticScale));
-}
 
-
-function regularChance(overall, schoolType, stage, config) {
+function benchChance(overall, schoolType, stage, config, opts) {
 const C = cfg(config);
-const base = regularBase(schoolType, stage, C);
-if (base === null) return 1;
-return logistic(overall, base, C);
+const base = benchBase(schoolType, stage, C, opts);
+return base === null ? null : logistic(overall, base, scaleOf(stage, C));
 }
 
 
-
-function benchBase(schoolType, stage, config) {
-const C = cfg(config);
-const base = regularBase(schoolType, stage, C);
-if (base === null || C.schools.benchOffset === null) return null;
-return base + C.schools.benchOffset;
-}
-
-
-function benchChance(overall, schoolType, stage, config) {
-const C = cfg(config);
-const base = benchBase(schoolType, stage, C);
-return base === null ? null : logistic(overall, base, C);
-}
-
-
-function roleChances(overall, schoolType, stage, config) {
+function roleChances(overall, schoolType, stage, config, opts) {
 const C = cfg(config);
 if (isGuaranteed(schoolType, C)) return { regular: 1, bench: 0, out: 0 };
-const regular = regularChance(overall, schoolType, stage, C);
-const b = benchChance(overall, schoolType, stage, C);
+const regular = regularChance(overall, schoolType, stage, C, opts);
+const b = benchChance(overall, schoolType, stage, C, opts);
 const bench = b === null ? 0 : (1 - regular) * b;
 return { regular, bench, out: Math.max(0, 1 - regular - bench) };
 }
@@ -2455,6 +2601,15 @@ return C.schools.clampTournamentFromYear ? Math.min(from, spins) : from;
 
 
 
+function benchTournamentFromYear(schoolType, config) {
+const v = typeOf(schoolType, cfg(config)).benchTournamentFromYear;
+return typeof v === 'number' ? v : null;
+}
+
+
+
+
+
 
 
 function tournamentEntry(input, config) {
@@ -2462,6 +2617,8 @@ const C = cfg(config);
 const held = stageOf(input.stage, C).tournamentYears.includes(input.year);
 if (!held) return { held: false, ok: false, reason: null };
 const role = roleOf(input);
+const benchFrom = role !== 'regular' ? benchTournamentFromYear(input.schoolType, C) : null;
+if (benchFrom !== null && input.year < benchFrom) return { held: false, ok: false, reason: null };
 if (role !== 'regular' && role !== 'bench') return { held: true, ok: false, reason: 'notRegular' };
 if (input.year < tournamentFromYear(input.schoolType, input.stage, C)) return { held: true, ok: false, reason: 'notYet' };
 return { held: true, ok: true, reason: null };
@@ -2546,20 +2703,22 @@ return { school: makeSchool('kids', 'elementary', name, C), rng: r.state() };
 }
 
 
-function makeOffer(index, school, overall, config) {
+
+function makeOffer(index, school, overall, config, opts) {
 const C = cfg(config);
 const t = typeOf(school.type, C);
 const isPoor = !!t.yearlyLuck;
+const o = { year: 1, mode: opts && opts.mode };
 return {
 index,
 school,
-regularBase: regularBase(school.type, school.stage, C),
-regularChance: regularChance(overall, school.type, school.stage, C),
+regularBase: regularBase(school.type, school.stage, C, o),
+regularChance: regularChance(overall, school.type, school.stage, C, o),
 growthRegular: isPoor ? null : t.growthRegular,
 growthBench: isPoor ? null : t.growthBench,
 growthOut: isPoor ? null : t.growthOut,
-benchBase: benchBase(school.type, school.stage, C),
-roleChances: roleChances(overall, school.type, school.stage, C),
+benchBase: benchBase(school.type, school.stage, C, o),
+roleChances: roleChances(overall, school.type, school.stage, C, o),
 scout: t.scout,
 tournamentFromYear: tournamentFromYear(school.type, school.stage, C),
 tournamentDist: C.tournament.dist[school.type].slice(),
@@ -2569,24 +2728,36 @@ stars: Object.assign({}, t.stars),
 
 
 
-
-function rollOffers(input, rng, config) {
-const C = cfg(config);
-const stage = input.stage;
-if (!stageOf(stage, C).chooseSchool) throw new Error('進学先を選ばない段階です: ' + stage);
-const r = core.rng.stream(rng);
+function offerTypes(r, C) {
 const S = C.schools;
+if (Array.isArray(S.offerOrder)) {
+for (const type of S.offerOrder) typeOf(type, C);
+return S.offerOrder.slice();
+}
 const types = [S.alwaysOffered];
 const rest = S.randomOfferTypes.slice();
 while (types.length < S.offerCount && rest.length > 0) {
 const i = Math.floor(r.float() * rest.length);
 types.push(rest.splice(i, 1)[0]);
 }
+return types;
+}
+
+
+
+
+
+function rollOffers(input, rng, config) {
+const C = cfg(config);
+const stage = input.stage;
+if (!stageOf(stage, C).chooseSchool) throw new Error('進学先を選ばない段階です: ' + stage);
+const r = core.rng.stream(rng);
+const types = offerTypes(r, C);
 const used = [];
 const offers = types.map((type, index) => {
 const { prefix, name } = rollName(r, type, stage, used, C);
 used.push(prefix);
-return makeOffer(index, makeSchool(type, stage, name, C), input.overall, C);
+return makeOffer(index, makeSchool(type, stage, name, C), input.overall, C, { mode: input.mode });
 });
 return { offers, rng: r.state() };
 }
@@ -2597,6 +2768,7 @@ stageOf(stage, cfg(config));
 const record = { stage, school: Object.assign({}, school), regularYear: null, years: [], bestTier: -1, tournamentScout: null, draft: null, drafts: [] };
 return { record, event: { type: 'stageStarted', stage, school: Object.assign({}, school) } };
 }
+
 
 
 
@@ -2616,13 +2788,14 @@ return { role: 'regular', regular: true, event, rng };
 }
 if (input.regular) return { role: 'regular', regular: true, event: null, rng };
 const r = core.rng.stream(rng);
-const chance = regularChance(input.overall, schoolType, stage, C);
+const opts = { year, mode: input.mode };
+const chance = regularChance(input.overall, schoolType, stage, C, opts);
 const success = r.float() < chance;
 let role = 'regular';
 let bChance = null;
 let bSuccess = null;
 if (!success) {
-bChance = benchChance(input.overall, schoolType, stage, C);
+bChance = benchChance(input.overall, schoolType, stage, C, opts);
 if (bChance !== null) bSuccess = r.float() < bChance;
 role = bSuccess ? 'bench' : 'out';
 }
@@ -2637,13 +2810,27 @@ return rollRole(input, rng, config);
 
 
 
+function poorLuckProbs(mode, config) {
+const C = cfg(config);
+const table = C.schools.poorLuck;
+const luck = luckOf(mode, C);
+const probs = luck && Array.isArray(luck.poorLuckProbs) ? luck.poorLuckProbs : null;
+if (probs === null) return table.map((x) => x.prob);
+if (probs.length !== table.length) throw new Error('部費ガチャの確率の数が schools.poorLuck と違います: ' + mode);
+return probs.slice();
+}
+
+
+
+
 
 
 function rollPoorLuck(input, rng, config) {
 const C = cfg(config);
 const r = core.rng.stream(rng);
 const table = C.schools.poorLuck;
-const l = table[r.weightedIndex(table.map((x) => x.prob))];
+const probs = poorLuckProbs(input.mode, C);
+const l = table[r.weightedIndex(probs)];
 let zoneYears = input.zoneYears || 0;
 let zoneEvent = null;
 if (l.zone) {
@@ -2651,7 +2838,7 @@ const z = core.zone.enterByJackpot(zoneYears);
 zoneYears = z.zoneYears;
 zoneEvent = z.event;
 }
-const events = [{ type: 'poorLuck', luck: l.id, growthMult: l.growthMult, zone: zoneEvent !== null }];
+const events = [{ type: 'poorLuck', luck: l.id, growthMult: l.growthMult, zone: zoneEvent !== null, probs }];
 if (zoneEvent) events.push(zoneEvent);
 return { luck: l.id, growthMult: l.growthMult, zoneYears, events, rng: r.state() };
 }
@@ -2671,7 +2858,7 @@ let zoneYears = z.zoneYears;
 let luck = null;
 let next = z.rng;
 if (typeOf(input.schoolType, C).yearlyLuck) {
-const p = rollPoorLuck({ zoneYears }, next, C);
+const p = rollPoorLuck({ zoneYears, mode: input.mode }, next, C);
 luck = p.luck;
 zoneYears = p.zoneYears;
 next = p.rng;
@@ -2690,6 +2877,7 @@ benchChance,
 roleChances,
 roleOf,
 tournamentFromYear,
+benchTournamentFromYear,
 tournamentEntry,
 playsGames,
 practiceMult,
@@ -2703,6 +2891,8 @@ startStage,
 rollRole,
 rollRegular,
 rollPoorLuck,
+poorLuckProbs,
+luckOf,
 yearStart,
 };
 })(globalThis.Dopa);
@@ -2892,6 +3082,9 @@ core.milestone = { isMilestone, inspirationMult, inspirationProbs, run, revealGr
 
 
 
+
+
+
 (function (Dopa) {
 'use strict';
 
@@ -2956,9 +3149,22 @@ return raw.map((p, i) => (i >= from ? p : lower > 0 ? p - (removed * p) / lower 
 }
 
 
+
+function lowCut(dist, cut) {
+if (!(cut >= 0 && cut <= 1)) throw new Error('いちばん下の段を減らす割合は0〜1にしてください: ' + cut);
+const upper = dist.slice(1).reduce((a, b) => a + b, 0);
+if (cut === 0 || upper <= 0) return dist.slice();
+const removed = dist[0] * cut;
+return dist.map((p, i) => (i === 0 ? p - removed : p + (removed * p) / upper));
+}
+
+
+
 function distFor(input, config) {
 const C = cfg(config);
-const d = baseDist(input.schoolType, C);
+let d = baseDist(input.schoolType, C);
+const luck = core.school.luckOf(input.mode, C);
+if (luck && typeof luck.tournamentLowCut === 'number') d = lowCut(d, luck.tournamentLowCut);
 const { mult } = upperMult(input, C);
 return scaleDist(d, mult, C.teammates.tournament.normalize, C);
 }
@@ -3028,16 +3234,17 @@ return { held: e.held, ok: e.ok, event };
 function play(input, rng, config) {
 const C = cfg(config);
 const player = input.player;
+const role = input.role === undefined || input.role === null ? 'regular' : input.role;
+
 const e = core.school.tournamentEntry(
-{ schoolType: input.schoolType, stage: input.stage, year: input.year, role: 'regular' },
+{ schoolType: input.schoolType, stage: input.stage, year: input.year, role: role === 'bench' ? 'bench' : 'regular' },
 C
 );
-const role = input.role === undefined || input.role === null ? 'regular' : input.role;
 if (!e.ok) {
 throw new Error('この年は大会に出られません: ' + input.schoolType + ' ' + input.stage + ' ' + input.year + '年');
 }
 const ids = abilityIdsOf(player.abilities);
-const dist = distFor({ schoolType: input.schoolType, teammateBonus: input.teammateBonus, abilities: ids }, C);
+const dist = distFor({ schoolType: input.schoolType, teammateBonus: input.teammateBonus, abilities: ids, mode: input.mode }, C);
 
 const r = core.rng.stream(rng);
 const drawn = r.weightedIndex(dist);
@@ -3172,6 +3379,7 @@ return { record: next, event: { type: 'stageEnded', stage: record.stage, bestTie
 core.tournament = {
 upperMult,
 scaleDist,
+lowCut,
 distFor,
 names,
 isUpsetSchool,
@@ -5729,7 +5937,7 @@ s.pending = pending;
 
 
 function offerSchools(s, stage, C) {
-const r = core.school.rollOffers({ stage, overall: overallOf(s) }, s.rng, C);
+const r = core.school.rollOffers({ stage, overall: overallOf(s), mode: s.mode }, s.rng, C);
 s.rng = r.rng;
 setPhase(s, 'school', { type: 'chooseSchool', stage, offers: r.offers });
 }
@@ -5755,6 +5963,7 @@ stages: (prev ? prev.stages : []).concat([st.record]),
 };
 startYear(s, events, C);
 }
+
 
 
 
@@ -5810,7 +6019,7 @@ if (e.type !== 'regularCheck') {
 events.push(e);
 continue;
 }
-const roleChances = core.school.roleChances(overall, c.school.type, c.stage, C);
+const roleChances = core.school.roleChances(overall, c.school.type, c.stage, C, { year: c.year, mode: s.mode });
 events.push(Object.assign({}, e, { prevRole, roleChances }));
 }
 setPhase(s, 'spin', { type: 'spin', reels: C.slot.reels[s.player.kind] });
@@ -6335,6 +6544,13 @@ core.game = { STATE_VERSION, newGame, step, apply };
 
 
 
+
+
+
+
+
+
+
 (function (Dopa) {
 'use strict';
 
@@ -6351,6 +6567,8 @@ const COLUMNS = [
 'breaks',
 
 'breakEvents', 'breakStats',
+
+'kidsRoles', 'kidsYears', 'kidsTours', 'tierCode', 'luckCode',
 ];
 
 const ENDINGS = ['joined', 'quit', 'lastDraft', 'released'];
@@ -6359,6 +6577,11 @@ const ROLES = ['regular', 'bench', 'out'];
 const ROLE_BASE = 7;
 
 const BREAK_BASE = 8;
+
+
+const ELEMENTARY = 'elementary';
+const TIER_BASE = 32;
+const LUCK_BASE = 16;
 
 const HIGH = 'high';
 const ELITE = 'elite';
@@ -6443,7 +6666,7 @@ if (offers.some((x) => x.school.type === type)) return;
 const i = offers.length - 1;
 const old = offers[i].school;
 const school = core.school.makeSchool(type, old.stage, old.name, C);
-offers[i] = core.school.makeOffer(i, school, core.draft.overall(s.player.stats), C);
+offers[i] = core.school.makeOffer(i, school, core.draft.overall(s.player.stats), C, { mode: s.mode });
 }
 
 
@@ -6570,6 +6793,32 @@ return Math.floor(code / Math.pow(BREAK_BASE, si)) % BREAK_BASE;
 }
 
 
+function m15CodesOf(stages, C) {
+let kidsRoles = 0;
+let kidsYears = 0;
+let kidsTours = 0;
+let tierCode = 0;
+let luckCode = 0;
+const lucks = C.schools.poorLuck.map((l) => l.id);
+for (const r of stages) {
+for (const y of r.years) {
+if (r.stage === ELEMENTARY) {
+const ri = ROLES.indexOf(y.role);
+if (ri >= 0 && y.year >= 1) {
+kidsRoles += ri * Math.pow(ROLES.length, y.year - 1);
+kidsYears = Math.max(kidsYears, y.year);
+}
+if (y.tier !== null && y.tier !== undefined) kidsTours++;
+}
+if (y.tier !== null && y.tier !== undefined && y.tier >= 0) tierCode += Math.pow(TIER_BASE, y.tier);
+const li = y.luck ? lucks.indexOf(y.luck) : -1;
+if (li >= 0) luckCode += Math.pow(LUCK_BASE, li);
+}
+}
+return { kidsRoles, kidsYears, kidsTours, tierCode, luckCode };
+}
+
+
 function recordOf(s, hIn, C) {
 const ending = s.ending;
 const joined = ending.type === 'joined';
@@ -6583,6 +6832,7 @@ const reg = winsOf(high.years, win, true);
 const work = s.career.stages.find((r) => WORK_STAGES.includes(r.stage));
 const rel = ending.release;
 const bc = breakCodesOf(s.career.stages, C);
+const m15 = m15CodesOf(s.career.stages, C);
 const reasonKey = ending.reason || (joined ? 'joined' : 'quit');
 return {
 route,
@@ -6605,6 +6855,11 @@ roleCode: roleCodeOf(s.career.stages, C),
 breaks: core.slot.breakthroughsOf(s.player).length,
 breakEvents: bc.events,
 breakStats: bc.stats,
+kidsRoles: m15.kidsRoles,
+kidsYears: m15.kidsYears,
+kidsTours: m15.kidsTours,
+tierCode: m15.tierCode,
+luckCode: m15.luckCode,
 };
 }
 
@@ -6888,6 +7143,7 @@ band.p95 = quantile(f, Q.p95);
 
 const m9 = m9Extra(acc, n, C);
 const breakthrough = breakthroughExtra(spec, acc, n, C);
+const m15 = m15Extra(acc, n, C);
 
 const report = {
 n,
@@ -6923,6 +7179,7 @@ endings: m9.endings,
 released: m9.released,
 roles: m9.roles,
 breakthrough,
+m15,
 },
 };
 
@@ -6969,6 +7226,66 @@ out.both = b / out.count;
 out.stats = sum / out.count;
 }
 return out;
+}
+
+
+
+
+
+
+function m15Extra(acc, n, C) {
+const spins = C.timeline.stages[ELEMENTARY].spins;
+const empty = () => Array.from({ length: spins }, () => [0, 0, 0]);
+const counts = { genius: empty(), nonGenius: empty() };
+const kidsTournaments = new Array(spins + 1).fill(0);
+const tiers = C.tournament.tiers.map(() => 0);
+const lucks = C.schools.poorLuck.map((l) => l.id);
+const luckYears = lucks.map(() => 0);
+const has = (k) => Array.isArray(acc[k]) && acc[k].length === n;
+for (let i = 0; i < n; i++) {
+if (has('kidsRoles')) {
+const rows = acc.genius[i] ? counts.genius : counts.nonGenius;
+let code = acc.kidsRoles[i];
+for (let y = 0; y < acc.kidsYears[i] && y < spins; y++) {
+rows[y][code % ROLES.length]++;
+code = Math.floor(code / ROLES.length);
+}
+}
+if (has('kidsTours')) {
+const k = acc.kidsTours[i];
+while (kidsTournaments.length <= k) kidsTournaments.push(0);
+kidsTournaments[k]++;
+}
+if (has('tierCode')) {
+let code = acc.tierCode[i];
+for (let t = 0; t < tiers.length; t++) {
+tiers[t] += code % TIER_BASE;
+code = Math.floor(code / TIER_BASE);
+}
+}
+if (has('luckCode')) {
+let code = acc.luckCode[i];
+for (let l = 0; l < lucks.length; l++) {
+luckYears[l] += code % LUCK_BASE;
+code = Math.floor(code / LUCK_BASE);
+}
+}
+}
+const rates = (rows) =>
+rows.map((c) => {
+const total = c[0] + c[1] + c[2];
+const out = { n: total };
+ROLES.forEach((r, ri) => (out[r] = total > 0 ? c[ri] / total : null));
+return out;
+});
+const all = counts.genius.map((c, y) => c.map((v, ri) => v + counts.nonGenius[y][ri]));
+return {
+kidsRoles: { genius: rates(counts.genius), nonGenius: rates(counts.nonGenius), all: rates(all) },
+kidsTournaments,
+tiers,
+tiersTotal: tiers.reduce((a, b) => a + b, 0),
+poorLuck: { ids: lucks, years: luckYears, total: luckYears.reduce((a, b) => a + b, 0) },
+};
 }
 
 
@@ -7387,7 +7704,75 @@ const means = {};
 for (const k of I.I10.routes) means[k] = r10.routes[k].count > 0 ? r10.routes[k].meanEval : null;
 items.push({ id: 'I10', label: '補正後の評価の平均が高卒・大卒・大卒社会人で3以内', n: r10.n, result: judge.I10(means, C) });
 
-return { items, pass: items.every((x) => x.result.pass), goals: m14Goals(rows, C) };
+return { items, pass: items.every((x) => x.result.pass), goals: m14Goals(rows, C), m15Goals: m15Goals(rows, C) };
+}
+
+
+function poorLuckMean(probs, C) {
+return C.schools.poorLuck.reduce((a, l, i) => a + probs[i] * l.growthMult, 0);
+}
+
+
+
+function poorLuckShape(C) {
+const G = C.sim.m15Goals.poorLuckShape;
+const table = C.schools.poorLuck;
+const ids = table.map((l) => l.id);
+const probs = table.map((l) => l.prob);
+const other = core.school.poorLuckProbs(G.mode, C);
+const at = (id) => ids.indexOf(id);
+const big = at('bigBust');
+const jp = at('jackpot');
+const rivals = ['good', 'normal', 'bust'].map(at).filter((i) => i >= 0);
+const bigBust = big >= 0 && probs[big] > 0 && probs[big] <= G.bigBustMax + EPS;
+const jackpotSmallest = jp >= 0 && rivals.length > 0 && rivals.every((i) => probs[jp] < probs[i] - EPS);
+const normalMean = poorLuckMean(probs, C);
+const otherMean = poorLuckMean(other, C);
+const veryEasyHigher = otherMean > normalMean + EPS;
+return {
+normal: { probs, mean: normalMean },
+veryEasy: { probs: other, mean: otherMean },
+checks: { bigBust, jackpotSmallest, veryEasyHigher },
+pass: bigBust && jackpotSmallest && veryEasyHigher,
+};
+}
+
+
+
+function m15Goals(rows, config) {
+const C = cfg(config);
+const G = C.sim.m15Goals;
+const need = (mode, bonus) => {
+const r = findRow(rows, mode, bonus);
+if (!r) throw new Error('M15 の目標の判定に要る行がありません: ' + mode + ' +' + bonus);
+return r;
+};
+const inRange = (v, r) => v !== null && v !== undefined && Number.isFinite(v) && (r.min === undefined || v >= r.min - EPS) && (r.max === undefined || v <= r.max + EPS);
+const pctText = (v) => String(Math.round(v * 1000) / 10) + '%';
+const label = (m) => C.modes[m].label;
+const base = need(G.mode, G.bonus);
+const kr = base.extra.m15.kidsRoles;
+const items = [];
+const y1g = kr.genius[0].regular;
+const y1n = kr.nonGenius[0].regular;
+items.push({ id: 'Y2a', label: '小1の年のレギュラー：天才型が' + pctText(G.kidsYear1.genius.min) + '以上', n: kr.genius[0].n, result: { value: y1g, pass: inRange(y1g, G.kidsYear1.genius) } });
+items.push({ id: 'Y2b', label: '小1の年のレギュラー：天才型でない選手が' + pctText(G.kidsYear1.nonGenius.max) + '以下', n: kr.nonGenius[0].n, result: { value: y1n, pass: inRange(y1n, G.kidsYear1.nonGenius) } });
+const last = kr.all.length - 1;
+const y6 = kr.all[last].regular;
+items.push({ id: 'Y2c', label: '小6の年のレギュラーが' + pctText(G.kidsYear6.min) + '〜' + pctText(G.kidsYear6.max), n: kr.all[last].n, result: { value: y6, pass: inRange(y6, G.kidsYear6) } });
+const outs = kr.all.map((x) => x.out);
+const maxOut = outs.some((x) => x === null) ? null : Math.max.apply(null, outs);
+items.push({ id: 'Y2d', label: '小学のどの学年でもベンチ外が' + pctText(G.kidsOut.max) + '以下', n: base.n, result: { value: maxOut, pass: inRange(maxOut, G.kidsOut), detail: outs } });
+const shape = poorLuckShape(C);
+items.push({ id: 'Y4a', label: '部費ガチャの通常の期待値（config から計算）が' + G.poorLuckMean.min + '〜' + G.poorLuckMean.max, n: null, result: { value: shape.normal.mean, pass: inRange(shape.normal.mean, G.poorLuckMean) } });
+items.push({ id: 'Y4b', label: '部費ガチャの形：大ハズレは0より大きく' + pctText(G.poorLuckShape.bigBustMax) + '以下、大当たりは上の4段でいちばん少ない、' + label(G.poorLuckShape.mode) + 'の期待値が通常より大きい', n: null, result: { value: shape, pass: shape.pass } });
+const gb = G.veryEasyGap.bonus;
+const pn = need('normal', gb);
+const pv = need('veryEasy', gb);
+const gap = pn.finalOverall.p99 - pv.finalOverall.p99;
+items.push({ id: 'Y5', label: '上位1%（+' + pctText(gb) + '）の ' + label('normal') + ' − ' + label('veryEasy') + ' が' + G.veryEasyGap.min + '〜' + G.veryEasyGap.max + '（M14 の X4b と同じ値）', n: Math.min(pn.n, pv.n), result: { value: { gap, normal: pn.finalOverall.p99, veryEasy: pv.finalOverall.p99 }, pass: inRange(gap, G.veryEasyGap) } });
+items.push({ id: 'N1', label: label(G.mode) + '・チームメイトなしの指名率が' + pctText(G.draftRate.min) + '〜' + pctText(G.draftRate.max), n: base.n, result: { value: base.draftRate, pass: inRange(base.draftRate, G.draftRate) } });
+return { items, pass: items.every((x) => x.result.pass) };
 }
 
 
@@ -7501,6 +7886,9 @@ judge,
 stage2Plan,
 stage2,
 m14Goals,
+m15Goals,
+poorLuckMean,
+poorLuckShape,
 stage1,
 };
 })(globalThis.Dopa);

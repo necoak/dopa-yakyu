@@ -53,6 +53,8 @@ const MODES = Object.keys(C.modes);
 const STAGES = Object.keys(C.timeline.stages);
 const BONUS = C.teammates.bonusCap; // 0 より大きければ、チームメイトの効き目が結果に出る
 const SEEDS_PER_MODE = 90;
+// M15（T-1501）：回数が足りない組があるときに seed を足す上限（1モードあたり。上の本体のテスト）
+const SEEDS_MAX = 600;
 const STEER_TRIES = 400; // 指名漏れを探すときに乱数を差し替える回数の上限
 const deq = (a, b, msg) => assert.deepEqual(json(a), json(b), msg);
 const POOR = 'poor'; // 貧乏校（ひらめき2倍）の識別子。schools.types にあることはテストで確かめる
@@ -118,7 +120,8 @@ function checkYearStart(ctx, y, label) {
   );
   const prevRole = y.prevRole === undefined ? null : y.prevRole;
   // M9 の追加（T-921）：regularCheck には roleChances（engine.roleChances にスピンの前の総合を渡した値）も足される
-  const roleChances = core.school.roleChances(overallOf(y.player), y.schoolType, y.stage, C);
+  // M15（D-168 (3)）：その学年・そのプレイのモードの値
+  const roleChances = core.school.roleChances(overallOf(y.player), y.schoolType, y.stage, C, { year: y.year, mode: ctx.mode });
   // M13 の追加（T-1306、W5・D-122）：zone の end には summary（そのゾーンの成果 career.zoneRun の写し）が足される。
   // enter で成果を新しくし、end で null に戻す
   let run = zoneRunBefore(ctx);
@@ -324,7 +327,7 @@ function checkEndStage(ctx, c, player, rng, record, at, label) {
     const list = C.timeline.commonStages;
     const next = list[list.indexOf(stage) + 1];
     assert.ok(next, label + '：次の段階');
-    const offers = core.school.rollOffers({ stage: next, overall: overallOf(g.player) }, m.rng, C);
+    const offers = core.school.rollOffers({ stage: next, overall: overallOf(g.player), mode: ctx.mode }, m.rng, C);
     deq(after.pending, { type: 'chooseSchool', stage: next, offers: offers.offers }, label + '：次の段階の候補（school.rollOffers）');
     deq(after.rng, offers.rng, label + '：乱数');
   }
@@ -461,7 +464,7 @@ function checkDecideDraft(ctx, label) {
   assert.equal(route.next, p.nextRoute, label);
   deq(events[1], { type: 'routeDecided', from: d.kind, next: route.next, overall: ov, threshold: route.threshold, reason: action.choice === 'refuse' ? 'refused' : 'undrafted' }, label);
   assert.equal(events.length, 2, label);
-  const offers = core.school.rollOffers({ stage: route.next, overall: ov }, before.rng, C);
+  const offers = core.school.rollOffers({ stage: route.next, overall: ov, mode: ctx.mode }, before.rng, C);
   deq(after.pending, { type: 'chooseSchool', stage: route.next, offers: offers.offers }, label + '：次の段階の候補（school.rollOffers）');
   deq(after.rng, offers.rng, label + '：乱数');
   deq(after.player, before.player, label + '：拒否・進むでは伸びない');
@@ -514,32 +517,33 @@ test('配線：6段階 × 3モードで、step の結果が規則の関数を単
   const count = {};
   const add = (key) => (count[key] = (count[key] || 0) + 1);
   const uniTypes = {};
+  const nextSeed = {};
+  // mode の i 番目の seed を1プレイ確かめる
+  const runSeed = (mode, i) => {
+    const seed = 7000 + i;
+    const withMates = i % 2 === 1;
+    const steps = playLog(seed, mode, [null, 'all', 'high'][i % 3], withMates ? TEAMMATES : []);
+    for (const x of steps) {
+      const check = CHECKS[x.action.type];
+      if (!check) continue;
+      assert.equal(x.before.teammateBonus, BONUS);
+      if (x.before.mode !== null) assert.equal(x.before.mode, mode);
+      const stage = x.action.type === 'chooseSchool' ? x.before.pending.stage : x.before.career ? x.before.career.stage : '-';
+      const label = mode + ' seed ' + seed + ' ' + stage + ' ' + (x.before.career ? x.before.career.year + '年 ' : '') + x.action.type;
+      if (x.before.career) assert.equal(x.before.teammates.length, withMates ? TEAMMATES.length : 0, label);
+      check({ before: x.before, action: x.action, events: x.events, after: x.after, mode, tally: add }, label + (withMates ? '（チームメイトあり）' : ''));
+      add(mode + ':' + stage + ':' + x.action.type);
+      if (x.action.type === 'playTournament' && stage === 'university') uniTypes[mode].add(x.before.career.school.type);
+    }
+  };
   for (const mode of MODES) {
     uniTypes[mode] = new Set();
-    for (let i = 0; i < SEEDS_PER_MODE; i++) {
-      const seed = 7000 + i;
-      const withMates = i % 2 === 1;
-      const steps = playLog(seed, mode, [null, 'all', 'high'][i % 3], withMates ? TEAMMATES : []);
-      for (const x of steps) {
-        const check = CHECKS[x.action.type];
-        if (!check) continue;
-        assert.equal(x.before.teammateBonus, BONUS);
-        if (x.before.mode !== null) assert.equal(x.before.mode, mode);
-        const stage = x.action.type === 'chooseSchool' ? x.before.pending.stage : x.before.career ? x.before.career.stage : '-';
-        const label = mode + ' seed ' + seed + ' ' + stage + ' ' + (x.before.career ? x.before.career.year + '年 ' : '') + x.action.type;
-        if (x.before.career) assert.equal(x.before.teammates.length, withMates ? TEAMMATES.length : 0, label);
-        check({ before: x.before, action: x.action, events: x.events, after: x.after, mode, tally: add }, label + (withMates ? '（チームメイトあり）' : ''));
-        add(mode + ':' + stage + ':' + x.action.type);
-        if (x.action.type === 'playTournament' && stage === 'university') uniTypes[mode].add(x.before.career.school.type);
-      }
-    }
+    for (nextSeed[mode] = 0; nextSeed[mode] < SEEDS_PER_MODE; nextSeed[mode]++) runSeed(mode, nextSeed[mode]);
   }
 
-  // M14（X5）：突破の event を step と tournament.play の両方で確かめた回がある（通常モードの上位だけに起きる）
-  assert.ok((count.breakthrough || 0) >= 1, '突破を確かめた回がない');
-  // 6段階 × 3モードのそれぞれで、スピン・大会（ドラフト・進学先選び）を十分な回数確かめた
-  const short = [];
-  for (const mode of MODES) {
+  // 6段階 × 3モードのそれぞれで、スピン・大会（ドラフト・進学先選び）を十分な回数確かめた（モードごとの不足）
+  const modeShort = (mode) => {
+    const short = [];
     for (const stage of STAGES) {
       // M9：高卒社会人は3・4年目の入団と戦力外で5年目の終わりまで来る人が少ないので、5年目の終わりは3モードの合計で確かめる（下）
       const need = { spin: 20, playTournament: 10, endStage: stage === 'workHigh' ? 0 : 10 };
@@ -551,11 +555,9 @@ test('配線：6段階 × 3モードで、step の結果が規則の関数を単
         if (got < need[type]) short.push(mode + ':' + stage + ':' + type + ' ' + got + '回（' + need[type] + '回以上ほしい）');
       }
     }
-    // 大学の大会は、普通校以外の種類でも確かめた
-    assert.ok([...uniTypes[mode]].filter((t) => t !== C.schools.alwaysOffered).length >= 2, mode + ' の大学の種類: ' + [...uniTypes[mode]]);
-  }
+    return short;
+  };
   // 段階の終わり（T-310）：貧乏校の節目と継承を十分な回数確かめ、引数をずらすと結果が変わる回が十分にある
-  assert.ok(C.schools.types[POOR] && C.schools.types[POOR].inspirationMult > 1, '貧乏校はひらめきの倍率が1より大きい');
   const needEnd = {
     'milestone:poor': 50,
     'sensitive:poorSchool': 10,
@@ -581,11 +583,36 @@ test('配線：6段階 × 3モードで、step の結果が規則の関数を単
   needEnd['kept:workUniv:1'] = 5;
   needEnd['released:workHigh:1'] = 3;
   needEnd['workHighFinalEnd'] = 3;
-  count.workHighFinalEnd = MODES.reduce((a, mode) => a + (count[mode + ':workHigh:endStage'] || 0), 0);
-  for (const key of Object.keys(needEnd)) {
-    const got = count[key] || 0;
-    if (got < needEnd[key]) short.push(key + ' ' + got + '回（' + needEnd[key] + '回以上ほしい）');
+  const endShort = () => {
+    count.workHighFinalEnd = MODES.reduce((a, mode) => a + (count[mode + ':workHigh:endStage'] || 0), 0);
+    const short = [];
+    for (const key of Object.keys(needEnd)) {
+      const got = count[key] || 0;
+      if (got < needEnd[key]) short.push(key + ' ' + got + '回（' + needEnd[key] + '回以上ほしい）');
+    }
+    return short;
+  };
+
+  // M15（T-1501）：回数が足りない組があれば、そのモード（全体の不足ならすべてのモード）の seed を足して確かめ続ける
+  // （M15 で小学の大会・超接待の寄せ方が入り、高卒社会人まで来る人が減った。調整で値が動いても確かめる回数を保つ）。
+  // 1モードあたり SEEDS_MAX まで
+  for (let round = 0; round < SEEDS_MAX - SEEDS_PER_MODE; round++) {
+    const global = endShort().length > 0;
+    const modes = MODES.filter((m) => global || modeShort(m).length > 0);
+    if (modes.length === 0) break;
+    for (const mode of modes) runSeed(mode, nextSeed[mode]++);
   }
+
+  // M14（X5）：突破の event を step と tournament.play の両方で確かめた回がある（通常モードの上位だけに起きる）
+  assert.ok((count.breakthrough || 0) >= 1, '突破を確かめた回がない');
+  const short = [];
+  for (const mode of MODES) {
+    for (const x of modeShort(mode)) short.push(x);
+    // 大学の大会は、普通校以外の種類でも確かめた
+    assert.ok([...uniTypes[mode]].filter((t) => t !== C.schools.alwaysOffered).length >= 2, mode + ' の大学の種類: ' + [...uniTypes[mode]]);
+  }
+  assert.ok(C.schools.types[POOR] && C.schools.types[POOR].inspirationMult > 1, '貧乏校はひらめきの倍率が1より大きい');
+  for (const x of endShort()) short.push(x);
   deq(short, [], '回数の足りない組');
 });
 

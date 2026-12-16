@@ -9,10 +9,12 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const { loadEngine } = require('./helpers/load-engine.js');
 const { assertRate, json } = require('./helpers/stats.js');
+const { withM14Values } = require('./helpers/rng-digest.js');
 
 const Dopa = loadEngine();
 const C = Dopa.config;
 const REF = Dopa.createConfig(Dopa.configPatches.reference);
+const M14C = withM14Values(C);
 const R = Dopa.core.rng;
 const T = Dopa.core.tournament;
 const SC = Dopa.core.school;
@@ -187,18 +189,29 @@ test('出場：新設は3年目から（D-021：3年に満たない大卒社会�
   }
 });
 
-test('出場：控えは notRegular、小学は小6だけ、大会のない年は event なし', () => {
+test('出場：控えは notRegular、小学は小1〜小5はレギュラーだけ・小6はベンチ入りも（M15 の Y2）、大会のない年は event なし', () => {
   assert.deepEqual(json(T.entry({ schoolType: 'elite', stage: 'high', year: 2, regular: false })), {
     held: true,
     ok: false,
     event: { type: 'tournamentSkipped', reason: 'notRegular' },
   });
+  // M15（Y2、D-168 (1)）：小1〜小5はレギュラーなら大会、ベンチ入り・ベンチ外は大会のない年と同じ（event なし）
   for (let y = 1; y <= 5; y++) {
-    assert.deepEqual(json(T.entry({ schoolType: 'kids', stage: 'elementary', year: y, regular: true })), { held: false, ok: false, event: null });
-    assert.throws(() => T.play(baseInput({ schoolType: 'kids', stage: 'elementary', year: y }), R.create(1)));
+    assert.deepEqual(json(T.entry({ schoolType: 'kids', stage: 'elementary', year: y, regular: true })), { held: true, ok: true, event: null });
+    assert.equal(T.play(baseInput({ schoolType: 'kids', stage: 'elementary', year: y }), R.create(1)).event.stage, 'elementary');
+    for (const role of ['bench', 'out']) {
+      assert.deepEqual(json(T.entry({ schoolType: 'kids', stage: 'elementary', year: y, role })), { held: false, ok: false, event: null });
+    }
+    assert.throws(() => T.play(baseInput({ schoolType: 'kids', stage: 'elementary', year: y, role: 'bench' }), R.create(1)));
+    // M14 の値：小1〜小5は大会なし
+    assert.deepEqual(json(T.entry({ schoolType: 'kids', stage: 'elementary', year: y, regular: true }, M14C)), { held: false, ok: false, event: null });
+    assert.throws(() => T.play(baseInput({ schoolType: 'kids', stage: 'elementary', year: y }), R.create(1), M14C));
   }
   assert.equal(T.entry({ schoolType: 'kids', stage: 'elementary', year: 6, regular: true }).ok, true);
+  assert.equal(T.entry({ schoolType: 'kids', stage: 'elementary', year: 6, role: 'bench' }).ok, true);
+  assert.deepEqual(json(T.entry({ schoolType: 'kids', stage: 'elementary', year: 6, role: 'out' }).event), { type: 'tournamentSkipped', reason: 'notRegular' });
   assert.equal(T.play(baseInput({ schoolType: 'kids', stage: 'elementary', year: 6 }), R.create(1)).event.stage, 'elementary');
+  assert.equal(T.play(baseInput({ schoolType: 'kids', stage: 'elementary', year: 6, role: 'bench' }), R.create(1)).event.role, 'bench');
 });
 
 // ---------------------------------------------------------------------------

@@ -7,11 +7,14 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const { loadEngine } = require('./helpers/load-engine.js');
 const { assertRate, json } = require('./helpers/stats.js');
+const { withM14Values } = require('./helpers/rng-digest.js');
 
 const Dopa = loadEngine();
 const C = Dopa.config;
 const R = Dopa.core.rng;
 const SC = Dopa.core.school;
+// M15（D-169・D-172 (2)）：M14 までの規則（候補は普通+ランダム2、小学の大会は小6だけ、3段階の当たり年）は M14 の値の config で確かめる
+const M14C = withM14Values(C);
 
 const EPS = 1e-12;
 const CHOOSE_STAGES = ['junior', 'high', 'university', 'workHigh', 'workUniv'];
@@ -21,11 +24,11 @@ const logistic = (x, k) => 1 / (1 + Math.exp(-x / k));
 // 候補
 // ---------------------------------------------------------------------------
 
-test('候補：3つで、普通（public）が必ず index 0、残り2つは強豪・新設・貧乏から重ならずに選ぶ', () => {
+test('候補（M14 の値の config。参照モードと同じ）：3つで、普通（public）が必ず index 0、残り2つは強豪・新設・貧乏から重ならずに選ぶ', () => {
   let rng = R.create(1);
   for (let i = 0; i < 3000; i++) {
     const stage = CHOOSE_STAGES[i % CHOOSE_STAGES.length];
-    const res = SC.rollOffers({ stage, overall: 40 }, rng);
+    const res = SC.rollOffers({ stage, overall: 40 }, rng, M14C);
     rng = res.rng;
     const types = res.offers.map((o) => o.school.type);
     assert.equal(types.length, 3);
@@ -37,12 +40,12 @@ test('候補：3つで、普通（public）が必ず index 0、残り2つは強�
   }
 });
 
-test('候補：ランダム枠の組と並び順はほぼ均等（6通りがそれぞれ約1/6）', () => {
+test('候補（M14 の値の config）：ランダム枠の組と並び順はほぼ均等（6通りがそれぞれ約1/6）', () => {
   const n = 30000;
   const counts = {};
   let rng = R.create(2);
   for (let i = 0; i < n; i++) {
-    const res = SC.rollOffers({ stage: 'high', overall: 40 }, rng);
+    const res = SC.rollOffers({ stage: 'high', overall: 40 }, rng, M14C);
     rng = res.rng;
     const key = res.offers[1].school.type + '/' + res.offers[2].school.type;
     counts[key] = (counts[key] || 0) + 1;
@@ -146,7 +149,7 @@ test('★：config.js のコメントの規則どおりに、各学校の値か�
 // 名前
 // ---------------------------------------------------------------------------
 
-test('学校の名前：namePool の部品から作り、同じ候補の3校は名前の頭が重ならない', () => {
+test('学校の名前：namePool の部品から作り、同じ候補の学校（M15 は4校）は名前の頭が重ならない', () => {
   const pool = C.schools.namePool;
   let rng = R.create(4);
   for (let i = 0; i < 2000; i++) {
@@ -160,7 +163,8 @@ test('学校の名前：namePool の部品から作り、同じ候補の3校は�
       assert.ok(head, '部品の組み合わせになっている: ' + o.school.name);
       return head;
     });
-    assert.equal(new Set(heads).size, 3, heads.join(','));
+    assert.equal(heads.length, C.schools.offerCount);
+    assert.equal(new Set(heads).size, heads.length, heads.join(','));
   }
 });
 
@@ -230,7 +234,7 @@ test('レギュラーの確率：基準ちょうどで50%、+5で約85%、−5�
   assert.equal(SC.regularBase('elite', 'workUniv'), 70);
 });
 
-test('レギュラーの確率：新設・貧乏は確定（1）、基準は null。小学は M9 から確定でない（基準15）', () => {
+test('レギュラーの確率：新設・貧乏は確定（1）、基準は null。小学は M9 から確定でない（M14 までは基準15、M15 は学年ごとの基準）', () => {
   for (const type of ['rising', 'poor']) {
     for (const stage of CHOOSE_STAGES) {
       assert.equal(SC.regularBase(type, stage), null);
@@ -238,10 +242,14 @@ test('レギュラーの確率：新設・貧乏は確定（1）、基準は nul
       assert.equal(SC.isGuaranteed(type), true);
     }
   }
-  // M9（D-074）：小学の少年野球チームも判定する（基準 15、ちょうどで50%）
+  // M9（D-074）：小学の少年野球チームも判定する（M14 の値で基準 15、ちょうどで50%）
   assert.equal(SC.isGuaranteed('kids'), false);
-  assert.equal(SC.regularBase('kids', 'elementary'), 15);
-  assert.ok(Math.abs(SC.regularChance(15, 'kids', 'elementary') - 0.5) < EPS);
+  assert.equal(SC.regularBase('kids', 'elementary', M14C), 15);
+  assert.ok(Math.abs(SC.regularChance(15, 'kids', 'elementary', M14C) - 0.5) < EPS);
+  // M15（Y2、D-168 (2)）：opts を省くと1年目の基準（regularBaseByYear.elementary[0]）
+  const y1 = C.schools.regularBaseByYear.elementary[0];
+  assert.equal(SC.regularBase('kids', 'elementary'), y1);
+  assert.ok(Math.abs(SC.regularChance(y1, 'kids', 'elementary') - 0.5) < EPS);
   assert.equal(SC.isGuaranteed('public'), false);
   assert.equal(SC.isGuaranteed('elite'), false);
 });
@@ -340,16 +348,18 @@ test('練習の倍率：貧乏校は当たり年の倍率（大当たり1.8・�
 // 貧乏校の当たり年
 // ---------------------------------------------------------------------------
 
-test('貧乏校の当たり年：15%・45%・40%で、イベントの形（8節 poorLuck）', () => {
+test('貧乏校の当たり年：config の確率どおり（M15 は5段階）で、イベントの形（8節 poorLuck。M15 で probs を足した）', () => {
   const n = 40000;
-  const counts = { jackpot: 0, normal: 0, bust: 0 };
+  const counts = {};
+  for (const l of C.schools.poorLuck) counts[l.id] = 0;
   let rng = R.create(20);
   for (let i = 0; i < n; i++) {
     const res = SC.rollPoorLuck({ zoneYears: 1 }, rng);
     rng = res.rng;
     counts[res.luck]++;
     const e = json(res.events[0]);
-    assert.deepEqual(Object.keys(e), ['type', 'luck', 'growthMult', 'zone']);
+    assert.deepEqual(Object.keys(e), ['type', 'luck', 'growthMult', 'zone', 'probs']);
+    assert.deepEqual(e.probs, json(C.schools.poorLuck.map((l) => l.prob)));
     assert.equal(e.type, 'poorLuck');
     assert.equal(e.luck, res.luck);
     assert.equal(e.growthMult, SC.practiceMult({ schoolType: 'poor', regular: true, luck: res.luck }));
@@ -392,7 +402,9 @@ test('新設の公式戦：3年目から。3年に満たない段階（大卒社
   assert.equal(SC.tournamentFromYear('rising', 'workHigh'), 3);
   assert.equal(SC.tournamentFromYear('rising', 'workUniv'), 2);
   for (const type of ['public', 'elite', 'poor']) for (const stage of CHOOSE_STAGES) assert.equal(SC.tournamentFromYear(type, stage), 1);
-  assert.equal(SC.tournamentFromYear('kids', 'elementary'), 6);
+  // M15（Y2、D-168 (1)）：小学は小1から（M14 までは小6から）
+  assert.equal(SC.tournamentFromYear('kids', 'elementary'), 1);
+  assert.equal(SC.tournamentFromYear('kids', 'elementary', M14C), 6);
 });
 
 test('大会に出られるか：新設の1・2年は notYet、控えは notRegular、大会のない年は held: false', () => {
@@ -405,8 +417,20 @@ test('大会に出られるか：新設の1・2年は notYet、控えは notRegu
   assert.deepEqual(e('elite', 'high', 1, false), { held: true, ok: false, reason: 'notRegular' });
   assert.deepEqual(e('elite', 'high', 1, true), { held: true, ok: true, reason: null });
   assert.deepEqual(e('public', 'university', 4, true), { held: true, ok: true, reason: null });
-  for (let y = 1; y <= 5; y++) assert.deepEqual(e('kids', 'elementary', y, true), { held: false, ok: false, reason: null });
+  // M15（Y2、D-168 (1)）：小学はレギュラーなら小1から毎年。小1〜小5のベンチ入り・ベンチ外は大会のない年と同じ扱い。
+  // 小6はベンチ入りも出られ、ベンチ外は notRegular
+  const k = (year, role) => json(SC.tournamentEntry({ schoolType: 'kids', stage: 'elementary', year, role }));
+  for (let y = 1; y <= 5; y++) {
+    assert.deepEqual(e('kids', 'elementary', y, true), { held: true, ok: true, reason: null });
+    assert.deepEqual(k(y, 'bench'), { held: false, ok: false, reason: null });
+    assert.deepEqual(k(y, 'out'), { held: false, ok: false, reason: null });
+  }
   assert.deepEqual(e('kids', 'elementary', 6, true), { held: true, ok: true, reason: null });
+  assert.deepEqual(k(6, 'bench'), { held: true, ok: true, reason: null });
+  assert.deepEqual(k(6, 'out'), { held: true, ok: false, reason: 'notRegular' });
+  // M14 の値の config：小1〜小5は大会なし、小6だけ
+  for (let y = 1; y <= 5; y++) assert.deepEqual(json(SC.tournamentEntry({ schoolType: 'kids', stage: 'elementary', year: y, regular: true }, M14C)), { held: false, ok: false, reason: null });
+  assert.deepEqual(json(SC.tournamentEntry({ schoolType: 'kids', stage: 'elementary', year: 6, role: 'bench' }, M14C)), { held: true, ok: true, reason: null });
 });
 
 // ---------------------------------------------------------------------------
@@ -509,7 +533,7 @@ test('年の始め：貧乏校で大当たりの年の割合と、そのとき�
       assert.ok(res.zoneYears >= 1, '大当たりの年はドパゾーン中');
     }
   }
-  assertRate(jackpot, n, 0.15, '大当たり年');
+  assertRate(jackpot, n, C.schools.poorLuck.find((l) => l.id === 'jackpot').prob, '大当たり年');
 });
 
 // ---------------------------------------------------------------------------

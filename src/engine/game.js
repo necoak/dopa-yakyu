@@ -159,9 +159,9 @@
     s.pending = pending;
   }
 
-  // 次の段階の進学先を選ぶ局面へ
+  // 次の段階の進学先を選ぶ局面へ（M15、D-168 (3)：カードの立場の確率は1年目・そのプレイのモードの値）
   function offerSchools(s, stage, C) {
-    const r = core.school.rollOffers({ stage, overall: overallOf(s) }, s.rng, C);
+    const r = core.school.rollOffers({ stage, overall: overallOf(s), mode: s.mode }, s.rng, C);
     s.rng = r.rng;
     setPhase(s, 'school', { type: 'chooseSchool', stage, offers: r.offers });
   }
@@ -192,6 +192,7 @@
   // M9 の追加（T-918、D-081）：regularCheck に prevRole（同じ段階の前の年の立場。段階の最初の年は null）を足す
   // M9 の追加（T-921、D-084 (3)）：regularCheck に roleChances（判定の前のその年の立場の確率。engine.roleChances に
   //   スピンの前の総合を渡した値。確定の学校は { regular: 1, bench: 0, out: 0 }）を足す。乱数は引かない
+  // M15（Y2・Y5、D-168 (3)）：判定と roleChances はその学年・そのプレイのモードの値（opts の year・mode）
   function startYear(s, events, C) {
     const c = s.career;
     const prevRole = c.year >= 1 ? c.role : null;
@@ -242,7 +243,7 @@
         events.push(e);
         continue;
       }
-      const roleChances = core.school.roleChances(overall, c.school.type, c.stage, C);
+      const roleChances = core.school.roleChances(overall, c.school.type, c.stage, C, { year: c.year, mode: s.mode });
       events.push(Object.assign({}, e, { prevRole, roleChances }));
     }
     setPhase(s, 'spin', { type: 'spin', reels: C.slot.reels[s.player.kind] });
