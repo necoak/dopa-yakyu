@@ -7,6 +7,8 @@
 // docs/api.md 4節 StageRecord・YearRecord、8節 tournament・tournamentSkipped・stageEnded、16節 tournament.names
 const test = require('node:test');
 const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
 const { loadEngine } = require('./helpers/load-engine.js');
 const { assertRate, json } = require('./helpers/stats.js');
 const { withM14Values } = require('./helpers/rng-digest.js');
@@ -18,6 +20,8 @@ const M14C = withM14Values(C);
 const R = Dopa.core.rng;
 const T = Dopa.core.tournament;
 const SC = Dopa.core.school;
+// T-1515：企画書の文との照合に使う
+const DESIGN = fs.readFileSync(path.resolve(__dirname, '..', '..', 'docs', 'game-design.md'), 'utf8');
 
 const EPS = 1e-12;
 const sum = (xs) => xs.reduce((a, b) => a + b, 0);
@@ -170,11 +174,17 @@ test('強豪で1年からレギュラー、チームメイトなしで3年連続
   assert.equal(C.tournament.tiers[4].growth * 3, 21);
 });
 
-// 企画書の文「約0.01%（1万人に1人）」は全国優勝 5% のときの値。T-1503 で 3% にしたので、PO が企画書を直したら todo を外す
-test('企画書：強豪で1年からレギュラー、チームメイトなしで3年連続全国優勝は約0.01%（1万人に1人）', { todo: 'T-1503 で強豪の全国優勝を 5% → 3% にした（3乗で約0.003%）。PO が企画書の文を直したら、その値で照合する' }, () => {
+// 企画書の文（「勝ち上がり」の表の下）。T-1503 で全国優勝を 5% → 3% にし、PO が企画書の文を「約0.01%（1万人に1人）」から
+// 「約0.003%（約4万人に1人）」に直した（310c4d2）ので todo を外して照合する（T-1515、D-175 (2)）。文の数値は config の確率から組み立てる
+test('企画書：強豪で1年からレギュラー、チームメイトなしで3年連続全国優勝は約0.003%（約4万人に1人）', () => {
   const p = T.distFor({ schoolType: 'elite', teammateBonus: 0, abilities: [] })[4];
   const three = p ** 3;
-  assert.ok(three > 0.5e-4 && three < 2e-4, '約0.01%: ' + three);
+  const phrase = '3年連続で全国優勝する確率はチームメイトなしで約' + (three * 100).toFixed(3) + '%（約' + Math.round(1 / three / 1e4) + '万人に1人）';
+  assert.ok(DESIGN.includes(phrase), '企画書に「' + phrase + '」が見つからない');
+  assert.equal(phrase, '3年連続で全国優勝する確率はチームメイトなしで約0.003%（約4万人に1人）');
+  // 企画書の表の強豪の行（全国優勝 3%）と config の確率も同じ
+  assert.ok(DESIGN.includes('| 強豪 | 28% | 32% | 29% | 8% | 3% |'), '企画書の強豪の行');
+  assert.deepEqual(Array.from(C.tournament.dist.elite), [0.28, 0.32, 0.29, 0.08, 0.03]);
 });
 
 // ---------------------------------------------------------------------------
