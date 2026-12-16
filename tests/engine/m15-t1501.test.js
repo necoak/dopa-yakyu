@@ -214,10 +214,11 @@ test('Y4：部費ガチャは5段階（大当たり・当たり・ふつう・�
   }
 });
 
-test('Y4：前の版の id（jackpot・normal・bust）は5段階の表でそのまま引ける（bust は同じ0.5倍の「ハズレ年」）', () => {
-  assert.equal(SC.practiceMult({ schoolType: 'poor', luck: 'jackpot' }), 1.8);
+// T-1503（M15 の調整）：大当たり年 1.8 → 2.0、ハズレ年 0.5 → 0.45。id で引けることは変わらない
+test('Y4：前の版の id（jackpot・normal・bust）は5段階の表でそのまま引ける（bust は「ハズレ年」）', () => {
+  assert.equal(SC.practiceMult({ schoolType: 'poor', luck: 'jackpot' }), 2.0);
   assert.equal(SC.practiceMult({ schoolType: 'poor', luck: 'normal' }), 1.0);
-  assert.equal(SC.practiceMult({ schoolType: 'poor', luck: 'bust' }), 0.5);
+  assert.equal(SC.practiceMult({ schoolType: 'poor', luck: 'bust' }), 0.45);
   assert.equal(SC.practiceMult({ schoolType: 'poor', luck: 'good' }), C.schools.poorLuck[1].growthMult);
   assert.equal(SC.practiceMult({ schoolType: 'poor', luck: 'bigBust' }), C.schools.poorLuck[4].growthMult);
   // M14 の表の id はすべて新しい表にある

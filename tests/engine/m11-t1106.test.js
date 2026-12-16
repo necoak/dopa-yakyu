@@ -203,9 +203,9 @@ test('V8：config.draft.refuseOutlook の形と値（6通り。PO の実測〔�
     }
   }
   const high = C.draft.refuseOutlook.high.normal;
-  // M15（T-1501）：仕組みを入れた調整の前の値で 0.96 になった（候補4つ・小学の毎年の大会で指名されやすくなった）。
-  // 上の端を 0.94 → 0.97 に広げた（T-1503 の調整のあとに測り直す）
-  assert.ok(high.chance >= 0.84 && high.chance <= 0.97, '高卒・通常の拒否の見込み: ' + high.chance);
+  // M15（T-1501）：仕組みを入れた調整の前の値で 0.96 になった（候補4つ・小学の毎年の大会で指名されやすくなった）ので
+  // 上の端を 0.94 → 0.97 に広げた。T-1503 の調整のあとに測り直して 0.91 になったので、上の端を 0.94 に戻した
+  assert.ok(high.chance >= 0.84 && high.chance <= 0.94, '高卒・通常の拒否の見込み: ' + high.chance);
 });
 
 test('V8：config の見込みは sim の測定（tools/sim.mjs --refuse と同じ計算）と合う（6通り）', () => {

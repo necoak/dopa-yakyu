@@ -115,11 +115,21 @@ const M14_VALUES = {
     { id: 'normal', label: 'ふつうの年', prob: 0.45, growthMult: 1.0, zone: false },
     { id: 'bust', label: '外れ年', prob: 0.40, growthMult: 0.5, zone: false },
   ],
+  // T-1503（M15 の調整、D-173）で変えた値の M14 の値：指名ライン、年齢ごとのライン、強豪の大会の表、接待・超接待の
+  // 成長の補正と指名ラインの補正
+  draftLines: { high: 77, workHigh: 75, university: 81, workUniv: 86 },
+  linesByAge: { workHigh: { 22: 82, 23: 86 } },
+  eliteDist: [0.30, 0.30, 0.25, 0.10, 0.05],
+  modes: {
+    easy: { growthMult: 0.87, draftLineShift: -8 },
+    veryEasy: { growthMult: 0.70, draftLineShift: -18 },
+  },
 };
 
 // M15 で変える値を M14 の値に戻した config の写し（入力は変えない。D-172 (2)）：候補3つ（offerOrder なし、offerCount 3）、
 // 小学の大会は小6だけ（tournamentYears [6]、kids.tournamentFromYear 6、benchTournamentFromYear なし）、小学の基準・幅・
 // ベンチ入りの加減の段階ごとの値なし、部費ガチャは M14 の3段階、超接待の寄せ方（modes.*.luck）なし。
+// T-1503：指名ライン・年齢ごとのライン・強豪の大会の表・接待と超接待の成長の補正と指名ラインの補正も M14 の値に戻す。
 // ほかの値は渡した config のまま（withM10Names・withM13Values と重ねられる）
 function withM14Values(config) {
   const c = JSON.parse(JSON.stringify(config));
@@ -133,6 +143,11 @@ function withM14Values(config) {
   delete c.schools.benchOffsetByStage;
   c.schools.poorLuck = JSON.parse(JSON.stringify(M14_VALUES.poorLuck));
   for (const m of Object.keys(c.modes)) delete c.modes[m].luck;
+  // T-1503：調整で変えた値も M14 の値に戻す
+  c.draft.lines = JSON.parse(JSON.stringify(M14_VALUES.draftLines));
+  c.draft.linesByAge = JSON.parse(JSON.stringify(M14_VALUES.linesByAge));
+  c.tournament.dist.elite = M14_VALUES.eliteDist.slice();
+  for (const m of Object.keys(M14_VALUES.modes)) Object.assign(c.modes[m], M14_VALUES.modes[m]);
   return c;
 }
 

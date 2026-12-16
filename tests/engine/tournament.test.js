@@ -64,8 +64,8 @@ test('確率：補正なしは学校の種類の表そのまま（小学は普�
     assert.deepEqual(json(d), json(C.tournament.dist[type]), type);
   }
   assert.deepEqual(json(C.tournament.dist.kids), json(C.tournament.dist.public), '小学は普通と同じ');
-  // 企画書の表
-  assert.deepEqual(json(C.tournament.dist.elite), [0.3, 0.3, 0.25, 0.1, 0.05]);
+  // 企画書の表（強豪は T-1503〔M15 の調整、D-173 (4)〕で [0.30, 0.30, 0.25, 0.10, 0.05] から変えた。企画書の表は PO が直す）
+  assert.deepEqual(json(C.tournament.dist.elite), [0.28, 0.32, 0.29, 0.08, 0.03]);
   assert.deepEqual(json(C.tournament.dist.public), [0.55, 0.3, 0.12, 0.025, 0.005]);
   assert.deepEqual(json(C.tournament.dist.rising), [0.45, 0.32, 0.16, 0.05, 0.02]); // T-501 で調整（D-045）
   assert.deepEqual(json(C.tournament.dist.poor), [0.65, 0.25, 0.08, 0.015, 0.005]);
@@ -99,16 +99,17 @@ test('確率：チームメイト上限 +15% で約1.6倍（普通・新設・�
 
 test('確率：強豪で上位の合計が1を超えたら、上位だけで割り戻して敗退は0（D-015）', () => {
   const base = C.tournament.dist.elite;
-  const upper = sum(base.slice(1)); // 0.70
-  // +15%：0.70 × 1.6 = 1.12 > 1
+  const upper = sum(base.slice(1)); // 0.72（T-1503。前は 0.70）
+  // +15%：0.72 × 1.6 = 1.152 > 1
   const d = T.distFor({ schoolType: 'elite', teammateBonus: CAP, abilities: [] });
   assert.equal(d[0], 0);
   assert.ok(Math.abs(sum(d) - 1) < EPS);
   for (let i = 1; i < 5; i++) assert.ok(Math.abs(d[i] - base[i] / upper) < EPS, '上位の比は表のまま: 段' + i);
-  // +9%：0.70 × 1.36 = 0.952 ≤ 1 なので敗退が 0.048 残る
+  // +9%：0.72 × 1.36 = 0.9792 ≤ 1 なので敗退が 0.0208 残る（T-1503。前は 0.70 × 1.36 = 0.952 で 0.048）
+  assert.ok(upper * 1.36 < 1, '+9% では敗退が残る（D-015）');
   const d9 = T.distFor({ schoolType: 'elite', teammateBonus: B3, abilities: [] });
   assert.ok(Math.abs(d9[0] - (1 - upper * 1.36)) < EPS);
-  // ちょうど1になる境目（0.70 × m = 1）でも敗退は0で、合計1
+  // ちょうど1になる境目（上位の合計 × m = 1）でも敗退は0で、合計1
   const edge = T.scaleDist(base, 1 / upper, 'absorbLoss');
   assert.ok(Math.abs(edge[0]) < 1e-12 && Math.abs(sum(edge) - 1) < EPS);
 });
@@ -160,13 +161,20 @@ test('確率：実際の抽選の割合が確率の表に合う（普通 +9%、�
   }
 });
 
-test('企画書：強豪で1年からレギュラー、チームメイトなしで3年連続全国優勝は約0.01%（1万人に1人）', () => {
+test('強豪で1年からレギュラー、チームメイトなしで3年連続全国優勝は全国優勝の確率の3乗（T-1503：3% の3乗 = 0.0027%）', () => {
   const p = T.distFor({ schoolType: 'elite', teammateBonus: 0, abilities: [] })[4];
+  assert.equal(p, C.tournament.dist.elite[4]);
   const three = p ** 3;
-  assert.ok(Math.abs(three - 1.25e-4) < 1e-12);
-  assert.ok(three > 0.5e-4 && three < 2e-4, '約0.01%: ' + three);
+  assert.ok(Math.abs(three - 2.7e-5) < 1e-12, '0.03 の3乗: ' + three);
   // その場合の伸び：全能力 +21
   assert.equal(C.tournament.tiers[4].growth * 3, 21);
+});
+
+// 企画書の文「約0.01%（1万人に1人）」は全国優勝 5% のときの値。T-1503 で 3% にしたので、PO が企画書を直したら todo を外す
+test('企画書：強豪で1年からレギュラー、チームメイトなしで3年連続全国優勝は約0.01%（1万人に1人）', { todo: 'T-1503 で強豪の全国優勝を 5% → 3% にした（3乗で約0.003%）。PO が企画書の文を直したら、その値で照合する' }, () => {
+  const p = T.distFor({ schoolType: 'elite', teammateBonus: 0, abilities: [] })[4];
+  const three = p ** 3;
+  assert.ok(three > 0.5e-4 && three < 2e-4, '約0.01%: ' + three);
 });
 
 // ---------------------------------------------------------------------------
@@ -245,8 +253,8 @@ test('能力ボーナス：段ごとに全能力 +0/+1/+2/+4/+7（通常モー�
   }
 });
 
-// 成長の補正は T-1405（M14 の X4、D-152）で接待 0.8 → 0.87、超接待 0.65 → 0.70
-test('能力ボーナス：モードの成長の補正をかける（接待0.87倍、超接待0.70倍）', () => {
+// 成長の補正は T-1405（M14 の X4、D-152）で接待 0.8 → 0.87、超接待 0.65 → 0.70、T-1503（M15 の調整）で 0.85・0.65
+test('能力ボーナス：モードの成長の補正をかける（接待0.85倍、超接待0.65倍）', () => {
   for (const mode of ['normal', 'easy', 'veryEasy']) {
     const res = playUntil(baseInput({ mode, schoolType: 'elite' }), 4, 7);
     const g = 7 * C.modes[mode].growthMult;
@@ -254,7 +262,7 @@ test('能力ボーナス：モードの成長の補正をかける（接待0.87�
     assert.ok(Math.abs(res.player.stats.contact - (40 + g)) < EPS, mode);
   }
   const g = T.growthFor(3, 'public', 'easy');
-  assert.ok(Math.abs(g.growth - 4 * 0.87) < EPS);
+  assert.ok(Math.abs(g.growth - 4 * 0.85) < EPS);
   assert.equal(g.upset, false);
 });
 
@@ -280,12 +288,12 @@ test('能力ボーナス：80以上は半分（80ちょうども、D-017・D-018
   const r2 = playUntil(baseInput({ player: lim, schoolType: 'elite' }), 4, 32);
   assert.equal(r2.event.gains.contact, 7, '伸びしろ無限');
 
-  // 接待（T-1405、M14 の X4：上限は100。85 では止まらない。7 × 0.87 × 0.5 = 3.045）
+  // 接待（T-1405、M14 の X4：上限は100。85 では止まらない。7 × 0.85 × 0.5 = 2.975。成長の補正は T-1503 で 0.85）
   const e = makePlayer('pitcher', 83);
   const r3 = playUntil(baseInput({ player: e, mode: 'easy', schoolType: 'elite' }), 4, 33);
   for (const s of C.player.stats.pitcher) {
-    assert.ok(Math.abs(r3.player.stats[s] - 86.045) < EPS, s);
-    assert.ok(Math.abs(r3.event.gains[s] - 3.045) < EPS, s);
+    assert.ok(Math.abs(r3.player.stats[s] - 85.975) < EPS, s);
+    assert.ok(Math.abs(r3.event.gains[s] - 2.975) < EPS, s);
   }
   const e98 = makePlayer('pitcher', 98);
   const r4 = playUntil(baseInput({ player: e98, mode: 'easy', schoolType: 'elite' }), 4, 33);
@@ -310,7 +318,7 @@ test('下剋上：貧乏校は勝ったら伸びが2倍、全国優勝は+14。�
     assert.equal(res.event.growth, C.tournament.tiers[tier].growth * (expectUpset ? 2 : 1));
   }
   assert.equal(T.growthFor(4, 'poor', 'normal').growth, 14);
-  assert.ok(Math.abs(T.growthFor(4, 'poor', 'veryEasy').growth - 14 * 0.70) < EPS);
+  assert.ok(Math.abs(T.growthFor(4, 'poor', 'veryEasy').growth - 14 * 0.65) < EPS); // 超接待の成長の補正は T-1503 で 0.65
   for (const type of ['public', 'elite', 'rising', 'kids']) assert.equal(T.growthFor(4, type, 'normal').upset, false, type);
 });
 

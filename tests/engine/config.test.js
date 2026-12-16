@@ -226,10 +226,13 @@ test('チームメイト：上限+15%、B評価3人で大会の倍率が約1.4�
 
 test('ドラフト：ラインと年齢が企画書どおり、確率の形と指名順位（D-002・D-055）', () => {
   const d = C.draft;
-  // T-501 で調整（D-045）。高卒社会人（21歳）は T-910 の調整1回目で 73 → 75（D-078 (6)）
-  assert.deepEqual(json(d.lines), { high: 77, workHigh: 75, university: 81, workUniv: 86 });
-  // M9（D-077・D-078）：22歳・23歳のライン（T-910 の調整1回目で 76・79 → 82・88、T-916〔D-085 の P1 案B〕で23歳 88 → 86）
-  assert.deepEqual(json(d.linesByAge), { workHigh: { 22: 82, 23: 86 } });
+  // T-501 で調整（D-045）。高卒社会人（21歳）は T-910 の調整1回目で 73 → 75（D-078 (6)）。
+  // T-1503（M15 の調整、D-173 (2)）：高卒社会人 75 → 78、大学 81 → 84、大卒社会人 86 → 90（高校 77 はそのまま）
+  assert.deepEqual(json(d.lines), { high: 77, workHigh: 78, university: 84, workUniv: 90 });
+  // M9（D-077・D-078）：22歳・23歳のライン（T-910 の調整1回目で 76・79 → 82・88、T-916〔D-085 の P1 案B〕で23歳 88 → 86、
+  // T-1503 で 85・89。23歳は大卒社会人24歳のラインより高くしない）
+  assert.deepEqual(json(d.linesByAge), { workHigh: { 22: 85, 23: 89 } });
+  assert.ok(d.linesByAge.workHigh[23] <= d.lines.workUniv, '高卒社会人23歳のラインは大卒社会人24歳以下（T-916）');
   assert.deepEqual(json(d.ages), { high: 18, workHigh: 21, university: 22, workUniv: 24 });
   assert.equal(d.universityThreshold, 50);
   assert.ok(Math.abs(logistic(5, d.logisticScale) - 0.9) < 0.03);
@@ -242,7 +245,7 @@ test('ドラフト：ラインと年齢が企画書どおり、確率の形と�
   assert.equal(d.teams, undefined);
   assert.equal(d.developmentLabel, undefined);
   for (const k of Object.keys(d.lines)) assert.equal(C.timeline.stages[k].draft, k);
-  assert.deepEqual(json([C.modes.normal, C.modes.easy, C.modes.veryEasy].map((x) => x.draftLineShift)), [0, -8, -18]); // T-501 で調整（D-045）。接待は T-1405 で −12 → −8（M14 の X4、D-152）
+  assert.deepEqual(json([C.modes.normal, C.modes.easy, C.modes.veryEasy].map((x) => x.draftLineShift)), [0, -10, -18]); // T-501 で調整（D-045）。接待は T-1405 で −12 → −8（M14 の X4、D-152）、T-1503 で −8 → −10（I2）
 });
 
 test('ドラフトのあとの選択（D-054）と入団時の伸び（D-056、仮の値）。参照モードは伸び0', () => {

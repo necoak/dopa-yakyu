@@ -337,10 +337,11 @@ test('練習の倍率：参照モードでは強豪のベンチ外が0.5倍（D-
   assert.equal(SC.practiceMult({ schoolType: 'elite', regular: true, luck: null }, ref), 1.4);
 });
 
-test('練習の倍率：貧乏校は当たり年の倍率（大当たり1.8・ふつう1.0・外れ0.5。外れは T-501、D-045）', () => {
-  assert.equal(SC.practiceMult({ schoolType: 'poor', regular: true, luck: 'jackpot' }), 1.8);
+// T-1503（M15 の調整、D-173 (4)）：大当たり 1.8 → 2.0、ハズレ 0.5 → 0.45
+test('練習の倍率：貧乏校は当たり年の倍率（大当たり2.0・ふつう1.0・ハズレ0.45。外れは T-501・D-045、T-1503 で調整）', () => {
+  assert.equal(SC.practiceMult({ schoolType: 'poor', regular: true, luck: 'jackpot' }), 2.0);
   assert.equal(SC.practiceMult({ schoolType: 'poor', regular: true, luck: 'normal' }), 1.0);
-  assert.equal(SC.practiceMult({ schoolType: 'poor', regular: true, luck: 'bust' }), 0.5);
+  assert.equal(SC.practiceMult({ schoolType: 'poor', regular: true, luck: 'bust' }), 0.45);
   assert.throws(() => SC.practiceMult({ schoolType: 'poor', regular: true, luck: 'unknown' }));
 });
 
@@ -520,7 +521,7 @@ test('年の始め：同じ乱数なら同じ結果、入力と乱数を書き�
   assert.deepEqual(json(rng), before);
 });
 
-test('年の始め：貧乏校で大当たりの年の割合と、そのときの倍率1.8・ゾーン突入', () => {
+test('年の始め：貧乏校で大当たりの年の割合と、そのときの倍率2.0（T-1503。前は1.8）・ゾーン突入', () => {
   const n = 20000;
   let rng = R.create(34);
   let jackpot = 0;
@@ -529,7 +530,7 @@ test('年の始め：貧乏校で大当たりの年の割合と、そのとき�
     rng = res.rng;
     if (res.luck === 'jackpot') {
       jackpot++;
-      assert.equal(res.schoolMult, 1.8);
+      assert.equal(res.schoolMult, C.schools.poorLuck[0].growthMult);
       assert.ok(res.zoneYears >= 1, '大当たりの年はドパゾーン中');
     }
   }
@@ -563,7 +564,7 @@ test('年の始め：同じ年にゾーン突入（抽選）と大当たりが�
   assert.equal(luck.luck, 'jackpot');
   assert.equal(luck.zone, false, 'すでにゾーンに入っているので、大当たりによる突入ではない');
   assert.equal(res.zoneYears, 1);
-  assert.equal(res.schoolMult, 1.8);
+  assert.equal(res.schoolMult, C.schools.poorLuck[0].growthMult);
   assert.deepEqual(json(res.events.map((e) => e.type)), ['regularCheck', 'zone', 'poorLuck']);
 });
 
