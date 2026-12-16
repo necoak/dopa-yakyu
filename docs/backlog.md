@@ -568,7 +568,7 @@ PO の決まり（D-146）：(1) 中身は X1〜X5。(2) **バランスは動く
 | --- | --- | --- | --- | --- | --- |
 | T-1419 | **スマホで触ったときの文字選択とズームを止める**（D-164）。`src/styles/base.css`：`html`・`body`・`.app` に `touch-action: manipulation`、`body` に `user-select: none`・`-webkit-user-select: none`・`-webkit-touch-callout: none`、入力欄（`input`・`textarea`・`[contenteditable]`）は `user-select: text` と長押しメニューを戻す。`src/index.html` の viewport に `maximum-scale=1, user-scalable=no`。`src/ui/app.js` で `gesturestart`・`gesturechange`・`gestureend` と2本指以上の `touchmove` を preventDefault。自己テストを足す。`docs/api.md` 13節の文を直す（PM）。`docs/qa/device-check.md` に実機の項目（qa） | dev-ui・qa（Agent ツールがなく PM が代行） | — | 完了（qa の検証は合格。e2e は node_modules がなく未実行） | `node tools/build.mjs`、`node --test tests/`、`node tools/check.mjs`、`node tools/shot.mjs` の自己テストがすべて合格。自己テストで「html の touch-action が manipulation」「入力欄の user-select が none でない」「viewport に user-scalable=no」「`.play__spin` は none のまま」を確かめる。e2e（見た目は変わらない想定） |
 
-## M15 改善の反映（Y1〜Y5。D-165〜。PO の指示：2026-12-16）
+## M15 改善の反映（Y1〜Y5。D-165〜。PO の指示：2026-12-16。完了〔PO 受け入れ：2026-12-16、D-180。T-1514（e2e）は保留〕）
 
 ユーザーの指示（2026-12-16）で、レギュラー入りガチャ・小学のレギュラーと毎年の大会・進学先4種・部費ガチャ5段階・超接待のゲタ上げを直す。中身は企画書「画面構成・UI ＞ 改善の反映（M15。ユーザーの指示 2026-12-16）」の **Y1〜Y5**（企画書が正。コミット e821364。D-165）。
 
@@ -619,7 +619,7 @@ PO の決まり（D-165）：(1) **バランスは動く**。動かすのは con
 | 6 | qa：T-1508 | タスクID、T-1508 の行、T-1507 と T-1515 の報告と変更されたファイル | 単独。合格したら PM が T-1515 と T-1507 を分けてコミット（T-1515 → T-1507 → T-1508 の記録の順）。**済み**（2026-12-16。16bac9f〔T-1515〕・64151ff〔T-1507〕・6534c25〔T-1508〕。D-176） |
 | 7 | dev-ui：T-1509 | タスクID、T-1509 の行、api.md 19.1（Y2 の小学の大会と `tournamentEntry`）・19.4・19.5 と 13節の W3（1画面の検査）・W5（演出の長さ）、企画書の Y2・Y5（と「進学先とレギュラー」の小学の文）、T-1503 の値（D-175 (1)）、D-175 (4)（予算は 710,000 まで広げてよい）・D-176、T-1506 の qa の指摘「小1〜小5のベンチ入りの年も『大会にはベンチから出る』のまま」（`docs/qa/log.md` の T-1504・T-1506 の行）、`src/ui/screens/tournament.js`・`play.js`・`howto.js`・`mode.js`・`regular.js`、`src/ui/selftest-m15.js`、`src/styles/`、T-1507 の結果（本番 692,291 バイト、予算 700,000 まで残り 7,709）、下の「回7（T-1509）への申し送り」 | 単独 |
 | 8 | qa：T-1510 → qa：T-1511 | T-1510・T-1511 の行、T-1509 の報告 | 1体で続けてよい。合格したら PM がコミット。**済み**（2026-12-16。T-1511 の差し戻し → シニアPMに相談 → T-1516〔dev-engine〕→ qa の再検証で合格。9dc53c8〔T-1516〕・232fe3b〔T-1509〕・1b6e3e8〔T-1510・T-1511〕。D-177・D-178） |
-| 9 | PM：T-1512 → PMO：T-1513 → PM：コミット → PO：受け入れと push | QA の合格の報告。PMO には下の「回9の続き（T-1513）に渡すもの」 | 「続きから」で PM を呼ぶ。T-1514（e2e）は保留のまま次の環境へ。**T-1512 は済み**（2026-12-16。D-178）。T-1513 と、途中で見つかった T-1517（PO の企画書の直し `dbf3f40` で落ちたテストの修正）も済み（2026-12-16。ac2afe6〔T-1517〕・`T-1513:` のコミット。D-179）。残りは PO の受け入れと push |
+| 9 | PM：T-1512 → PMO：T-1513 → PM：コミット → PO：受け入れと push | QA の合格の報告。PMO には下の「回9の続き（T-1513）に渡すもの」 | 「続きから」で PM を呼ぶ。T-1514（e2e）は保留のまま次の環境へ。**T-1512 は済み**（2026-12-16。D-178）。T-1513 と、途中で見つかった T-1517（PO の企画書の直し `dbf3f40` で落ちたテストの修正）も済み（2026-12-16。ac2afe6〔T-1517〕・`T-1513:` のコミット。D-179）。**完了（PO 受け入れ）**（2026-12-16。D-180。PO が `0d1789f` まで push 済み） |
 
 **回6のあとの状態**（PM が 2026-12-16 に記録。T-1508 のコミット 6534c25 のあと）：`node --test tests/` 956本すべて合格（todo 0。PM もコミットの前に流した）、`check.mjs` 19項目合格、本番の `dist/index.html` 692,291 バイト（sha256 e380887a…。M15 の予算 700,000 まで残り 7,709）、検査用 1,120,073 バイト、`shot.mjs` 710枚合格、`--stage1` 合格、config は変えていない。PO の決定と qa の指摘の扱いは D-176
 
