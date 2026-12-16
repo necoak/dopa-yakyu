@@ -145,7 +145,7 @@ function checkBreakdown(e, stage, stats) {
     stats.plateau++;
   } else assert.equal(byId.growthType.note, null);
   assert.equal(byId.mode.label, 'モード（' + { normal: '通常', easy: '接待', veryEasy: '超接待' }[info.mode] + '）');
-  near(byId.mode.mult, { normal: 1, easy: 0.87, veryEasy: 0.70 }[info.mode], 1e-12, 'モードの成長の補正');
+  near(byId.mode.mult, C.modes[info.mode].growthMult, 1e-12, 'モードの成長の補正');
   assert.equal(byId.teammates.label, 'チームメイト ' + V.bonusText(info.teammateBonus));
   near(byId.teammates.mult, 1 + info.teammateBonus, 1e-12);
   if (info.teammateBonus > 0) stats.withMates++;

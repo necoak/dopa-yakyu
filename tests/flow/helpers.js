@@ -483,7 +483,7 @@ const REGULAR_BASE = {
   junior: { public: 25, elite: 40 }, high: { public: 35, elite: 50 }, university: { public: 47, elite: 62 },
   workHigh: { public: 37, elite: 52 }, workUniv: { public: 55, elite: 70 },
 };
-// 企画書の練習の倍率（レギュラー・ベンチ入り・ベンチ外）。急成長新設は 1.3（確定）、貧乏は毎年の当たり年（1.8・1.0・0.5）
+// 企画書の練習の倍率（レギュラー・ベンチ入り・ベンチ外）。急成長新設は 1.3（確定）、貧乏は毎年の当たり年（5段階。倍率は config.schools.poorLuck）
 const PRACTICE = { kids: [1.0, 1.0, 0.6], public: [1.1, 1.0, 0.8], elite: [1.4, 0.9, 0.3] };
 // M15（Y4、D-167 (2)）：5段階の id（この順）。倍率は config から読む（T-1503 の調整で動く）。前の版の3段階の id は bust（0.5）まで同じ id で引ける
 const POOR_LUCK_IDS = ['jackpot', 'good', 'normal', 'bust', 'bigBust'];

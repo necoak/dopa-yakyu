@@ -206,9 +206,12 @@ test('参照モード：候補3つ（普通＋ランダム2）、小学は確定
 
 test('古い id：前の版の3段階（jackpot・normal・bust）は5段階の表で引ける。bust は同じ 0.5倍。表にない id でも view は例外を投げない', () => {
   for (const id of ['jackpot', 'normal', 'bust']) assert.ok(C.schools.poorLuck.some((x) => x.id === id), id);
-  assert.equal(C.schools.poorLuck.find((x) => x.id === 'bust').growthMult, 0.5);
-  assert.equal(C.schools.poorLuck.find((x) => x.id === 'jackpot').growthMult, 1.8);
-  assert.equal(C.schools.poorLuck.find((x) => x.id === 'normal').growthMult, 1.0);
+  // 倍率の値そのものは調整（T-1503）で動くので、並びの意味だけ確かめる（大当たり > 1 = ふつう > ハズレ > 大ハズレ > 0）。
+  // 前の版の bust は「外れ年」で、新しい表では「ハズレ年」として同じ id で引ける
+  const mult = (id) => C.schools.poorLuck.find((x) => x.id === id).growthMult;
+  assert.ok(mult('jackpot') > 1, '大当たり年は1倍より大きい');
+  assert.equal(mult('normal'), 1.0);
+  assert.ok(mult('bust') < 1 && mult('bust') > mult('bigBust') && mult('bigBust') > 0, 'ハズレ年は1倍未満で、大ハズレ年より大きい');
   const V = Dopa.view;
   const base = C.growthTypes.late.mult[C.timeline.growthPeriodOfStage.high];
   for (const luck of ['jackpot', 'good', 'normal', 'bust', 'bigBust', 'unknownLuck', null]) {
