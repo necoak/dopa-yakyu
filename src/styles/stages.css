@@ -955,6 +955,42 @@
   color: #a66a00;
 }
 
+/* 幅360未満（T-1509）：5段の札（「大当たり」「大ハズレ」）と「大当たり年！」を1行に収める。札の間と余白を詰め、
+   札は 11px（幅360未満で許す下限）。幅360以上は変えない */
+@media (max-width: 359px) {
+  .yr__gacha[data-gacha-luck] {
+    padding: 10px 8px;
+  }
+
+  .gacha--luck {
+    gap: 2px;
+  }
+
+  .gacha--luck .gacha__tier {
+    padding: 6px 0 4px;
+  }
+
+  .gacha--luck .gacha__label {
+    font-size: 11px;
+    letter-spacing: -0.02em;
+  }
+
+  .yr__luck {
+    gap: 8px;
+    padding: 10px;
+  }
+
+  .yr__luck-icon {
+    width: 28px;
+    height: 28px;
+  }
+
+  /* 19px：太字の「大きな文字」（18.66px 以上）のままにする（当たり年の色のコントラスト） */
+  .yr__luck-label {
+    font-size: 19px;
+  }
+}
+
 /* ドパゾーンの出入り */
 .yr__zone {
   display: flex;

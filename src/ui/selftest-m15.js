@@ -17,6 +17,14 @@
 //     とタップで終わりの絵になる
 // - 「Y3：進学先の4枚の並び・2列×2段・1画面（M15）」（school の全部の見本。T-1507）：カードの数と並びが pending.offers・
 //   config の offerOrder と同じ、4枚なら2列×2段、押す前とどのカードを押したあとも1画面に収まる
+// - T-1509（Y2・Y5）：
+//   「Y2：小1〜小5のレギュラーの年に大会の画面（M15）」（tournament の既定の見本）：小1〜小5でレギュラーの年のスピンのあとは
+//     大会の画面へ進み（ui.screenFor）、大会の画面が今の小学の大会と同じ形（結果の札・学年・大会名）で描ける。
+//     小1〜小5のベンチ入りの年は大会へ進まない
+//   「Y2：小1〜小5のベンチ入りの年の説明（M15）」（regular の既定の見本）：小1〜小5のベンチ入りは「今年は大会に出られない」、
+//     同じ場面を benchTournamentFromYear の学年にした形と小学以外のベンチ入りは今の「大会にはベンチから出る」
+//   「Y5：超接待の一言（M15）」（mode・howto）：「超接待はレギュラー・部費・大会の運もよくなる」がある。遊び方は
+//     小学の大会の文（レギュラーなら毎年、ベンチ入りの学年）
 // どれも終わったら ui.game と画面を元に戻す。
 (function () {
   'use strict';
@@ -484,4 +492,146 @@
     },
     { screen: 'school' },
   );
+
+  // ---- T-1509：Y2（小学の毎年の大会と、小1〜小5のベンチ入りの説明）・Y5（超接待の一言） ----
+  function kidsBenchFrom() {
+    var v = (Dopa.config.schools.types.kids || {}).benchTournamentFromYear;
+    return typeof v === 'number' ? v : null;
+  }
+
+  // 小学の、benchTournamentFromYear より前の学年のスピンを1プレイずつ探す。found(prev, r) が true で止める
+  function kidsSpin(seed, found) {
+    return ui.findScene({ seed: seed }, {
+      match: function (prev, r, a) {
+        var from = kidsBenchFrom();
+        return a.type === 'spin' && !!prev.career && prev.career.stage === 'elementary' && from !== null && prev.career.year < from && found(prev, r);
+      },
+    });
+  }
+
+  ui.registerSelfTest(
+    'Y2：小1〜小5のレギュラーの年に大会の画面（M15）',
+    function (ctx) {
+      var skip = onlyDefault();
+      if (skip) return skip;
+      if (kidsBenchFrom() === null) return { ok: true, detail: 'benchTournamentFromYear がない（参照モード）' };
+      var saved = snapshot();
+      var bad = [];
+      var done = [];
+      var seed = seedOf(ctx);
+      try {
+        var sc = kidsSpin(seed, function (prev) { return prev.career.role === 'regular'; });
+        if (!sc) bad.push('小1〜小5のレギュラーの年が見つからない');
+        else {
+          var grade = Dopa.view.gradeLabel('elementary', sc.prev.career.year);
+          if (ui.screenFor(sc.state, sc.events) !== 'tournament') bad.push(grade + '：スピンのあと ' + ui.screenFor(sc.state, sc.events) + '（大会へ進まない）');
+          ui.game = { state: sc.state, events: sc.events };
+          ui.show('tournament', ui.context({}));
+          ui.beats.skip();
+          var ev = find(ui.game.events, 'tournament');
+          var sec = q('section.tour');
+          if (!ev || !sec || !sec.hasAttribute('data-done')) bad.push(grade + '：大会の結果が描けない');
+          else {
+            if (ev.stage !== 'elementary' || ev.year !== sc.prev.career.year) bad.push('大会の学年 ' + ev.stage + ev.year);
+            var head = (q('.head') || sec).textContent;
+            if (head.indexOf(grade) < 0) bad.push('見出しに学年「' + grade + '」がない');
+            if (sec.getAttribute('data-format') !== ev.format) bad.push('形式 ' + sec.getAttribute('data-format') + '（' + ev.format + '）');
+            if (sec.textContent.indexOf(ui.tierLabel(ev.tier, ev.stage)) < 0) bad.push('結果の段「' + ui.tierLabel(ev.tier, ev.stage) + '」がない');
+            if (!q('section.tour .foot button[data-primary]')) bad.push('「つぎ」のボタンがない');
+            done.push(grade + 'のレギュラー → ' + ev.title + '「' + ui.tierLabel(ev.tier, ev.stage) + '」');
+          }
+        }
+        var bn = kidsSpin(seed, function (prev) { return prev.career.role === 'bench'; });
+        if (!bn) bad.push('小1〜小5のベンチ入りの年が見つからない');
+        else if (ui.screenFor(bn.state, bn.events) === 'tournament' || find(bn.events, 'tournamentSkipped')) bad.push(Dopa.view.gradeLabel('elementary', bn.prev.career.year) + 'のベンチ入りで大会へ進む');
+        else done.push(Dopa.view.gradeLabel('elementary', bn.prev.career.year) + 'のベンチ入りは大会なし');
+      } finally {
+        restore(saved, ctx);
+      }
+      return { ok: !bad.length, detail: bad.length ? bad.slice(0, 6).join(' / ') : done.join('、') };
+    },
+    { screen: 'tournament' },
+  );
+
+  ui.registerSelfTest(
+    'Y2：小1〜小5のベンチ入りの年の説明（M15）',
+    function (ctx) {
+      var skip = onlyDefault();
+      if (skip) return skip;
+      var from = kidsBenchFrom();
+      if (from === null) return { ok: true, detail: 'benchTournamentFromYear がない（参照モード）' };
+      var saved = snapshot();
+      var bad = [];
+      var done = [];
+      var seed = seedOf(ctx);
+      var NO = '今年は大会に出られない';
+      var YES = '大会にはベンチから出る';
+      function sub() {
+        ui.beats.skip();
+        var n = q('.yr__regular .yr__sub');
+        return n ? n.textContent : '';
+      }
+      try {
+        var sc = scene(seed, null, function (rest, r) {
+          var ev = find(rest, 'regularCheck');
+          return !!ev && ev.role === 'bench' && r.state.career.stage === 'elementary' && r.state.career.year < from;
+        });
+        if (!sc) bad.push('小1〜小5のベンチ入りの場面が見つからない');
+        else {
+          var g = Dopa.view.gradeLabel('elementary', sc.state.career.year);
+          open(sc);
+          var t = sub();
+          if (t.indexOf(NO) < 0 || t.indexOf(YES) >= 0) bad.push(g + '：「' + t + '」');
+          if (t.indexOf(Dopa.view.gradeLabel('elementary', from)) < 0) bad.push(g + '：出られる学年がない「' + t + '」');
+          else done.push(g + '「' + t + '」');
+          // 同じ場面の学年だけを benchTournamentFromYear にした形（小6のベンチ入り）は今の文
+          var evs = sc.events.map(function (e) { return e && e.type === 'yearStarted' ? Object.assign({}, e, { year: from, grade: Dopa.view.gradeLabel('elementary', from) }) : e; });
+          open({ state: Object.assign({}, sc.state, { career: Object.assign({}, sc.state.career, { year: from }) }), events: evs });
+          t = sub();
+          if (t.indexOf(YES) < 0) bad.push(Dopa.view.gradeLabel('elementary', from) + '：「' + t + '」');
+          else done.push(Dopa.view.gradeLabel('elementary', from) + 'は今の文');
+        }
+        var hi = scene(seed, ELITE, function (rest, r) {
+          var ev = find(rest, 'regularCheck');
+          return !!ev && ev.role === 'bench' && r.state.career.stage !== 'elementary';
+        });
+        if (!hi) bad.push('小学以外のベンチ入りの場面が見つからない');
+        else {
+          open(hi);
+          var h = sub();
+          if (h.indexOf(YES) < 0) bad.push(hi.state.career.stage + '：「' + h + '」');
+          else done.push(hi.state.career.stage + 'は今の文');
+        }
+      } finally {
+        restore(saved, ctx);
+      }
+      return { ok: !bad.length, detail: bad.length ? bad.slice(0, 6).join(' / ') : done.join('、') };
+    },
+    { screen: 'regular' },
+  );
+
+  function luckWordsTest(ctx) {
+      var bad = [];
+      var words = ui.veryEasyLuckWords();
+      var want = Dopa.config.modes.veryEasy.label + 'はレギュラー・部費・大会の運もよくなる';
+      if (words !== want) bad.push('文が「' + words + '」');
+      var text = ctx.root.textContent;
+      if (text.indexOf(want) < 0) bad.push('画面に「' + want + '」がない');
+      var screen = ui.currentScreen();
+      if (screen === 'mode') {
+        var n = q('[data-luck-note]');
+        if (!n || n.textContent !== want) bad.push('モード選択の注に一言がない');
+      } else {
+        var el6 = ui.elementaryTournamentWords();
+        if (text.indexOf(el6) < 0) bad.push('遊び方に「' + el6 + '」がない');
+        var years = Dopa.config.timeline.stages.elementary.tournamentYears;
+        var from = kidsBenchFrom();
+        if (years.length > 1 && el6.indexOf('レギュラーなら' + Dopa.view.gradeLabel('elementary', years[0]) + 'から毎年') < 0) bad.push('「レギュラーなら毎年」がない');
+        if (from !== null && el6.indexOf(Dopa.view.gradeLabel('elementary', from)) < 0) bad.push('ベンチ入りの学年がない');
+        if (/小学の大会は小\d(・小\d)+だけ/.test(text)) bad.push('「小学の大会は…だけ」の古い文が残る');
+      }
+      return { ok: !bad.length, detail: bad.length ? bad.join(' / ') : '「' + want + '」' + (screen === 'mode' ? '' : '、「' + ui.elementaryTournamentWords() + '」') };
+  }
+  ui.registerSelfTest('Y5：超接待の一言（M15）', luckWordsTest, { screen: 'mode' });
+  ui.registerSelfTest('Y2・Y5：遊び方の小学の大会と超接待の一言（M15）', luckWordsTest, { screen: 'howto' });
 })();

@@ -15,6 +15,16 @@
     easy: '当たりが出やすく、指名されやすい',
     veryEasy: '大当たり連発。最も指名されやすい（必ず指名されるわけではない）',
   };
+  // M15 の Y5：超接待の一言（遊び方も同じ文を使う。モードの名前は config）
+  ui.veryEasyLuckWords = function () {
+    return Dopa.config.modes.veryEasy.label + 'はレギュラー・部費・大会の運もよくなる';
+  };
+  // 同じ文を、語の途中で折れない形で（「大会の運も／よくなる」のような句の切れ目でだけ折る。T-1509 追加2）。textContent は上と同じ
+  ui.veryEasyLuckNodes = function () {
+    return [Dopa.config.modes.veryEasy.label + 'は', 'レギュラー・', '部費・', '大会の運も', 'よくなる'].map(function (w) {
+      return el('span', { class: 'nobr', text: w });
+    });
+  };
   // 右のボールの大きさ（見た目の段階。並びの順に大・中・小）
   var BALL_SIZES = ['l', 'm', 's'];
 
@@ -54,7 +64,11 @@
       var note = el('div', { class: 'mode-note', role: 'note' }, [
         ui.icon('info', 'mode-note__icon'),
         el('p', { class: 'mode-note__text' }, [
-          el('strong', { text: '接待・超接待は当たりやすく指名されやすい代わりに、1回の伸びが少ない' }),
+          // 語の途中で折れないように、句の切れ目でだけ折る（「少な／い」「代／わりに」を出さない。T-1509 追加3）。textContent は同じ
+          el('strong', null, ['接待・超接待は', '当たりやすく', '指名されやすい', '代わりに、', '1回の伸びが少ない'].map(function (w) {
+            return el('span', { class: 'nobr', text: w });
+          })),
+          el('span', { class: 'mode-note__luck', 'data-luck-note': true }, ui.veryEasyLuckNodes()),
           el('span', { class: 'mode-note__sub', text: 'ボールの大きさは育つ大きさの目安。どのモードで作った選手も、あとでチームメイトにできます' }),
         ]),
       ]);

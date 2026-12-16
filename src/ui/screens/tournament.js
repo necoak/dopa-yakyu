@@ -398,6 +398,17 @@
     });
   });
 
+  // M15 の Y2（T-1509）：小1〜小5のレギュラーの年の大会（ベンチ入りが出られる学年 benchTournamentFromYear より前。
+  // 演出は今の小学の大会と同じ）。勝ち上がった年を先に探す
+  function kidsEarly(ev) {
+    var from = (Dopa.config.schools.types.kids || {}).benchTournamentFromYear;
+    return ev.stage === 'elementary' && ev.role === 'regular' && typeof from === 'number' && ev.year < from;
+  }
+  ui.registerPreset('tournament', 'kids', function (params) {
+    var r = tournamentScene(params, '小1〜小5の大会', function (ev) { return kidsEarly(ev) && ev.tier >= 1; });
+    return r ? tournamentScene(params, '小1〜小5の大会', kidsEarly) : null;
+  });
+
   // M9（D-074）：ベンチ入りで出た大会の結果（伸び・評価が半分であることがわかる形）。伸びのあった大会を選ぶ
   ui.registerPreset('tournament', 'bench', function (params) {
     return tournamentScene(params, 'ベンチ入りの大会', function (ev) {

@@ -144,7 +144,18 @@
     return el('p', { class: 'yr__title', 'data-nowrap': true }, [ui.icon(icon, 'yr__title-icon'), el('span', { text: text })]);
   }
 
-  function regularBlock(check, parts) {
+  // M15 の Y2（D-176 (4)）：ベンチ入りでも大会に出られない学年なら、その学年から出られる学年（config の
+  // schools.types.<type>.benchTournamentFromYear。kids は小6）を返す。出られる学年・キーのない学校は null。
+  // 段階と学年は yearStarted（なければ state）の値
+  function benchNoTourFrom(state, y) {
+    var c = state.career;
+    var t = c && c.school && Dopa.config.schools.types[c.school.type];
+    var from = t && t.benchTournamentFromYear;
+    var year = y.year ? y.year.year : c.year;
+    return typeof from === 'number' && year < from ? { stage: y.year ? y.year.stage : c.stage, year: from } : null;
+  }
+
+  function regularBlock(check, parts, noTour) {
     if (!check) return null;
     var cls = checkKind(check);
     var chances = chancesOf(check);
@@ -164,7 +175,12 @@
       sub = '確率 ' + ui.pct(chances.regular) + ' をつかんだ';
     } else if (cls === 'bench') {
       big = 'ベンチ入り';
-      sub = 'レギュラーにはとどかず。大会にはベンチから出る（伸びと評価は半分）';
+      sub = noTour
+        // 語の途中で折らない（句の切れ目でだけ折る。T-1509 追加2）。textContent は1つの文のまま
+        ? ['レギュラーにはとどかず。', '今年は', '大会に', '出られない', '（' + Dopa.view.roleLabel('bench') + 'で', '出られるのは', Dopa.view.gradeLabel(noTour.stage, noTour.year) + 'から）'].map(function (w) {
+          return el('span', { class: 'nobr', text: w });
+        })
+        : 'レギュラーにはとどかず。大会にはベンチから出る（伸びと評価は半分）';
     } else {
       big = 'ベンチ外';
       sub = 'レギュラーにもベンチ入りにもとどかず。今年は大会に出られない';
@@ -181,7 +197,7 @@
       parts.roleLadder,
       mark(el('p', { class: 'yr__big', 'data-nowrap': true, text: big }), 'check', 'fx-gone' + anim),
       ui.beats.until('check', 'yr__big yr__drum', [el('span', { 'data-nowrap': true, text: '抽選中…' })]),
-      mark(el('p', { class: 'yr__sub', text: sub }), 'check'),
+      mark(typeof sub === 'string' ? el('p', { class: 'yr__sub', text: sub }) : el('p', { class: 'yr__sub' }, sub), 'check'),
     ]), 'check', 'fx-lit');
   }
 
@@ -284,7 +300,7 @@
   }
 
   // 自己テスト（selftest-m15.js）と見本が読む口
-  ui.gacha = { ROLE_COLORS: ROLE_COLORS, LUCK_COLORS: LUCK_COLORS, MS: MS };
+  ui.gacha = { ROLE_COLORS: ROLE_COLORS, LUCK_COLORS: LUCK_COLORS, MS: MS, benchNoTourFrom: benchNoTourFrom };
 
   ui.registerScreen('regular', {
     render: function (root, ctx) {
@@ -317,7 +333,7 @@
               el('p', { class: 'yr__grade', 'data-nowrap': true, text: grade + 'の春' }),
               y.started ? el('p', { class: 'yr__enter', text: y.started.school.name + '（' + Dopa.view.schoolTypeLabel(y.started.school.type, y.started.stage) + '）に' + Dopa.view.stageWords(y.started.stage).join }) : null,
             ]),
-            regularBlock(check, parts),
+            regularBlock(check, parts, benchNoTourFrom(state, y)),
             luckBlock(luck, parts),
             zoneBlock(zone),
           ]),
@@ -370,6 +386,13 @@
   ui.registerPreset('regular', 'kids', function (params) {
     var r = yearScene(params, '小学のベンチ入り', kidsCheck(function (e) { return e.role === 'bench'; }));
     return r ? yearScene(params, '小学の立場の発表', kidsCheck(null)) : null;
+  });
+
+  // M15 の Y2（T-1509）：小1〜小5（benchTournamentFromYear より前）のベンチ入り。大会に出られない年の文
+  ui.registerPreset('regular', 'kids-bench', function (params) {
+    return yearScene(params, '小1〜小5のベンチ入り', function (rest, r) {
+      return kidsCheck(function (e) { return e.role === 'bench'; })(rest, r) && !!benchNoTourFrom(r.state, yearEvents(r.events));
+    });
   });
 
   // M9：中学・高校・大学・社会人で、レギュラーに外れてベンチ入り（role: 'bench'）

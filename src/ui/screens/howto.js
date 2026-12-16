@@ -184,8 +184,9 @@
   function modeWords() {
     var m = cfg().modes;
     return m.normal.label + 'がいちばん手ごたえがあり、いちばん強い選手が育ちます。' + m.easy.label + '・' + m.veryEasy.label + 'は当たりやすく指名されやすい代わりに、1回の伸びが少なくなります（' +
-      m.veryEasy.label + 'でも必ず指名されるわけではありません）。';
+      m.veryEasy.label + 'でも必ず指名されるわけではありません）。また、';
   }
+
 
   // 伸びの倍率（M9 の U4）。かける順の名前は config の内訳の名前（slot.breakdownLabels）。数値の細部は書かない
   function multWords() {
@@ -232,11 +233,25 @@
     );
   }
 
-  // 小学の大会の学年（config.timeline.stages.elementary.tournamentYears。M9 の U11）
+  // 小学の大会の学年（config.timeline.stages.elementary.tournamentYears。M9 の U11）。
+  // M15 の Y2：大会が毎年あるなら「レギュラーなら小1から毎年」。ベンチ入りが出られる学年は
+  // schools.types.kids.benchTournamentFromYear（学年の決まりは config から読む）
+  function grade(y) {
+    return Dopa.view.gradeLabel('elementary', y);
+  }
+  function kidsBenchFrom() {
+    var v = (cfg().schools.types.kids || {}).benchTournamentFromYear;
+    return typeof v === 'number' ? v : null;
+  }
   function elementaryTournamentWords() {
     var years = cfg().timeline.stages.elementary.tournamentYears || [];
-    return '小学の大会は' + years.map(function (y) { return Dopa.view.gradeLabel('elementary', y); }).join('・') + 'だけです。';
+    if (years.length < 2) return '小学の大会は' + years.map(grade).join('・') + 'だけです。';
+    var from = kidsBenchFrom();
+    var last = years[years.length - 1];
+    return '小学の大会は、レギュラーなら' + grade(years[0]) + 'から毎年出ます' +
+      (from !== null && from > years[0] ? '（' + roleName('bench') + 'で出られるのは' + grade(from) + (from >= last ? 'だけ' : 'から') + '）' : '') + '。';
   }
+  ui.elementaryTournamentWords = elementaryTournamentWords;
 
   ui.registerScreen('howto', {
     render: function (root) {
@@ -268,8 +283,8 @@
           schoolList(),
         ]),
         section('uniform', '立場（' + roleWords() + '）', [
-          p('小学の少年野球チームから社会人まで、まだレギュラーでない年は毎年の春に「レギュラー入りガチャ」を回します。総合が学校の基準より高いほどレギュラーを取りやすく、一度取れば卒業までレギュラーです（次の年からガチャはありません）。'),
-          p('レギュラーに届かなくても、' + roleName('bench') + 'なら大会にベンチから出られます。そのときの大会の伸びとスカウトの評価は半分です。' + roleName('out') + 'は大会に出られず、練習の伸びも小さくなります。' + roleName('bench') + 'と' + roleName('out') + 'は毎年決め直すので、次の年にレギュラーを狙えます。'),
+          p('小学の少年野球チームから社会人まで、まだレギュラーでない年は毎年の春に「レギュラー入りガチャ」を回します。総合が学校の基準より高いほどレギュラーを取りやすく、一度取れば卒業までレギュラーです（次の年からガチャはありません）。小学のレギュラーは珍しく、' + grade(1) + 'で取れるのは天才型か初期能力の高い選手くらいです。'),
+          p('レギュラーに届かなくても、' + roleName('bench') + 'なら大会にベンチから出られます' + (kidsBenchFrom() !== null ? '（小学は' + grade(kidsBenchFrom()) + 'から）' : '') + '。そのときの大会の伸びとスカウトの評価は半分です。' + roleName('out') + 'は大会に出られず、練習の伸びも小さくなります。' + roleName('bench') + 'と' + roleName('out') + 'は毎年決め直すので、次の年にレギュラーを狙えます。'),
           // 学校の種類の呼び名は config（M11 の V7 で「貧乏」→「無名」）
           p(cfg().schools.types.rising.label + 'と' + cfg().schools.types.poor.label + 'の学校は、1年目からレギュラーが決まっています。'),
         ]),
@@ -302,7 +317,8 @@
           p('特殊能力は' + cfg().abilities.maxCount + 'つまで。節目のひらめきや継承でも手に入ります。マイナスの特殊能力は、節目に克服できることがあります。札を押すと効果が出ます。'),
           abilityList(),
         ]),
-        section('info', 'モード', [p(modeWords())]),
+        // 超接待の一言は語の途中で折れない形（T-1509 追加2）
+        section('info', 'モード', [el('p', { class: 'howto__text' }, [modeWords()].concat(ui.veryEasyLuckNodes(), ['設定です。']))]),
         section('book', '保存について', [
           p('入団した選手はこの端末のブラウザに保存します。名鑑に残せるのは' + cfg().save.maxPlayers + '人までです。いっぱいのときに入団すると、名鑑の選手と入れ替えて保存するか、保存しないかを選べます。'),
           p('ブラウザのデータ（サイトのデータ・履歴）を消すと、保存した選手も消えます。別の端末やブラウザには引き継がれません。'),
