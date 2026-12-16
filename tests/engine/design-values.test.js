@@ -295,7 +295,7 @@ const M9_TABLES = [
   // D-085 の P3：「（仮）」が外れた
   ['小学の基準', '| 小学（少年野球チーム） | 15 |', () => C.schools.regularBase.elementary, 15],
   ['ベンチ入りの基準の幅', 'ベンチ入りを「基準−8」で', () => C.schools.benchOffset, -8],
-  ['ベンチ入りの大会は半分', '控えとして出る。伸びとスカウト評価（大会の実績）は半分', () => [C.tournament.bench.growthMult, C.tournament.bench.scoutMult], [0.5, 0.5]],
+  ['ベンチ入りの大会は半分', '控えとして出る（小学の小1〜小5は大会に出ない）。伸びとスカウト評価（大会の実績）は半分', () => [C.tournament.bench.growthMult, C.tournament.bench.scoutMult], [0.5, 0.5]],
   ['戦力外の基準（高卒社会人）', '| 4年目（22歳） | 56 |', () => C.draft.release.thresholds.workHigh, [44, 48, 52, 56]],
   ['戦力外の基準（大卒社会人）', '| 1年目（高卒19歳・大卒23歳） | 44 | 60 |', () => C.draft.release.thresholds.workUniv, [60]],
   ['伸びしろ補正（高卒社会人の22歳・23歳）', '高卒社会人の22歳は+2、23歳は+1', () => C.teammates.potentialAdjustByAge.workHigh, { 22: 2, 23: 1 }],
