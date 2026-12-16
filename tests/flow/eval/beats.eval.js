@@ -362,7 +362,8 @@
     const ev = (t) => ui.findEvent(ctx.events, t);
     if (screen === 'create') return ctx.state.player && ctx.state.player.genius ? 'genius' : null;
     if (screen === 'tournament') { const t = ev('tournament'); return t.tier === TOP ? 'champion' : t.upset ? 'homeRun' : null; }
-    if (screen === 'regular') { const l = ev('poorLuck'); return l && l.luck === 'jackpot' ? 'homeRun' : null; }
+    // M15（T-1505）：部費ガチャの大当たり年と、レギュラー入りガチャでレギュラーを取った年（確定の学校の1年目の札は除く）が山場
+    if (screen === 'regular') { const l = ev('poorLuck'); const c = ev('regularCheck'); return (l && l.luck === 'jackpot') || (c && !c.guaranteed && c.success) ? 'homeRun' : null; }
     if (screen === 'draft') { const d = ev('draft'); if (!d || !d.drafted) return null; return d.rank === 1 ? 'grandSlam' : 'homeRun'; }
     return null;
   }

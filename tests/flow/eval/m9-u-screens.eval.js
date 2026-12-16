@@ -4,8 +4,9 @@
 // dev-ui の自己テストとは別に書いた。期待する値は企画書「テストプレイの反映」・api.md 13節から書き写した（config の値は読み替えない）。
 // タイトルのページ（?screen=title、見本なし）では、本物のゲームを画面のボタンだけで seed 1〜30 × 通常・接待・超接待（90プレイ）遊び（`Dopa.ui.selftestPlay`）、
 // 画面が変わるたびに次を確かめる：
-//   U1 年の初めの発表（regular 画面）は、直前の events の regularCheck が「段階の最初の年で確定でない（prevRole が null かつ guaranteed が false）」か
-//      「role が prevRole と違う」か、貧乏校の当たり年・外れ年（poorLuck の jackpot・bust）のときだけ出る。それ以外の年は出ない（確定の学校の1年目、立場が同じ年）。
+//   U1 年の初めの発表（regular 画面。M15 の Y1・Y4 で「ガチャ」になった。T-1506 で M15 の決まりに直した）は、直前の events に
+//      「確定でない regularCheck（guaranteed が false。レギュラー入りガチャ。立場や段階の最初の年かは問わない）」か「poorLuck（部費ガチャ。5段階のどれでも）」が
+//      あるときだけ出る。それ以外の年は出ない（確定の学校の1年目の regularCheck だけの年）。止まる段は regularCheck.role・poorLuck.luck と同じ
 //      大会の年は、プレイ画面の主ボタン1回で大会の結果（tournament イベント）の画面になる（大会の前の画面 pending のまま描く画面がない）
 //   U2 ドラフトの画面の data-short ＝ そのドラフトの scoutOutlook(state).level が 'none'。data-level が level と同じ。ドラフト画面に「ライン」が出ない
 //   U8 進学先：レギュラーもベンチ入りも 20% 未満（roleChances の regular・bench）のカードを押すと確認（.school__warn[data-confirm]）が出て、決めるボタンは1回では決まらない
@@ -77,21 +78,21 @@
 
   // ---- タイトルのページ：通しプレイ ----
   const cnt = {
-    plays: 0, steps: 0, regularShown: 0, noRegular: { guaranteedFirst: 0, sameRole: 0 }, regularKinds: { first: 0, changed: 0, luck: 0 },
+    plays: 0, steps: 0, regularShown: 0, noRegular: { guaranteedFirst: 0 }, regularKinds: { gacha: 0, luck: 0 }, gachaFinal: 0, regularAfterWin: 0,
     tourOne: 0, dr: { short: 0, long: 0 }, draftLines: 0, warnCards: 0, okCards: 0, warnArmed: 0, outlook: 0, outlookNone: 0, univ: 0,
     breakdown: 0, breakdownHidden: 0, breakdownShown: 0, ability: 0,
   };
   let lastDraftLevel = null;
   let announcedAtSpin = -1;
   let preferSure = false;
+  let preferPoor = false; // M15（Y4）：無名校だけを選ぶ周（部費ガチャが毎年出ることを確かめる）
 
   function shouldAnnounce(events) {
     const rc = events.find((e) => e.type === 'regularCheck');
     const luck = events.find((e) => e.type === 'poorLuck');
     const kind = [];
-    if (rc && rc.prevRole === null && rc.guaranteed === false) kind.push('first');
-    if (rc && rc.prevRole !== null && rc.role !== rc.prevRole) kind.push('changed');
-    if (luck && (luck.luck === 'jackpot' || luck.luck === 'bust')) kind.push('luck');
+    if (rc && rc.guaranteed === false) kind.push('gacha');
+    if (luck) kind.push('luck');
     return kind;
   }
 
@@ -110,14 +111,36 @@
     if (screen === 'regular') {
       const kind = shouldAnnounce(events);
       if (!kind.length) err(tag + ' 発表が出ているが、出る条件（最初の年・立場が変わった年・貧乏校の運）に当たらない ' + JSON.stringify(events.filter((e) => e.type === 'regularCheck' || e.type === 'poorLuck')));
-      else { cnt.regularShown++; kind.forEach((k) => { cnt.regularKinds[k]++; }); }
+      else {
+        cnt.regularShown++; kind.forEach((k) => { cnt.regularKinds[k]++; });
+        // 止まる段がイベントと同じ（ガセなし：止まる段より上は光らない）
+        const rc = events.find((e) => e.type === 'regularCheck');
+        const luck = events.find((e) => e.type === 'poorLuck');
+        ui.beats.skip();
+        if (rc && !rc.guaranteed) {
+          const g = $('.gacha--role', root);
+          if (!g || g.getAttribute('data-final') !== rc.role) err(tag + ' レギュラー入りガチャの止まる段 ' + (g && g.getAttribute('data-final')) + '（regularCheck.role ' + rc.role + '）');
+          else cnt.gachaFinal++;
+        } else if ($('.gacha--role', root)) err(tag + ' 確定の年にレギュラー入りガチャが出ている');
+        if (luck) {
+          const g = $('.gacha--luck', root);
+          const want = Dopa.config.schools.poorLuck.some((l) => l.id === luck.luck) ? luck.luck : 'normal';
+          if (!g || g.getAttribute('data-final') !== want) err(tag + ' 部費ガチャの止まる段 ' + (g && g.getAttribute('data-final')) + '（poorLuck.luck ' + luck.luck + '）');
+          else cnt.gachaFinal++;
+        } else if ($('.gacha--luck', root)) err(tag + ' 部費のない年に部費ガチャが出ている');
+        // 押せる所は主ボタン1つ（押す回数が増えていない）
+        const btns = $$('section.yr .body button, section.yr .foot button', root);
+        if (btns.length !== 1) err(tag + ' ガチャの画面の押せる所が ' + btns.length + 'つ');
+      }
       announcedAtSpin = st.career.spin;
     }
     if (screen === 'play' && st.phase === 'spin' && st.pending && st.pending.type === 'spin' && !events.some((e) => e.type === 'spin') && events.some((e) => e.type === 'yearStarted')) {
       const kind = shouldAnnounce(events);
       const rc = events.find((e) => e.type === 'regularCheck');
       if (kind.length && announcedAtSpin !== st.career.spin) err(tag + ' 発表が出るはずの年（' + kind + '）に、発表を飛ばしてプレイ画面になった');
-      if (!kind.length && rc) { if (rc.guaranteed) cnt.noRegular.guaranteedFirst++; else cnt.noRegular.sameRole++; }
+      if (!kind.length && rc) { if (rc.guaranteed) cnt.noRegular.guaranteedFirst++; else err(tag + ' 確定でない判定の年に発表が出ない'); }
+      // レギュラーを取ったあとの年（確定の学校でない）には、そもそも regularCheck も発表もない
+      if (!rc && !events.some((e) => e.type === 'poorLuck') && st.career.regular && st.career.school.type !== 'rising' && st.career.school.type !== 'poor') cnt.regularAfterWin++;
       // U9：上の帯の注目度と大学進学の目安
       const o = E.scoutOutlook(st);
       const ol = $('.phud__outlook', root);
@@ -177,7 +200,7 @@
     if (screen === 'school' && st.pending && st.pending.type === 'chooseSchool' && preferSure) {
       // 確定の学校（新設・貧乏）のカードを先頭に動かす（selftestPlay は先頭のカードを選ぶ）。1年目に発表が出ないことを確かめる
       const list = $$('[data-offer]', root);
-      const at = list.findIndex((c, i) => { const o = st.pending.offers[i]; return o && (o.school.type === 'rising' || o.school.type === 'poor'); });
+      const at = list.findIndex((c, i) => { const o = st.pending.offers[i]; return o && (preferPoor ? o.school.type === 'poor' : (o.school.type === 'rising' || o.school.type === 'poor')); });
       if (at > 0) list[0].parentNode.insertBefore(list[at], list[0]);
     }
     if (screen === 'school' && st.pending && st.pending.type === 'chooseSchool' && !preferSure) {
@@ -293,6 +316,17 @@
       cnt.plays++;
       if (!play.ok) err('sure#' + seed + ' 遊べない ' + play.error);
     }
+    // 3周目：無名校を選んで遊ぶ（M15 の Y4：部費ガチャが毎年・5段階のどれでも出る）
+    preferPoor = true;
+    for (let seed = 1; seed <= 40; seed++) {
+      ui.setPlayers([]);
+      ui.nextStartSeed = () => seed;
+      announcedAtSpin = -1;
+      const play = ui.selftestPlay({ mode: MODES[seed % 3], name: 'かくにん', onStep: () => onScreen('poor#' + seed) });
+      cnt.plays++;
+      if (!play.ok) err('poor#' + seed + ' 遊べない ' + play.error);
+    }
+    preferPoor = false;
     preferSure = false;
     for (const mode of MODES) {
       for (let seed = 1; seed <= 30; seed++) {
@@ -316,8 +350,8 @@
     try { localStorage.clear(); } catch (e) { /* 使えない */ }
   }
   const need = (ok, m) => { if (!ok) err('確かめた数が少ない：' + m); };
-  need(cnt.regularShown > 50 && cnt.regularKinds.first > 0 && cnt.regularKinds.changed > 0, '発表 ' + JSON.stringify(cnt.regularKinds));
-  need(cnt.noRegular.guaranteedFirst > 0 && cnt.noRegular.sameRole > 0, '発表が出ない年 ' + JSON.stringify(cnt.noRegular));
+  need(cnt.regularShown > 50 && cnt.regularKinds.gacha > 0 && cnt.regularKinds.luck > 0 && cnt.gachaFinal > 50, '発表 ' + JSON.stringify(cnt.regularKinds) + '・止まる段の確認 ' + cnt.gachaFinal);
+  need(cnt.noRegular.guaranteedFirst > 0 && cnt.regularAfterWin > 0, '発表が出ない年 ' + JSON.stringify(cnt.noRegular) + '・取ったあとの年 ' + cnt.regularAfterWin);
   need(cnt.tourOne > 50, '大会 ' + cnt.tourOne);
   need(cnt.dr.short > 0 && cnt.dr.long > 0, 'ドラフトの短い・長い ' + JSON.stringify(cnt.dr));
   need(cnt.warnCards > 0 && cnt.okCards > 0 && cnt.warnArmed > 0, '進学先の確認 ' + cnt.warnCards + '/' + cnt.okCards);
@@ -325,7 +359,7 @@
   need(cnt.breakdownHidden > 20 && cnt.breakdownShown > 20 && cnt.ability > 10, '内訳 ' + cnt.breakdownHidden + '/' + cnt.breakdownShown + '・能力の説明 ' + cnt.ability);
   Object.keys(tooSmall).forEach((k) => { if (vw >= 360) err('12px 未満の文字 ' + k + ' ' + tooSmall[k].join(' ')); });
   out.push(cnt.plays + 'プレイ（seed 1〜30 × 通常・接待・超接待）、画面 ' + cnt.steps + '回を確かめた（幅 ' + vw + 'px）');
-  out.push('U1 発表が出た ' + cnt.regularShown + '回 ' + JSON.stringify(cnt.regularKinds) + '、出なかった年（regularCheck があるのに）' + JSON.stringify(cnt.noRegular) + '、大会の結果の画面（主ボタン1回） ' + cnt.tourOne + '回');
+  out.push('U1・Y1・Y4 ガチャが出た ' + cnt.regularShown + '回 ' + JSON.stringify(cnt.regularKinds) + '（止まる段の確認 ' + cnt.gachaFinal + '回）、出なかった年：確定の1年目 ' + JSON.stringify(cnt.noRegular) + '・レギュラーを取ったあと ' + cnt.regularAfterWin + '年、大会の結果の画面（主ボタン1回） ' + cnt.tourOne + '回');
   out.push('U2 ドラフトの演出 ' + JSON.stringify(cnt.dr) + '（短い＝注目度「圏外」）、ドラフト画面の「ライン」なし ' + cnt.draftLines + '画面');
   out.push('U8 進学先カード 確認あり ' + cnt.warnCards + '・なし ' + cnt.okCards + '（1回では決まらない ' + cnt.warnArmed + '）');
   out.push('U9 注目度 ' + cnt.outlook + '回（出ない段階 ' + cnt.outlookNone + '）・大学進学の目安 ' + cnt.univ + '回');
