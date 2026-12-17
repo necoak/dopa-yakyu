@@ -58,7 +58,9 @@
       // 企画書：年表「社会人（高卒は最長5年、大卒は2年）」、進路とドラフト（高卒社会人は3年目・4年目・5年目の終わりに毎年）。
       // ドラフトの年齢は draft.ages[種類] + (学年 − draftYears[0])（高卒社会人は 21・22・23 歳、1年目は19歳）
       stages: {
-        elementary: { label: '小学', spins: 6, chooseSchool: false, tournamentYears: [6], draft: null, draftYears: [] },
+        // M15（Y2、D-168 (1)。企画書：改善の反映（M15）Y2「レギュラーなら小1〜小6の毎年出る」）：[6] → 小1〜小6。
+        // 小1〜小5に出られるのはレギュラーだけ（schools.types.kids.benchTournamentFromYear）。参照モードは [6] のまま
+        elementary: { label: '小学', spins: 6, chooseSchool: false, tournamentYears: [1, 2, 3, 4, 5, 6], draft: null, draftYears: [] },
         junior: { label: '中学', spins: 3, chooseSchool: true, tournamentYears: [1, 2, 3], draft: null, draftYears: [] },
         high: { label: '高校', spins: 3, chooseSchool: true, tournamentYears: [1, 2, 3], draft: 'high', draftYears: [3] },
         university: { label: '大学', spins: 4, chooseSchool: true, tournamentYears: [1, 2, 3, 4], draft: 'university', draftYears: [4] },
@@ -615,8 +617,13 @@
     // 企画書：進学先とレギュラー ＞ 進学先の種類、種類ごとの違い、貧乏校の表、レギュラー
     // =====================================================================
     schools: {
-      // 候補は3つ。「普通」が必ず1つと、残り3種類からランダムに2つ
-      offerCount: 3,
+      // M15（Y3、D-169。企画書：進学先とレギュラー「候補はいつも4種類すべて（普通・急成長新設・無名・強豪）」、
+      // 改善の反映（M15）Y3「並び順はいつも同じ：普通（公立）・急成長新設・無名・強豪」）：候補は4つ。
+      // offerOrder があれば候補はその並び（index 0〜3）で、種類を選ぶ乱数を引かない（core.school.rollOffers）。
+      // alwaysOffered・randomOfferTypes は offerOrder が null のとき（参照モード：M14 までの「普通が必ず1つと、
+      // 残り3種類からランダムに offerCount − 1 個」）に使う
+      offerCount: 4,
+      offerOrder: ['public', 'rising', 'poor', 'elite'],
       alwaysOffered: 'public',
       randomOfferTypes: ['elite', 'rising', 'poor'],
       // 企画書：進学先とレギュラー ＞ レギュラーとベンチ入り（立場の表。M9、D-074）。
@@ -629,6 +636,10 @@
       // ベンチ入りの基準の総合 = レギュラーの基準 + benchOffset（全学校共通。企画書「基準−8」、仮）。
       // レギュラーに外れた年に、同じロジスティックの形で判定する。null ならベンチ入りの判定をしない（参照モード）
       benchOffset: -8,
+      // M15（Y2、D-168 (2)。docs/api.md 19.1）：段階ごとのベンチ入りの基準の加減（あれば benchOffset より先に使う。
+      // benchOffset が null〔参照モード〕なら使わない）。小学だけ。仮の値（T-1501。小学の全部の年でベンチ外を
+      // 10% 以下〔企画書 Y2 の目安〕にする向き。T-1503 で測って Y2d を満たすのでそのまま）。参照モードは null（なし）
+      benchOffsetByStage: { elementary: -12 },
       types: {
         // regularOffset：レギュラーの基準の総合への加減（null はレギュラー確定）
         // growthRegular / growthBench / growthOut：練習での伸び（レギュラー / ベンチ入り / ベンチ外）（M9、D-074。
@@ -683,8 +694,12 @@
           inspirationMult: 2, // ひらめき2倍
           stars: { regular: 3, growth: 0, tournament: 1, scout: 1 }, // growth 0 は「毎年抽選」
         },
-        // 小学：地元の少年野球チーム。勝ち上がりは「普通」と同じ、大会は小6のみ。
+        // 小学：地元の少年野球チーム。勝ち上がりは「普通」と同じ。
         // M9（D-074）：確定でなくなる。レギュラーの基準は regularBase.elementary（加減0）。参照モードは確定（null）
+        // M15（Y2、D-168 (1)）：大会は小1から毎年（tournamentFromYear 6 → 1。参照モードは6のまま）。
+        // benchTournamentFromYear：ベンチ入り（とベンチ外）が大会の年として扱われる最初の学年。それより前の学年で
+        // レギュラーでない年は「その学年の大会はない」と同じ扱い（core.school.tournamentEntry。tournamentSkipped を出さない）。
+        // キーのない学校は tournamentFromYear と同じ（ベンチ入りもレギュラーと同じ学年から出る）
         kids: {
           label: '少年野球チーム',
           regularOffset: 0,
@@ -692,7 +707,8 @@
           growthBench: 1.0,
           growthOut: 0.6,
           scout: 0,
-          tournamentFromYear: 6,
+          tournamentFromYear: 1,
+          benchTournamentFromYear: 6,
         },
       },
       // D-021：公式戦に出られる最初の学年を段階の年数で切り詰めるか（大卒社会人の新設は2年目から出られる）。
@@ -706,7 +722,7 @@
       // - tournament（大会）：出場した1年あたりの勝ち上がりの強さ ＝ Σ tournament.dist[種類][i] × tiers[i].growth
       //   （チームメイト・特殊能力・下剋上の倍率は入れない）。1.2 以上 → 3、0.6 以上 → 2、それ未満 → 1。
       //   出られない年（新設の「公式戦は3年目から」）は★に入れず、画面の注記で示す（段階ごとに年数が違うため）
-      //   いまの値：強豪 1.55、新設 0.98、普通 0.675、貧乏 0.505（下剋上の2倍は入れない。企画書「弱いが、勝てば下剋上」）
+      //   いまの値：強豪 1.43（T-1503。前は 1.55）、新設 0.98、普通 0.675、貧乏 0.505（下剋上の2倍は入れない。企画書「弱いが、勝てば下剋上」）
       // - scout（スカウト）：1 + scout（±0 → 1、+1 → 2、+2 → 3）
       //
       // 学校の架空の名前の材料（docs/api.md 16節 schools.namePool、D-011）。
@@ -761,15 +777,32 @@
       // 企画書：基準ちょうどで50%、5上回ると約85%、5下回ると約15%。
       // 3 で +5 → 84.1%、−5 → 15.9%（参照シミュレーションと同じ）
       regularLogisticScale: 3,
+      // M15（Y2、D-168 (2)。docs/api.md 19.1。PO の承認 2026-12-16：幅は値として扱う）：段階ごとの基準の総合と幅。
+      // regularBaseByYear[stage][学年 − 1] があれば regularBase[stage] より先に使う。
+      // regularLogisticScaleByStage[stage] があれば regularLogisticScale より先に使う（ベンチ入りも同じ幅）。
+      // 小学だけ。企画書 Y2 の目安（通常・チームメイトなし）：小1の年のレギュラーは天才型8割以上・天才型でない選手5%以下、
+      // 小6の年は85〜95%。小1の初期の総合は天才型の中央 26.8・天才型でない選手の中央 16.7（D-166）で、幅3では
+      // 両方を同時に満たせないので小学だけ幅を狭くした（D-168 (2)）。仮の値（T-1501）。T-1503 で測って Y2a〜Y2c を満たすのでそのまま（D-173 (1)）。
+      // 参照モードは null（なし。regularBase.elementary と regularLogisticScale を使う）
+      regularBaseByYear: { elementary: [23, 23, 23, 23.5, 24, 24.5] },
+      regularLogisticScaleByStage: { elementary: 1.5 },
       // 企画書：テストプレイの反映（M9）U8「レギュラーもベンチ入りも20%未満の進学先を選ぶときは確認を出す」（M9 の追加、T-918。
       // PM の案を PO が受け入れた値。D-081・D-082 (3)）。view.roleWarning(roleChances)
       roleWarnBelow: 0.2,
       // 貧乏校の表：毎年の練習の伸び。zone は「さらにドパゾーン突入」
+      // M15（Y4、D-167 (2)・D-170。企画書：進学先とレギュラー ＞ 貧乏校の表〔5段階〕、改善の反映（M15）Y4）：5段階。
+      // 並びは 大当たり年・当たり年・ふつうの年・ハズレ年・大ハズレ年（この順。識別子 jackpot・good・normal・bust・bigBust）。
+      // 前の版の3段階の id（jackpot・normal・bust〔外れ年 0.5倍〕）はこの表でそのまま引ける（bust は同じ0.5倍の「ハズレ年」）。
+      // 確率と倍率は企画書の仮の値（通常の期待値 0.94。M14 までは 0.92）。
+      // T-1503（M15 の調整、D-173 (4)）：大当たり年 1.8 → 2.0倍、ハズレ年 0.5 → 0.45倍（期待値 0.945。不変条件 I6 の
+      // 「貧乏の上位5%が普通以上」を戻すため、期待値をほぼ変えずに振れ幅を広げた。確率は企画書の仮の値のまま）。
+      // 超接待の確率は modes.veryEasy.luck.poorLuckProbs。参照モードは M14 までの3段階（外れ年 0.6）
       poorLuck: [
-        { id: 'jackpot', label: '大当たり年', prob: 0.15, growthMult: 1.8, zone: true },
-        { id: 'normal', label: 'ふつうの年', prob: 0.45, growthMult: 1.0, zone: false },
-        // T-501：外れ年 0.6 → 0.5（企画書 バランス設計 ＞ 進学先の選び分け「外れ年を0.5倍にする」。不変条件 I6）
-        { id: 'bust', label: '外れ年', prob: 0.40, growthMult: 0.5, zone: false },
+        { id: 'jackpot', label: '大当たり年', prob: 0.10, growthMult: 2.0, zone: true },
+        { id: 'good', label: '当たり年', prob: 0.20, growthMult: 1.25, zone: false },
+        { id: 'normal', label: 'ふつうの年', prob: 0.35, growthMult: 1.0, zone: false },
+        { id: 'bust', label: 'ハズレ年', prob: 0.30, growthMult: 0.45, zone: false },
+        { id: 'bigBust', label: '大ハズレ年', prob: 0.05, growthMult: 0.2, zone: false },
       ],
     },
 
@@ -787,7 +820,12 @@
       ],
       // 学校ごとの勝ち上がりやすさの表（tiers と同じ順）。kids は「普通」と同じ
       dist: {
-        elite: [0.30, 0.30, 0.25, 0.10, 0.05],
+        // T-1503（M15 の調整、D-173 (4)）：[0.30, 0.30, 0.25, 0.10, 0.05] → 下の値。全国優勝 5% → 3%（不変条件 I9：
+        // 小学の変更で高校の全国3連覇が10万人あたり 13.4人に増えた）、全国ベスト8 10% → 8%（M14 の X5：指名ラインを
+        // 上げて大学・社会人へ進む選手が増え、突破が 3% を超えた）。減らした分は地方で敗退・地方ベスト8・地方優勝へ
+        // （I6：強豪が基準+3以上の帯で無名を下回らないように）。地方で敗退は 0.28 を残す（上位の合計 0.72 × チームメイト
+        // +9% の 1.36 = 0.979 で、D-015 の「+9% では敗退が残る」を保つ。+15% の 1.6 倍では割り戻して敗退0のまま）
+        elite: [0.28, 0.32, 0.29, 0.08, 0.03],
         public: [0.55, 0.30, 0.12, 0.025, 0.005],
         // 3年目から。T-501：[0.50, 0.32, 0.14, 0.03, 0.01] → 下の値（企画書 バランス設計 ＞ 進学先の選び分け
         // 「新設3年目の大会を強くする」。地方で敗退を5pt減らし、全国出場・ベスト8・優勝に回した。不変条件 I6・I7）
@@ -843,13 +881,17 @@
       // 試算値の約36%に戻す。不変条件 I1・I2。I4〔大学の境目〕と I10〔ルート間の評価〕の釣り合いを見て年齢ごとに決めた）
       // T-910（M9、D-078 (6)）：高卒社会人 73 → 75（ドラフトが3回になり、大学に進む境目のすぐ下〔高卒社会人へ進む〕の
       // 指名率がすぐ上より大きく高くなった〔不変条件 I4〕。22歳・23歳のラインだけでは接待の I4 に届かなかった）
-      lines: { high: 77, workHigh: 75, university: 81, workUniv: 86 },
+      // T-1503（M15 の調整、D-173 (2)）：高卒社会人 75 → 78、大学 81 → 84、大卒社会人 86 → 90（高校 77 はそのまま）。
+      // M15 の小学の毎年の大会と候補4つで強くなった分を「指名されにくくする」で吸収した（通常・チームメイトなしの指名率を
+      // 49.5% → 約37%。I1・N1）。高校を上げると I10〔ルート間の評価〕の幅が広がり、M14 の X5〔突破〕も増えるので、大学・社会人を上げた
+      lines: { high: 77, workHigh: 78, university: 84, workUniv: 90 },
       // 企画書：指名ラインの表「社会人（高卒） 21歳・22歳・23歳（3〜5年目の終わり） 75・82・86」（M9、D-075・D-085）。
       // 年齢ごとのライン。ここにない年齢は lines[種類]（高卒社会人の21歳は lines.workHigh）。
       // T-910（D-078 (6)）：76・79 → 82・88（不変条件 I4。1年ごとの伸びより速く上げ、残るほど指名されにくくする）
       // T-916（D-085 の P1 案B）：23歳 88 → 86（年上の大卒社会人24歳の 86 より高くしない。I4 の余裕は2ポイント以上残る）
+      // T-1503（M15 の調整）：22歳 82 → 85、23歳 86 → 89（21歳の lines.workHigh と同じく +3。23歳は大卒社会人24歳の 90 より低い）
       linesByAge: {
-        workHigh: { 22: 82, 23: 86 },
+        workHigh: { 22: 85, 23: 89 },
       },
       // 指名時の年齢（その段階の最初のドラフト。高卒社会人は 3年目 21歳 → 4年目 22歳 → 5年目 23歳。
       // 年齢 = ages[種類] + (学年 − timeline.stages[段階].draftYears[0])）
@@ -926,16 +968,27 @@
       //          超接待 15919/20190 = 78.85% → 0.79
       // PO の実測（高卒・通常の拒否400プレイで「最後まで指名されない」が11%＝指名されるのは89%）とおおむね合う。
       // 表示だけの目安で、指名ラインや確率には使わない（調整の対象の値ではない。sim の出力は変わらない）
+      // M15（T-1501）：M15 の仕組み（候補4つ、小学の毎年の大会、超接待の寄せ方）を入れた仮の値（調整の前）で測り直した
+      //   （2026-12-16、同じ測り方）。
+      //   高卒   通常 30795/32067 = 96.03% → 0.96 ／ 接待 62550/64153 = 97.50% → 0.98
+      //          超接待 146923/147207 = 99.81% → 0.99（1.00 に丸めると「必ず指名される」と読めるので 0.99 で止めた）
+      //   大卒   通常 27732/44021 = 63.00% → 0.63 ／ 接待 45566/60063 = 75.86% → 0.76
+      //          超接待 18310/19428 = 94.25% → 0.94
+      // T-1503（M15 の調整のあと、2026-12-16、同じ測り方）で測り直した値（下の値）。指名ラインを上げたので下がった
+      //   高卒   通常 28774/31575 = 91.13% → 0.91 ／ 接待 64300/69175 = 92.95% → 0.93
+      //          超接待 123099/126035 = 97.67% → 0.98
+      //   大卒   通常 14773/28539 = 51.76% → 0.52 ／ 接待 27564/43671 = 63.12% → 0.63
+      //          超接待 15399/19334 = 79.65% → 0.80
       refuseOutlook: {
         high: {
-          normal: { chance: 0.91, n: 16991 },
-          easy: { chance: 0.95, n: 47626 },
-          veryEasy: { chance: 0.98, n: 89067 },
+          normal: { chance: 0.91, n: 31575 },
+          easy: { chance: 0.93, n: 69175 },
+          veryEasy: { chance: 0.98, n: 126035 },
         },
         university: {
-          normal: { chance: 0.54, n: 36229 },
-          easy: { chance: 0.69, n: 43149 },
-          veryEasy: { chance: 0.79, n: 20190 },
+          normal: { chance: 0.52, n: 28539 },
+          easy: { chance: 0.63, n: 43671 },
+          veryEasy: { chance: 0.80, n: 19334 },
         },
       },
       // 企画書：テストプレイの反映（M11）V8「2年続けて見込みが5%未満なら『もう声はかからない』と言い切る」
@@ -1044,10 +1097,29 @@
     //   上限がなくなって上位が伸びた分と目標の差（上位1%〔+9%〕で 通常−接待 3〜5、通常−超接待 6〜8）に合わせて、
     //   成長の補正を接待 0.8 → 0.87、超接待 0.65 → 0.70。接待の指名ラインの補正を −12 → −8（伸びの補正を上げて
     //   指名率が I2 の 80% を超えるのを戻した）。参照モードは M13 までの値のまま（REFERENCE_PATCH。D-149 (1)）
+    // M15（Y5、D-171。企画書：改善の反映（M15）Y5「超接待は乱数を良いほうに寄せて、全体をゲタ上げする」。docs/api.md 19.1）：
+    //   luck は超接待だけに置く（通常・接待はキーなし＝寄せない）。仮の値（企画書）。T-1503 でも弱めずそのまま。参照モードは null（寄せない）
+    //   - regularBaseShift：レギュラーの基準の総合に足す（ベンチ入りの基準も同じだけ動く。小学を含む。確定の学校には関係しない）
+    //   - tournamentLowCut：学校の大会の表のいちばん下の段の確率を (1 − cut) 倍にし、減らした分を上の段へ元の比で配る
+    //     （そのあとチームメイトと大舞台の申し子の倍率をかける。core.tournament.distFor）
+    //   - poorLuckProbs：部費ガチャ（schools.poorLuck）の確率を置き換える（並びは schools.poorLuck と同じ。期待値 1.14）
+    //   スロット（特大以上2.5倍、ゾーン30%）は今のまま
+    // T-1503（M15 の調整、D-173 (3)）：成長の補正を接待 0.87 → 0.85、超接待 0.70 → 0.65（M15 の仕組みで上位が伸び、
+    //   上位1%〔+9%〕の差が 通常−接待 2.5・通常−超接待 3.5 に縮んだのを、X4a 3〜5・X4b〔Y5〕6〜8・I3 に戻した。
+    //   luck の3つは企画書の仮の値のまま〔弱めていない〕）。接待の指名ラインの補正 −8 → −10（全モード共通の指名ラインを
+    //   上げたのと、成長の補正を下げた分で I2 の接待 60〜80% を保つ）
     modes: {
       normal: { label: '通常', tripleOrBetterMult: 1.0, zoneEnterProb: 0.12, growthMult: 1.0, statCap: 100, draftLineShift: 0 },
-      easy: { label: '接待', tripleOrBetterMult: 1.6, zoneEnterProb: 0.20, growthMult: 0.87, statCap: 100, draftLineShift: -8 },
-      veryEasy: { label: '超接待', tripleOrBetterMult: 2.5, zoneEnterProb: 0.30, growthMult: 0.70, statCap: 100, draftLineShift: -18 },
+      easy: { label: '接待', tripleOrBetterMult: 1.6, zoneEnterProb: 0.20, growthMult: 0.85, statCap: 100, draftLineShift: -10 },
+      veryEasy: {
+        label: '超接待',
+        tripleOrBetterMult: 2.5,
+        zoneEnterProb: 0.30,
+        growthMult: 0.65,
+        statCap: 100,
+        draftLineShift: -18,
+        luck: { regularBaseShift: -5, tournamentLowCut: 0.3, poorLuckProbs: [0.20, 0.30, 0.33, 0.15, 0.02] },
+      },
     },
 
     // =====================================================================
@@ -1171,7 +1243,9 @@
         // 高校入学時の帯（総合 − 基準）：highFrom 以上の帯をまとめて強豪が最高、lowUpTo 以下の帯をまとめて強豪が最低
         I5: { highFrom: 12.5, lowUpTo: -2.5 },
         // 貧乏：最終総合の中央値が普通以下、上位5%が普通以上。fromBand 以上の各帯で指名率が最高（単独）にならない
-        I6: { fromBand: 2.5 },
+        // topTolerance：上位5%だけ、貧乏 − 普通 が −topTolerance 以上なら「普通以上」とみなす（M15、D-177。
+        // 各5万人の1回の測定のゆれ。差の標準偏差は約0.09。中央値と帯の判定には幅を入れない。測る人数を変えたら見直す）
+        I6: { fromBand: 2.5, topTolerance: 0.15 },
         // 普通と急成長新設：どこかの帯で指名率の差が minDiff 以上
         I7: { minDiff: 0.03 },
         // 帯ごとの比較（I5〜I7）は、各種類の人数がこれ以上の帯だけ
@@ -1190,6 +1264,27 @@
         easyGap: { min: 3, max: 5 },
         veryEasyGap: { min: 6, max: 8 },
         breakthrough: { mode: 'normal', bonus: 0.09, min: 0.005, max: 0.03 },
+      },
+      // M15 の目標（D-172 (1)。docs/api.md 19.6）。I1〜I10・M14 の目標とは別に数え、tools/sim.mjs の終了コードは3つとも
+      // 全部合格で0。mode・bonus は Y2・Y4・N1 を数える行（通常・チームメイトなし）
+      // - Y2a・Y2b：小1の年のレギュラー率（天才型で genius.min 以上、天才型でない選手で nonGenius.max 以下）
+      // - Y2c：小6の年のレギュラー率が min〜max
+      // - Y2d：小学のどの学年でもベンチ外の割合が max 以下（学年ごとに数え、いちばん大きい学年で判定）
+      // - Y4a：部費ガチャの通常の期待値（config の schools.poorLuck から計算）が min〜max
+      // - Y4b：部費ガチャの形（D-170）：大ハズレの確率が0より大きく bigBustMax 以下、大当たりの確率が
+      //   大当たり・当たり・ふつう・ハズレの中でいちばん小さい、超接待の期待値が通常より大きい
+      // - Y5：上位1%（チームメイト bonus）の 通常 − 超接待 が min〜max（M14 の X4b と同じ値）
+      // - N1：通常・チームメイトなしの指名率が min〜max（D-087）
+      m15Goals: {
+        mode: 'normal',
+        bonus: 0,
+        kidsYear1: { genius: { min: 0.8 }, nonGenius: { max: 0.05 } },
+        kidsYear6: { min: 0.85, max: 0.95 },
+        kidsOut: { max: 0.1 },
+        poorLuckMean: { min: 0.88, max: 0.96 },
+        poorLuckShape: { bigBustMax: 0.05, mode: 'veryEasy' },
+        veryEasyGap: { bonus: 0.09, min: 6, max: 8 },
+        draftRate: { min: 0.35, max: 0.39 },
       },
     },
   };
@@ -1214,6 +1309,12 @@
   // - D-149 (1)（M14）：参照シミュレーションは上限85・75・突破なしの前提のまま。M14 で動く値を M13 までの値に固定する：
   //   接待の statCap 85・growthMult 0.8、超接待の statCap 75・growthMult 0.65、超接待の天才型（prob 0.2・initialBonus 5・
   //   tripleOrBetterMult 1.2。T-1405 で既定値を変えたときだけ効く）、突破なし（breakthrough.modes を空に）
+  // - D-169 (4)・D-170・D-171 (6)・D-172 (2)（M15）：M15 で変える値を M14 の値に固定する：候補は3つ（offerOrder: null、
+  //   offerCount 3）、小学の大会は小6だけ（tournamentYears [6]、kids.tournamentFromYear 6）、小学の基準・幅・ベンチ入りの
+  //   加減は段階ごとの値なし（null）、部費ガチャは3段階（下の poorLuck）、超接待の寄せ方なし（modes.veryEasy.luck: null）。
+  //   null は「キーがない」と同じに読む（createConfig の patch はキーを消せないため）
+  // - T-1503（M15 の調整）：指名ライン・モードの補正・貧乏校の表はもとから参照の値で上書きしている。新しく動かした
+  //   強豪の大会の表（tournament.dist.elite）を企画書の試算の前提の値に固定する（段階1を M15 の前と同じに保つ）
   const REFERENCE_PATCH = {
     player: { positionBonus: 0, initialStatInteger: false },
     genius: {
@@ -1227,11 +1328,18 @@
       // M9（D-078）：参照シミュレーションの立場はレギュラーと控えの2つ。ベンチ入りの判定をせず、レギュラーに外れたら
       // ベンチ外（growthOut）にして、M8 までの控えの倍率（普通1.0、強豪0.5〔D-009〕）を growthOut に置く。小学は確定
       benchOffset: null,
+      // M15（D-168・D-169・D-171、docs/api.md 19.7）：M15 で変えた値を M14 の値に固定する。候補は3つ（普通＋ランダム2）、
+      // 小学の基準・幅・ベンチ入りの加減は段階ごとの値なし、小学の大会は小6だけ
+      offerCount: 3,
+      offerOrder: null,
+      benchOffsetByStage: null,
+      regularBaseByYear: null,
+      regularLogisticScaleByStage: null,
       types: {
         public: { growthOut: 1.0 },
         elite: { growthOut: 0.5 },
         rising: { growthRegular: 1.2, growthBench: 1.2, growthOut: 1.2 },
-        kids: { regularOffset: null },
+        kids: { regularOffset: null, tournamentFromYear: 6 },
       },
       // 配列は丸ごと置き換わるので、外れ年だけでなく3行とも書く（外れ年 0.6 以外は既定値と同じ）
       poorLuck: [
@@ -1241,9 +1349,11 @@
       ],
       clampTournamentFromYear: false,
     },
-    tournament: { dist: { rising: [0.50, 0.32, 0.14, 0.03, 0.01] } },
+    // T-1503（M15 の調整、D-172 (2)）：強豪の大会の表は調整の前の値（企画書の試算の前提）に固定する
+    tournament: { dist: { rising: [0.50, 0.32, 0.14, 0.03, 0.01], elite: [0.30, 0.30, 0.25, 0.10, 0.05] } },
     // M9（D-078）：高卒社会人は3年で、ドラフトは3年目の終わりだけ（参照シミュレーションと同じ）
-    timeline: { stages: { workHigh: { spins: 3, tournamentYears: [1, 2, 3], draftYears: [3] } } },
+    // M15（D-168 (1)）：小学の大会は小6だけ（M14 までの値）
+    timeline: { stages: { elementary: { tournamentYears: [6] }, workHigh: { spins: 3, tournamentYears: [1, 2, 3], draftYears: [3] } } },
     // D-056：入団時の伸びは参照シミュレーションにないので0（段階1は伸びなしで比べる）。
     // M9（D-078）：戦力外の判定はしない
     draft: {
@@ -1253,7 +1363,8 @@
     },
     modes: {
       easy: { draftLineShift: -10, statCap: 85, growthMult: 0.8 },
-      veryEasy: { draftLineShift: -16, statCap: 75, growthMult: 0.65 },
+      // M15（Y5、D-171 (6)）：超接待の寄せ方なし
+      veryEasy: { draftLineShift: -16, statCap: 75, growthMult: 0.65, luck: null },
     },
     breakthrough: { modes: [] },
     teammates: {

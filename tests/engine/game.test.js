@@ -194,7 +194,7 @@ test('正しくない行動：pending と違う種類は BAD_PHASE、中身の�
     ['teammates', { type: 'chooseTeammates', teammates: [{ id: 'p1' }] }, 'BAD_ACTION'],
     ['teammates', { type: 'chooseTeammates', teammates: Array(4).fill(makeSaved(C)) }, 'BAD_ACTION'],
     ['teammates', { type: 'spin' }, 'BAD_PHASE'],
-    ['school', { type: 'chooseSchool', index: 3 }, 'BAD_ACTION'],
+    ['school', { type: 'chooseSchool', index: C.schools.offerCount }, 'BAD_ACTION'], // M15（Y3）：候補は4つ（0〜3）
     ['school', { type: 'chooseSchool', index: -1 }, 'BAD_ACTION'],
     ['school', { type: 'chooseSchool', index: 1.5 }, 'BAD_ACTION'],
     ['school', { type: 'chooseSchool', index: '0' }, 'BAD_ACTION'],
@@ -310,6 +310,9 @@ function checkPlay(log, mode, kind) {
       assert.equal(c.regular, c.role === 'regular');
       assert.ok(C.timeline.stages[c.stage].tournamentYears.includes(c.year));
       assert.ok(c.year >= Dopa.core.school.tournamentFromYear(c.school.type, c.stage));
+      // M15（Y2、D-168 (1)）：小1〜小5（benchTournamentFromYear より前）の大会はレギュラーだけ
+      const benchFrom = Dopa.core.school.benchTournamentFromYear(c.school.type);
+      if (benchFrom !== null && c.year < benchFrom) assert.equal(c.role, 'regular', label + ' 小1〜小5の大会はレギュラーだけ');
       deq(x.after.pending, Object.assign({ type: 'playTournament', stage: c.stage, year: c.year }, Dopa.core.tournament.names(c.stage), { role: c.role }));
     }
     if (x.after.phase === 'draft') {
@@ -320,8 +323,9 @@ function checkPlay(log, mode, kind) {
     }
     if (x.after.phase === 'school') {
       const p = x.after.pending;
-      assert.equal(p.offers.length, 3);
-      assert.equal(p.offers[0].school.type, 'public');
+      // M15（Y3、D-169）：候補はいつも4種類すべて（普通・急成長新設・無名・強豪の順）
+      deq(p.offers.map((o) => o.school.type), ['public', 'rising', 'poor', 'elite']);
+      deq(p.offers.map((o) => o.index), [0, 1, 2, 3]);
       for (const o of p.offers) assert.equal(o.school.stage, p.stage);
     }
   }
@@ -610,25 +614,62 @@ test('行動ごとの events（7節の例）：chooseMode・createPlayer・choos
   deq(r.state.career.school, ss.school);
 });
 
-test('小学：小1〜小5は大会なしで次の年へ、小6で大会（レギュラー確定）、終わったら中学の進学先', () => {
-  let st = stateAt(12, 'spin');
-  for (let y = 1; y <= 5; y++) {
-    const r = E.step(st, { type: 'spin' });
-    deq(r.events.map((e) => e.type).filter((t) => t === 'spin' || t === 'yearStarted' || t === 'tournamentSkipped'), ['spin', 'yearStarted']);
-    assert.equal(r.state.career.year, y + 1);
-    st = r.state;
+// M15（Y2、D-168 (1)）：小学の大会はレギュラーなら小1から毎年。小1〜小5でレギュラーでない年は大会がない扱い
+// （tournamentSkipped を出さずに次の年へ）。小6はベンチ入りも出て、ベンチ外は tournamentSkipped（notRegular）
+test('小学：小1〜小5はレギュラーの年だけ大会（ベンチ入り・ベンチ外は大会なしで次の年へ）、小6はベンチ入りも大会、終わったら中学の進学先', () => {
+  const seen = { regular: 0, notRegular: 0, bench6: 0, out6: 0, ended: 0 };
+  for (let seed = 1; seed <= 400; seed++) {
+    let st = stateAt(seed, 'spin');
+    for (let y = 1; y <= 6; y++) {
+      assert.equal(st.career.stage, 'elementary');
+      assert.equal(st.career.year, y);
+      const role = st.career.role;
+      const r = E.step(st, { type: 'spin' });
+      const types = r.events.map((e) => e.type);
+      const label = 'seed ' + seed + ' 小' + y + ' ' + role;
+      if (y < 6) {
+        if (role === 'regular') {
+          seen.regular++;
+          assert.equal(r.state.phase, 'tournament', label);
+          assert.equal(r.state.pending.localName, C.tournament.names.elementary.local);
+          assert.equal(r.state.pending.year, y);
+          const t = E.step(r.state, { type: 'playTournament' });
+          assert.equal(t.events[0].type, 'tournament', label);
+          assert.equal(t.events[0].stage, 'elementary');
+          assert.equal(t.events[0].role, 'regular');
+          assert.equal(t.state.career.year, y + 1, label);
+          assert.equal(t.state.phase, 'spin');
+          st = t.state;
+        } else {
+          seen.notRegular++;
+          deq(types.filter((x) => x === 'spin' || x === 'yearStarted' || x === 'tournamentSkipped'), ['spin', 'yearStarted'], label);
+          assert.equal(r.state.career.year, y + 1, label);
+          st = r.state;
+        }
+        continue;
+      }
+      if (role === 'out') {
+        seen.out6++;
+        assert.ok(types.includes('tournamentSkipped'), label);
+        assert.equal(r.events.find((e) => e.type === 'tournamentSkipped').reason, 'notRegular');
+        assert.equal(r.state.phase, 'school');
+        break;
+      }
+      if (role === 'bench') seen.bench6++;
+      assert.equal(r.state.phase, 'tournament', label);
+      assert.equal(r.state.pending.role, role);
+      const t = E.step(r.state, { type: 'playTournament' });
+      assert.equal(t.events[0].type, 'tournament');
+      assert.equal(t.state.phase, 'school');
+      assert.equal(t.state.pending.stage, 'junior');
+      const done = t.events.map((e) => e.type);
+      assert.ok(done.includes('milestone'));
+      assert.equal(done[done.length - 1], 'stageEnded');
+      assert.ok(!done.includes('growthTypeRevealed'), '成長型は中学の終わりに分かる');
+      seen.ended++;
+    }
   }
-  const r6 = E.step(st, { type: 'spin' });
-  assert.equal(r6.state.phase, 'tournament');
-  assert.equal(r6.state.pending.localName, C.tournament.names.elementary.local);
-  const t = E.step(r6.state, { type: 'playTournament' });
-  assert.equal(t.events[0].type, 'tournament');
-  assert.equal(t.state.phase, 'school');
-  assert.equal(t.state.pending.stage, 'junior');
-  const types = t.events.map((e) => e.type);
-  assert.ok(types.includes('milestone'));
-  assert.equal(types[types.length - 1], 'stageEnded');
-  assert.ok(!types.includes('growthTypeRevealed'), '成長型は中学の終わりに分かる');
+  assert.ok(seen.regular > 50 && seen.notRegular > 50 && seen.bench6 > 5 && seen.ended > 300, JSON.stringify(seen));
 });
 
 test('大会の年に出られない：控え（notRegular）と新設の1・2年（notYet）は tournamentSkipped を出して次の年へ', () => {

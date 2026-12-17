@@ -115,6 +115,14 @@
   overflow-wrap: anywhere;
 }
 
+/* M15 の Y5：超接待の一言（超接待の色の印つき） */
+.mode-note__luck {
+  font-size: 13px;
+  font-weight: 700;
+  color: #5e24a0;
+  overflow-wrap: anywhere;
+}
+
 .mode-note__sub {
   font-size: 12px;
   color: var(--c-text-dim);

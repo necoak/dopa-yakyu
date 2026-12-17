@@ -230,7 +230,8 @@ test('regularCheck の roleChances：engine.roleChances(スピンの前の総合
       // この step の終わりはその年の spin の前（phase: 'spin'）。総合はスピンの前の値
       assert.equal(after.phase, 'spin');
       const overall = core.draft.overall(after.player.stats);
-      deq(rc, E.roleChances(overall, after.career.school.type, after.career.stage), 'seed ' + opts.seed);
+      // M15（D-168 (3)）：その学年・そのプレイのモードの値
+      deq(rc, E.roleChances(overall, after.career.school.type, after.career.stage, undefined, { year: after.career.year, mode: after.mode }), 'seed ' + opts.seed);
       assert.equal(rc.regular, e.chance);
       near(rc.regular + rc.bench + rc.out, 1, 1e-12, 'sum');
       for (const k of ['regular', 'bench', 'out']) assert.ok(rc[k] >= 0 && rc[k] <= 1, k + ' ' + rc[k]);

@@ -47,7 +47,9 @@ test('年表：小1〜高3で12スピン、最長18スピン', () => {
   ].map((r) => 9 + sum(r.map((k) => s[k].spins)));
   assert.deepEqual(routes, [12, 16, 18, 17]); // 企画書：ルートごとの結果のスピン数（M9、D-075：高卒社会人は最長5年で17）
   assert.equal(Math.max(...routes), C.timeline.maxSpins);
-  assert.deepEqual(json(s.elementary.tournamentYears), [6]); // 小6のみ
+  // M15（Y2、D-168 (1)）：小学の大会はレギュラーなら小1から毎年（M14 までは小6のみ。参照モードは小6のみのまま）
+  assert.deepEqual(json(s.elementary.tournamentYears), [1, 2, 3, 4, 5, 6]);
+  assert.deepEqual(json(Dopa.createConfig(Dopa.configPatches.reference).timeline.stages.elementary.tournamentYears), [6]);
   assert.equal(s.elementary.chooseSchool, false);
   for (const k of ['junior', 'high', 'university', 'workHigh', 'workUniv']) {
     assert.equal(s[k].chooseSchool, true, k);
@@ -165,9 +167,13 @@ test('レギュラー：普通は基準−5、強豪は基準+10（企画書の�
   assert.ok(Math.abs(logistic(-5, k) - 0.15) < 0.02);
 });
 
-test('進学先：候補は普通+ランダム2、全種類に段階ごとの呼び名がある', () => {
+test('進学先：候補は4種類すべて（普通・急成長新設・無名・強豪の順。M15 の Y3）、全種類に段階ごとの呼び名がある', () => {
   const s = C.schools;
-  assert.equal(1 + 2, s.offerCount);
+  // M15（Y3、D-169）：offerOrder の並びで4つ（M14 までの「普通+ランダム2」は参照モード）
+  assert.equal(s.offerCount, 4);
+  assert.deepEqual(json(s.offerOrder), ['public', 'rising', 'poor', 'elite']);
+  assert.equal(s.offerOrder.length, s.offerCount);
+  assert.deepEqual(json([...s.offerOrder].sort()), json([s.alwaysOffered, ...s.randomOfferTypes].sort()));
   assert.equal(s.randomOfferTypes.length, 3);
   for (const t of [s.alwaysOffered, ...s.randomOfferTypes]) {
     assert.ok(s.types[t], t);
@@ -179,10 +185,19 @@ test('進学先：候補は普通+ランダム2、全種類に段階ごとの呼
   assert.equal(s.types.rising.tournamentFromYear, 3);
 });
 
-test('貧乏校の当たり年：確率の合計が100%', () => {
+test('貧乏校の当たり年：5段階（M15 の Y4）、確率の合計が100%、超接待の確率も合計100%で同じ長さ', () => {
   const l = C.schools.poorLuck;
   assert.ok(Math.abs(sum(l.map((x) => x.prob)) - 1) < EPS);
-  assert.deepEqual(json(l.map((x) => [x.prob, x.growthMult, x.zone])), [[0.15, 1.8, true], [0.45, 1, false], [0.4, 0.5, false]]); // T-501：外れ年 0.6 → 0.5（D-045）
+  // M15（Y4、D-167 (2)・D-170）：識別子と並び（値は T-1503 の調整で動くので、形だけを見る）
+  assert.deepEqual(json(l.map((x) => x.id)), ['jackpot', 'good', 'normal', 'bust', 'bigBust']);
+  assert.deepEqual(json(l.map((x) => x.zone)), [true, false, false, false, false]);
+  for (let i = 0; i + 1 < l.length; i++) assert.ok(l[i].growthMult > l[i + 1].growthMult, '倍率は上の段ほど大きい: ' + l[i].id);
+  const probs = C.modes.veryEasy.luck.poorLuckProbs;
+  assert.equal(probs.length, l.length);
+  assert.ok(Math.abs(sum(probs) - 1) < EPS);
+  // 通常・接待は寄せない（luck のキーなし。D-171）
+  assert.equal(C.modes.normal.luck, undefined);
+  assert.equal(C.modes.easy.luck, undefined);
 });
 
 test('大会：5段階、学校ごとの確率の合計が100%', () => {
@@ -211,10 +226,13 @@ test('チームメイト：上限+15%、B評価3人で大会の倍率が約1.4�
 
 test('ドラフト：ラインと年齢が企画書どおり、確率の形と指名順位（D-002・D-055）', () => {
   const d = C.draft;
-  // T-501 で調整（D-045）。高卒社会人（21歳）は T-910 の調整1回目で 73 → 75（D-078 (6)）
-  assert.deepEqual(json(d.lines), { high: 77, workHigh: 75, university: 81, workUniv: 86 });
-  // M9（D-077・D-078）：22歳・23歳のライン（T-910 の調整1回目で 76・79 → 82・88、T-916〔D-085 の P1 案B〕で23歳 88 → 86）
-  assert.deepEqual(json(d.linesByAge), { workHigh: { 22: 82, 23: 86 } });
+  // T-501 で調整（D-045）。高卒社会人（21歳）は T-910 の調整1回目で 73 → 75（D-078 (6)）。
+  // T-1503（M15 の調整、D-173 (2)）：高卒社会人 75 → 78、大学 81 → 84、大卒社会人 86 → 90（高校 77 はそのまま）
+  assert.deepEqual(json(d.lines), { high: 77, workHigh: 78, university: 84, workUniv: 90 });
+  // M9（D-077・D-078）：22歳・23歳のライン（T-910 の調整1回目で 76・79 → 82・88、T-916〔D-085 の P1 案B〕で23歳 88 → 86、
+  // T-1503 で 85・89。23歳は大卒社会人24歳のラインより高くしない）
+  assert.deepEqual(json(d.linesByAge), { workHigh: { 22: 85, 23: 89 } });
+  assert.ok(d.linesByAge.workHigh[23] <= d.lines.workUniv, '高卒社会人23歳のラインは大卒社会人24歳以下（T-916）');
   assert.deepEqual(json(d.ages), { high: 18, workHigh: 21, university: 22, workUniv: 24 });
   assert.equal(d.universityThreshold, 50);
   assert.ok(Math.abs(logistic(5, d.logisticScale) - 0.9) < 0.03);
@@ -227,7 +245,7 @@ test('ドラフト：ラインと年齢が企画書どおり、確率の形と�
   assert.equal(d.teams, undefined);
   assert.equal(d.developmentLabel, undefined);
   for (const k of Object.keys(d.lines)) assert.equal(C.timeline.stages[k].draft, k);
-  assert.deepEqual(json([C.modes.normal, C.modes.easy, C.modes.veryEasy].map((x) => x.draftLineShift)), [0, -8, -18]); // T-501 で調整（D-045）。接待は T-1405 で −12 → −8（M14 の X4、D-152）
+  assert.deepEqual(json([C.modes.normal, C.modes.easy, C.modes.veryEasy].map((x) => x.draftLineShift)), [0, -10, -18]); // T-501 で調整（D-045）。接待は T-1405 で −12 → −8（M14 の X4、D-152）、T-1503 で −8 → −10（I2）
 });
 
 test('ドラフトのあとの選択（D-054）と入団時の伸び（D-056、仮の値）。参照モードは伸び0', () => {
@@ -290,11 +308,28 @@ test('参照モードは T-501 で調整した値を調整前の値（参照シ�
   assert.equal(ref.schools.types.rising.growthBench, 1.2);
   assert.deepEqual(json(ref.tournament.dist.rising), [0.5, 0.32, 0.14, 0.03, 0.01]);
   assert.deepEqual(json(ref.schools.poorLuck.map((x) => [x.prob, x.growthMult, x.zone])), [[0.15, 1.8, true], [0.45, 1, false], [0.4, 0.6, false]]);
-  // 外れ年以外の行は既定値と同じ（配列を丸ごと置き換えるので、書き写しの誤りを見る）
-  assert.deepEqual(json(ref.schools.poorLuck), json(C.schools.poorLuck.map((x) => (x.id === 'bust' ? Object.assign({}, x, { growthMult: 0.6 }) : x))));
+  // M15（D-170）：参照モードは M14 までの3段階（識別子 jackpot・normal・bust）のまま
+  assert.deepEqual(json(ref.schools.poorLuck.map((x) => x.id)), ['jackpot', 'normal', 'bust']);
   // 既定値（本番値）は調整後のまま
   assert.equal(C.draft.lines.high, 77);
   assert.equal(C.schools.types.rising.growthRegular, 1.3);
+});
+
+test('参照モードは M15 で変えた値を M14 の値に固定する（D-169 (4)・D-171 (6)・D-172 (2)）', () => {
+  const ref = Dopa.createConfig(Dopa.configPatches.reference);
+  assert.equal(ref.schools.offerCount, 3);
+  assert.equal(ref.schools.offerOrder, null);
+  assert.equal(ref.schools.regularBaseByYear, null);
+  assert.equal(ref.schools.regularLogisticScaleByStage, null);
+  assert.equal(ref.schools.benchOffsetByStage, null);
+  assert.equal(ref.schools.types.kids.tournamentFromYear, 6);
+  assert.deepEqual(json(ref.timeline.stages.elementary.tournamentYears), [6]);
+  assert.equal(ref.modes.veryEasy.luck, null);
+  // 既定値（本番値）は M15 の値
+  assert.equal(C.schools.offerCount, 4);
+  assert.equal(C.schools.types.kids.tournamentFromYear, 1);
+  assert.equal(C.schools.types.kids.benchTournamentFromYear, 6);
+  assert.ok(C.modes.veryEasy.luck);
 });
 
 test('参照モードの差分は凍結されていて書き換えられない', () => {

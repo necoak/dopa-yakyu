@@ -180,9 +180,9 @@ test('スカウト評価：状態がまだないときはエラー', () => {
 
 // 高卒社会人の21歳は T-910 の調整1回目で 73 → 75（D-078 (6) の範囲。企画書の表の更新は PO）
 // 接待の補正は T-1405 で −12 → −8（M14 の X4、D-152。成長の補正を上げた分の指名率を I2 に戻した）
-test('指名ライン：高校77・高卒社会人75・大学81・大卒社会人86。接待−8、超接待−18（T-501、D-045、T-910、T-1405）', () => {
-  const expect = { high: 77, workHigh: 75, university: 81, workUniv: 86 };
-  const shift = { normal: 0, easy: -8, veryEasy: -18 };
+test('指名ライン：高校77・高卒社会人78・大学84・大卒社会人90。接待−10、超接待−18（T-501、D-045、T-910、T-1405、T-1503）', () => {
+  const expect = { high: 77, workHigh: 78, university: 84, workUniv: 90 };
+  const shift = { normal: 0, easy: -10, veryEasy: -18 };
   for (const k of KINDS) for (const m of MODES) assert.equal(D.line(k, m, C), expect[k] + shift[m], k + ' ' + m);
   assert.equal(C.draft.ages.high, 18);
   assert.equal(C.draft.ages.workHigh, 21);
@@ -314,10 +314,11 @@ function decideSharp(kind, statValue, schoolType, bestTier, mode) {
 
 test('decide は指名の判定だけ：events は [draft]、decision は null（流れは step。D-054）', () => {
   for (const kind of KINDS) {
-    for (const v of [95, 40]) {
+    // T-1503：大卒社会人のラインが 90 になったので、1位になる値を 95 → 99 に（99 − 90 = 9 ≥ 8）
+    for (const v of [99, 40]) {
       const res = decideSharp(kind, v);
-      assert.equal(res.result.drafted, v === 95);
-      assert.equal(res.result.rank, v === 95 ? 1 : null);
+      assert.equal(res.result.drafted, v === 99);
+      assert.equal(res.result.rank, v === 99 ? 1 : null);
       assert.equal(res.result.decision, null);
       assert.deepEqual(json(res.events.map((e) => e.type)), ['draft']);
       assert.equal(res.events[0].decision, null);
@@ -393,9 +394,9 @@ test('入団時の伸びの目安（joinGrowth。D-059）：joinBonus × モー�
     assert.equal(ng.result.drafted, false);
     assert.equal(D.choicePending(ng.result, 55, mode, C).joinGrowth, null, mode + '：指名漏れ');
   }
-  // 値の確認（通常 3、接待 2.61、超接待 2.1。1位。成長の補正は T-1405 で 0.87・0.70）
-  assert.ok(Math.abs(D.joinGrowth(1, 'easy', C) - 2.61) < EPS);
-  assert.ok(Math.abs(D.joinGrowth(1, 'veryEasy', C) - 2.1) < EPS);
+  // 値の確認（通常 3、接待 2.55、超接待 1.95。1位。成長の補正は T-1503 で 0.85・0.65）
+  assert.ok(Math.abs(D.joinGrowth(1, 'easy', C) - 2.55) < EPS);
+  assert.ok(Math.abs(D.joinGrowth(1, 'veryEasy', C) - 1.95) < EPS);
   // 参照モードは0、知らないモードは投げる
   assert.equal(D.joinGrowth(1, 'normal', REF), 0);
   assert.throws(() => D.joinGrowth(1, 'hard', C), /モード/);
@@ -495,9 +496,9 @@ test('入団時の伸び：モードの成長の補正（modes.*.growthMult）�
     assert.ok(Math.abs(b.event.growth - 3 * mult) < EPS);
     for (const s of C.player.stats.batter) assert.ok(Math.abs(b.player.stats[s] - (30 + 3 * mult)) < EPS, mode + ' ' + s);
   }
-  // 接待：80以上の半分とモードの補正の両方（3 × 0.87 × 0.5 = 1.305。成長の補正は T-1405 で 0.87）
+  // 接待：80以上の半分とモードの補正の両方（3 × 0.85 × 0.5 = 1.275。成長の補正は T-1503 で 0.85）
   const both = D.applyJoinBonus({ player: joinPlayer(batterStats([80, 30, 30, 30, 30, 30])), rank: 1, mode: 'easy' }, C);
-  assert.ok(Math.abs(both.event.gains.contact - 1.305) < EPS);
+  assert.ok(Math.abs(both.event.gains.contact - 1.275) < EPS);
 });
 
 test('入団時の伸び：投手は投手の能力5つ。参照モードは0（イベントは出す）', () => {

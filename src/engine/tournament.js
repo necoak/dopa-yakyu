@@ -16,6 +16,9 @@
 //      'renormalize'（参照モード）：全体を合計で割り戻す（参照シミュレーションの roll_tier）
 //   倍率はすべての上位の段に同じだけかかるので、チームメイトと大舞台の申し子を順にかけても、
 //   まとめてかけても同じ確率になる（どちらの割り戻し方でも）。そこで1つの倍率にまとめてかける
+//   M15（Y5、D-171 (2)。docs/api.md 19.1）：input.mode のモードに luck.tournamentLowCut（超接待だけ）があれば、1. の表の
+//   いちばん下の段（index 0）を (1 − cut) 倍にし、減らした分を上の段（index 1 以上）へ元の比で足してから 2. をかける
+//   （lowCut。mode を省くと寄せない）
 //
 // 1回の大会（play）：
 //   1. 上の確率で段を引く（乱数1つ）= naturalTier
@@ -100,10 +103,23 @@
     return raw.map((p, i) => (i >= from ? p : lower > 0 ? p - (removed * p) / lower : 0));
   }
 
-  // その大会の結果の確率（tiers と同じ順、合計1）。input：{ schoolType, teammateBonus, abilities }
+  // いちばん下の段を (1 − cut) 倍にし、減らした分を上の段へ元の比で足した表（M15、D-171 (2)）。合計は変わらない。
+  // cut が0か、上の段の合計が0なら元の表の写し
+  function lowCut(dist, cut) {
+    if (!(cut >= 0 && cut <= 1)) throw new Error('いちばん下の段を減らす割合は0〜1にしてください: ' + cut);
+    const upper = dist.slice(1).reduce((a, b) => a + b, 0);
+    if (cut === 0 || upper <= 0) return dist.slice();
+    const removed = dist[0] * cut;
+    return dist.map((p, i) => (i === 0 ? p - removed : p + (removed * p) / upper));
+  }
+
+  // その大会の結果の確率（tiers と同じ順、合計1）。input：{ schoolType, teammateBonus, abilities, mode }
+  // （mode は M15 の寄せ方。省くと寄せない）
   function distFor(input, config) {
     const C = cfg(config);
-    const d = baseDist(input.schoolType, C);
+    let d = baseDist(input.schoolType, C);
+    const luck = core.school.luckOf(input.mode, C);
+    if (luck && typeof luck.tournamentLowCut === 'number') d = lowCut(d, luck.tournamentLowCut);
     const { mult } = upperMult(input, C);
     return scaleDist(d, mult, C.teammates.tournament.normalize, C);
   }
@@ -173,16 +189,17 @@
   function play(input, rng, config) {
     const C = cfg(config);
     const player = input.player;
+    const role = input.role === undefined || input.role === null ? 'regular' : input.role;
+    // M15（D-168 (1)）：ベンチ入りは、ベンチ入りが出られない学年（小1〜小5）ならエラー（立場のベンチ外は呼ぶ側が確かめる）
     const e = core.school.tournamentEntry(
-      { schoolType: input.schoolType, stage: input.stage, year: input.year, role: 'regular' },
+      { schoolType: input.schoolType, stage: input.stage, year: input.year, role: role === 'bench' ? 'bench' : 'regular' },
       C
     );
-    const role = input.role === undefined || input.role === null ? 'regular' : input.role;
     if (!e.ok) {
       throw new Error('この年は大会に出られません: ' + input.schoolType + ' ' + input.stage + ' ' + input.year + '年');
     }
     const ids = abilityIdsOf(player.abilities);
-    const dist = distFor({ schoolType: input.schoolType, teammateBonus: input.teammateBonus, abilities: ids }, C);
+    const dist = distFor({ schoolType: input.schoolType, teammateBonus: input.teammateBonus, abilities: ids, mode: input.mode }, C);
 
     const r = core.rng.stream(rng);
     const drawn = r.weightedIndex(dist);
@@ -317,6 +334,7 @@
   core.tournament = {
     upperMult,
     scaleDist,
+    lowCut, // M15（D-171 (2)）
     distFor,
     names,
     isUpsetSchool,

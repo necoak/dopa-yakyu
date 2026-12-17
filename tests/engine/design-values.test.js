@@ -295,12 +295,13 @@ const M9_TABLES = [
   // D-085 の P3：「（仮）」が外れた
   ['小学の基準', '| 小学（少年野球チーム） | 15 |', () => C.schools.regularBase.elementary, 15],
   ['ベンチ入りの基準の幅', 'ベンチ入りを「基準−8」で', () => C.schools.benchOffset, -8],
-  ['ベンチ入りの大会は半分', '控えとして出る。伸びとスカウト評価（大会の実績）は半分', () => [C.tournament.bench.growthMult, C.tournament.bench.scoutMult], [0.5, 0.5]],
+  ['ベンチ入りの大会は半分', '控えとして出る（小学の小1〜小5は大会に出ない）。伸びとスカウト評価（大会の実績）は半分', () => [C.tournament.bench.growthMult, C.tournament.bench.scoutMult], [0.5, 0.5]],
   ['戦力外の基準（高卒社会人）', '| 4年目（22歳） | 56 |', () => C.draft.release.thresholds.workHigh, [44, 48, 52, 56]],
   ['戦力外の基準（大卒社会人）', '| 1年目（高卒19歳・大卒23歳） | 44 | 60 |', () => C.draft.release.thresholds.workUniv, [60]],
   ['伸びしろ補正（高卒社会人の22歳・23歳）', '高卒社会人の22歳は+2、23歳は+1', () => C.teammates.potentialAdjustByAge.workHigh, { 22: 2, 23: 1 }],
-  // T-910 の調整1回目で 73・76・79 → 75・82・88（D-078 (6) の範囲）。D-085 の P1 案B で 75・82・86（T-916）
-  ['高卒社会人の指名ライン（21・22・23歳）', '| 75・82・86 |', () => [C.draft.lines.workHigh, C.draft.linesByAge.workHigh[22], C.draft.linesByAge.workHigh[23]], [75, 82, 86]],
+  // T-910 の調整1回目で 73・76・79 → 75・82・88（D-078 (6) の範囲）。D-085 の P1 案B で 75・82・86（T-916）。
+  // T-1503（M15 の調整、D-173 (2)）で 78・85・89。PO が企画書の表を直した（310c4d2）ので todo を外した（T-1515、D-175 (2)）
+  ['高卒社会人の指名ライン（21・22・23歳。T-1503 で 75・82・86 → 78・85・89）', '| 78・85・89 |', () => [C.draft.lines.workHigh, C.draft.linesByAge.workHigh[22], C.draft.linesByAge.workHigh[23]], [78, 85, 89]],
 ];
 
 for (const [name, phrase, read, value] of M9_TABLES) {
@@ -312,11 +313,12 @@ for (const [name, phrase, read, value] of M9_TABLES) {
 
 // M14（T-1405、X4。D-152 (5)）：企画書「難易度モード」の表と config の照合。バランスで動かす値なので FIXED には入れない。
 // T-1405 で値を変えた行（成長の補正・接待の指名ライン）は、PO が企画書の表を直した（728158a）ので todo を外した（D-152 (5)）。
+// T-1503 で値を変えた行（成長の補正・接待の指名ライン）も、PO が企画書の表を直した（310c4d2）ので todo を外した（T-1515、D-175 (2)）。
 // config を動かしたら、企画書の表の更新（PO）が要ることをこのテストが落ちて知らせる
 const M14_MODE_TABLE = [
   ['能力の上限（全モード100。X4）', '| 能力の上限 | 100 | 100 | 100', () => [C.modes.normal.statCap, C.modes.easy.statCap, C.modes.veryEasy.statCap], [100, 100, 100]],
-  ['成長の補正（T-1405 で接待 0.8 → 0.87、超接待 0.65 → 0.70）', '| 成長の補正（スロット・大会とも） | 1.0倍 | 0.87倍 | 0.70倍 |', () => [C.modes.normal.growthMult, C.modes.easy.growthMult, C.modes.veryEasy.growthMult], [1.0, 0.87, 0.70]],
-  ['指名ライン（T-1405 で接待 −12 → −8）', '| 指名ライン | 基準 | −8 | −18 |', () => [C.modes.normal.draftLineShift, C.modes.easy.draftLineShift, C.modes.veryEasy.draftLineShift], [0, -8, -18]],
+  ['成長の補正（T-1405 で接待 0.8 → 0.87、超接待 0.65 → 0.70。T-1503 で 0.85・0.65）', '| 成長の補正（スロット・大会とも） | 1.0倍 | 0.85倍 | 0.65倍 |', () => [C.modes.normal.growthMult, C.modes.easy.growthMult, C.modes.veryEasy.growthMult], [1.0, 0.85, 0.65]],
+  ['指名ライン（T-1405 で接待 −12 → −8。T-1503 で −10）', '| 指名ライン | 基準 | −10 | −18 |', () => [C.modes.normal.draftLineShift, C.modes.easy.draftLineShift, C.modes.veryEasy.draftLineShift], [0, -10, -18]],
   ['天才型（超接待は20%で中身は控えめ。T-1405 で変えていない）', '| 天才型 | 2% | 2% | 20%（中身は控えめ） |', () => [C.genius.normal.prob, C.genius.easy.prob, C.genius.veryEasy.prob, C.genius.veryEasy.initialBonus, C.genius.veryEasy.tripleOrBetterMult], [0.02, 0.02, 0.2, 5, 1.2]],
 ];
 
@@ -326,3 +328,68 @@ for (const [name, phrase, read, value] of M14_MODE_TABLE) {
     assert.deepEqual(JSON.parse(JSON.stringify(read())), value);
   });
 }
+
+// M15（T-1501。D-167〜D-172）：企画書「改善の反映（M15）」と「進学先とレギュラー」の表と config の照合。
+// 企画書にすでにある値（候補4つとその並び、部費ガチャの5段階の仮の値、超接待の寄せ方の仮の値、小学の大会の年）を確かめる。
+// 部費ガチャ・超接待の寄せ方は T-1503 で動かしうる値なので FIXED には入れない。config を動かしたら、
+// 企画書の表の更新（PO）が要ることをこのテストが落ちて知らせる
+const POOR_ROW = (l) => [l.prob, l.growthMult, Boolean(l.zone)];
+const M15_TABLES = [
+  ['進学先の候補は4つ・いつも同じ並び（Y3）', '候補を**普通・急成長新設・無名・強豪の4つ全部**にする', () => [C.schools.offerCount, C.schools.offerOrder], [4, ['public', 'rising', 'poor', 'elite']]],
+  ['小学の大会は小1〜小6（Y2）', '**レギュラーなら小1〜小6の毎年出る**', () => [C.timeline.stages.elementary.tournamentYears, C.schools.types.kids.tournamentFromYear], [[1, 2, 3, 4, 5, 6], 1]],
+  ['小学の大会のベンチ入りは小6だけ（Y2）', '小6は今までどおりレギュラーとベンチ入りが出る', () => C.schools.types.kids.benchTournamentFromYear, 6],
+  // T-1503（M15 の調整、D-173 (4)）：大当たり年 1.8 → 2.0倍、ハズレ年 0.5 → 0.45倍（期待値 0.945）。PO が企画書を直した（310c4d2）ので todo を外した（T-1515）
+  ['部費ガチャ：大当たり年（Y4。T-1503 で 1.8 → 2.0倍）', '| 大当たり年（伝説のOBがコーチに来た） | 10% | 20% | 2.0倍、さらにドパゾーン突入 |', () => [POOR_ROW(C.schools.poorLuck[0]), C.modes.veryEasy.luck.poorLuckProbs[0]], [[0.1, 2.0, true], 0.2]],
+  ['部費ガチャ：当たり年（Y4）', '| 当たり年（OB会から差し入れ） | 20% | 30% | 1.25倍 |', () => [POOR_ROW(C.schools.poorLuck[1]), C.modes.veryEasy.luck.poorLuckProbs[1]], [[0.2, 1.25, false], 0.3]],
+  ['部費ガチャ：ふつうの年（Y4）', '| ふつうの年 | 35% | 33% | 1.0倍 |', () => [POOR_ROW(C.schools.poorLuck[2]), C.modes.veryEasy.luck.poorLuckProbs[2]], [[0.35, 1.0, false], 0.33]],
+  ['部費ガチャ：ハズレ年（Y4。T-1503 で 0.5 → 0.45倍）', '| ハズレ年（部費が足りない） | 30% | 15% | 0.45倍 |', () => [POOR_ROW(C.schools.poorLuck[3]), C.modes.veryEasy.luck.poorLuckProbs[3]], [[0.3, 0.45, false], 0.15]],
+  ['部費ガチャ：大ハズレ年（Y4）', '| 大ハズレ年（部費が尽きた） | 5% | 2% | 0.2倍 |', () => [POOR_ROW(C.schools.poorLuck[4]), C.modes.veryEasy.luck.poorLuckProbs[4]], [[0.05, 0.2, false], 0.02]],
+  ['超接待の基準の寄せ方（Y5）', '学校の基準の総合を下げる（仮 −5）', () => C.modes.veryEasy.luck.regularBaseShift, -5],
+  ['超接待の大会の寄せ方（Y5）', 'いちばん下の段（地方で敗退・リーグ4位以下）の確率を3割減らし', () => C.modes.veryEasy.luck.tournamentLowCut, 0.3],
+  ['通常の部費ガチャの期待値（Y4。T-1503 で約0.945）', '約0.945', () => Math.round(C.schools.poorLuck.reduce((a, l) => a + l.prob * l.growthMult, 0) * 1000) / 1000, 0.945],
+];
+
+for (const [name, phrase, read, value] of M15_TABLES) {
+  test('企画書の表（M15）：' + name, () => {
+    assert.ok(DESIGN.includes(phrase), '企画書に「' + phrase + '」が見つからない');
+    assert.deepEqual(JSON.parse(JSON.stringify(read())), value);
+  });
+}
+
+// M15 で測ってから PO が企画書を直す値（D-172 (3)。「測った値が出たら、PO が本書の数値を直す」）。
+// T-1501 では仮の値で todo だった。T-1503 の調整のあと PO が企画書を直した（310c4d2）ので照合する（T-1515、D-175 (1)(2)）
+
+// 企画書「進学先とレギュラー」の小学の文：学年ごとの基準・ロジスティックの幅・ベンチ入りの基準。
+// 文の数値は config から組み立てる（企画書の負の数は全角の「−」）
+test('企画書の表（M15）：小学の学年ごとの基準と幅、ベンチ入りの基準（Y2。23・23・23・23.5・24・24.5、幅1.5、−12）', () => {
+  const S = C.schools;
+  const minus = (v) => (v < 0 ? '−' + -v : String(v));
+  const phrases = [
+    '小1〜小6で ' + S.regularBaseByYear.elementary.join('・') + '（`regularBaseByYear.elementary`）',
+    '（ロジスティックの幅 ' + S.regularLogisticScaleByStage.elementary + '。ほかの段階は' + S.regularLogisticScale + '）',
+    'ベンチ入りの基準は「基準' + minus(S.benchOffsetByStage.elementary) + '」（ほかの段階は' + minus(S.benchOffset) + '）',
+  ];
+  for (const ph of phrases) assert.ok(DESIGN.includes(ph), '企画書に「' + ph + '」が見つからない');
+  // 小1〜小6 の6学年ぶん、学年が上がるほど基準は下がらない
+  const by = S.regularBaseByYear.elementary;
+  assert.equal(by.length, C.timeline.stages.elementary.spins);
+  for (let i = 1; i < by.length; i++) assert.ok(by[i] >= by[i - 1], '小' + (i + 1));
+  // 企画書の値（D-175 (1) で確定）
+  assert.deepEqual(Array.from(by), [23, 23, 23, 23.5, 24, 24.5]);
+  assert.deepEqual([S.regularLogisticScaleByStage.elementary, S.benchOffsetByStage.elementary], [1.5, -12]);
+});
+
+// 企画書「進学先とレギュラー」の立場の割合の表（通常モード・チームメイトなし、その段階の全部の年）の小学の行を、
+// 同じエンジンの sim で測った値と突き合わせる。表の値は四捨五入なので、人数の少ない測定との差を幅で許す
+test('企画書の表（M15）：立場の割合の表の小学の行（M15 の調整のあとの測定 50%・48%・1.5%）', () => {
+  const m = DESIGN.match(/^\| 小学 \| ([\d.]+)% \| ([\d.]+)% \| ([\d.]+)% \|$/m);
+  assert.ok(m, '企画書に立場の割合の表の小学の行が見つからない');
+  assert.ok(DESIGN.includes('立場の割合は次のとおりです（1年から確定の学校はレギュラーに数える。M15 の調整のあとの測定）'), '表の前の文');
+  const want = { regular: Number(m[1]) / 100, bench: Number(m[2]) / 100, out: Number(m[3]) / 100 };
+  assert.deepEqual(want, { regular: 0.5, bench: 0.48, out: 0.015 });
+  assert.ok(!DESIGN.includes('| 小学 | 91% | 8% | 0.5% |'), 'M9 の測定値の行が残っていない');
+  const got = Dopa.sim.run({ n: 3000, seed: 1515, mode: 'normal', teammateBonus: 0 }, C).extra.roles.elementary;
+  assert.equal(got.years, 3000 * C.timeline.stages.elementary.spins);
+  const tol = { regular: 0.02, bench: 0.02, out: 0.005 };
+  for (const k of Object.keys(want)) assert.ok(Math.abs(got[k] - want[k]) <= tol[k], k + '：測定 ' + got[k] + '、企画書 ' + want[k]);
+});

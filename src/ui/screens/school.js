@@ -1,9 +1,9 @@
 // 進学先選択（T-205）。
 // 1) 段階が終わった直後（events に stageEnded があるとき）は、まず「〇〇を終えて」のまとめを見せる
 //    （大会の最高成績、成長型の判明、ひらめき・克服・継承。継承はチームメイトの名前と顔を出す）。
-// 2) 学校カード3枚（pending.offers）。種類の絵、★（offer.stars。0 は毎年抽選）、
+// 2) 学校カード4枚（pending.offers。M15 の Y3：普通・急成長新設・無名・強豪の順。D-169 (5) で2列×2段）。種類の絵、★（offer.stars。0 は毎年の部費ガチャ）、
 //    「いまの能力ならレギュラー◯%・ベンチ入り以上◯%」（offer.roleChances。M9）、練習の伸び（レギュラー・ベンチ入り・ベンチ外の倍率。M9）、
-//    公式戦の始まる学年、毎年の抽選の有無。
+//    公式戦の始まる学年、毎年の部費ガチャの有無。立場ごとの伸びは押して選んだカードだけで開く（CSS。D-169 (5)）。
 // 3) M9 の U8（D-080・D-082 (3)）：Dopa.view.roleWarning(offer.roleChances) が true の進学先（レギュラーもベンチ入りも20%未満）は、
 //    カードを押すと確認の知らせ（.school__warn[data-confirm]）を出し、決めるボタンは2回押しにする（1回目で赤くなり
 //    「もう一度押すと…」に変わる。2回目で決める。間を置かない2回目は受け付けず、時間がたつと元の形に戻る。D-059 と同じ形）。
@@ -35,8 +35,11 @@
     if (typeof offer.tournamentFromYear === 'number' && offer.tournamentFromYear > 1) {
       notes.push({ cls: 'wait', text: '公式戦は' + offer.tournamentFromYear + '年目から' });
     }
+    // M15（Y4）：無名校の練習の伸びは毎年の春の部費ガチャ（★の行の「毎年抽選」と並べて読む。段の数は config の poorLuck。
+    // T-1507 で「毎年『当たり年』の抽選」から言い方を直した）
     if (offer.stars && offer.stars.growth === 0) {
-      notes.push({ cls: 'luck', text: '練習の伸びは毎年「当たり年」の抽選' });
+      var luck = ui.cfg().schools.poorLuck;
+      notes.push({ cls: 'luck', text: '部費ガチャ' + (luck && luck.length ? '（' + luck.length + '段階）' : '') });
     }
     return notes;
   }
@@ -107,8 +110,8 @@
             el('span', { class: 'scard__label', text: s.label }),
             el('span', { class: 'scard__name', 'data-note': true, text: s.name }),
           ]),
-          chance,
         ]),
+        chance,
         el(
           'span',
           { class: 'scard__stars', 'data-note': true },
@@ -119,8 +122,8 @@
             ]);
           }),
         ),
-        growthRow(offer, sure),
         notes.length ? el('span', { class: 'scard__notes' }, notes) : null,
+        growthRow(offer, sure),
       ],
     );
   }

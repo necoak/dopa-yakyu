@@ -54,11 +54,13 @@
   var U1_SEEDS = 12;
   var U1_STEPS = 200;
 
+  // M15 の Y1・Y4（D-167 (1)）で決まりを変えた：確定でない regularCheck は毎年（立場が同じ年も）、poorLuck は毎年出す。
+  // 確定の学校の1年目の regularCheck だけの年は出さない
   ui.registerSelfTest(
-    'U1：確定の学校の1年目と立場が同じ年は年の始めの発表を出さない',
+    'U1・Y1：まだレギュラーでない年は毎年ガチャを出し、確定の学校の1年目だけの年は出さない（M15）',
     function (ctx) {
       var bad = [];
-      var n = { sureFirst: 0, same: 0, changed: 0, first: 0, luck: 0 };
+      var n = { sureFirst: 0, same: 0, changed: 0, first: 0, luck: 0, none: 0 };
       var seed = seedOf(ctx);
       [{ policy: 'smart', mode: 'normal' }, ELITE, POOR, RISING].forEach(function (play) {
         for (var i = 0; i < U1_SEEDS; i++) {
@@ -71,21 +73,20 @@
             state = r.state;
             if (state.phase !== 'spin') continue;
             var rc = ui.findEvent(r.events, 'regularCheck');
-            var luck = r.events.some(function (e) { return e && e.type === 'poorLuck' && (e.luck === 'jackpot' || e.luck === 'bust'); });
-            if (!rc) continue;
-            var kind = rc.prevRole === null ? (rc.guaranteed ? 'sureFirst' : 'first') : rc.role === rc.prevRole ? 'same' : 'changed';
-            var want = kind === 'first' || kind === 'changed' || luck;
+            var luck = !!ui.findEvent(r.events, 'poorLuck');
             var got = ui.screenFor(state, r.events) === 'regular';
+            var kind = !rc ? 'none' : rc.guaranteed ? 'sureFirst' : rc.prevRole === null ? 'first' : rc.role === rc.prevRole ? 'same' : 'changed';
+            var want = (!!rc && !rc.guaranteed) || luck;
             n[kind]++;
             if (luck) n.luck++;
-            if (got !== want && bad.length < 6) bad.push(Dopa.view.gradeLabel(state.career.stage, state.career.year) + ' ' + kind + (luck ? '+運' : '') + ' で発表 ' + (got ? 'あり' : 'なし'));
+            if (got !== want && bad.length < 6) bad.push(Dopa.view.gradeLabel(state.career.stage, state.career.year) + ' ' + kind + (luck ? '+部費' : '') + ' で発表 ' + (got ? 'あり' : 'なし'));
           }
         }
       });
-      ['sureFirst', 'same', 'changed', 'first'].forEach(function (k) { if (!n[k]) bad.push(k + ' の年が1つも通らない'); });
+      ['sureFirst', 'same', 'changed', 'first', 'luck'].forEach(function (k) { if (!n[k]) bad.push(k + ' の年が1つも通らない'); });
       return {
         ok: bad.length === 0,
-        detail: bad.length ? bad.join(' / ') : '確定の1年目 ' + n.sureFirst + '・同じ立場 ' + n.same + ' は出さず、最初の年 ' + n.first + '・変わった年 ' + n.changed + ' は出す（貧乏校の当たり外れ ' + n.luck + '）',
+        detail: bad.length ? bad.join(' / ') : '最初の年 ' + n.first + '・同じ立場 ' + n.same + '・変わった年 ' + n.changed + '・無名校の毎年 ' + n.luck + ' は出し、確定の1年目 ' + n.sureFirst + '（部費の年を除く）と判定のない年は出さない',
       };
     },
     { screen: 'title' },
@@ -364,14 +365,15 @@
       var savedHold = ui.hold.HOLD.ms;
       ui.hold.HOLD.ms = 20;
       var log = { holds: 0, best: 0, stops: [], autoSeen: false, leak: 0, tours: [], tourSeen: 0 };
+      // M15（Y1・Y2）：まだレギュラーでない年は毎年ガチャ（regular）で止まるので、レギュラーの年が続く所（中学1年でレギュラー）から押す
       var scene = ui.findScene({ seed: seed }, {
         match: function (prev, r) {
-          return r.state.phase === 'spin' && r.state.career.stage === 'elementary' && r.state.career.year === 1;
+          return r.state.phase === 'spin' && r.state.career.stage === 'junior' && r.state.career.year === 1 && r.state.career.role === 'regular';
         },
       });
       if (!scene) {
         restoreAll();
-        return '小学1年の場面が見つからない';
+        return '中学1年でレギュラーの場面が見つからない';
       }
       ui.game = { state: scene.state, events: [] };
       ui.show('play');

@@ -317,6 +317,12 @@
       tone(t, { f: 660, f2: 196, d: 0.5, type: 'triangle', v: 0.13 });
       arp(t + 0.45, [N.G5, N.C6], 0.08, { d: 0.25, type: 'triangle', v: 0.1 });
     },
+    // M15（Y4、T-1505）：部費ガチャの大ハズレ。下がる2音（がっかり）のあと、明るく跳ねる音で締める
+    dud: function (t) {
+      tone(t, { f: N.G5, f2: N.E5, d: 0.16, type: 'triangle', v: 0.14 });
+      tone(t + 0.18, { f: N.E5, f2: N.C5 * 0.75, d: 0.36, type: 'triangle', v: 0.14 });
+      tone(t + 0.6, { f: N.C5, f2: N.C6, d: 0.1, type: 'triangle', v: 0.08 });
+    },
     // W6（T-1314）：超接待だけの上乗せ。きらきらと上がる短い音（当たりの見せ場・突入・継続の結果に重ねる。音量は控えめ）
     cheer: function (t) {
       noise(t + 0.05, { d: 0.3, v: 0.05, f: 5000, f2: 9000 });

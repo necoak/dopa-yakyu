@@ -1,20 +1,34 @@
-// レギュラー発表（T-205。動きは T-403、beats.js）。年の始めの短い画面。
-// M9（D-074）：立場は3通り（レギュラー・ベンチ入り・ベンチ外）。regularCheck の role で出し分け、小学でも出る。section[data-role]。
-// 演出：立場は、確率の棒が伸びる間「立場の発表」で少し引っ張ってから出す。
-// 貧乏校の大当たり年は帯がドンと出て光る、外れ年はしょんぼり沈む。ドパゾーンの出入りは最後。
-// 出すとき（app.js の screenFor、D-032。M9 の U1）：regularCheck があり、段階の最初の年で確定でないか立場が前の年から変わったとき、
-// または貧乏校の大当たり年・外れ年（poorLuck）のとき。確定の学校の1年目と、立場が同じ年は出さない（ui.hasYearAnnouncement）。
-// 見せる順（D-032）：前の年のスピンの結果はプレイ画面で見せ終わっているので、ここでは年の始めの出来事だけ
-// （最後の yearStarted より後の regularCheck・poorLuck・zone。入学した年は stageStarted も）。
-// 規則は持たない。確率・倍率はイベントの値を見せるだけ。
+// 年の始めのガチャ（T-205。動きは T-403、beats.js。M15 の Y1・Y4 で T-1505 がガチャにした。docs/api.md 19.5）。
+// - (Y1) レギュラー入りガチャ：確定でない学校で、まだレギュラーでない年は毎年。回す前に「レギュラー X%・ベンチ入り以上 Y%」
+//   （roleChances。D-084 (3)）を見せ、段の札（ベンチ外・ベンチ入り・レギュラー）を下から1段ずつ光らせて、regularCheck.role で止める。
+//   レギュラーを取った年は「レギュラー獲得！」で祝う。確定の学校の1年目は「レギュラー確定」の札だけ（無名校は同じ年の部費ガチャで出る）。
+// - (Y4) 部費ガチャ：無名校の毎年。5段階（config.schools.poorLuck）の札を下（大ハズレ）から1段ずつ光らせ、poorLuck.luck で止める。
+//   確率は poorLuck.probs（エンジンの値。ないときは出さない）。大ハズレには短く明るい「ガーン！」の演出。
+// - 期待度の色（M13 の W5 の決まり）：段ごとの色はいつも同じ（ui.gacha.ROLE_COLORS・LUCK_COLORS）。光らせるのは止まる段まで
+//   （止まる段より上の色は出さない。ガセなし）。1回は reveal まで 1300ms、終わるまで 1900ms（2秒まで）。長押しとタップで早送り、
+//   動きを減らす設定では beats.js が時刻を縮める。押すのは今までどおり主ボタン「今年のスロットへ」の1回（回す操作は足さない）。
+// 出すとき（app.js の ui.hasYearAnnouncement、D-167 (1)）。見せる順（D-032）：ガチャ → 部費 → ドパゾーンの出入り。
+// ここでは最後の yearStarted より後の regularCheck・poorLuck・zone（入学した年は stageStarted も）を描く。
+// 規則は持たない。確率・倍率・結果はイベントの値を見せるだけ（UI は乱数を引かない）。
 (function () {
   'use strict';
   var Dopa = globalThis.Dopa;
   var ui = Dopa.ui;
   var el = ui.el;
 
-  // 貧乏校のその年のひとこと（企画書「種類ごとの違い」の表の言葉。見た目だけの対応）
-  var LUCK_FLAVOR = { jackpot: '伝説のOBがコーチに来た！', normal: 'いつもどおりの練習', bust: '部費が尽きた…' };
+  // 無名校のその年のひとこと（企画書 Y4 の表の言葉。見た目だけの対応。表にない id は「ふつうの年」と同じ扱い）
+  var LUCK_FLAVOR = {
+    jackpot: '伝説のOBがコーチに来た！',
+    good: 'OB会から差し入れ！',
+    normal: 'いつもどおりの練習',
+    bust: '部費が足りない…',
+    bigBust: '部費が尽きた！ボール1箱でがんばる',
+  };
+  // 期待度の色（W5 の並び 青 → 緑 → 赤 → 金 → 虹 の上で、段が上ほど上の色。大ハズレだけ青の下の灰）
+  var ROLE_COLORS = { out: 'blue', bench: 'green', regular: 'gold' };
+  var LUCK_COLORS = { bigBust: 'gray', bust: 'blue', normal: 'green', good: 'gold', jackpot: 'rainbow' };
+  var COLOR_LEVEL = { gray: 0, blue: 0, green: 1, red: 2, gold: 3, rainbow: 4 };
+  var ROLE_ORDER = ['out', 'bench', 'regular'];
 
   function luckDef(id) {
     var list = Dopa.config.schools.poorLuck;
@@ -22,8 +36,14 @@
     return null;
   }
 
+  // 表にない id は「ふつうの年」と同じ扱い（api.md 19.1）
+  function luckId(id) {
+    return luckDef(id) ? id : 'normal';
+  }
+
+  // 小数2桁まで（1.25 → ×1.25、1 → ×1.0）
   function fmtMult(v) {
-    return '×' + (Math.round(v * 100) / 100).toFixed(1);
+    return '×' + (Math.round(v * 100) / 100).toFixed(2).replace(/0$/, '');
   }
 
   // 最後の yearStarted から後の出来事（入学した年は、その前の stageStarted も）
@@ -41,8 +61,7 @@
     return { year: list[from], started: started, rest: list.slice(from + 1) };
   }
 
-  // 立場の発表（M9、D-074）。regularCheck の role で3通り：レギュラー（確定・獲得）・ベンチ入り・ベンチ外。
-  // success が false でも role が 'bench' ならベンチ入りの発表（外れの演出にしない）。確率は イベントの chance・benchChance を見せるだけ
+  // 立場（M9、D-074）：regularCheck の role で3通り。role のない古いイベントは success から
   function checkRole(check) {
     if (typeof check.role === 'string') return check.role;
     return check.success || check.guaranteed ? 'regular' : 'out';
@@ -74,67 +93,140 @@
   }
   ui.regularChances = chancesOf;
 
-  function regularBlock(check) {
+  // ---- ガチャの段の札（下の段から右へ並ぶ。[data-on] は光った段、[data-hit] は止まった段） ----
+  // tiers：[{ id, label, color, prob? }]（下の段から）。final：止まる段の番号
+  function ladder(kind, tiers, final) {
+    var node = el('ol', { class: 'gacha gacha--' + kind, 'data-gacha': kind, 'data-final': tiers[final].id, 'data-final-color': tiers[final].color }, tiers.map(function (t, i) {
+      return el('li', { class: 'gacha__tier', 'data-tier': t.id, 'data-color': t.color, 'data-i': String(i) }, [
+        el('span', { class: 'gacha__lamp', 'aria-hidden': 'true' }),
+        el('span', { class: 'gacha__label', 'data-nowrap': true, text: t.label }),
+        typeof t.prob === 'number' ? el('span', { class: 'gacha__prob', 'data-nowrap': true, text: ui.pct(t.prob) }) : null,
+      ]);
+    }));
+    light(node, final, true);
+    return node;
+  }
+
+  // k 段目まで光らせる（-1 は全部消す）。hit なら k 段目で止まった形
+  function light(node, k, hit) {
+    var list = node.children;
+    for (var i = 0; i < list.length; i++) {
+      if (i <= k) list[i].setAttribute('data-on', '');
+      else list[i].removeAttribute('data-on');
+      if (hit && i === k) list[i].setAttribute('data-hit', '');
+      else list[i].removeAttribute('data-hit');
+    }
+    if (k >= 0) node.setAttribute('data-fx-color', list[k].getAttribute('data-color'));
+    else node.removeAttribute('data-fx-color');
+    if (hit) node.setAttribute('data-stopped', '');
+    else node.removeAttribute('data-stopped');
+  }
+
+  function roleTiers() {
+    return ROLE_ORDER.map(function (id) { return { id: id, label: Dopa.view.roleLabel(id), color: ROLE_COLORS[id] }; });
+  }
+
+  // 部費ガチャの段（config の並びは上の段から。下から並べ直す）。確率は poorLuck.probs（同じ並び）
+  function luckTiers(ev) {
+    var list = Dopa.config.schools.poorLuck;
+    var probs = ev && Array.isArray(ev.probs) && ev.probs.length === list.length ? ev.probs : null;
+    return list.map(function (l, i) {
+      return { id: l.id, label: l.label.replace(/の?年$/, ''), color: LUCK_COLORS[l.id] || LUCK_COLORS.normal, prob: probs ? probs[i] : null };
+    }).reverse();
+  }
+
+  function indexOf(tiers, id) {
+    for (var i = 0; i < tiers.length; i++) if (tiers[i].id === id) return i;
+    return 0;
+  }
+
+  function gachaTitle(icon, text) {
+    return el('p', { class: 'yr__title', 'data-nowrap': true }, [ui.icon(icon, 'yr__title-icon'), el('span', { text: text })]);
+  }
+
+  // M15 の Y2（D-176 (4)）：ベンチ入りでも大会に出られない学年なら、その学年から出られる学年（config の
+  // schools.types.<type>.benchTournamentFromYear。kids は小6）を返す。出られる学年・キーのない学校は null。
+  // 段階と学年は yearStarted（なければ state）の値
+  function benchNoTourFrom(state, y) {
+    var c = state.career;
+    var t = c && c.school && Dopa.config.schools.types[c.school.type];
+    var from = t && t.benchTournamentFromYear;
+    var year = y.year ? y.year.year : c.year;
+    return typeof from === 'number' && year < from ? { stage: y.year ? y.year.stage : c.stage, year: from } : null;
+  }
+
+  function regularBlock(check, parts, noTour) {
     if (!check) return null;
     var cls = checkKind(check);
     var chances = chancesOf(check);
+    var mark = ui.beats.mark;
+    if (cls === 'sure') {
+      return mark(el('div', { class: 'yr__regular yr__regular--sure', 'data-regular-result': cls, 'data-role': 'regular' }, [
+        ui.icon('uniform', 'yr__regular-icon'),
+        el('p', { class: 'yr__big', 'data-nowrap': true, text: 'レギュラー確定' }),
+        el('p', { class: 'yr__sub', text: '入ってすぐレギュラー' }),
+      ]), 'check', 'fx-slam');
+    }
+    var role = checkRole(check);
     var big;
     var sub;
-    if (cls === 'sure') {
-      big = 'レギュラー確定';
-      sub = '入ってすぐレギュラー';
-    } else if (cls === 'win') {
+    if (cls === 'win') {
       big = 'レギュラー獲得！';
       sub = '確率 ' + ui.pct(chances.regular) + ' をつかんだ';
     } else if (cls === 'bench') {
       big = 'ベンチ入り';
-      sub = 'レギュラーにはとどかず。大会にはベンチから出る（伸びと評価は半分）';
+      sub = noTour
+        // 語の途中で折らない（句の切れ目でだけ折る。T-1509 追加2）。textContent は1つの文のまま
+        ? ['レギュラーにはとどかず。', '今年は', '大会に', '出られない', '（' + Dopa.view.roleLabel('bench') + 'で', '出られるのは', Dopa.view.gradeLabel(noTour.stage, noTour.year) + 'から）'].map(function (w) {
+          return el('span', { class: 'nobr', text: w });
+        })
+        : 'レギュラーにはとどかず。大会にはベンチから出る（伸びと評価は半分）';
     } else {
       big = 'ベンチ外';
       sub = 'レギュラーにもベンチ入りにもとどかず。今年は大会に出られない';
     }
-    var odds = null;
-    if (cls !== 'sure') {
-      odds = el('span', { class: 'yr__odds' }, [
+    var tiers = roleTiers();
+    parts.roleLadder = ladder('role', tiers, indexOf(tiers, role));
+    var anim = cls === 'win' ? ' fx-slam' : cls === 'bench' ? ' fx-fade' : ' fx-droop';
+    return mark(el('div', { class: 'yr__regular yr__regular--' + cls, 'data-regular-result': cls, 'data-role': role }, [
+      gachaTitle('uniform', 'レギュラー入りガチャ'),
+      el('span', { class: 'yr__odds' }, [
         chanceRow('レギュラー', chances.regular, cls === 'win'),
         chances.benchUp !== null ? chanceRow('ベンチ入り以上', chances.benchUp, cls === 'bench') : null,
-      ]);
-    }
-    var mark = ui.beats.mark;
-    var anim = cls === 'win' || cls === 'sure' ? ' fx-slam' : cls === 'bench' ? ' fx-fade' : ' fx-droop';
-    return mark(el('div', { class: 'yr__regular yr__regular--' + cls, 'data-regular-result': cls, 'data-role': checkRole(check) }, [
-      ui.icon('uniform', 'yr__regular-icon'),
+      ]),
+      parts.roleLadder,
       mark(el('p', { class: 'yr__big', 'data-nowrap': true, text: big }), 'check', 'fx-gone' + anim),
-      ui.beats.until('check', 'yr__big yr__drum', [el('span', { 'data-nowrap': true, text: '立場の発表' })]),
-      odds,
-      mark(el('p', { class: 'yr__sub', text: sub }), 'check'),
+      ui.beats.until('check', 'yr__big yr__drum', [el('span', { 'data-nowrap': true, text: '抽選中…' })]),
+      mark(typeof sub === 'string' ? el('p', { class: 'yr__sub', text: sub }) : el('p', { class: 'yr__sub' }, sub), 'check'),
     ]), 'check', 'fx-lit');
   }
 
-  function luckBlock(ev) {
+  function luckBlock(ev, parts) {
     if (!ev) return null;
-    var def = luckDef(ev.luck);
-    var label = def ? def.label : String(ev.luck);
-    var anim = ev.luck === 'jackpot' ? 'fx-slam' : ev.luck === 'bust' ? 'fx-droop' : '';
-    return ui.beats.mark(el('div', { class: 'yr__luck yr__luck--' + ev.luck, 'data-luck': ev.luck }, [
-      ui.icon('dice', 'yr__luck-icon'),
-      el('span', { class: 'yr__luck-text' }, [
-        el('span', { class: 'yr__luck-label', 'data-nowrap': true, text: label + (ev.luck === 'jackpot' ? '！' : '') }),
-        el('span', { class: 'yr__luck-flavor', text: LUCK_FLAVOR[ev.luck] || '' }),
+    var id = luckId(ev.luck);
+    var def = luckDef(id);
+    var tiers = luckTiers(ev);
+    parts.luckLadder = ladder('luck', tiers, indexOf(tiers, id));
+    var anim = id === 'jackpot' || id === 'good' ? 'fx-slam' : id === 'bigBust' ? 'fx-dud' : id === 'bust' ? 'fx-droop' : 'fx-fade';
+    return el('div', { class: 'yr__gacha', 'data-gacha-luck': id }, [
+      gachaTitle('dice', '部費ガチャ'),
+      parts.luckLadder,
+      ui.beats.until('luck', 'yr__luck yr__luck-roll', [
+        ui.icon('dice', 'yr__luck-icon'),
+        el('span', { class: 'yr__luck-label', 'data-nowrap': true, text: '今年の部は…' }),
       ]),
-      el('span', { class: 'yr__luck-mult' }, [
-        el('span', { class: 'yr__luck-mult-label', 'data-nowrap': true, text: '練習の伸び' }),
-        el('span', { class: 'yr__luck-mult-value', 'data-nowrap': true, text: fmtMult(ev.growthMult) }),
-      ]),
-    ]), 'luck', 'fx-gone ' + anim);
-  }
-
-  // 貧乏校の年の抽選を待つ間の表示
-  function luckRoll(ev) {
-    if (!ev) return null;
-    return ui.beats.until('luck', 'yr__luck yr__luck-roll', [
-      ui.icon('dice', 'yr__luck-icon'),
-      el('span', { class: 'yr__luck-label', 'data-nowrap': true, text: '今年の部は…' }),
+      ui.beats.mark(el('div', { class: 'yr__luck yr__luck--' + id, 'data-luck': id }, [
+        ui.icon('dice', 'yr__luck-icon'),
+        el('span', { class: 'yr__luck-text' }, [
+          el('span', { class: 'yr__luck-label', 'data-nowrap': true, text: def.label + (id === 'jackpot' || id === 'good' ? '！' : '') }),
+          el('span', { class: 'yr__luck-flavor', text: LUCK_FLAVOR[id] || '' }),
+        ]),
+        el('span', { class: 'yr__luck-mult' }, [
+          el('span', { class: 'yr__luck-mult-label', 'data-nowrap': true, text: '練習の伸び' }),
+          el('span', { class: 'yr__luck-mult-value', 'data-nowrap': true, text: fmtMult(ev.growthMult) }),
+        ]),
+        id === 'bigBust' ? el('span', { class: 'yr__dud', 'aria-hidden': 'true', 'data-nowrap': true, text: 'ガーン！' }) : null,
+      ]), 'luck', 'fx-gone ' + anim),
     ]);
   }
 
@@ -148,48 +240,67 @@
     ]), 'zone', ev.status === 'end' ? 'fx-fade' : 'fx-slam');
   }
 
-  // 拍（beats.js）。時刻はミリ秒（見た目の値）
-  var DRUM = [0, 320, 640, 960]; // 発表の前に鳴らす音の時刻（最初は始まりの音）
-  var CHECK_AT = 1300;
-  var SURE_AT = 250;
-  var LUCK_GAP = 600; // レギュラーの発表から貧乏校の年の発表まで
-  var LUCK_ROLL = [300, 600];
-  var LUCK_AT = 900;
-  var ZONE_GAP = 650;
+  // 拍（beats.js）。時刻はミリ秒（見た目の値）。ガチャは CLIMB_FROM から段ごとに STEP ずつ光らせ、REVEAL で止める。
+  // 1回のガチャは REVEAL + beats.SETTLE ＝ 1900ms で終わる（2秒まで。Y1・Y4）
+  var MS = { sure: 250, climbFrom: 420, step: { role: 300, luck: 190 }, reveal: 1300, zoneGap: 650 };
   var ZONE_SOUND = { enter: 'zoneEnter', reenter: 'zoneEnter', continue: 'zoneContinue', end: 'zoneEnd' };
+  var LUCK_SOUND = { good: 'bigStop', normal: 'stop', bust: 'stop', bigBust: 'dud' };
 
-  function yearBeats(check, luck, zone, section) {
+  // ladder の段を下から光らせる拍（prefix + 1 から）。最初の拍（prefix + 0）は全部消して始まりの音
+  function climb(beats, prefix, node, step) {
+    beats.push({ name: prefix + '0', at: 0, sound: 'start', fn: function () { light(node, -1, false); } });
+    var final = 0;
+    for (var j = 0; j < node.children.length; j++) if (node.children[j].getAttribute('data-tier') === node.getAttribute('data-final')) final = j;
+    for (var i = 0; i <= final; i++) {
+      (function (k) {
+        var color = node.children[k].getAttribute('data-color');
+        beats.push({ name: prefix + (k + 1), at: MS.climbFrom + k * step, sound: 'colorUp', level: COLOR_LEVEL[color] || 0, fn: function () { light(node, k, false); } });
+      })(i);
+    }
+    return function () { light(node, final, true); };
+  }
+
+  function yearBeats(check, luck, zone, section, parts) {
     var beats = [];
     var t = 0;
-    if (check && !check.guaranteed) {
-      DRUM.forEach(function (at, i) { beats.push({ name: 'r' + i, at: at, sound: i ? 'tick' : 'start' }); });
+    if (check && parts.roleLadder) {
+      var stopRole = climb(beats, 'r', parts.roleLadder, MS.step.role);
+      var b = { name: 'check', at: MS.reveal, reveal: true, fn: stopRole };
       var role = checkRole(check);
-      beats.push({ name: 'check', at: CHECK_AT, sound: role === 'regular' ? 'homeRun' : role === 'bench' ? 'bigStop' : 'stop', reveal: true });
-      t = CHECK_AT;
-    } else if (check) {
-      beats.push({ name: 'check', at: SURE_AT, sound: 'bigStop', reveal: true });
-      t = SURE_AT;
-    }
-    if (luck) {
-      var from = check ? t + LUCK_GAP - LUCK_AT : 0;
-      if (!check) beats.push({ name: 'l0', at: 0, sound: 'start' });
-      LUCK_ROLL.forEach(function (at, i) { beats.push({ name: 'l' + (i + 1), at: from + at, sound: 'tick' }); });
-      t = from + LUCK_AT;
-      var b = { name: 'luck', at: t, reveal: true };
-      if (luck.luck === 'jackpot') {
+      if (role === 'regular') {
         b.fx = 'homeRun';
         b.climax = true;
       } else {
-        b.sound = luck.luck === 'bust' ? 'zoneEnd' : 'stop';
+        b.sound = role === 'bench' ? 'bigStop' : 'stop';
       }
       beats.push(b);
+      t = MS.reveal;
+    } else if (check) {
+      // 確定の学校の1年目（無名校は同じ年に部費ガチャ）。札は始めてすぐ出す
+      beats.push({ name: 'check', at: MS.sure, sound: 'bigStop', reveal: true });
+    }
+    if (luck && parts.luckLadder) {
+      var stopLuck = climb(beats, 'l', parts.luckLadder, MS.step.luck);
+      var id = luckId(luck.luck);
+      var lb = { name: 'luck', at: MS.reveal, reveal: true, fn: stopLuck };
+      if (id === 'jackpot') {
+        lb.fx = 'homeRun';
+        lb.climax = true;
+      } else {
+        lb.sound = LUCK_SOUND[id];
+      }
+      beats.push(lb);
+      t = MS.reveal;
     }
     if (zone) {
-      beats.push({ name: 'zone', at: t + ZONE_GAP, sound: ZONE_SOUND[zone.status], fn: function () { section.removeAttribute('data-fx-zone-wait'); } });
+      beats.push({ name: 'zone', at: t + MS.zoneGap, sound: ZONE_SOUND[zone.status], fn: function () { section.removeAttribute('data-fx-zone-wait'); } });
     }
-    // 拍の時刻の順に並べる（レギュラーと貧乏校の待ちが重なるとき）
-    return beats.sort(function (a, b) { return a.at - b.at; });
+    // 拍の時刻の順に並べる（同じ時刻は積んだ順）
+    return beats.map(function (x, i) { return [x, i]; }).sort(function (a, c) { return a[0].at - c[0].at || a[1] - c[1]; }).map(function (x) { return x[0]; });
   }
+
+  // 自己テスト（selftest-m15.js）と見本が読む口
+  ui.gacha = { ROLE_COLORS: ROLE_COLORS, LUCK_COLORS: LUCK_COLORS, MS: MS, benchNoTourFrom: benchNoTourFrom };
 
   ui.registerScreen('regular', {
     render: function (root, ctx) {
@@ -201,9 +312,10 @@
       // M12（Z2・Z3）：どの知らせを出すかは ui.playFx.zoneNotice の1か所で決める（再突入は1つにまとめる）
       var zone = ui.playFx.zoneNotice(ctx.events);
       var grade = y.year ? y.year.grade : Dopa.view.gradeLabel(state.career.stage, state.career.year);
-      var mood = check ? checkKind(check) : luck ? luck.luck : 'none';
-      // 立場（M9）：発表の立場。発表がない年（貧乏校の年の運だけ）は state の立場
+      var mood = check && !(check.guaranteed && luck) ? checkKind(check) : luck ? luckId(luck.luck) : 'none';
+      // 立場（M9）：発表の立場。発表がない年（無名校の部費だけ）は state の立場
       var role = check ? checkRole(check) : ui.roleOf(state.career);
+      var parts = {};
 
       // 上の帯のレギュラー・ドパゾーンの印も、発表の拍まで隠す（突入の年は背景もゾーンにしない。beats.css）
       var bar = ui.statusBar(state);
@@ -221,15 +333,14 @@
               el('p', { class: 'yr__grade', 'data-nowrap': true, text: grade + 'の春' }),
               y.started ? el('p', { class: 'yr__enter', text: y.started.school.name + '（' + Dopa.view.schoolTypeLabel(y.started.school.type, y.started.stage) + '）に' + Dopa.view.stageWords(y.started.stage).join }) : null,
             ]),
-            regularBlock(check),
-            luckRoll(luck),
-            luckBlock(luck),
+            regularBlock(check, parts, benchNoTourFrom(state, y)),
+            luckBlock(luck, parts),
             zoneBlock(zone),
           ]),
           ui.foot([ui.button('今年のスロットへ', function () { ui.show('play'); }, { primary: true, action: 'next' })]),
         ]),
       );
-      return ui.beats.start(section, yearBeats(check, luck, zone, section), ctx);
+      return ui.beats.start(section, yearBeats(check, luck, zone, section, parts), ctx);
     },
   });
 
@@ -245,6 +356,9 @@
     });
     return ui.useScene(scene) ? null : ui.sceneMissing(label);
   }
+
+  // 無名校に進む遊び方
+  var POOR = { policy: 'smart', mode: 'normal', forcedSchools: { junior: 'poor', high: 'poor', university: 'poor', workHigh: 'poor', workUniv: 'poor' } };
 
   function has(list, type, pred) {
     return list.some(function (e) { return e && e.type === type && (!pred || pred(e)); });
@@ -274,6 +388,13 @@
     return r ? yearScene(params, '小学の立場の発表', kidsCheck(null)) : null;
   });
 
+  // M15 の Y2（T-1509）：小1〜小5（benchTournamentFromYear より前）のベンチ入り。大会に出られない年の文
+  ui.registerPreset('regular', 'kids-bench', function (params) {
+    return yearScene(params, '小1〜小5のベンチ入り', function (rest, r) {
+      return kidsCheck(function (e) { return e.role === 'bench'; })(rest, r) && !!benchNoTourFrom(r.state, yearEvents(r.events));
+    });
+  });
+
   // M9：中学・高校・大学・社会人で、レギュラーに外れてベンチ入り（role: 'bench'）
   ui.registerPreset('regular', 'bench', function (params) {
     return yearScene(params, 'ベンチ入りの発表', function (rest, r) {
@@ -288,27 +409,28 @@
     }, { policy: 'smart', mode: 'normal', forcedSchools: { junior: 'elite', high: 'elite', university: 'elite', workHigh: 'elite', workUniv: 'elite' } });
   });
 
-  // 新設・貧乏の「1年目からレギュラー確定」。M9 の U1 で確定の1年目だけでは発表を出さなくなったので、
-  // 貧乏校の1年目で、その年の抽選が大当たりか外れ（発表が出る年）を探す
+  // 新設・無名の「1年目からレギュラー確定」。確定の1年目だけでは発表を出さないので、無名校の1年目（同じ年に部費ガチャ）を探す
   ui.registerPreset('regular', 'sure', function (params) {
     return yearScene(params, 'レギュラー確定', function (rest) {
       return has(rest, 'regularCheck', function (e) { return e.guaranteed; });
-    }, { policy: 'smart', mode: 'normal', forcedSchools: { junior: 'poor', high: 'poor', university: 'poor', workHigh: 'poor', workUniv: 'poor' } });
+    }, POOR);
   });
 
-  ui.registerPreset('regular', 'jackpot', function (params) {
-    return yearScene(params, '貧乏校の大当たり年', function (rest) {
-      return has(rest, 'poorLuck', function (e) { return e.luck === 'jackpot'; }) && !has(rest, 'regularCheck');
-    }, { policy: 'smart', mode: 'normal', forcedSchools: { junior: 'poor', high: 'poor', university: 'poor', workHigh: 'poor', workUniv: 'poor' } });
-  });
+  // M15（Y4）：部費ガチャの5段階で止まった形（regular:jackpot・good・normal・bust・bigBust）。無名校で、レギュラーの判定のない年
+  function luckPreset(name, id, label) {
+    ui.registerPreset('regular', name, function (params) {
+      return yearScene(params, label, function (rest) {
+        return has(rest, 'poorLuck', function (e) { return e.luck === id; }) && !has(rest, 'regularCheck');
+      }, POOR);
+    });
+  }
+  luckPreset('jackpot', 'jackpot', '無名校の大当たり年');
+  luckPreset('good', 'good', '無名校の当たり年');
+  luckPreset('normal', 'normal', '無名校のふつうの年');
+  luckPreset('bust', 'bust', '無名校のハズレ年');
+  luckPreset('bigBust', 'bigBust', '無名校の大ハズレ年');
 
-  ui.registerPreset('regular', 'bust', function (params) {
-    return yearScene(params, '貧乏校の外れ年', function (rest) {
-      return has(rest, 'poorLuck', function (e) { return e.luck === 'bust'; }) && !has(rest, 'regularCheck');
-    }, { policy: 'smart', mode: 'normal', forcedSchools: { junior: 'poor', high: 'poor', university: 'poor', workHigh: 'poor', workUniv: 'poor' } });
-  });
-
-  // 演出（T-403）の途中：発表を引っ張っている最中（fx-drum）と、貧乏校の年の抽選を待っている最中（fx-luck）
+  // 演出（T-403）の途中：レギュラー入りガチャが回っている最中（ベンチ入りの段まで光った時刻）
   ui.registerPreset('regular', 'fx-drum', function (params) {
     var r = yearScene(params, 'レギュラー獲得', function (rest) {
       return has(rest, 'regularCheck', function (e) { return !e.guaranteed && e.success; });
@@ -316,11 +438,20 @@
     return r || { fxFreeze: 'r2' };
   });
 
+  // M15（Y4）：部費ガチャの回っている途中（大当たりの年の、ふつうの段まで光った時刻）
   ui.registerPreset('regular', 'fx-luck', function (params) {
-    var r = yearScene(params, '貧乏校の大当たり年', function (rest) {
+    var r = yearScene(params, '無名校の大当たり年', function (rest) {
       return has(rest, 'poorLuck', function (e) { return e.luck === 'jackpot'; }) && !has(rest, 'regularCheck');
-    }, { policy: 'smart', mode: 'normal', forcedSchools: { junior: 'poor', high: 'poor', university: 'poor', workHigh: 'poor', workUniv: 'poor' } });
-    return r || { fxFreeze: 'l2' };
+    }, POOR);
+    return r || { fxFreeze: 'l3' };
+  });
+
+  // M15（Y4）：大ハズレの「ガーン！」が出た瞬間で止めた形
+  ui.registerPreset('regular', 'fx-dud', function (params) {
+    var r = yearScene(params, '無名校の大ハズレ年', function (rest) {
+      return has(rest, 'poorLuck', function (e) { return e.luck === 'bigBust'; }) && !has(rest, 'regularCheck');
+    }, POOR);
+    return r || { fxFreeze: 'luck' };
   });
 
   // レギュラー判定とドパゾーン突入が同じ年
@@ -335,6 +466,6 @@
     return yearScene(params, 'ドパゾーン再突入の年', function (rest, r) {
       var n = ui.playFx.zoneNotice(r.events);
       return !!n && n.status === 'reenter';
-    }, { policy: 'smart', mode: 'normal', forcedSchools: { junior: 'poor', high: 'poor', university: 'poor', workHigh: 'poor', workUniv: 'poor' } });
+    }, POOR);
   });
 })();

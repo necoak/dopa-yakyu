@@ -347,6 +347,10 @@
             match: function (prev, r, a) {
               if (a.type !== 'spin' || r.state.phase !== 'tournament') return false;
               var t = Dopa.engine.step(r.state, { type: 'playTournament' });
+              // 入った年のあとに同じ段階の年があること（段階の最後の年は回したあと進学先などで止まり、次の年を数えられない。
+              // M15 の Y1 で発表の年が増え、小学5年の大会のあと〔小6〕を選ぶことがあった）
+              var st = Dopa.config.timeline.stages[t.state.career.stage];
+              if (st && t.state.career.year >= st.spins) return false;
               return !!ui.playFx.zoneNotice(t.events) && ui.screenFor(t.state, t.events) === 'play';
             },
           });
@@ -394,7 +398,7 @@
             if (!entered && ui.game.state.career.spin > firstSpin) bad.push('押しっぱなしで大会を越えたあと、入ったときの演出を待たずに続けて回った');
             else if (!entered) bad.push('押しっぱなしで大会のあとのプレイ画面に入らない（' + ui.currentScreen() + '）');
             else if (log.length !== 1) bad.push('押しっぱなしで大会を越えたとき演出が ' + log.length + '回');
-            else if (spins === null) bad.push('演出のあと続けて回らない');
+            else if (spins === null) bad.push('演出のあと続けて回らない（' + ui.currentScreen() + ' ' + ui.game.state.career.stage + ui.game.state.career.year + '）');
             else if (spins < ms - 60) bad.push('演出の長さ（' + ms + 'ms）を待たずに回った（' + spins + 'ms）');
             else done.push('押しっぱなしで大会を越えて演出 ' + log[0].status + ' が1回、' + spins + 'ms 待って続けて回る（演出 ' + ms + 'ms）');
           }).then(function () {

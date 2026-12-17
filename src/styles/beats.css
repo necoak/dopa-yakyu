@@ -171,8 +171,36 @@
   animation: fx-shake 0.3s linear infinite;
 }
 
-.yr[data-fx="run"] .yr__luck--jackpot[data-fx-on] {
+.yr[data-fx="run"] .yr__luck--jackpot[data-fx-on],
+.yr[data-fx="run"] .gacha__tier[data-hit][data-color="rainbow"] {
   animation: fx-slam 0.5s cubic-bezier(0.2, 1.3, 0.4, 1) both, fx-glow 0.6s 0.4s ease-in-out 3 alternate;
+}
+
+/* M15（Y4）：大ハズレはぽとんと落ちて弾み、吹き出しが跳ねる（0.7秒。動きを減らす設定では base.css が止める） */
+.yr[data-fx="run"] .fx-dud[data-fx-on] {
+  animation: fx-dud 0.7s cubic-bezier(0.3, 1.5, 0.5, 1) both;
+}
+
+.yr[data-fx="run"] .fx-dud[data-fx-on] .yr__dud {
+  animation: fx-dud-pop 0.5s 0.2s ease-out both;
+}
+
+@keyframes fx-dud {
+  0% { opacity: 0; transform: translateY(-18px) scaleY(1.1); }
+  45% { opacity: 1; transform: translateY(3px) scaleY(0.88); }
+  70% { transform: translateY(-3px) rotate(-1.5deg); }
+  100% { transform: none; }
+}
+
+@keyframes fx-dud-pop {
+  0% { opacity: 0; transform: scale(0.3) rotate(-6deg); }
+  60% { opacity: 1; transform: scale(1.25) rotate(-10deg); }
+  100% { transform: rotate(-6deg); }
+}
+
+/* ガチャの段：回っている間に光った段はポンと出す */
+.yr[data-fx="run"] .gacha__tier[data-on] {
+  animation: fx-pop 0.24s ease-out;
 }
 
 @keyframes fx-glow {

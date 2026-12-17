@@ -139,7 +139,7 @@ function badActionCheck(s, pool) {
     chooseMode: [{ type: 'chooseMode', mode: 'hard' }, { type: 'chooseMode' }],
     createPlayer: [{ type: 'createPlayer', name: '', position: 'short' }, { type: 'createPlayer', name: 'ドパ', position: 'nope' }, { type: 'createPlayer', name: '123456789', position: 'short' }],
     chooseTeammates: [{ type: 'chooseTeammates', teammates: pool.slice(0, 4) }, { type: 'chooseTeammates', teammates: [pool[0], pool[0]] }, { type: 'chooseTeammates', teammates: [pool[1], pool[2], pool[1]] }, { type: 'chooseTeammates', teammates: 'x' }, { type: 'chooseTeammates', teammates: [null] }],
-    chooseSchool: [{ type: 'chooseSchool', index: -1 }, { type: 'chooseSchool', index: 3 }, { type: 'chooseSchool', index: NaN }],
+    chooseSchool: [{ type: 'chooseSchool', index: -1 }, { type: 'chooseSchool', index: 4 }, { type: 'chooseSchool', index: NaN }], // M15：候補は4つ（index 0〜3）。4 は範囲の外
     spin: [],
     playTournament: [],
     draft: [],

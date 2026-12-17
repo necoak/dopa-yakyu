@@ -272,7 +272,7 @@ test('正しくない行動は例外（BAD_PHASE / BAD_ACTION）で、state は�
           { type: 'chooseTeammates', teammates: [pool[0], Object.assign({}, pool[1], { id: pool[0].id })] },
         ],
         chooseSchool: [
-          { type: 'chooseSchool', index: -1 }, { type: 'chooseSchool', index: 3 }, { type: 'chooseSchool', index: 0.5 },
+          { type: 'chooseSchool', index: -1 }, { type: 'chooseSchool', index: (s.pending.offers || []).length }, { type: 'chooseSchool', index: (s.pending.offers || []).length + 1 }, { type: 'chooseSchool', index: 0.5 },
           { type: 'chooseSchool', index: '0' }, { type: 'chooseSchool' }, { type: 'chooseSchool', index: NaN }, { type: 'chooseSchool', index: Infinity },
         ],
         spin: [], playTournament: [], draft: [],
@@ -352,7 +352,7 @@ test('乱数を引く順番：段階の終わり（大会 → 節目 → 次の�
           const t = core.tournament.play({ player: prev.player, mode, stage: c.stage, year: c.year, schoolType: c.school.type, teammateBonus: prev.teammateBonus, bestTier: rec.bestTier }, prev.rng, C);
           const m = core.milestone.run({ player: t.player, stage: c.stage, year: c.year, schoolType: c.school.type, inherit: core.teammates.inheritHook(prev.teammates, c.stage, c.year) }, t.rng, C);
           const g = core.milestone.revealGrowthType(m.player, c.stage, C);
-          const offers = core.school.rollOffers({ stage: 'high', overall: core.draft.overall(g.player.stats) }, m.rng, C);
+          const offers = core.school.rollOffers({ stage: 'high', overall: core.draft.overall(g.player.stats), mode }, m.rng, C);
           assert.equal(JSON.stringify(after.rng), JSON.stringify(offers.rng), 'seed ' + seed + ' の乱数の状態');
           assert.equal(JSON.stringify(after.pending.offers), JSON.stringify(offers.offers));
           assert.equal(JSON.stringify(after.player), JSON.stringify(g.player));
@@ -397,7 +397,7 @@ test('乱数を引く順番：ドラフト（判定の1つだけ。球団の抽�
           assert.equal(r.state.pending.type, 'spin');
           seen.continueMid++;
         } else if (action.type === 'decideDraft') {
-          const o = core.school.rollOffers({ stage: before.pending.nextRoute, overall: core.draft.overall(before.player.stats) }, before.rng, C);
+          const o = core.school.rollOffers({ stage: before.pending.nextRoute, overall: core.draft.overall(before.player.stats), mode: before.mode }, before.rng, C);
           assert.equal(JSON.stringify(r.state.rng), JSON.stringify(o.rng), action.choice + ' の乱数の状態');
           assert.equal(JSON.stringify(r.state.pending.offers), JSON.stringify(o.offers));
           seen.offers++;
@@ -420,7 +420,9 @@ test('乱数を引く順番：ドラフト（判定の1つだけ。球団の抽�
       },
     });
   }
-  for (const [k, n] of Object.entries(seen)) assert.ok(n > 10, k + ' の例が少ない: ' + JSON.stringify(seen));
+  // M15：候補が4つ（いつも急成長新設・無名がある）になり、ランダムの選び方でも入団が増えて、ドラフトのあとの戦力外の例は 20 → 9 前後に減った（M14 の最後は 1100 シードで 20）。
+  // 1100 シードで出る例が 5 を切ったら通らない道が減ったとみなす
+  for (const [k, n] of Object.entries(seen)) assert.ok(n > (k === 'releasedAfterDraft' ? 5 : 10), k + ' の例が少ない: ' + JSON.stringify(seen));
 });
 
 test('Dopa.engine.scoutBreakdown・draftChance：ドラフト会議の前の値が、draft イベントの中身と一致する。途中の局面でも例外なし', () => {
@@ -516,9 +518,10 @@ test('戦力外の基準：未満で戦力外、ちょうどは残る。ドラ�
   assert.equal(a.age, 20, '高卒社会人の2年目は20歳');
 });
 
-test('M9 の規則の値（企画書の表）：基準の総合でちょうど50%、5上回ると約85%・下回ると約15%。ベンチ入りは基準 −8。小学の少年野球チームの基準は15', () => {
+test('M9 の規則の値（企画書の表）：基準の総合でちょうど50%、5上回ると約85%・下回ると約15%。ベンチ入りは基準 −8（小学は M15 で学年ごとの基準・幅・加減）。小学の少年野球チームの基準は M14 まで15', () => {
   const E = Dopa.engine;
-  const BASES = { elementary: { kids: 15 }, junior: { public: 25, elite: 40 }, high: { public: 35, elite: 50 }, university: { public: 47, elite: 62 }, workHigh: { public: 37, elite: 52 }, workUniv: { public: 55, elite: 70 } };
+  // 小学は M15 で別の規則（下の別のテスト）。ここは中学以上
+  const BASES = { junior: { public: 25, elite: 40 }, high: { public: 35, elite: 50 }, university: { public: 47, elite: 62 }, workHigh: { public: 37, elite: 52 }, workUniv: { public: 55, elite: 70 } };
   for (const [stage, types] of Object.entries(BASES)) {
     for (const [type, base] of Object.entries(types)) {
       const at = E.roleChances(base, type, stage);
@@ -534,6 +537,30 @@ test('M9 の規則の値（企画書の表）：基準の総合でちょうど50
       }
     }
   }
+  // M15（Y2、D-168 (2)）：小学は学年ごとの基準（regularBaseByYear）と小学だけの幅・ベンチ入りの加減。期待値は config から組み立てる
+  const SC = C.schools;
+  const scale = SC.regularLogisticScaleByStage.elementary;
+  const benchOff = SC.benchOffsetByStage.elementary;
+  assert.equal(SC.regularBaseByYear.elementary.length, 6, '小1〜小6の6つ');
+  SC.regularBaseByYear.elementary.forEach((base, i) => {
+    const o = { year: i + 1 };
+    const at = E.roleChances(base, 'kids', 'elementary', undefined, o);
+    assert.ok(Math.abs(at.regular - 0.5) < 1e-9, '小' + (i + 1) + ' の基準 ' + base + ' でレギュラー50%');
+    assert.ok(Math.abs(E.regularChance(base + 5, 'kids', 'elementary', undefined, o) - 1 / (1 + Math.exp(-5 / scale))) < 1e-9, '小学の幅');
+    const lo = E.roleChances(base + benchOff, 'kids', 'elementary', undefined, o);
+    assert.ok(Math.abs(lo.bench - (1 - lo.regular) * 0.5) < 1e-9, '小学のベンチ入りの基準は ' + benchOff);
+    for (const ov of [0, 10, 25, 40, 55, 70, 90, 100]) {
+      const rc = E.roleChances(ov, 'kids', 'elementary', undefined, o);
+      assert.ok(Math.abs(rc.regular + rc.bench + rc.out - 1) < 1e-9 && rc.regular >= 0 && rc.bench >= 0 && rc.out >= 0, '確率の和は1');
+    }
+  });
+  // opts を省くと1年目（M15）。参照モードの config（段階ごとの値なし）では M14 までの基準 15・幅 3・ベンチ入り −8
+  assert.equal(E.regularChance(40, 'kids', 'elementary'), E.regularChance(40, 'kids', 'elementary', undefined, { year: 1 }));
+  const RC = Dopa.createConfig(Dopa.configPatches.reference);
+  assert.equal(RC.schools.regularBase.elementary, 15);
+  assert.equal(Dopa.core.school.regularBase('kids', 'elementary', RC, { year: 1 }), null, '参照モードの小学は確定（M14 まで）');
+  assert.equal(RC.schools.regularBaseByYear == null && RC.schools.regularLogisticScaleByStage == null && RC.schools.benchOffsetByStage == null, true, '参照モードに小学の段階ごとの値はない');
+  assert.equal(JSON.stringify(Dopa.core.school.roleChances(33, 'public', 'high', RC)), JSON.stringify(Dopa.core.school.roleChances(33, 'public', 'high', RC, { year: 3, mode: 'veryEasy' })), '参照モードは学年・モードで変わらない');
   for (const type of ['rising', 'poor']) assert.equal(JSON.stringify(E.roleChances(10, type, 'high')), JSON.stringify({ regular: 1, bench: 0, out: 0 }), type + ' は確定');
   // 立場の確率は総合が高いほどレギュラーが増える（単調）
   for (let ov = 0; ov < 100; ov++) assert.ok(E.roleChances(ov + 1, 'elite', 'high').regular >= E.roleChances(ov, 'elite', 'high').regular);

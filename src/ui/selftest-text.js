@@ -510,8 +510,8 @@
     function (ctx) {
       var text = ctx.root.textContent;
       var bad = [];
-      var years = Dopa.config.timeline.stages.elementary.tournamentYears;
-      var el6 = '小学の大会は' + years.map(function (y) { return Dopa.view.gradeLabel('elementary', y); }).join('・') + 'だけ';
+      // M15 の Y2（T-1509）：文は ui.elementaryTournamentWords（config の学年から作る。中身は selftest-m15 の Y2・Y5 で見る）
+      var el6 = ui.elementaryTournamentWords();
       if (text.indexOf(el6) < 0) bad.push('「' + el6 + '」がない');
       if (text.indexOf('伸び×') < 0 || text.indexOf('成長型') < 0 || text.indexOf('半減') < 0 || text.indexOf('上限') < 0) bad.push('倍率の説明がない');
       var A = Dopa.config.abilities;

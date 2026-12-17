@@ -302,10 +302,6 @@
   font-weight: 800;
 }
 
-.school__list {
-  gap: 8px;
-}
-
 /* 段階のまとめ（M13、W3）：入りきらない低い画面では箱の中だけが動く。中央寄せは上下の auto の余白で行い、上を切らない */
 .school__sum {
   justify-content: flex-start;
@@ -337,11 +333,21 @@
   display: none;
 }
 
+/* M15（Y3、T-1507。D-169 (5)）：学校カード4枚を2列×2段で1画面に。並びは pending.offers の順
+   （上の段に 普通・急成長新設、下の段に 無名・強豪）。カードは縦に積む：種類と名前 → レギュラーの目安 → ★ → 注記 →
+   立場ごとの伸び（高さ 760px 以下では押して選んだカードだけで開く。D-169 (5) の詰め方の2つ目） */
+.school__list {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+
 .scard {
   display: flex;
   flex-direction: column;
-  gap: 8px;
-  padding: 10px 12px;
+  gap: 6px;
+  min-width: 0;
+  padding: 8px 8px 8px 9px;
   border-left-width: 5px;
   border-left-color: #4c94ff;
 }
@@ -353,18 +359,19 @@
 .scard__top {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: 6px;
   min-width: 0;
 }
 
 .scard__icon {
   display: inline-flex;
+  flex: 0 0 auto;
   align-items: center;
   justify-content: center;
-  width: 36px;
-  height: 36px;
-  padding: 6px;
-  border-radius: 10px;
+  width: 28px;
+  height: 28px;
+  padding: 5px;
+  border-radius: 8px;
   background: rgba(76, 148, 255, 0.14);
   color: #1f5fc8;
 }
@@ -381,26 +388,27 @@
 }
 
 .scard__label {
-  font-size: 17px;
+  font-size: 15px;
   font-weight: 800;
-  line-height: 1.3;
+  line-height: 1.25;
   overflow-wrap: anywhere;
 }
 
 .scard__name {
   font-size: 12px;
+  line-height: 1.3;
   color: var(--c-text-dim);
   overflow-wrap: anywhere;
 }
 
-/* 右上：レギュラー確率の目安 */
+/* レギュラー確率の目安：「レギュラー 61%」の1行、メーター、「ベンチ入り以上 98%」 */
 .scard__chance {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-end;
-  gap: 2px;
-  flex: 0 0 auto;
-  width: 96px;
+  display: grid;
+  grid-template-columns: auto auto;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 1px 4px;
+  min-width: 0;
 }
 
 .scard__chance-label {
@@ -410,9 +418,10 @@
 }
 
 .scard__chance-value {
-  font-size: 22px;
+  font-size: 20px;
   font-weight: 900;
   line-height: 1.1;
+  text-align: right;
   font-variant-numeric: tabular-nums;
   color: var(--c-accent);
 }
@@ -421,11 +430,21 @@
   color: var(--c-gain);
 }
 
+.scard__chance .scard__meter,
+.scard__chance-sub {
+  grid-column: 1 / -1;
+}
+
+.scard__chance .scard__meter {
+  justify-self: stretch;
+}
+
 /* M9：「ベンチ入り以上 ◯%」（レギュラーの確率の下に小さく） */
 .scard__chance-sub {
   font-size: 12px;
   white-space: nowrap;
   font-weight: 700;
+  text-align: right;
   color: var(--c-text-dim);
 }
 
@@ -434,16 +453,23 @@
   font-variant-numeric: tabular-nums;
 }
 
-/* M9：練習の伸び（レギュラー・ベンチ入り・ベンチ外の倍率） */
+/* M9：練習の伸び（レギュラー・ベンチ入り・ベンチ外の倍率）。押して選んだカードだけで開く */
 .scard__growth {
   display: flex;
-  align-items: baseline;
-  flex-wrap: wrap;
-  gap: 2px 8px;
+  flex-direction: column;
+  gap: 1px;
   padding-top: 4px;
   border-top: 1px dashed var(--c-line);
   font-size: 12px;
+  line-height: 1.3;
   color: var(--c-text-dim);
+}
+
+/* 高さ 760px 以下では、押して選んだカードだけで開く（D-169 (5)。決めるには必ず1枚押すので、操作は増えない） */
+@media (max-height: 760px) {
+  .scard[aria-pressed="false"] .scard__growth {
+    display: none;
+  }
 }
 
 .scard__growth-key {
@@ -453,7 +479,7 @@
 .scard__growth-list {
   display: flex;
   flex-wrap: wrap;
-  gap: 2px 8px;
+  gap: 0 8px;
   min-width: 0;
 }
 
@@ -474,10 +500,11 @@
   color: var(--c-minus);
 }
 
+/* ★：4行（レギュラー・練習の伸び・大会・スカウト）を1列に */
 .scard__stars {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 2px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 0;
 }
 
 .scard__row {
@@ -486,13 +513,18 @@
   align-items: center;
   gap: 4px;
   min-width: 0;
-  font-size: 13px;
+  font-size: 12px;
+  line-height: 1.45;
+}
+
+.scard__row .stars {
+  letter-spacing: 0;
 }
 
 .scard__key {
   display: inline-flex;
   align-items: center;
-  gap: 4px;
+  gap: 3px;
   min-width: 0;
   color: var(--c-text-dim);
 }
@@ -502,19 +534,43 @@
 }
 
 .scard__key .icon {
-  width: 14px;
-  height: 14px;
+  width: 12px;
+  height: 12px;
   opacity: 0.8;
 }
 
-/* 幅の狭い端末（320px など）では、★の行の小さな絵を外して文字を1行に収める */
-@media (max-width: 340px) {
-  .scard__key .icon {
+/* 幅の狭い端末（360px など）では、★の行の小さな絵と種類の絵を外して、文字を1行に収める
+   （「無名クラブチーム」などが折れないように。種類は左の線の色でも分かる） */
+@media (max-width: 374px) {
+  .scard__key .icon,
+  .scard__icon {
     display: none;
   }
+}
 
-  .scard__stars {
-    column-gap: 8px;
+/* 幅 360px 未満（320px など）：カードの幅が 120px ほどになるので、左右の余白と目安の文字を詰めて
+   「レギュラー 100%」「ベンチ入り以上 100%」を1行に収める（幅 360px 以上は U6 の決まりで 12px 以上のまま） */
+@media (max-width: 359px) {
+  .school__list {
+    column-gap: 6px;
+  }
+
+  .scard {
+    padding-left: 6px;
+    padding-right: 5px;
+  }
+
+  .scard__chance-value {
+    font-size: 18px;
+  }
+
+  .scard__label {
+    font-size: 14px;
+  }
+
+  .scard__chance-label,
+  .scard__chance-sub {
+    font-size: 11px;
   }
 }
 
@@ -525,10 +581,11 @@
 }
 
 .scard__note {
-  padding: 1px 8px;
+  padding: 1px 6px;
   border-radius: 6px;
   font-size: 12px;
   font-weight: 700;
+  line-height: 1.35;
   overflow-wrap: anywhere;
 }
 
@@ -663,7 +720,7 @@
   max-width: none;
 }
 
-/* 貧乏校のその年 */
+/* 無名校のその年（部費ガチャの結果） */
 .yr__luck {
   display: flex;
   align-items: center;
@@ -740,6 +797,198 @@
 
 .yr__luck--bust .yr__luck-icon {
   color: var(--c-minus);
+}
+
+/* M15（Y1・Y4、T-1505）：年の始めのガチャ。段の札は下の段から右へ並ぶ。色は段ごとにいつも同じ（W5 の並び）、
+   光るのは止まる段まで（[data-on]）。止まった段は [data-hit] */
+.yr__title {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  margin: 0;
+  font-size: 15px;
+  font-weight: 900;
+  letter-spacing: 0.06em;
+}
+
+.yr__title-icon {
+  width: 22px;
+  height: 22px;
+  color: var(--c-accent);
+}
+
+.yr__gacha {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px;
+  border-radius: 18px;
+  background: var(--c-surface);
+}
+
+.gacha {
+  --gc: #9aa3b5;
+  display: flex;
+  gap: 4px;
+  width: 100%;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.gacha__tier {
+  --tc: #9aa3b5;
+  --tb: #eef0f5;
+  position: relative;
+  display: flex;
+  flex: 1 1 0;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  min-width: 0;
+  padding: 7px 2px 5px;
+  border-radius: 10px;
+  border: 2px solid transparent;
+  background: var(--c-bg);
+  color: var(--c-text-dim);
+  transition: background-color 0.12s, border-color 0.12s;
+}
+
+.gacha__tier[data-color="gray"] { --tc: #7d8596; --tb: #e4e7ee; }
+.gacha__tier[data-color="blue"] { --tc: #2f7bff; --tb: #d9e7ff; }
+.gacha__tier[data-color="green"] { --tc: #18a957; --tb: #d4f3e1; }
+.gacha__tier[data-color="gold"] { --tc: #e09b00; --tb: #ffedb0; }
+.gacha__tier[data-color="rainbow"] { --tc: #c23cc8; --tb: #ffe3f6; }
+
+.gacha__lamp {
+  width: 70%;
+  height: 5px;
+  border-radius: 3px;
+  background: var(--tc);
+  opacity: 0.45;
+}
+
+.gacha__tier[data-color="rainbow"] .gacha__lamp {
+  background: linear-gradient(90deg, #ff3b5c, #ffb300, #2fd16f, #2f9bff, #b04dff);
+}
+
+.gacha__label {
+  max-width: 100%;
+  font-size: 12px;
+  font-weight: 800;
+  line-height: 1.25;
+}
+
+.gacha__prob {
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+
+.gacha__tier[data-on] {
+  border-color: var(--tc);
+  background: var(--tb);
+  color: var(--c-text);
+}
+
+.gacha__tier[data-on] .gacha__lamp {
+  opacity: 1;
+}
+
+.gacha__tier[data-hit] {
+  box-shadow: 0 0 0 2px var(--tc), 0 3px 10px rgba(20, 30, 60, 0.2);
+  z-index: 1;
+}
+
+.gacha__tier[data-hit][data-color="rainbow"] {
+  border-color: #ff3b5c;
+  box-shadow: 0 0 0 2px #ffb300, 0 0 0 4px #2f9bff, 0 0 14px #b04dff;
+}
+
+.gacha__tier[data-hit] .gacha__label {
+  color: var(--c-text);
+}
+
+/* 光らないうちの段（回る前）は色の印だけ */
+.gacha:not([data-fx-color]) .gacha__tier {
+  border-color: transparent;
+}
+
+.yr__regular .gacha {
+  max-width: 300px;
+}
+
+/* 大ハズレ：明るい「ガーン！」の吹き出し（がっかりするが沈ませない） */
+.yr__luck--bigBust {
+  position: relative;
+  background: #eaf4ff;
+  border: 1px dashed rgba(47, 123, 255, 0.55);
+}
+
+.yr__luck--bigBust .yr__luck-label,
+.yr__luck--bigBust .yr__luck-mult-value,
+.yr__luck--bigBust .yr__luck-icon {
+  color: #2f5fb3;
+}
+
+.yr__dud {
+  position: absolute;
+  top: -12px;
+  right: 10px;
+  padding: 1px 10px;
+  border-radius: 999px;
+  background: #fff36b;
+  color: #23407a;
+  font-size: 15px;
+  font-weight: 900;
+  transform: rotate(-6deg);
+  box-shadow: 0 2px 0 rgba(35, 64, 122, 0.35);
+}
+
+.yr__luck--good {
+  background: #fff6d6;
+  box-shadow: 0 0 0 2px rgba(224, 155, 0, 0.5);
+}
+
+.yr__luck--good .yr__luck-label,
+.yr__luck--good .yr__luck-mult-value {
+  color: #a66a00;
+}
+
+/* 幅360未満（T-1509）：5段の札（「大当たり」「大ハズレ」）と「大当たり年！」を1行に収める。札の間と余白を詰め、
+   札は 11px（幅360未満で許す下限）。幅360以上は変えない */
+@media (max-width: 359px) {
+  .yr__gacha[data-gacha-luck] {
+    padding: 10px 8px;
+  }
+
+  .gacha--luck {
+    gap: 2px;
+  }
+
+  .gacha--luck .gacha__tier {
+    padding: 6px 0 4px;
+  }
+
+  .gacha--luck .gacha__label {
+    font-size: 11px;
+    letter-spacing: -0.02em;
+  }
+
+  .yr__luck {
+    gap: 8px;
+    padding: 10px;
+  }
+
+  .yr__luck-icon {
+    width: 28px;
+    height: 28px;
+  }
+
+  /* 19px：太字の「大きな文字」（18.66px 以上）のままにする（当たり年の色のコントラスト） */
+  .yr__luck-label {
+    font-size: 19px;
+  }
 }
 
 /* ドパゾーンの出入り */
@@ -2484,23 +2733,6 @@ button.rfull__card[aria-pressed="true"] {
 
 /* 低い画面（360×640 など）では余白を詰める */
 @media (max-height: 700px) {
-  .scard {
-    gap: 6px;
-    padding: 8px 10px;
-  }
-
-  .scard__icon {
-    width: 32px;
-    height: 32px;
-  }
-
-  /* V10（M11、T-1104）：低い画面では3枚の学校カードが1画面に入らず、3枚目が「ここに決める」の下に隠れて
-     選択肢に気づけなかった。立場ごとの伸びを畳み、押して選んだカード（aria-pressed="true"）だけで開く。
-     決めるには必ず1枚押すので、操作は増えない */
-  .scard[aria-pressed="false"] .scard__growth {
-    display: none;
-  }
-
   .yr__regular {
     padding: 12px;
   }
@@ -2526,17 +2758,8 @@ button.rfull__card[aria-pressed="true"] {
   }
 }
 
-/* V10（M11、T-1104）：さらに低い画面（320×568・360×560）では、立場ごとの伸びを畳んでも3枚が入らないので、
-   ★の行も畳む。どのカードも「レギュラー◯%・ベンチ入り以上◯%」と注記は畳まない（選び分けの要）。
-   押して選んだカードだけが★と倍率を開く */
-@media (max-height: 620px) {
-  .scard[aria-pressed="false"] .scard__stars {
-    display: none;
-  }
-}
-
-/* W3（M13、T-1308。D-125）：進学先を1画面に収める。1枚を選んだあとは、選んだカードだけが★と倍率を開き、
-   ほかのカードの★を畳む（選ぶ前は3枚とも★を見せる）。確認の知らせ（.school__warn）は余白を詰める */
+/* W3（M13、T-1308。D-125）を4枚に（M15、T-1507）：低い画面では、1枚を選んだあと、選んだカードだけが★と倍率を開き、
+   ほかのカードの★を畳む（選ぶ前は4枚とも★を見せる）。確認の知らせ（.school__warn）は余白を詰める */
 @media (max-height: 760px) {
   .school__list:has(.scard[aria-pressed="true"]) .scard[aria-pressed="false"] .scard__stars {
     display: none;
@@ -2548,29 +2771,29 @@ button.rfull__card[aria-pressed="true"] {
   }
 }
 
-/* さらに低い画面では、右上の確率の目安を「レギュラー 59%」の1行にして、カードの上の段を低くする */
+/* さらに低い画面（375x553 など）：カードの中の間と★の行の高さを詰める。1枚を選んだあとは、目安の説明の1行
+   （「いまの能力（総合 ◯）で入ったときの目安」。進路の知らせは残す）を畳み、確認の知らせとカードの場所にする */
 @media (max-height: 620px) {
-  .scard__chance {
-    display: grid;
-    grid-template-columns: auto auto;
-    align-items: baseline;
-    justify-items: end;
-    column-gap: 4px;
-    width: auto;
-    min-width: 96px;
+  .school__body {
+    gap: 6px;
   }
 
-  .scard__chance-value {
-    font-size: 20px;
+  .school__list {
+    gap: 6px;
   }
 
-  .scard__chance .scard__meter,
-  .scard__chance-sub {
-    grid-column: 1 / -1;
+  .scard {
+    gap: 4px;
+    padding-top: 6px;
+    padding-bottom: 6px;
   }
 
-  .scard__chance .scard__meter {
-    justify-self: stretch;
+  .scard__row {
+    line-height: 1.3;
+  }
+
+  .school__body:has(.scard[aria-pressed="true"]) .school__lead:not(.school__lead--route) {
+    display: none;
   }
 }
 
@@ -2604,4 +2827,27 @@ button.rfull__card[aria-pressed="true"] {
   .scard__growth-list {
     column-gap: 6px;
   }
+}
+
+/* M15（Y4）：無名校の1年目は「レギュラー確定」と部費ガチャが並ぶので、確定の札を1段に詰める */
+.yr__body:has(.yr__gacha) .yr__regular--sure {
+  flex-direction: row;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 2px 10px;
+  padding: 10px 14px;
+}
+
+.yr__body:has(.yr__gacha) .yr__regular--sure .yr__regular-icon {
+  width: 30px;
+  height: 30px;
+}
+
+.yr__body:has(.yr__gacha) .yr__regular--sure .yr__big {
+  font-size: 24px;
+}
+
+.yr__body:has(.yr__gacha) .yr__regular--sure .yr__sub {
+  flex-basis: 100%;
+  font-size: 13px;
 }

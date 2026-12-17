@@ -12,6 +12,7 @@ const assert = require('node:assert/strict');
 const { loadEngine } = require('./helpers/load-engine.js');
 const { json } = require('./helpers/stats.js');
 const { makeSaved } = require('./helpers/saved.js');
+const { withM14Values } = require('./helpers/rng-digest.js');
 
 const Dopa = loadEngine();
 const C = Dopa.config;
@@ -26,7 +27,7 @@ const SHARP = Dopa.createConfig({ draft: { logisticScale: 1e-9 } });
 const deq = (a, b, msg) => assert.deepEqual(json(a), json(b), msg);
 const EPS = 1e-12;
 const near = (a, b, msg) => assert.ok(Math.abs(a - b) < 1e-9, (msg || '') + ' ' + a + ' / ' + b);
-const logistic = (ov, base) => 1 / (1 + Math.exp(-(ov - base) / C.schools.regularLogisticScale));
+const logistic = (ov, base, scale) => 1 / (1 + Math.exp(-(ov - base) / (scale || C.schools.regularLogisticScale)));
 
 // ---------------------------------------------------------------------------
 // 立場の確率と判定（D-074）
@@ -35,22 +36,26 @@ const logistic = (ov, base) => 1 / (1 + Math.exp(-(ov - base) / C.schools.regula
 test('roleChances：レギュラー → ベンチ入り（基準−8、外れたときの条件付き）→ ベンチ外。和は1', () => {
   assert.equal(C.schools.benchOffset, -8);
   assert.equal(C.schools.regularBase.elementary, 15);
-  const cases = [['public', 'junior'], ['elite', 'high'], ['public', 'university'], ['kids', 'elementary'], ['public', 'workHigh']];
-  for (const [type, stage] of cases) {
-    const base = SC.regularBase(type, stage);
-    assert.equal(SC.benchBase(type, stage), base + C.schools.benchOffset, type + ' ' + stage);
+  // M15（Y2、D-168 (2)）：小学は段階ごとの基準・幅・ベンチ入りの加減（regularBaseByYear など）を使う。
+  // M14 までの値（基準15・幅3・−8）は withM14 の config で確かめる（M15 の値は m15-t1501.test.js）
+  const M14C = withM14Values(C);
+  const cases = [['public', 'junior', C], ['elite', 'high', C], ['public', 'university', C], ['kids', 'elementary', M14C], ['public', 'workHigh', C]];
+  for (const [type, stage, cf] of cases) {
+    const base = SC.regularBase(type, stage, cf);
+    if (stage === 'elementary') assert.equal(base, 15);
+    assert.equal(SC.benchBase(type, stage, cf), base + C.schools.benchOffset, type + ' ' + stage);
     for (const ov of [0, base - 10, base - 8, base, base + 5, 100]) {
-      const rc = SC.roleChances(ov, type, stage);
+      const rc = SC.roleChances(ov, type, stage, cf);
       deq(Object.keys(rc), ['regular', 'bench', 'out']);
       near(rc.regular, logistic(ov, base), 'regular');
-      near(rc.regular, SC.regularChance(ov, type, stage));
+      near(rc.regular, SC.regularChance(ov, type, stage, cf));
       near(rc.bench, (1 - rc.regular) * logistic(ov, base - 8), 'bench');
       near(rc.regular + rc.bench + rc.out, 1, 'sum');
       assert.ok(rc.out >= 0);
     }
     // 基準ちょうどでレギュラー50%、ベンチ入りの基準ちょうどならベンチ入りの判定が50%
-    near(SC.roleChances(base, type, stage).regular, 0.5);
-    near(SC.benchChance(base - 8, type, stage), 0.5);
+    near(SC.roleChances(base, type, stage, cf).regular, 0.5);
+    near(SC.benchChance(base - 8, type, stage, cf), 0.5);
   }
   // 確定の学校（新設・貧乏）はレギュラー確定
   for (const type of ['rising', 'poor']) deq(SC.roleChances(10, type, 'high'), { regular: 1, bench: 0, out: 0 });
@@ -210,19 +215,20 @@ test('ドラフトの年と年齢：高卒社会人は3・4・5年目（21・22�
 });
 
 test('年齢ごとのライン（linesByAge）と確率、伸びしろ補正（potentialAdjustByAge）', () => {
-  deq(C.draft.linesByAge, { workHigh: { 22: 82, 23: 86 } }); // T-916（D-085 の P1 案B）：23歳 88 → 86
-  const shift = { normal: 0, easy: -8, veryEasy: -18 }; // 接待は T-1405 で −12 → −8（M14 の X4）
+  // T-916（D-085 の P1 案B）：23歳 88 → 86。T-1503（M15 の調整、D-173 (2)）：82・86 → 85・89
+  deq(C.draft.linesByAge, { workHigh: { 22: 85, 23: 89 } });
+  const shift = { normal: 0, easy: -10, veryEasy: -18 }; // 接待は T-1405 で −12 → −8（M14 の X4）、T-1503 で −8 → −10
   for (const mode of Object.keys(shift)) {
     assert.equal(D.line('workHigh', mode, 21), C.draft.lines.workHigh + shift[mode]);
-    assert.equal(D.line('workHigh', mode, 22), 82 + shift[mode]);
-    assert.equal(D.line('workHigh', mode, 23), 86 + shift[mode]);
+    assert.equal(D.line('workHigh', mode, 22), 85 + shift[mode]);
+    assert.equal(D.line('workHigh', mode, 23), 89 + shift[mode]);
     assert.equal(D.line('workHigh', mode, null), C.draft.lines.workHigh + shift[mode]);
     assert.equal(D.line('workHigh', mode), C.draft.lines.workHigh + shift[mode]);
     assert.equal(D.line('workHigh', mode, C), C.draft.lines.workHigh + shift[mode], '古い呼び方（config を3つ目に）');
     // 年齢のラインがない種類は lines のまま
     assert.equal(D.line('high', mode, 18), C.draft.lines.high + shift[mode]);
-    near(D.chance(82 + shift[mode], 'workHigh', mode, 22), 0.5);
-    near(E.draftChance(86 + shift[mode], 'workHigh', mode, 23), 0.5);
+    near(D.chance(85 + shift[mode], 'workHigh', mode, 22), 0.5);
+    near(E.draftChance(89 + shift[mode], 'workHigh', mode, 23), 0.5);
   }
   deq(C.teammates.potentialAdjustByAge, { workHigh: { 22: 2, 23: 1 } });
   assert.equal(D.potentialAdjust('workHigh', 'normal', 21), 3);
@@ -298,14 +304,14 @@ function stateInWork(kind, year, phase, opts) {
 const lastRec = (s) => s.career.stages[s.career.stages.length - 1];
 const types = (events) => events.map((e) => e.type);
 
-test('高卒社会人3年目（21歳）で指名：自動で入団。stageEnded は出さず、draftAge 21・ライン75・伸びしろ +3', () => {
+test('高卒社会人3年目（21歳）で指名：自動で入団。stageEnded は出さず、draftAge 21・ライン78（T-1503。前は75）・伸びしろ +3', () => {
   const before = withStats(stateInWork('workHigh', 3, 'draft'), 95);
   deq(before.pending, { type: 'draft', kind: 'workHigh', age: 21, year: 3, final: false });
   const r = E.step(before, { type: 'draft' }, SHARP);
   deq(types(r.events), ['draft', 'draftDecision', 'draftBonus', 'gameEnded']);
   assert.equal(r.events[0].year, 3);
   assert.equal(r.events[0].age, 21);
-  assert.equal(r.events[0].line, 75);
+  assert.equal(r.events[0].line, 78);
   assert.equal(r.events[1].year, 3);
   assert.equal(r.state.ending.reason, 'joined');
   assert.equal(r.state.ending.draftAge, 21);
@@ -319,7 +325,7 @@ test('高卒社会人3年目（21歳）で指名：自動で入団。stageEnded 
   assert.equal(Dopa.view.endingLabel(r.state.ending), '入団');
 });
 
-test('高卒社会人3年目で指名漏れ：戦力外の判定に残れば「やめる・続ける」。続けると同じ段階の4年目、4年目は22歳・ライン82', () => {
+test('高卒社会人3年目で指名漏れ：戦力外の判定に残れば「やめる・続ける」。続けると同じ段階の4年目、4年目は22歳・ライン85（T-1503。前は82）', () => {
   const before = withStats(stateInWork('workHigh', 3, 'draft'), 60);
   const r = E.step(before, { type: 'draft' }, SHARP);
   deq(types(r.events), ['draft', 'releaseCheck']);
@@ -342,11 +348,11 @@ test('高卒社会人3年目で指名漏れ：戦力外の判定に残れば「�
   assert.equal(cont.state.career.year, 4);
   assert.equal(lastRec(cont.state).draft.decision, 'continue');
 
-  // 4年目のドラフト：22歳・ライン82。指名なら伸びしろ +2
+  // 4年目のドラフト：22歳・ライン85（T-1503。前は82）。指名なら伸びしろ +2
   const y4 = withStats(stateInWork('workHigh', 4, 'draft'), 95);
   deq(y4.pending, { type: 'draft', kind: 'workHigh', age: 22, year: 4, final: false });
   const j4 = E.step(y4, { type: 'draft' }, SHARP);
-  assert.equal(j4.events[0].line, 82);
+  assert.equal(j4.events[0].line, 85);
   assert.equal(j4.state.result.draftAge, 22);
   assert.equal(j4.state.result.potentialAdjust, 2);
   const rec4 = lastRec(j4.state);
@@ -356,11 +362,11 @@ test('高卒社会人3年目で指名漏れ：戦力外の判定に残れば「�
   deq(savedEntry.drafts.map((d) => [d.year, d.age, d.decision]), [[3, 21, 'continue'], [4, 22, 'join']]);
   deq(Dopa.save.addPlayer(Dopa.save.emptyStore(), j4.state.result).store.players[0], j4.state.result);
 
-  // 5年目（最後）のドラフト：23歳・ライン86（T-916）。指名なら伸びしろ +1、指名漏れなら「指名されず引退」
+  // 5年目（最後）のドラフト：23歳・ライン89（T-916 で86、T-1503 で89）。指名なら伸びしろ +1、指名漏れなら「指名されず引退」
   const y5 = withStats(stateInWork('workHigh', 5, 'draft'), 95);
   deq(y5.pending, { type: 'draft', kind: 'workHigh', age: 23, year: 5, final: true });
   const j5 = E.step(y5, { type: 'draft' }, SHARP);
-  assert.equal(j5.events[0].line, 86);
+  assert.equal(j5.events[0].line, 89);
   assert.equal(j5.state.result.potentialAdjust, 1);
   assert.equal(lastRec(j5.state).drafts.length, 3);
   const m5 = E.step(withStats(y5, 60), { type: 'draft' }, SHARP);
@@ -472,7 +478,9 @@ test('保存：経歴に roles と drafts。M8 までのデータは項目を足
     const saved = state.result;
     saved.career.forEach((e, i) => {
       const rec = state.career.stages[i];
-      deq(e.roles, rec.years.map((y) => y.role));
+      // 段階の途中で終わった年（高卒社会人の3・4年目の入団など）は null（M15 で乱数の並びが変わり、この seed の範囲に入った）
+      deq(e.roles, rec.years.map((y) => y.role).concat(new Array(e.roles.length - rec.years.length).fill(null)));
+      assert.equal(e.roles.length, C.timeline.stages[e.stage].spins);
       assert.equal(e.drafts.length, rec.drafts.length);
       if (e.draft) deq(e.drafts[e.drafts.length - 1].kind, e.draft.kind);
     });

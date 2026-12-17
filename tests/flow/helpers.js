@@ -264,17 +264,24 @@ function playThrough(Dopa, opts) {
     if (r.state.phase === 'school') {
       const ov = Dopa.view.overall(r.state.player.stats);
       const GROWTH = { public: [1.1, 1.0, 0.8], elite: [1.4, 0.9, 0.3] };
+      const offerStage = r.state.pending.stage;
+      const offerOpts = { year: 1, mode: r.state.mode }; // M15（D-168 (3)）：カードの立場の確率は1年目・そのプレイのモードの値
+      const OC = Dopa.config;
+      const shift = (OC.modes[r.state.mode].luck && OC.modes[r.state.mode].luck.regularBaseShift) || 0; // 超接待だけ −5（D-171）
+      const benchOff = OC.schools.benchOffsetByStage && typeof OC.schools.benchOffsetByStage[offerStage] === 'number' ? OC.schools.benchOffsetByStage[offerStage] : OC.schools.benchOffset;
+      // M15（Y3、D-169）：進学先はいつも4つで、並びは 普通・急成長新設・無名・強豪（参照モードの config を使うテストは3つ）
+      if (OC.schools.offerOrder) assert.equal(r.state.pending.offers.map((o) => o.school.type).join(','), 'public,rising,poor,elite', '進学先は4種類（普通・急成長新設・無名・強豪）');
       for (const o of r.state.pending.offers) {
         const type = o.school.type;
-        const rcs = Dopa.engine.roleChances(ov, type, r.state.pending.stage);
+        const rcs = Dopa.engine.roleChances(ov, type, offerStage, undefined, offerOpts);
         assert.equal(JSON.stringify(o.roleChances), JSON.stringify(rcs), '進学先の roleChances（' + type + '）');
         assert.ok(Math.abs(rcs.regular + rcs.bench + rcs.out - 1) < 1e-9, 'roleChances の和は1');
         if (type === 'public' || type === 'elite') {
-          assert.equal(o.regularChance, Dopa.engine.regularChance(ov, type, r.state.pending.stage), '進学先の regularChance');
+          assert.equal(o.regularChance, Dopa.engine.regularChance(ov, type, offerStage, undefined, offerOpts), '進学先の regularChance');
           assert.equal(o.regularChance, o.roleChances.regular, 'regularChance は roleChances.regular');
           assert.deepEqual([o.growthRegular, o.growthBench, o.growthOut], GROWTH[type], type + ' の3つの倍率（企画書の表）');
-          assert.equal(o.regularBase, REGULAR_BASE[r.state.pending.stage][type], type + ' の ' + r.state.pending.stage + ' のレギュラーの基準（企画書の表）');
-          assert.equal(o.benchBase, o.regularBase - 8, 'ベンチ入りの基準は レギュラーの基準 −8');
+          assert.equal(o.regularBase, REGULAR_BASE[offerStage][type] + shift, type + ' の ' + offerStage + ' のレギュラーの基準（企画書の表。超接待は寄せの分を足す）');
+          assert.equal(o.benchBase, o.regularBase + benchOff, 'ベンチ入りの基準は レギュラーの基準 + ベンチ入りの加減（config）');
           assert.ok(rcs.bench > 0 && rcs.out > 0 || ov > 90, 'ベンチ入り・ベンチ外にもなる');
         } else {
           assert.equal(JSON.stringify(o.roleChances), JSON.stringify({ regular: 1, bench: 0, out: 0 }), '確定の学校の roleChances');
@@ -476,9 +483,15 @@ const REGULAR_BASE = {
   junior: { public: 25, elite: 40 }, high: { public: 35, elite: 50 }, university: { public: 47, elite: 62 },
   workHigh: { public: 37, elite: 52 }, workUniv: { public: 55, elite: 70 },
 };
-// 企画書の練習の倍率（レギュラー・ベンチ入り・ベンチ外）。急成長新設は 1.3（確定）、貧乏は毎年の当たり年（1.8・1.0・0.5）
+// 企画書の練習の倍率（レギュラー・ベンチ入り・ベンチ外）。急成長新設は 1.3（確定）、貧乏は毎年の当たり年（5段階。倍率は config.schools.poorLuck）
 const PRACTICE = { kids: [1.0, 1.0, 0.6], public: [1.1, 1.0, 0.8], elite: [1.4, 0.9, 0.3] };
-const POOR_LUCK = { jackpot: 1.8, normal: 1.0, bust: 0.5 };
+// M15（Y4、D-167 (2)）：5段階の id（この順）。倍率は config から読む（T-1503 の調整で動く）。前の版の3段階の id は bust（0.5）まで同じ id で引ける
+const POOR_LUCK_IDS = ['jackpot', 'good', 'normal', 'bust', 'bigBust'];
+function poorLuckMult(Dopa, id) {
+  const row = Dopa.config.schools.poorLuck.find((x) => x.id === id);
+  assert.ok(row, '部費ガチャの段階 ' + id);
+  return row.growthMult;
+}
 
 // 企画書（M9）の表：ドラフトのある学年と戦力外の基準（企画書「年表」「戦力外（社会人）」から書き写した。config は読まない。
 // 基準はモードの補正の前。モードの補正は config.draft.release.modeShift〔PO の決定。企画書にはまだない〕）
@@ -691,7 +704,7 @@ function assertState(Dopa, s, caps) {
     assert.ok(Array.isArray(rec.drafts));
     assert.ok(rec.drafts.length <= DRAFT_YEARS[c.stage].length);
     assert.equal(JSON.stringify(rec.drafts.length ? rec.drafts[rec.drafts.length - 1] : null), JSON.stringify(rec.draft), 'draft は drafts の最後');
-    if (c.school.type === 'poor') assert.ok(['jackpot', 'normal', 'bust'].includes(c.luck));
+    if (c.school.type === 'poor') assert.ok(POOR_LUCK_IDS.includes(c.luck), '部費ガチャの段階: ' + c.luck);
     else assert.equal(c.luck, null);
     if (c.regular) assert.ok(rec.regularYear !== null && rec.regularYear <= c.year);
   }
@@ -777,10 +790,29 @@ function assertEventsDetail(Dopa, before, action, after, events) {
       // M9：練習の倍率は立場と学校で決まる（企画書の表）。貧乏校はその年の当たり年、急成長新設は1.3
       const cb = before.career;
       let want;
-      if (cb.school.type === 'poor') want = POOR_LUCK[cb.luck];
+      if (cb.school.type === 'poor') want = poorLuckMult(Dopa, cb.luck);
       else if (cb.school.type === 'rising') want = 1.3;
       else want = PRACTICE[cb.school.type][['regular', 'bench', 'out'].indexOf(cb.role)];
       assert.equal(e.multParts.school, want, '練習の倍率（' + cb.school.type + '・' + cb.role + (cb.luck ? '・' + cb.luck : '') + '）');
+    }
+    if (e.type === 'poorLuck') {
+      // M15（Y4・Y5、D-167 (3)・D-170・D-171）：5段階。probs はその年の抽選に使った確率（config.schools.poorLuck の並び。超接待は置き換え後）
+      const PL = Dopa.config.schools.poorLuck;
+      const lk = Dopa.config.modes[after.mode].luck;
+      const want = lk && lk.poorLuckProbs ? lk.poorLuckProbs : PL.map((x) => x.prob);
+      assert.equal(PL.map((x) => x.id).join(','), POOR_LUCK_IDS.join(','), '5段階の id の並び');
+      assert.equal(JSON.stringify(e.probs), JSON.stringify(want), 'poorLuck.probs（' + after.mode + '）');
+      assert.ok(Math.abs(e.probs.reduce((x, y) => x + y, 0) - 1) < 1e-9, 'poorLuck.probs の和は1');
+      assert.ok(POOR_LUCK_IDS.includes(e.luck), '段階の id: ' + e.luck);
+      assert.equal(e.growthMult, poorLuckMult(Dopa, e.luck));
+      if (e.zone) assert.equal(e.luck, 'jackpot', 'ゾーンに入るのは大当たりだけ（すでにゾーン中の大当たりは zone: false）');
+    }
+    if (e.type === 'tournamentSkipped') {
+      // M15（Y2、D-168 (1)）：小1〜小5のレギュラーでない年は「大会がない」扱いで、tournamentSkipped を出さない。小6のベンチ外は notRegular
+      const cb = before.career;
+      assert.ok(!(cb.stage === 'elementary' && cb.year < 6), '小1〜小5で tournamentSkipped は出ない: 小' + cb.year);
+      assert.ok(Dopa.config.timeline.stages[cb.stage].tournamentYears.includes(cb.year), '大会のない学年に tournamentSkipped');
+      if (e.reason === 'notRegular') assert.equal(cb.role, 'out', 'notRegular はベンチ外');
     }
     if (e.type === 'tournament') {
       assert.ok(e.tier >= 0 && e.tier <= 4 && e.tier <= e.naturalTier);
@@ -804,6 +836,7 @@ function assertEventsDetail(Dopa, before, action, after, events) {
       if (want.format === 'league') for (const label of want.tiers) assert.ok(!/全国|地方|地区/.test(label), 'リーグ戦の段の名前に全国・地方・地区が出る: ' + label);
       // M9（D-074）：レギュラーとベンチ入りが出られる。ベンチ入りは控えとして出て、伸びとスカウト点（大会の実績）が半分
       assert.ok(e.role === 'regular' || e.role === 'bench', '大会に出るのはレギュラーかベンチ入りだけ: ' + e.role);
+      if (e.stage === 'elementary' && e.year < 6) assert.equal(e.role, 'regular', 'M15：小1〜小5の大会に出るのはレギュラーだけ（小' + e.year + '）');
       assert.equal(e.role, before.career.role, 'tournament.role は今年の立場');
       assert.equal(before.pending.role, e.role, 'pending.role');
       assert.equal(e.roleMult, e.role === 'bench' ? 0.5 : 1, 'tournament.roleMult');
@@ -828,8 +861,10 @@ function assertEventsDetail(Dopa, before, action, after, events) {
         assert.equal(e.benchSuccess, null);
         assert.equal(c.year, 1, '確定の通知は1年目だけ');
       } else {
-        const rc = Dopa.engine.roleChances(ov, c.school.type, c.stage);
-        assert.ok(Math.abs(e.chance - Dopa.engine.regularChance(ov, c.school.type, c.stage)) < 1e-12, 'regularCheck.chance');
+        // M15（Y2・Y5、D-168 (3)）：その年（学年）・そのプレイのモードの値
+        const yo = { year: c.year, mode: after.mode };
+        const rc = Dopa.engine.roleChances(ov, c.school.type, c.stage, undefined, yo);
+        assert.ok(Math.abs(e.chance - Dopa.engine.regularChance(ov, c.school.type, c.stage, undefined, yo)) < 1e-12, 'regularCheck.chance');
         assert.ok(Math.abs(rc.regular - e.chance) < 1e-12);
         assert.ok(Math.abs(rc.regular + rc.bench + rc.out - 1) < 1e-9, 'roleChances の和は1');
         if (e.success) {
@@ -841,8 +876,10 @@ function assertEventsDetail(Dopa, before, action, after, events) {
           assert.equal(e.role, e.benchSuccess ? 'bench' : 'out');
           assert.ok(Math.abs(rc.bench - (1 - e.chance) * e.benchChance) < 1e-12, 'roleChances.bench = (1 − レギュラー) × ベンチ入りの確率');
           assert.ok(e.benchChance >= 0 && e.benchChance <= 1);
-          // ベンチ入りの基準は「レギュラーの基準 −8」（企画書）：総合 +8 でのレギュラーの確率と同じ
-          assert.ok(Math.abs(e.benchChance - Dopa.engine.regularChance(ov + 8, c.school.type, c.stage)) < 1e-9, 'benchChance は基準 −8 の同じ形の確率');
+          // ベンチ入りの基準は「レギュラーの基準 + ベンチ入りの加減（既定 −8、小学は config の benchOffsetByStage）」：
+          // 総合 −加減 でのレギュラーの確率と同じ（幅も同じ。M15）
+          const bo = Dopa.config.schools.benchOffsetByStage && typeof Dopa.config.schools.benchOffsetByStage[c.stage] === 'number' ? Dopa.config.schools.benchOffsetByStage[c.stage] : Dopa.config.schools.benchOffset;
+          assert.ok(Math.abs(e.benchChance - Dopa.engine.regularChance(ov - bo, c.school.type, c.stage, undefined, yo)) < 1e-9, 'benchChance は基準 + ベンチ入りの加減の同じ形の確率');
         }
       }
     }
@@ -1339,7 +1376,17 @@ function assertLog(Dopa, state, log, end, joined, records, withDraft) {
     assert.equal(JSON.stringify(c.years.map((y) => y.tier)), JSON.stringify(tiersByStage[i]), c.stage + ' の tiers');
     const best = Math.max(-1, ...tiersByStage[i].filter((t) => t !== null));
     assert.equal(c.bestTier, best, c.stage + ' の bestTier');
-    if (c.stage === 'elementary') assert.ok(tiersByStage[i].slice(0, 5).every((t) => t === null), '小1〜小5に大会はない');
+    // M15（Y2、D-168 (1)）：小学の大会は小1から毎年、出られるのは小1〜小5はレギュラーだけ、小6はレギュラーとベンチ入り（ベンチ外は出られない）。
+    // 出られない年は、その学年の大会はない扱い（小1〜小5は tournamentSkipped も出ない）。年の立場と大会の有無を、config の学年の表から別に突き合わせる
+    if (c.stage === 'elementary') {
+      const KC = Dopa.config.schools.types.kids;
+      const years = Dopa.config.timeline.stages.elementary.tournamentYears;
+      c.years.forEach((y, j) => {
+        const year = j + 1;
+        const should = years.includes(year) && (y.role === 'regular' || (y.role === 'bench' && year >= (KC.benchTournamentFromYear || KC.tournamentFromYear))) && year >= KC.tournamentFromYear;
+        assert.equal(y.tier !== null, should, '小' + year + ' の大会（立場 ' + y.role + '）：出た = ' + should);
+      });
+    }
   });
   // YearRecord が events と合う（ケガ・ゾーン・大会・立場）
   const yearsByStage = [];

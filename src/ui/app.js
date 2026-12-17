@@ -150,23 +150,19 @@
     return null;
   }
 
-  // 年の始めの発表（regular の画面）を出すか（D-032、M9 の U1：D-080・D-081 (4)、docs/api.md 13節「テストプレイの反映」）：
-  //   - regularCheck があり、段階の最初の年（prevRole が null）で確定でない（guaranteed が false）とき
-  //   - regularCheck があり、立場が前の年（prevRole）から変わったとき
-  //   - 貧乏校の大当たり年・外れ年（poorLuck の jackpot・bust。ふつうの年だけなら出さない）
-  // 確定の学校の1年目と、立場が同じ年は出さない（立場は上の帯で見える）。prevRole を持たない古いイベントは M8 までと同じく出す。
-  // 貧乏校のその年の id は config.schools.poorLuck の名前を使う
-  var ANNOUNCED_LUCK = ['jackpot', 'bust'];
+  // 年の始めの発表（regular の画面）を出すか（M15 の Y1・Y4、D-167 (1)。docs/api.md 19.5）：
+  //   - regularCheck が確定でない（guaranteed が false）なら毎年出す（レギュラー入りガチャ。prevRole は見ない）
+  //   - poorLuck（無名校の部費ガチャ）があれば、段階によらず毎年出す
+  // 確定の学校の1年目の regularCheck（guaranteed: true）だけの年は出さない（立場は上の帯で見える）。
+  // regularCheck はまだレギュラーでない年にだけエンジンが出す（取ったあとの年は出ない）
   function announcedCheck(e) {
-    if (!('prevRole' in e)) return true;
-    if (e.prevRole === null || e.prevRole === undefined) return !e.guaranteed;
-    return e.role !== e.prevRole;
+    return !!e && !e.guaranteed;
   }
   function hasYearAnnouncement(events) {
     return (events || []).some(function (e) {
       if (!e) return false;
       if (e.type === 'regularCheck') return announcedCheck(e);
-      return e.type === 'poorLuck' && ANNOUNCED_LUCK.indexOf(e.luck) >= 0;
+      return e.type === 'poorLuck';
     });
   }
   ui.hasYearAnnouncement = hasYearAnnouncement;

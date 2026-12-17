@@ -206,7 +206,8 @@ test('名鑑100人：isFull は100人で true・99人で false。replacePlayer �
   let joined = null;
   for (let seed = 3; !joined && seed < 40; seed++) {
     const st = playThrough(Dopa, { seed, mode: 'normal', kind: 'any', policy: 'smart' }).state;
-    if (st.result) joined = st;
+    // 名鑑の見本の選手と id が重ならない選手を選ぶ（M15 で候補が変わり、seed によっては id が偶然重なる）
+    if (st.result && !store.players.some((p) => p.id === st.result.id)) joined = st;
   }
   assert.ok(joined && joined.result, '入団して終わった');
   const victim = store.players[17].id;

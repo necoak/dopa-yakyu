@@ -1,7 +1,7 @@
 // バランス検証（T-109）。docs/dev-plan.md 5節「バランス検証の2段階」、docs/api.md 14節
 //
-//   node tools/sim.mjs                 段階2：全機能での不変条件 I1〜I10 と M14 の目標（値と合否の表。両方とも全部合格で
-//                                      終了コード0、1つでも不合格で1）
+//   node tools/sim.mjs                 段階2：全機能での不変条件 I1〜I10 と M14 の目標と M15 の目標（値と合否の表。3つとも
+//                                      全部合格で終了コード0、1つでも不合格で1）
 //   node tools/sim.mjs --stage1        段階1：参照モードで回し、tools/reference/balance_sim.py と比べる（3基準の合否）
 //   node tools/sim.mjs --overview      概要の表だけ（--mode・--bonus で行を絞れる。--reference で参照モード）
 //   node tools/sim.mjs --refuse        V8 の「指名を拒否して進んだときの見込み」を測る（M11、T-1106、D-110 (1)）。
@@ -41,6 +41,11 @@
 // 概要の表に「突破」の列（1つ以上の能力が突破した選手の割合。突破が起きるモードの行だけ、ほかは「-」）を足した
 // M14（T-1405、D-157 (4)）：「突破した選手の内訳」に段階ごとの突破の回数（突破のイベントの数）と突破した能力の数を足した
 // （SimReport.extra.breakthrough.byStage）
+//
+// M15（D-172 (1)。docs/api.md 19.6）：段階2の出力に「M15 の目標」の表（Y2a〜Y2d：小学のレギュラー・ベンチ外、Y4a・Y4b：
+// 部費ガチャの期待値と形、Y5：通常−超接待の上位1%の差、N1：通常・チームメイトなしの指名率）を足した。合否つきで、I1〜I10・
+// M14 の目標とは別に数える。終了コードは3つとも全部合格で0。あわせて参考の表（合否なし）：小学の学年ごとの立場の割合
+// （天才型とそれ以外）、小学で出た大会の回数の分布、部費ガチャの段階ごとの出た割合、超接待の寄せ方の効果（立場の割合と大会の段）
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -583,6 +588,82 @@ function goalValue(C, item) {
   }
 }
 
+// M15 の目標の値を1行の文字列に（D-172 (1)）
+function m15GoalValue(C, item) {
+  const v = item.result.value;
+  const G = C.sim.m15Goals;
+  switch (item.id) {
+    case 'Y2a':
+      return pct(v) + '（' + pct(G.kidsYear1.genius.min, 0) + '以上）';
+    case 'Y2b':
+      return pct(v) + '（' + pct(G.kidsYear1.nonGenius.max, 0) + '以下）';
+    case 'Y2c':
+      return pct(v) + '（' + pct(G.kidsYear6.min, 0) + '〜' + pct(G.kidsYear6.max, 0) + '）';
+    case 'Y2d':
+      return '最大 ' + pct(v) + '（学年ごと ' + item.result.detail.map((x) => pct(x)).join('・') + '。' + pct(G.kidsOut.max, 0) + '以下）';
+    case 'Y4a':
+      return fx(v, 3) + '（' + G.poorLuckMean.min + '〜' + G.poorLuckMean.max + '）';
+    case 'Y4b': {
+      const c = v.checks;
+      const mark = (b) => (b ? '○' : '×');
+      return '大ハズレ ' + mark(c.bigBust) + '・大当たりがいちばん少ない ' + mark(c.jackpotSmallest) + '・' + modeLabel(C, G.poorLuckShape.mode) + 'の期待値 ' + fx(v.veryEasy.mean, 3) + ' ＞ 通常 ' + fx(v.normal.mean, 3) + ' ' + mark(c.veryEasyHigher);
+    }
+    case 'Y5':
+      return modeLabel(C, 'normal') + ' ' + fx(v.normal) + ' − ' + modeLabel(C, 'veryEasy') + ' ' + fx(v.veryEasy) + ' = ' + fx(v.gap) + '（' + G.veryEasyGap.min + '〜' + G.veryEasyGap.max + '）';
+    case 'N1':
+      return pct(v) + '（' + pct(G.draftRate.min, 0) + '〜' + pct(G.draftRate.max, 0) + '）';
+    default:
+      return JSON.stringify(v);
+  }
+}
+
+// M15（参考）：小学の学年ごとの立場の割合（天才型・天才型でない選手・全体）。r は1行の SimReport
+function kidsRolesTable(C, r) {
+  const kr = r.extra.m15.kidsRoles;
+  const grades = kr.all.map((_, y) => kidsGradeLabel(C, y + 1));
+  const head = ['選手', '人数'].concat(grades.map((g) => g + '（レ/ベ/外）'));
+  const line = (label, rows) => [label, String(rows[0].n)].concat(rows.map((x) => (x.n ? pct(x.regular) + ' / ' + pct(x.bench) + ' / ' + pct(x.out) : '-')));
+  return table([head, line('天才型', kr.genius), line('天才型でない', kr.nonGenius), line('全体', kr.all)], [1]);
+}
+
+// 学年の呼び名（小1 など。config.timeline.gradeLabels の小学の形）。表示だけ
+function kidsGradeLabel(C, year) {
+  const g = C.timeline.gradeLabels && C.timeline.gradeLabels.elementary;
+  return g ? (g.prefix || '') + year + (g.suffix || '') : '小' + year;
+}
+
+// M15（参考）：小学で出た大会の回数の分布（行ごと）
+function kidsToursTable(C, rows) {
+  const max = Math.max(...rows.map((r) => r.extra.m15.kidsTournaments.length));
+  const head = ['行', '人数'].concat(Array.from({ length: max }, (_, k) => k + '回'));
+  const body = rows.map((r) => [modeLabel(C, r.mode) + ' ' + bonusLabel(r.teammateBonus), String(r.n)].concat(Array.from({ length: max }, (_, k) => pct((r.extra.m15.kidsTournaments[k] || 0) / r.n))));
+  return table([head].concat(body), Array.from({ length: max + 1 }, (_, i) => i + 1));
+}
+
+// M15（参考）：部費ガチャの段階ごとの出た割合（行ごと。無名校で過ごした年で数える）
+function poorLuckTable(C, rows) {
+  const ids = C.schools.poorLuck.map((l) => l.id);
+  const head = ['行', '無名校の年数'].concat(C.schools.poorLuck.map((l) => l.label));
+  const body = rows.map((r) => {
+    const p = r.extra.m15.poorLuck;
+    return [modeLabel(C, r.mode) + ' ' + bonusLabel(r.teammateBonus), String(p.total)].concat(ids.map((_, i) => (p.total ? pct(p.years[i] / p.total) : '-')));
+  });
+  return table([head].concat(body), Array.from({ length: ids.length + 1 }, (_, i) => i + 1));
+}
+
+// M15（参考）：超接待の寄せ方の効果。行ごとの段階ごとのレギュラーの割合と、出た大会の段の分布
+function luckEffectTable(C, rows) {
+  const stages = Object.keys(C.timeline.stages);
+  const head = ['行'].concat(stages.map((st) => C.timeline.stages[st].label + ' レギュラー'));
+  const body = rows.map((r) => [modeLabel(C, r.mode) + ' ' + bonusLabel(r.teammateBonus)].concat(stages.map((st) => pct(r.extra.roles[st] && r.extra.roles[st].regular))));
+  const tHead = ['行', '大会の数'].concat(C.tournament.tiers.map((t) => t.label));
+  const tBody = rows.map((r) => {
+    const m = r.extra.m15;
+    return [modeLabel(C, r.mode) + ' ' + bonusLabel(r.teammateBonus), String(m.tiersTotal)].concat(m.tiers.map((c) => (m.tiersTotal ? pct(c / m.tiersTotal) : '-')));
+  });
+  return table([head].concat(body), stages.map((_, i) => i + 1)) + '\n' + table([tHead].concat(tBody), Array.from({ length: tHead.length - 1 }, (_, i) => i + 1));
+}
+
 // M14（X5）：突破した選手の内訳（突破した選手の中の割合と、全体での割合）
 function breakthroughTable(C, r) {
   const d = r.extra.breakthrough;
@@ -619,7 +700,10 @@ function invariantValue(C, item) {
     }
     case 'I6': {
       const bad = v.bands.filter((b) => !b.ok).map((b) => bandLabel(b));
-      return '中央 貧乏' + fx(v.poor.p50) + '・普通' + fx(v.public.p50) + '、上位5% 貧乏' + fx(v.poor.p95) + '・普通' + fx(v.public.p95) + '、+3以上で最高の帯 ' + (bad.length ? bad.join('・') : 'なし');
+      return '中央 貧乏' + fx(v.poor.p50, 2) + '・普通' + fx(v.public.p50, 2) +
+        '、上位5% 貧乏' + fx(v.poor.p95, 2) + '・普通' + fx(v.public.p95, 2) +
+        '（差 ' + sgn(v.topDiff, 2) + '、−' + fx(v.topTolerance, 2) + ' まで）' +
+        '、+3以上で最高の帯 ' + (bad.length ? bad.join('・') : 'なし');
     }
     case 'I7':
       return v === null ? '比べられる帯なし' : '最大の差 ' + fx(v.diff * 100) + 'pt（' + bandLabel(v) + '）（' + I.I7.minDiff * 100 + 'pt以上）';
@@ -654,7 +738,7 @@ async function stage2(Dopa, args, workers) {
   const judged = Dopa.sim.stage2({ overview, schools }, C);
   if (args.json) {
     process.stdout.write(JSON.stringify({ stage: 2, seed, workers, seconds, bigBonus, overview, schools, rerollBest, invariants: judged }, null, 1) + '\n');
-    return judged.pass && judged.goals.pass ? 0 : 1;
+    return judged.pass && judged.goals.pass && judged.m15Goals.pass ? 0 : 1;
   }
   const I = C.sim.invariants;
   const big = overview.find((r) => r.mode === I.I8.mode && r.teammateBonus === I.I8.bonus);
@@ -702,13 +786,34 @@ async function stage2(Dopa, args, workers) {
   out.push('[突破した選手の内訳]（' + modeLabel(C, r5.mode) + '、チームメイト ' + bonusLabel(r5.teammateBonus) + '、' + r5.n + '人）突破した選手の中の割合と全体での割合');
   out.push(breakthroughTable(C, r5));
   out.push('');
+  // M15（D-172 (1)）：M15 の目標（I1〜I10・M14 の目標とは別に数える）と参考の表
+  const g15 = judged.m15Goals;
+  const G = C.sim.m15Goals;
+  out.push('[M15 の目標]（D-172。I1〜I10・M14 の目標とは別に数える）');
+  out.push(table([['番号', '合否', '人数', '条件', '値']].concat(g15.items.map((x) => [x.id, ok(x.result.pass), x.n === null ? '-' : String(x.n), x.label, m15GoalValue(C, x)])), [2]));
+  out.push('');
+  const base15 = overview.find((r) => r.mode === G.mode && Math.abs(r.teammateBonus - G.bonus) < 1e-9);
+  out.push('[参考：小学の学年ごとの立場]（' + modeLabel(C, base15.mode) + '・' + bonusLabel(base15.teammateBonus) + '、' + base15.n + '人）レギュラー / ベンチ入り / ベンチ外。人数はその学年の記録がある人数');
+  out.push(kidsRolesTable(C, base15));
+  out.push('');
+  const zeroRows = overview.filter((r) => r.teammateBonus === 0);
+  out.push('[参考：小学で出た大会の回数]（チームメイトなし。人数に対する割合）');
+  out.push(kidsToursTable(C, zeroRows));
+  out.push('');
+  out.push('[参考：部費ガチャの段階ごとの出た割合]（チームメイトなし。無名校で過ごした年で数える）');
+  out.push(poorLuckTable(C, zeroRows));
+  out.push('');
+  out.push('[参考：超接待の寄せ方の効果]（チームメイトなし。段階ごとのレギュラーの割合〔その段階の全部の年〕と、出た大会の段の分布）');
+  out.push(luckEffectTable(C, zeroRows));
+  out.push('');
   const failed = judged.items.filter((x) => !x.result.pass).map((x) => x.id);
   const failedGoals = goals.items.filter((x) => !x.result.pass).map((x) => x.id);
+  const failed15 = g15.items.filter((x) => !x.result.pass).map((x) => x.id);
   const part = (label, items, bad) => label + '：' + items.length + '件中' + (items.length - bad.length) + '件合格' + (bad.length ? '（不合格：' + bad.join('、') + '）' : '（すべて合格）');
-  out.push('結果：' + part('I1〜I10', judged.items, failed) + '／' + part('M14 の目標', goals.items, failedGoals));
+  out.push('結果：' + part('I1〜I10', judged.items, failed) + '／' + part('M14 の目標', goals.items, failedGoals) + '／' + part('M15 の目標', g15.items, failed15));
   out.push('実行時間 ' + seconds.toFixed(1) + '秒');
   process.stdout.write(out.join('\n') + '\n');
-  return judged.pass && goals.pass ? 0 : 1;
+  return judged.pass && goals.pass && g15.pass ? 0 : 1;
 }
 
 // 参照シミュレーションと合わせられない前提（段階1の表のあとに出す）
