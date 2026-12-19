@@ -212,7 +212,8 @@
   // M6：入団した選手だけ（drafted: true、draftRank 1〜6）。経歴の draft.decision が要る。team は読まない。
   // 範囲の検査（T-308）：能力と総合は config.stats.min〜max、名前は validateName を通る（空でなく
   // nameMaxLength 文字以内、制御文字なし、前後に空白なし）、配列の長さは 経歴 ≤ 段階の数、
-  // 各段階の tiers ≤ その段階のスピン数、特殊能力 ≤ abilities.maxCount、チームメイト ≤ teammates.maxCount
+  // 各段階の tiers ≤ その段階のスピン数、特殊能力 ≤ core.abilities.lengthLimit（abilities.maxCount。M16 で null〔上限なし〕なら
+  // config にある特殊能力の識別子の数。D-186 (2)）、チームメイト ≤ teammates.maxCount
   function normalizePlayer(p, config, opts) {
     const C = cfg(config);
     const legacy = !!(opts && opts.legacy);
@@ -228,7 +229,7 @@
     if (!isFiniteNumber(p.createdAt)) return null;
     const stats = normalizeStats(p.stats, p.kind, C, statMax);
     if (!stats || !isStatValue(p.overall, C, statMax)) return null;
-    if (Array.isArray(p.abilities) && p.abilities.length > C.abilities.maxCount) return null;
+    if (Array.isArray(p.abilities) && p.abilities.length > core.abilities.lengthLimit(C)) return null;
     const abilities = normalizeAbilities(p.abilities, C);
     if (!abilities) return null;
     if (!has(C.growthTypes, p.growthType) || typeof p.genius !== 'boolean') return null;

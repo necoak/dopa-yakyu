@@ -285,20 +285,30 @@ test('最初の特殊能力：才は自分の区分の能力からほぼ均等�
   }
 });
 
-test('特殊能力の持ち物：上限5つ、同じものは2つ持たない、元の配列は変えない', () => {
-  let list = [];
+test('特殊能力の持ち物：上限5つ（上限5の config。M16 の既定は上限なし）、同じものは2つ持たない、元の配列は変えない', () => {
+  // M16（T-1601、Q4・D-186）：既定は上限なし（null）。上限5は M15 の値の config で確かめる
+  const C5 = Dopa.createConfig({ abilities: { maxCount: 5 } });
   const ids = ['talent:power', 'practiceDemon', 'injuryProne', 'talent:speed', 'bigStage', 'limitless'];
-  const results = [];
-  for (const id of ids) {
-    const before = list;
-    const beforeJson = JSON.stringify(before);
-    const r = A.add(list, A.makeEntry(id, 'start', null, 0, null), undefined);
-    results.push(r.result);
-    assert.equal(JSON.stringify(before), beforeJson, '元の配列は変わらない');
-    list = r.abilities;
-  }
-  assert.deepEqual(results, ['added', 'added', 'added', 'added', 'added', 'full']);
-  assert.equal(list.length, C.abilities.maxCount);
+  const addAll = (config) => {
+    let list = [];
+    const results = [];
+    for (const id of ids) {
+      const before = list;
+      const beforeJson = JSON.stringify(before);
+      const r = A.add(list, A.makeEntry(id, 'start', null, 0, null), config);
+      results.push(r.result);
+      assert.equal(JSON.stringify(before), beforeJson, '元の配列は変わらない');
+      list = r.abilities;
+    }
+    return { list, results };
+  };
+  const five = addAll(C5);
+  assert.deepEqual(five.results, ['added', 'added', 'added', 'added', 'added', 'full']);
+  assert.equal(five.list.length, C5.abilities.maxCount);
+  // 上限なし（既定）なら6つ目も足せる
+  const all = addAll(undefined);
+  assert.deepEqual(all.results, ['added', 'added', 'added', 'added', 'added', 'added']);
+  const list = five.list;
   assert.equal(A.add(list.slice(0, 2), A.makeEntry('talent:power', 'homeRun', 'high', 1, null)).result, 'owned');
   assert.equal(A.kindOf('talent:power'), 'talent');
   assert.equal(A.kindOf('talent:nothing'), null);

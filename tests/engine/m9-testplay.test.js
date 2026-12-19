@@ -10,6 +10,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const { loadEngine } = require('./helpers/load-engine.js');
 const { json } = require('./helpers/stats.js');
+const { withM15Values } = require('./helpers/rng-digest.js');
 
 const Dopa = loadEngine();
 const C = Dopa.config;
@@ -39,16 +40,22 @@ function play(opts, cb, config) {
 }
 
 // 選手を作った直後に伸び悩みを持つか（その seed と opts で）
-function startsWithPlateau(opts) {
-  let state = E.newGame({ seed: opts.seed, now: 0 }).state;
-  state = E.step(state, SIM.autoAction(state, opts)).state;
-  state = E.step(state, SIM.autoAction(state, opts)).state;
+function startsWithPlateau(opts, config) {
+  let state = E.newGame({ seed: opts.seed, now: 0 }, config).state;
+  state = E.step(state, SIM.autoAction(state, opts, config), config).state;
+  state = E.step(state, SIM.autoAction(state, opts, config), config).state;
   return state.player.abilities.some((a) => a.id === 'plateau');
 }
+
+// M16（T-1601）：ゾーンの年の保証で選手が強くなり、決まったシードの通しプレイが伸び悩みの年（大学・社会人）を通らなく
+// なったので、通しプレイは M16 で変える値を M15 の値に戻した config（helpers/rng-digest.js の withM15Values）で回す
+// （このファイルが確かめる spin の印と倍率の内訳は、M16 の値によらない）
+const VARIED_CONFIG = withM15Values(C);
 
 // 多様な通しプレイ（3モード × 成長ボーナス 0・0.09・0.15 × 学校の選び方 random・smart × 野手・投手）。
 // 伸び悩みは大学より前に持っていないと効かないので、最初から持つ seed も extra 個まぜる（高校のあとは大学へ寄せる）
 function variedPlays(n, cb, extra) {
+  const config = VARIED_CONFIG;
   const list = [];
   const make = (i) => ({
     seed: 18000 + i,
@@ -61,12 +68,12 @@ function variedPlays(n, cb, extra) {
   let found = 0;
   for (let i = n; i < n + 5000 && found < (extra || 0); i++) {
     const o = Object.assign(make(i), { policy: 'smart' });
-    if (startsWithPlateau(o)) {
+    if (startsWithPlateau(o, config)) {
       list.push(o);
       found++;
     }
   }
-  for (const opts of list) play(opts, (ctx) => cb(ctx, opts));
+  for (const opts of list) play(opts, (ctx) => cb(ctx, opts), config);
 }
 
 // ---------------------------------------------------------------------------
@@ -301,7 +308,8 @@ test('growthBreakdown：行の名前と文字（学校と立場・貧乏校の�
   assert.equal(V.growthBreakdown(ev({ multInfo: Object.assign({}, ev().multInfo, { teammateBonus: 0 }) })).rows[3].label, 'チームメイト +0%');
   // ゾーンは倍率でない行（最後）
   const z = V.growthBreakdown(ev({ zone: true, multInfo: Object.assign({}, ev().multInfo, { zone: true }) }));
-  deq(z.rows[4], { id: 'zone', label: 'ドパゾーン', mult: null, text: '特大以上が出やすい（2.5倍）', note: null, hidden: false });
+  // M16（T-1601、Q3・D-185 (5)）：ゾーンの年は必ず1つ以上が特大以上（slot.breakdownLabels.zoneText）
+  deq(z.rows[4], { id: 'zone', label: 'ドパゾーン', mult: null, text: '特大以上が出やすい（2.5倍）。必ず1つ以上', note: null, hidden: false });
   // 倍率の文字：小数2桁まで、末尾の0なし。誤差の付いた値も丸める
   const t = V.growthBreakdown(ev({ multParts: { growthType: 1.2 - 0.1, school: 0.3, teammates: 1.135, mode: 0.65 } })).rows.map((r) => r.text);
   deq(t, ['×0.3', '×1.1', '×0.65', '×1.14']);

@@ -19,9 +19,10 @@
 //   - そのほか：{ type: pending.type }
 //
 // playOne(opts, config)：newGame から autoAction で最後まで進める。
-//   opts.rerollBest が true なら（M14、X3、D-150 (6)。参考の測定だけ）、選手を作った直後に引き直しを使い切り、
-//   最初の抽選と引き直しの中から天才型 → 初期の総合 → （才の数 − マイナスの数）の順でいちばんよい抽選
-//   （同じなら先の抽選）の state から続ける（pickBestDraw。ゲームでは前の抽選に戻れないので、届く上限の参考）。
+//   opts.rerollBest が回数 N（1以上の整数）なら（M14、X3、D-150 (6)。参考の測定だけ）、選手を作った直後に N 回引き直し
+//   （M16 の Q1：引き直しの上限がなくなったので、回数は config.sim.rerollBest.counts で決める。D-183 (4)。上限が数で
+//   N 回に届かなければ使い切ったところで止める）、最初の抽選と引き直しの中から天才型 → 初期の総合 → （才の数 − マイナスの数）
+//   の順でいちばんよい抽選（同じなら先の抽選）の state から続ける（pickBestDraw。ゲームでは前の抽選に戻れないので、届く上限の参考）。
 //   ふだん（rerollBest なし）は引き直さない（不変条件は引き直さない選手で測る）
 //   opts.forcedSchoolsStrict が true なら、forcedSchools の種類が候補になくても、候補の最後の1枚をその種類に
 //   差し替えてから選ぶ（参照シミュレーションの school 分析と同じく「4種類を固定して選ばせる」ため。sim 専用）
@@ -50,6 +51,14 @@
 //   立場の割合（天才型・天才型でない選手・全体）、小学で出た大会の回数の分布、大会の段の分布、部費ガチャの段階ごとの年数。
 //   stage2 の戻り値の m15Goals に「M15 の目標」（Y2a・Y2b・Y2c・Y2d・Y4a・Y4b・Y5・N1）の合否
 //
+// M16（D-187 (1)・D-188 (2)。docs/api.md 20.4）：PlayerRecord に zoneYears（ゾーンの年の数）・zoneEligibleYears（そのうち判定の
+//   対象の年：ケガの年でなく、スピンの前に core.slot.zoneCandidates が1つ以上ある年）・zoneHitYears（対象の年のうち特大以上の
+//   リールが1本以上あった年）・zoneBoosts（保証が起きた年）・zoneBoostGainSum（保証で置き換えたリールの gain の和）・
+//   zoneBoostSmall（そのうち gain が m16Reference.smallGain 未満の年）・zoneGainSum（ゾーンの年の全リールの gain の和）・
+//   abilityCount（最後に持っている特殊能力の数。マイナスを含む）を足した。SimReport.extra.m16 に特殊能力の数の分布とゾーンの年の
+//   集計。stage2 の戻り値の m16Goals に「M16 の目標」（Q3）の合否。stage2Plan の reference に参考の行（3モード ×
+//   config.sim.referenceTeammateBonuses）、rerollBest は config.sim.rerollBest.counts の回数ごとに1行
+//
 // M14 の目標（D-152 (2)(3)。docs/api.md 18.9）：stage2 の戻り値の goals に、X4a（上位1%の 通常 − 接待）・
 //   X4b（通常 − 超接待）・X5（通常 +9% で突破した選手の割合）の合否。I1〜I10 の items・pass とは別に数える。
 //   SimReport.extra.breakthrough に突破した選手の人数・割合・内訳（天才型・強豪の1年レギュラー・両方の割合）
@@ -71,6 +80,8 @@
     'breakEvents', 'breakStats',
     // M15（D-172 (1)）：小学の学年ごとの立場・小学の年数・小学で出た大会の数・大会の段ごとの回数・部費ガチャの段階ごとの年数
     'kidsRoles', 'kidsYears', 'kidsTours', 'tierCode', 'luckCode',
+    // M16（D-187 (1)・D-188 (2)）：ゾーンの年の保証の集計と、最後に持っている特殊能力の数
+    'zoneYears', 'zoneEligibleYears', 'zoneHitYears', 'zoneBoosts', 'zoneBoostGainSum', 'zoneBoostSmall', 'zoneGainSum', 'abilityCount',
   ];
   // 終わり方の理由（docs/api.md 4節 Ending.reason。M9）と、社会人の段階、立場の並び（集計の番号）
   const ENDINGS = ['joined', 'quit', 'lastDraft', 'released'];
@@ -187,12 +198,21 @@
     return false;
   }
 
-  // 選手を作った直後の state（phase 'teammates'）から引き直しを使い切り、いちばんよい抽選の state を返す（s は変えない）
-  function pickBestDraw(s, C) {
+  // 引き直しの回数（rerollBest）を読む。1以上の整数でなければ例外（M16：上限なしで無限に回さないため、回数は必ず決める）
+  function rerollCountOf(v) {
+    if (!Number.isInteger(v) || v < 1) throw new Error('rerollBest は引き直しの回数（1以上の整数）にしてください: ' + v);
+    return v;
+  }
+
+  // 選手を作った直後の state（phase 'teammates'）から count 回引き直し（引き直せなくなったらそこまで）、
+  // いちばんよい抽選の state を返す（s は変えない）。M16（D-183 (4)・D-188 (1)）：上限なし（player.reroll.max が null）でも
+  // count の回数で必ず止める。引き直せるかは pending.canReroll（core.game.rerollInfo）
+  function pickBestDraw(s, count, C) {
+    const times = rerollCountOf(count);
     let best = s;
     let bestKey = drawKey(s.player, C);
     let cur = s;
-    while (cur.pending.rerollsLeft > 0) {
+    for (let k = 0; k < times && cur.pending.canReroll; k++) {
       cur = core.game.step(cur, { type: 'reroll' }, C).state;
       const key = drawKey(cur.player, C);
       if (betterDraw(key, bestKey)) {
@@ -203,24 +223,68 @@
     return best;
   }
 
-  // newGame から最後まで進めた state と、高校入学時の総合（hIn）
+  // M16（D-187 (1)・D-188 (2)）：ゾーンの年の集計（PlayerRecord の zone…）の入れ物
+  function emptyZone() {
+    return { zoneYears: 0, zoneEligibleYears: 0, zoneHitYears: 0, zoneBoosts: 0, zoneBoostGainSum: 0, zoneBoostSmall: 0, zoneGainSum: 0 };
+  }
+
+  // 特大以上の役の識別子（slot.tripleOrBetterFrom から後ろ）。outcomes の配列ごとに覚えておく
+  const tripleIdsCache = new WeakMap();
+  function tripleIdsOf(C) {
+    const outcomes = C.slot.outcomes;
+    let set = tripleIdsCache.get(outcomes);
+    if (!set) {
+      const from = outcomes.findIndex((x) => x.id === C.slot.tripleOrBetterFrom);
+      set = new Set(outcomes.slice(from).map((x) => x.id));
+      tripleIdsCache.set(outcomes, set);
+    }
+    return set;
+  }
+
+  // 1回のスピンをゾーンの年の集計に足す（z をその場で書き換える）。candidates はスピンの前の core.slot.zoneCandidates の数
+  function addZoneSpin(z, e, candidates, C) {
+    if (!e || !e.zone) return;
+    z.zoneYears++;
+    let gain = 0;
+    for (const reel of e.reels) gain += reel.gain;
+    z.zoneGainSum += gain;
+    if (!e.injured && candidates > 0) {
+      z.zoneEligibleYears++;
+      const triple = tripleIdsOf(C);
+      if (e.reels.some((reel) => triple.has(reel.outcome))) z.zoneHitYears++;
+    }
+    if (e.zoneBoost) {
+      const reel = e.reels.find((x) => x.stat === e.zoneBoost);
+      z.zoneBoosts++;
+      z.zoneBoostGainSum += reel.gain;
+      if (reel.gain < C.sim.m16Reference.smallGain) z.zoneBoostSmall++;
+    }
+  }
+
+  // newGame から最後まで進めた state と、高校入学時の総合（hIn）と、ゾーンの年の集計（zone。M16）
   function playTracked(o, C) {
     const g = core.game;
     // newGame の state は新しく作ったものなので、写さずにその場で進めてよい
     let s = g.newGame({ seed: o.seed, now: o.now || 0, id: o.id, teammateBonus: o.teammateBonus }, C).state;
     let hIn = null;
+    const zone = emptyZone();
     for (let i = 0; s.phase !== 'result'; i++) {
       if (i >= MAX_STEPS) throw new Error('自動プレイが終わりません（seed ' + o.seed + '）');
       // M14（X3）：参考の「いちばんよい抽選」（opts.rerollBest。ふだんは通らない）
-      if (o.rerollBest && s.pending.type === 'chooseTeammates' && s.setup.rerolls === 0) s = pickBestDraw(s, C);
+      if (o.rerollBest && s.pending.type === 'chooseTeammates' && s.setup.rerolls === 0) s = pickBestDraw(s, o.rerollBest, C);
       if (s.pending.type === 'chooseSchool') {
         if (s.pending.stage === HIGH) hIn = core.draft.overall(s.player.stats);
         const forced = o.forcedSchools && o.forcedSchools[s.pending.stage];
         if (forced && o.forcedSchoolsStrict) forceOffer(s, forced, C);
       }
-      g.apply(s, autoAction(s, o, C), C);
+      const action = autoAction(s, o, C);
+      // M16（D-188 (2)）：判定の対象の年は、スピンの前の値と上限で数える（乱数は引かない）
+      const zoneSpin = action.type === 'spin' && s.career && s.career.zoneYears > 0;
+      const candidates = zoneSpin ? core.slot.zoneCandidates(s.player, s.mode, C).length : 0;
+      const events = g.apply(s, action, C);
+      if (zoneSpin) addZoneSpin(zone, events.find((e) => e.type === 'spin'), candidates, C);
     }
-    return { state: s, hIn };
+    return { state: s, hIn, zone };
   }
 
   // newGame から autoAction で最後まで進める。戻り値 { state, saved }（saved は SavedPlayer、引退なら null）
@@ -320,8 +384,9 @@
     return { kidsRoles, kidsYears, kidsTours, tierCode, luckCode };
   }
 
-  // 最後まで進めた state から PlayerRecord を作る
-  function recordOf(s, hIn, C) {
+  // 最後まで進めた state から PlayerRecord を作る。zone は playTracked のゾーンの年の集計（M16。省くと0）
+  function recordOf(s, hIn, C, zone) {
+    const z = zone || emptyZone();
     const ending = s.ending;
     const joined = ending.type === 'joined';
     const route = joined ? ROUTE_KEYS.indexOf(ending.route) : UNDRAFTED;
@@ -362,6 +427,14 @@
       kidsTours: m15.kidsTours,
       tierCode: m15.tierCode,
       luckCode: m15.luckCode,
+      zoneYears: z.zoneYears,
+      zoneEligibleYears: z.zoneEligibleYears,
+      zoneHitYears: z.zoneHitYears,
+      zoneBoosts: z.zoneBoosts,
+      zoneBoostGainSum: z.zoneBoostGainSum,
+      zoneBoostSmall: z.zoneBoostSmall,
+      zoneGainSum: z.zoneGainSum,
+      abilityCount: (s.player.abilities || []).length,
     };
   }
 
@@ -397,8 +470,9 @@
       forcedSchools: o.forcedSchools || null,
       forcedSchoolsStrict: !!o.forcedSchoolsStrict,
     };
-    // M14（X3、D-150 (6)）：参考の「いちばんよい抽選」の行だけキーを足す（ふだんの spec の形は変えない）
-    if (o.rerollBest) spec.rerollBest = true;
+    // M14（X3、D-150 (6)）：参考の「いちばんよい抽選」の行だけキーを足す（ふだんの spec の形は変えない）。
+    // M16（D-183 (4)）：値は引き直しの回数（1以上の整数）
+    if (o.rerollBest) spec.rerollBest = rerollCountOf(o.rerollBest);
     return spec;
   }
 
@@ -414,10 +488,10 @@
         policy: spec.policy,
         forcedSchools: spec.forcedSchools || undefined,
         forcedSchoolsStrict: spec.forcedSchoolsStrict,
-        rerollBest: !!spec.rerollBest,
+        rerollBest: spec.rerollBest || 0,
       };
       const t = playTracked(o, C);
-      pushRecord(out, recordOf(t.state, t.hIn, C));
+      pushRecord(out, recordOf(t.state, t.hIn, C, t.zone));
     }
     return out;
   }
@@ -646,6 +720,7 @@
     const m9 = m9Extra(acc, n, C);
     const breakthrough = breakthroughExtra(spec, acc, n, C);
     const m15 = m15Extra(acc, n, C);
+    const m16 = m16Extra(acc, n, C);
 
     const report = {
       n,
@@ -682,11 +757,63 @@
         roles: m9.roles,
         breakthrough,
         m15,
+        m16,
       },
     };
-    // M14（X3、D-150 (6)）：参考の「いちばんよい抽選」の行の印（docs/api.md 18.9 SimReport.extra.rerollBest）
-    if (spec.rerollBest) report.extra.rerollBest = true;
+    // M14（X3、D-150 (6)）：参考の「いちばんよい抽選」の行の印（docs/api.md 18.9 SimReport.extra.rerollBest）。
+    // M16（D-183 (4)）：値は引き直しの回数
+    if (spec.rerollBest) report.extra.rerollBest = spec.rerollBest;
     return report;
+  }
+
+  // M16（D-187 (2)・D-188 (2)。docs/api.md 20.4）：SimReport.extra.m16。
+  // abilityCounts[k]：最後に持っている特殊能力の数が k の人数（k は 0〜abilityCountTop。abilityCountTop の欄はそれ以上の全部）、
+  // abilityMax：いちばん多い数、abilityMean：平均。
+  // zone：{ years（ゾーンの年の数）, eligible（判定の対象の年）, hit（対象の年のうち特大以上があった年）, hitRate（hit / eligible）,
+  //   boosts（保証が起きた年）, boostRate（boosts / years）, gainMean（ゾーンの年の全リールの伸びの和の平均）,
+  //   boostGainMean（保証で置き換えたリールの伸びの平均）, boostSmall（そのうち smallGain 未満の年）, boostSmallRate }。
+  // 古い記録（acc に列がない）は数えない（null）
+  function m16Extra(acc, n, C) {
+    const R = C.sim.m16Reference;
+    const has = (k) => Array.isArray(acc[k]) && acc[k].length === n;
+    const out = { abilityCounts: new Array(R.abilityCountTop + 1).fill(0), abilityMax: null, abilityMean: null, zone: null };
+    if (has('abilityCount')) {
+      let sum = 0;
+      let max = 0;
+      for (let i = 0; i < n; i++) {
+        const k = acc.abilityCount[i];
+        out.abilityCounts[Math.min(k, R.abilityCountTop)]++;
+        sum += k;
+        if (k > max) max = k;
+      }
+      out.abilityMax = n > 0 ? max : null;
+      out.abilityMean = n > 0 ? sum / n : null;
+    }
+    if (has('zoneYears')) {
+      const z = { years: 0, eligible: 0, hit: 0, boosts: 0, gainSum: 0, boostGainSum: 0, boostSmall: 0 };
+      for (let i = 0; i < n; i++) {
+        z.years += acc.zoneYears[i];
+        z.eligible += acc.zoneEligibleYears[i];
+        z.hit += acc.zoneHitYears[i];
+        z.boosts += acc.zoneBoosts[i];
+        z.gainSum += acc.zoneGainSum[i];
+        z.boostGainSum += acc.zoneBoostGainSum[i];
+        z.boostSmall += acc.zoneBoostSmall[i];
+      }
+      out.zone = {
+        years: z.years,
+        eligible: z.eligible,
+        hit: z.hit,
+        hitRate: rateOf(z.hit, z.eligible),
+        boosts: z.boosts,
+        boostRate: rateOf(z.boosts, z.years),
+        gainMean: z.years > 0 ? z.gainSum / z.years : null,
+        boostGainMean: z.boosts > 0 ? z.boostGainSum / z.boosts : null,
+        boostSmall: z.boostSmall,
+        boostSmallRate: rateOf(z.boostSmall, z.boosts),
+      };
+    }
+    return out;
   }
 
   // M14（X5、D-152 (3)）：突破した選手（1つ以上の能力が突破）の人数と割合、その内訳。
@@ -1094,8 +1221,9 @@
   // 段階2で回す条件。opts：{ seed, n, nBig, nSchool, nI9, nRerollBest, scale }（省くと config.sim.cli.stage2）。
   // 戻り値 { overview: RunSpec[]（9行。I4・I8 に使う行は nBig 人、I9 に使う行は nI9 人〔nBig 未満なら nBig〕）,
   //          schools: RunSpec[]（4種類、nSchool 人）,
-  //          rerollBest: RunSpec[]（M14、X3、D-150 (6)。参考の「いちばんよい抽選」の1行。config.sim.rerollBest の
-  //                      モード・ボーナスで nRerollBest 人。不変条件の判定には使わない） }
+  //          rerollBest: RunSpec[]（M14、X3、D-150 (6)。参考の「いちばんよい抽選」。config.sim.rerollBest の
+  //                      モード・ボーナスで nRerollBest 人。M16：counts の回数ごとに1行。不変条件の判定には使わない）,
+  //          reference: RunSpec[]（M16、D-184 (5)。参考の行：3モード × config.sim.referenceTeammateBonuses、n 人。合否なし） }
   // I9 の行は I8 と同じ条件（通常 +9%）なので、別に回さず1行を大きくする（同じ seed の先頭 nBig 人は共通）
   function stage2Plan(opts, config) {
     const C = cfg(config);
@@ -1116,8 +1244,9 @@
     const schoolList = schoolSpecs({ n: nSchool, seed: o.seed, mode: I.I1.mode, teammateBonus: 0 }, C);
     const rb = C.sim.rerollBest;
     const nRerollBest = size(o.nRerollBest, d.nRerollBest);
-    const rerollBest = [specOf({ n: nRerollBest, seed: o.seed, mode: rb.mode, teammateBonus: rb.bonus, rerollBest: true }, C)];
-    return { overview: overviewList, schools: schoolList, rerollBest };
+    const rerollBest = rb.counts.map((count) => specOf({ n: nRerollBest, seed: o.seed, mode: rb.mode, teammateBonus: rb.bonus, rerollBest: count }, C));
+    const reference = overviewSpecs({ n, seed: o.seed, bonuses: C.sim.referenceTeammateBonuses }, C);
+    return { overview: overviewList, schools: schoolList, rerollBest, reference };
   }
 
   // 帯をまとめた指名率（種類ごと）。select(band) が true の帯だけ
@@ -1212,7 +1341,25 @@
     for (const k of I.I10.routes) means[k] = r10.routes[k].count > 0 ? r10.routes[k].meanEval : null;
     items.push({ id: 'I10', label: '補正後の評価の平均が高卒・大卒・大卒社会人で3以内', n: r10.n, result: judge.I10(means, C) });
 
-    return { items, pass: items.every((x) => x.result.pass), goals: m14Goals(rows, C), m15Goals: m15Goals(rows, C) };
+    return { items, pass: items.every((x) => x.result.pass), goals: m14Goals(rows, C), m15Goals: m15Goals(rows, C), m16Goals: m16Goals(rows, C) };
+  }
+
+  // M16 の目標（D-187 (1)・D-188 (2)。docs/api.md 20.4）。rows は概要の SimReport。戻り値 { items: [{ id, label, n, result }], pass }。
+  // Q3：m16Goals.mode・bonus の行で、ゾーンの年のうち判定の対象の年（SimReport.extra.m16.zone.eligible）に特大以上のリールが
+  // 1本以上ある割合（hitRate）が zoneHit.min 以上。対象の年が0なら判定できないので不合格。detail は extra.m16.zone
+  function m16Goals(rows, config) {
+    const C = cfg(config);
+    const G = C.sim.m16Goals;
+    const r = findRow(rows, G.mode, G.bonus);
+    if (!r) throw new Error('M16 の目標の判定に要る行がありません: ' + G.mode + ' +' + G.bonus);
+    const pctText = (v) => String(Math.round(v * 1000) / 10) + '%';
+    const z = r.extra.m16 ? r.extra.m16.zone : null;
+    const value = z ? z.hitRate : null;
+    const pass = value !== null && value !== undefined && Number.isFinite(value) && value >= G.zoneHit.min - EPS;
+    const label = C.modes[G.mode].label + '・' + (G.bonus > 0 ? '+' + pctText(G.bonus) : 'チームメイトなし') +
+      'のゾーンの年（ケガの年と、伸ばせる能力がない年を除く）のうち、特大以上のリールが1本以上ある年が' + pctText(G.zoneHit.min) + '以上';
+    const items = [{ id: 'Q3', label, n: z ? z.eligible : 0, result: { value, pass, detail: z } }];
+    return { items, pass: items.every((x) => x.result.pass) };
   }
 
   // 部費ガチャの期待値（M15、D-170）。probs は確率（schools.poorLuck の並び）。倍率は各行の growthMult
@@ -1367,7 +1514,7 @@
     autoAction,
     playOne,
     playTracked,
-    pickBestDraw, // M14（X3、D-150 (6)）
+    pickBestDraw, // M14（X3、D-150 (6)）。M16：pickBestDraw(s, count, config)
     recordOf,
     emptyAcc,
     mergeAcc,
@@ -1395,6 +1542,8 @@
     stage2,
     m14Goals, // M14（D-152 (3)）
     m15Goals, // M15（D-172 (1)）
+    m16Goals, // M16（D-187 (1)）
+    m16Extra, // M16（D-187 (2)）
     poorLuckMean, // M15（D-170）
     poorLuckShape, // M15（D-170）
     stage1,

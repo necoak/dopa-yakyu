@@ -10,7 +10,8 @@
 // - ひらめき：通常（inspirationTalentProb）→ レア（inspirationRareProb）の順に独立に抽選する。
 //   確率は学校の inspirationMult 倍（貧乏校2倍、ほかは1倍。1を超えたら1）。
 //   当たったら、まだ持っていないもの（通常は自分の区分の「〇〇の才」、レアはレア能力）から等確率で1つ。
-//   全部持っていれば何も起きない。5つ持っていれば abilityMissed（reason: 'full'）
+//   全部持っていれば何も起きない。持てる数の上限（abilities.maxCount）に届いていれば abilityMissed（reason: 'full'）。
+//   M16（Q4、D-186）：上限なし（null）では 'full' にならないので、候補が残るかぎり得る
 // - 継承：input.inherit があれば最後に呼ぶ（中身は core.teammates.inheritHook。T-107）
 //
 // 乱数を引く順番：克服（マイナス能力ごとに1つ）→ 通常のひらめきの当たり → （当たれば）どの才 →

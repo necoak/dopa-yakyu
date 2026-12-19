@@ -15,6 +15,9 @@ const A = Dopa.core.abilities;
 const M = Dopa.core.milestone;
 
 const entry = (id) => A.makeEntry(id, 'start', null, 0, null);
+// M16（T-1601、Q4・D-186）：既定は持てる数の上限なし（null）。「5つまで」の決まりは M15 の値（maxCount 5）の config で確かめる
+// （上限なしは m16-t1601.test.js）
+const C5 = Dopa.createConfig({ abilities: { maxCount: 5 } });
 
 function makePlayer(over) {
   const kind = (over && over.kind) || 'batter';
@@ -152,12 +155,12 @@ test('ひらめき：まだ持っていない能力から選ぶ（持ってい�
   assertRate(counts['talent:eye'], n, 0.5, 'eye');
 });
 
-test('ひらめき：5つ持っていれば abilityMissed（reason: full）で、持ち物は変わらない', () => {
+test('ひらめき：5つ持っていれば abilityMissed（reason: full）で、持ち物は変わらない（上限5の config。M16 の既定は上限なし）', () => {
   const five = ['practiceDemon', 'bigStage', 'talent:power', 'talent:arm', 'talent:eye'].map(entry);
   let rng = R.create(8);
   let missed = 0;
   for (let i = 0; i < 5000; i++) {
-    const res = M.run(input({ player: makePlayer({ abilities: five }), schoolType: 'poor' }), rng);
+    const res = M.run(input({ player: makePlayer({ abilities: five }), schoolType: 'poor' }), rng, C5);
     rng = res.rng;
     assert.equal(res.player.abilities.length, 5);
     for (const e of json(res.events)) {
@@ -210,15 +213,15 @@ test('順番：milestone → 克服 → ひらめき（通常 → レア）→ �
   assert.ok(sawAll, '全部そろう場合がある');
 });
 
-test('克服で空いた枠に、同じ節目のひらめきで入れる', () => {
+test('克服で空いた枠に、同じ節目のひらめきで入れる（上限5の config。M16 の既定は上限なし）', () => {
   const five = ['chokes', 'bigStage', 'talent:power', 'talent:arm', 'talent:eye'].map(entry);
   let rng = R.create(11);
   let refill = 0;
   for (let i = 0; i < 20000; i++) {
-    const res = M.run(input({ player: makePlayer({ abilities: five }), schoolType: 'poor' }), rng);
+    const res = M.run(input({ player: makePlayer({ abilities: five }), schoolType: 'poor' }), rng, C5);
     rng = res.rng;
     const types = res.events.map((e) => e.type);
-    assert.ok(res.player.abilities.length <= C.abilities.maxCount);
+    assert.ok(res.player.abilities.length <= C5.abilities.maxCount);
     if (types.includes('abilityLost') && types.includes('abilityGained')) refill++;
   }
   assert.ok(refill > 0);

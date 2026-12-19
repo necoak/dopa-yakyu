@@ -173,12 +173,18 @@ test('成長の倍率：成長型 × 時期（企画書の表）× 練習 × (1 
   assert.ok(Math.abs(ex.mult - 1.25 * 1.4 * 1.09) < EPS);
 });
 
-test('成長の倍率：練習の倍率の省略は1、チームメイトは0〜上限15%に収める', () => {
+test('成長の倍率：練習の倍率の省略は1、チームメイトは0〜上限に収める（M16：上限なしなら0以上。M15 の値なら15%）', () => {
   const a = S.growthMult({ growthType: 'normal', stage: 'high', abilities: [], mode: 'normal' });
   assert.equal(a.multParts.school, 1);
   assert.equal(a.multParts.teammates, 1);
   const b = S.growthMult({ growthType: 'normal', stage: 'high', abilities: [], mode: 'normal', teammateBonus: 0.5 });
-  assert.ok(Math.abs(b.multParts.teammates - (1 + C.teammates.bonusCap)) < EPS);
+  // M16（T-1601、D-184）：上限なし（null）なら切らない。M15 の値（0.15）の config なら 0.15 で切る
+  assert.ok(Math.abs(b.multParts.teammates - 1.5) < EPS);
+  const m15 = Dopa.createConfig({ teammates: { bonusCap: 0.15 } });
+  const c = S.growthMult({ growthType: 'normal', stage: 'high', abilities: [], mode: 'normal', teammateBonus: 0.5 }, m15);
+  assert.ok(Math.abs(c.multParts.teammates - 1.15) < EPS);
+  const d = S.growthMult({ growthType: 'normal', stage: 'high', abilities: [], mode: 'normal', teammateBonus: -0.2 });
+  assert.equal(d.multParts.teammates, 1);
   assert.throws(() => S.growthMult({ growthType: 'normal', stage: 'nursery', abilities: [], mode: 'normal' }));
 });
 
@@ -274,14 +280,14 @@ test('スピン：同じ乱数なら同じ結果、入力の選手と乱数を�
 });
 
 // 多数回のスピンで役を数える（能力は低いまま、半減と上限にかからないよう毎回 makePlayer から）
-function countOutcomes(input, n, seed) {
+function countOutcomes(input, n, seed, config) {
   let rng = R.create(seed);
   const counts = new Array(OUT.length).fill(0);
   let reels = 0;
   let rollSum = 0;
   const rollCounts = {};
   for (let i = 0; i < n; i++) {
-    const res = S.spin(input, rng);
+    const res = S.spin(input, rng, config);
     rng = res.rng;
     for (const reel of res.events[0].reels) {
       const k = idx(reel.outcome);
@@ -310,10 +316,11 @@ test('スピン：役の出る割合が確率表どおり（通常、補正な�
   }
 });
 
-test('スピン：超接待・天才型・ゾーン中の役の割合が確率表どおり', () => {
+test('スピン：超接待・天才型・ゾーン中の役の割合が確率表どおり（ゾーンの年の保証なしの config。保証は m16-t1601）', () => {
   const input = spinInput({ mode: 'veryEasy', zone: true, player: makePlayer({ genius: true }) });
   const t = probs(S.outcomeTable({ mode: 'veryEasy', genius: true, zone: true, abilities: [] }, 'power'));
-  const { counts, reels } = countOutcomes(input, 15000, 2);
+  // M16（T-1601、Q3）：保証で置き換えたリールは確率表どおりにならないので、保証なし（M15 の値）で数える
+  const { counts, reels } = countOutcomes(input, 15000, 2, Dopa.createConfig({ zone: { guaranteeTripleOrBetter: false } }));
   for (let i = 0; i < OUT.length; i++) assertRate(counts[i], reels, t[i], `役 ${OUT[i].id}`);
 });
 
@@ -443,15 +450,17 @@ test('スピン：本塁打以上のリールは20%でその能力の才を得�
   assertRate(gained, chances, C.acquisition.homeRunTalentProb, '才を得る割合');
 });
 
-test('スピン：才を5つ持っていれば abilityMissed、同じ才を持っていれば何も起きない', () => {
+test('スピン：才を5つ持っていれば abilityMissed（上限5の config。M16 の既定は上限なし）、同じ才を持っていれば何も起きない', () => {
+  // M16（T-1601、Q4・D-186）：上限5は M15 の値の config で確かめる（上限なしは m16-t1601.test.js）
+  const C5 = Dopa.createConfig({ abilities: { maxCount: 5 } });
   const five = ['talent:contact', 'talent:speed', 'talent:arm', 'talent:defense', 'talent:eye'].map(entry);
   const input = spinInput({ mode: 'veryEasy', zone: true, player: makePlayer({ genius: true, abilities: five }) });
   let rng = R.create(13);
   let missed = 0;
   for (let i = 0; i < 20000; i++) {
-    const res = S.spin(input, rng);
+    const res = S.spin(input, rng, C5);
     rng = res.rng;
-    assert.equal(res.player.abilities.length, C.abilities.maxCount);
+    assert.equal(res.player.abilities.length, C5.abilities.maxCount);
     assert.equal(res.events.filter((e) => e.type === 'abilityGained').length, 0);
     for (const e of res.events.filter((x) => x.type === 'abilityMissed')) {
       assert.equal(e.abilityId, 'talent:power', '持っていない才（パワー）だけが missed になる');

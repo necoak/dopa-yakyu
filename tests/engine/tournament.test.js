@@ -27,7 +27,9 @@ const EPS = 1e-12;
 const sum = (xs) => xs.reduce((a, b) => a + b, 0);
 const SCHOOL_TYPES = ['public', 'elite', 'rising', 'poor', 'kids'];
 const B3 = C.teammates.bonusByRank.B * 3; // B評価3人 = +9%
-const CAP = C.teammates.bonusCap; // +15%
+// +15%（M15 までの上限。M16 の Q2 で bonusCap は null〔上限なし〕になったので数で書く。T-1601）
+const CAP = 0.15;
+const M15CAP = Dopa.createConfig({ teammates: { bonusCap: CAP } });
 
 function makePlayer(kind, value, abilities) {
   const stats = {};
@@ -88,7 +90,7 @@ test('確率：チームメイト +9%（B評価3人）で地方ベスト8以上�
   }
 });
 
-test('確率：チームメイト上限 +15% で約1.6倍（普通・新設・貧乏）', () => {
+test('確率：チームメイト +15% で約1.6倍（普通・新設・貧乏）', () => {
   const m = 1 + C.teammates.tournament.perBonus * CAP;
   assert.ok(Math.abs(m - 1.6) < EPS);
   for (const type of ['public', 'rising', 'poor', 'kids']) {
@@ -97,8 +99,10 @@ test('確率：チームメイト上限 +15% で約1.6倍（普通・新設・�
     for (let i = 1; i < 5; i++) assert.ok(Math.abs(d[i] / base[i] - 1.6) < 1e-9, type + ' 段' + i);
     assert.ok(d[0] > 0);
   }
-  // 上限を超える値を渡しても上限で止まる
-  assert.deepEqual(T.distFor({ schoolType: 'public', teammateBonus: 0.5, abilities: [] }), T.distFor({ schoolType: 'public', teammateBonus: CAP, abilities: [] }));
+  // 上限（M15 の値 0.15 の config）を超える値を渡しても上限で止まる
+  assert.deepEqual(T.distFor({ schoolType: 'public', teammateBonus: 0.5, abilities: [] }, M15CAP), T.distFor({ schoolType: 'public', teammateBonus: CAP, abilities: [] }, M15CAP));
+  // M16（T-1601、Q2・D-188 (1)）：上限なし（既定）では切らない
+  assert.notDeepEqual(T.distFor({ schoolType: 'public', teammateBonus: 0.5, abilities: [] }), T.distFor({ schoolType: 'public', teammateBonus: CAP, abilities: [] }));
 });
 
 test('確率：強豪で上位の合計が1を超えたら、上位だけで割り戻して敗退は0（D-015）', () => {

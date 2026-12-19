@@ -134,7 +134,7 @@ test('ポジション：+5の能力はその区分の能力項目にある', () 
   }
 });
 
-test('特殊能力：〇〇の才は全11能力にあり、レア6種とマイナス4種、上限5つ', () => {
+test('特殊能力：〇〇の才は全11能力にあり、レア6種とマイナス4種、持てる数の上限なし（M16 の Q4。参照モードは5つ）', () => {
   const all = [...C.player.stats.batter, ...C.player.stats.pitcher];
   assert.equal(all.length, 11);
   assert.deepEqual(Object.keys(C.abilities.talent.names).sort(), [...all].sort());
@@ -143,7 +143,9 @@ test('特殊能力：〇〇の才は全11能力にあり、レア6種とマイ�
   for (const a of Object.values(C.abilities.rare)) assert.equal(a.scout, 1);
   for (const a of Object.values(C.abilities.minus)) assert.equal(a.scout, -1);
   assert.equal(C.abilities.talent.scout, 0.5);
-  assert.equal(C.abilities.maxCount, 5);
+  // M16（T-1601、D-186）：上限なし（null）。参照モードは M15 の値の5
+  assert.equal(C.abilities.maxCount, null);
+  assert.equal(Dopa.createConfig(Dopa.configPatches.reference).abilities.maxCount, 5);
   const labels = [
     ...Object.values(C.abilities.talent.names),
     ...Object.values(C.abilities.rare).map((a) => a.label),
@@ -211,13 +213,16 @@ test('大会：5段階、学校ごとの確率の合計が100%', () => {
   assert.equal(t.tiers[t.tiers.length - 1].growth * t.upset.growthMult, 14); // 下剋上の全国優勝は+14
 });
 
-test('チームメイト：上限+15%、B評価3人で大会の倍率が約1.4倍、上限で約1.6倍', () => {
+test('チームメイト：上限なし（M16 の Q2。参照モードは+15%）、B評価3人で大会の倍率が約1.4倍、+15%で約1.6倍', () => {
   const tm = C.teammates;
   assert.equal(tm.maxCount, 3);
-  assert.ok(Math.abs(tm.bonusByRank.S * 3 - tm.bonusCap) < EPS);
+  // M16（T-1601、D-184）：上限なし（null）。参照モードは M15 の値の 0.15（S 評価3人と同じ）
+  assert.equal(tm.bonusCap, null);
+  const refTm = Dopa.createConfig(Dopa.configPatches.reference).teammates;
+  assert.ok(Math.abs(refTm.bonusByRank.S * 3 - refTm.bonusCap) < EPS);
   const mult = (b) => 1 + tm.tournament.perBonus * b;
   assert.ok(Math.abs(mult(tm.bonusByRank.B * 3) - 1.4) < 0.05);
-  assert.ok(Math.abs(mult(tm.bonusCap) - 1.6) < EPS);
+  assert.ok(Math.abs(mult(0.15) - 1.6) < EPS);
   for (const r of C.stats.ranks) assert.equal(typeof tm.bonusByRank[r.rank], 'number', r.rank);
   assert.deepEqual(json(tm.inherit), { baseProb: 0.15, samePositionAdd: 0.1, highSchoolDraftedAdd: 0.05, maxPerTeammate: 1 });
   // D-053：指名されなかった選手は保存しないので、指名漏れの −5 はない

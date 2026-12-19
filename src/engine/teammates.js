@@ -6,7 +6,7 @@
 //   8節（teammatesJoined、abilityGained の source: 'inherit' と from）、9節（teammateEval、teammateBonusTotal、
 //   M8：teammateMatch、teammateBonusTotalFor）
 // 決定：D-053（チームメイトにできるのは入団した選手だけ。補正 −5 はない）、D-006・D-024（接待・超接待の
-//   選手は伸びしろ補正なし）、D-020（頼れる先輩の +2% も上限15%に含める）、D-022（ランクは切り捨てた値で決める）、
+//   選手は伸びしろ補正なし）、D-020（頼れる先輩の +2% も上限15%に含める。M16 の Q2 で上限は null〔なし〕になった。D-184）、D-022（ランクは切り捨てた値で決める）、
 //   D-026（継承は節目の最後。ドラフトの前）、D-067（同じ選手を2つ以上の枠に選べない）、D-068（ポジションの相性）
 //
 // 評価（evalOf）：
@@ -15,6 +15,8 @@
 //   rank は floor(score) を stats.ranks に当てて決める（0未満は最下位のランク）。
 //   bonus = teammates.bonusByRank[rank] + 頼れる先輩なら abilities.rare.reliableSenior.teammateBonusAdd
 // 合計（bonusTotal）：各人の bonus の和に teammates.bonusCap の上限をかける（頼れる先輩込み。D-020）。
+//   M16（Q2、D-184・D-188 (1)。docs/api.md 20.1）：bonusCap は null（上限なし）になりうる。bonusCap を読むのは
+//   clampBonus・bonusLimit・bonusRangeMax だけ（null なら下の0だけで切る）。大会・スロット・newGame もここを使う
 //   M8 からは相性をかけない合計として残すだけ（画面では使わない。docs/api.md 9節）
 //
 // ポジションの相性（M8、D-068。matchOf = docs/api.md 9節 teammateMatch）：
@@ -35,13 +37,14 @@
 //   - 継承率 = inherit.baseProb + 同じポジションなら samePositionAdd + 高卒で入団していれば highSchoolDraftedAdd
 //     （高卒で入団＝入団したドラフト〔route〕が高校。高校で指名を拒否してあとで入団した選手は高卒扱いにしない）
 //   - 当たったら、候補から等確率で1つ（チームメイトの特殊能力の並び順の中から pick）
-//   - 自分が5つ持っていたら abilityMissed（reason: 'full'）。その場合は受け継いだことにならない（inherited は null のまま）
+//   - 自分が持てる数の上限（abilities.maxCount）に届いていたら abilityMissed（reason: 'full'）。その場合は受け継いだことに
+//     ならない（inherited は null のまま）。M16（Q4、D-186）：上限なし（null）では起きない
 //   乱数を引く順番：チームメイトの並び順に、当たりの判定（float 1つ）→（当たれば）どれか（float 1つ）
 //
 // チームメイト選択を選びやすくする（M13、W1。T-1302、D-121）：乱数を引かず state に触らない表示・おすすめの補助
 //   sortFor（view.sortTeammates）：相性のあとのボーナス → 評価 → 新しい順 → 元の並び（「同じ」は差 1e-9 未満）
 //   filterList・filterMatch（view.teammateFilters・teammateFilterMatch）：config.teammates.filters の6区分
-//   recommend（engine.recommendTeammates）：0〜max 人のすべての組み合わせから、合計（上限で切る）→ 継承の数の和
+//   recommend（engine.recommendTeammates）：0〜max 人のすべての組み合わせから、合計（上限で切る。M16：上限なしなら切らない）→ 継承の数の和
 //     （各人 min(受け継げる候補の数, inherit.maxPerTeammate) の和。2026-12-09 の PO 判断：実際の効き目に合わせる）
 //     → 評価の和 → sortFor の並びの番号の列の辞書順 で1つ選ぶ。
 //     M14（X1、D-153 (3)）：結果を変えずに速くした（配列を作らずに数える。100人で約16万通り）
@@ -107,10 +110,43 @@
     return { overall, potentialAdjust, score, rank, bonus };
   }
 
-  // 上限をかけた合計（D-020）。bonuses は1人あたりのボーナスの配列
+  // 成長ボーナスの合計の上限（M16、D-184 (1)。docs/api.md 20.1）：teammates.bonusCap が数ならその値、null（上限なし）なら Infinity
+  function bonusLimit(config) {
+    const cap = cfg(config).teammates.bonusCap;
+    return cap === null || cap === undefined ? Infinity : cap;
+  }
+
+  // 成長ボーナスの合計を収める（M16、D-184 (1)。docs/api.md 20.1 core.teammates.clampBonus）：
+  // bonusCap が数なら min(bonusCap, max(0, b))、null なら max(0, b)。b が数でなければ0とみなす
+  function clampBonus(b, config) {
+    const v = Math.max(0, b || 0);
+    const cap = bonusLimit(config);
+    return v < cap ? v : cap;
+  }
+
+  // 成長ボーナスの合計の理論上いちばん大きい値（M16、D-184 (4)。docs/api.md 20.1 Dopa.engine.teammateBonusMax）：
+  // (ランクのボーナスの最大 + 頼れる先輩) × 相性の倍率の最大 × 人数の上限。小数のゆれは 1e-6 で丸める。
+  // bonusCap は読まない（上限なしの合計の目安。UI のメーターの満タン）
+  function teammateBonusMax(config) {
+    const C = cfg(config);
+    const T = C.teammates;
+    const rank = Math.max.apply(null, Object.keys(T.bonusByRank).map((k) => T.bonusByRank[k]));
+    const mult = Math.max.apply(null, Object.keys(T.positionMatch).map((k) => T.positionMatch[k].mult));
+    const raw = (rank + C.abilities.rare.reliableSenior.teammateBonusAdd) * mult * T.maxCount;
+    return Math.round(raw * ROUND) / ROUND;
+  }
+
+  // 成長ボーナスの合計として受け付ける範囲の上限（M16、D-184。tools/sim.mjs の --big-bonus の検査）：
+  // bonusCap が数ならその値、null なら teammateBonusMax
+  function bonusRangeMax(config) {
+    const cap = bonusLimit(config);
+    return cap === Infinity ? teammateBonusMax(config) : cap;
+  }
+
+  // 上限をかけた合計（D-020）。bonuses は1人あたりのボーナスの配列。M16：上限なしなら max(0, 和)
   function capTotal(bonuses, config) {
     const sum = bonuses.reduce((a, b) => a + b, 0);
-    return Math.min(cfg(config).teammates.bonusCap, Math.max(0, sum));
+    return clampBonus(sum, config);
   }
 
   // docs/api.md 9節 teammateBonusTotal（相性をかけない合計。M7 までの値。互換のために残す）。
@@ -297,6 +333,8 @@
 
   // 「同じ値」とみなす差（D-121。ゲームの数値ではなく、小数の誤差を吸収するための幅）
   const TIE_EPS = 1e-9;
+  // teammateBonusMax の丸めの桁（M16。小数のゆれを消すための幅で、ゲームの数値ではない）
+  const ROUND = 1e6;
 
   // a と b の大きい順の比較（差が TIE_EPS 未満なら同じ＝0）。大きいほうが前（負の値）
   function descByValue(a, b) {
@@ -400,7 +438,8 @@
     const bonusOf = info.map((x) => x.bonus);
     const inheritOf = info.map((x) => x.inherit);
     const scoreOf = info.map((x) => x.score);
-    const cap = C.teammates.bonusCap;
+    // M16（D-184・D-188 (1)）：上限なし（bonusCap が null）なら Infinity で、下の比べは max(0, 和) と同じになる
+    const cap = bonusLimit(C);
     const idx = new Array(count);
     let best = { idx: [], total: capTotal([], C), inheritCount: 0, evalSum: 0 };
     // 番号の列の辞書順で、いまの組み合わせ idx[0..len−1] が best.idx より前か（短いほうが前の一部なら短いほうが前）
@@ -416,7 +455,7 @@
         const bs = bonusSum + bonusOf[k];
         const is = inheritSum + inheritOf[k];
         const es = evalSum + scoreOf[k];
-        // capTotal と同じ min(cap, max(0, 和))。数は有限なので比べるだけで同じ値になる（Math を引かないのは、
+        // capTotal と同じ min(cap, max(0, 和))（cap が Infinity なら max(0, 和)）。数は有限なので比べるだけで同じ値になる（Math を引かないのは、
         // vm で読み込んだとき〔tools/sim.mjs・テスト〕に大域の名前を引くのが遅いため）
         const total = bs > 0 ? (bs < cap ? bs : cap) : 0;
         // いまの組み合わせが best より良いか（D-121 の4段。合計と評価の和は差 TIE_EPS 未満を同じとみなす。
@@ -454,6 +493,10 @@
     evalOf,
     bonusTotal,
     capTotal,
+    bonusLimit, // M16（D-184）
+    clampBonus, // M16（D-184・D-188 (1)）
+    teammateBonusMax, // M16（D-184 (4)）
+    bonusRangeMax, // M16（tools/sim.mjs の --big-bonus）
     matchType,
     matchOf,
     bonusTotalFor,

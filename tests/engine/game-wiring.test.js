@@ -51,7 +51,9 @@ const E = Dopa.engine;
 const SIM = Dopa.sim;
 const MODES = Object.keys(C.modes);
 const STAGES = Object.keys(C.timeline.stages);
-const BONUS = C.teammates.bonusCap; // 0 より大きければ、チームメイトの効き目が結果に出る
+// 0 より大きければ、チームメイトの効き目が結果に出る。M16（T-1601、D-184）：bonusCap は null（上限なし）になったので、
+// M15 までの上限の値（+15%）を数で書く
+const BONUS = 0.15;
 const SEEDS_PER_MODE = 90;
 // M15（T-1501）：回数が足りない組があるときに seed を足す上限（1モードあたり。上の本体のテスト）
 const SEEDS_MAX = 600;

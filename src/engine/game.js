@@ -31,7 +31,7 @@
 //     draws          … 抽選の番号（M14、X3。docs/api.md 18.1）。newGame で0。reroll のたびに +1（createPlayer では進めない）。
 //                      createPlayer・reroll は core.rng.fork(選手を作る前の乱数, draws) の列で選手を抽選する
 //     rerolls        … この1プレイで使った引き直しの回数（M14、X3）。newGame で0、reroll で +1。
-//                      pending chooseTeammates の rerollsLeft は player.reroll.max − rerolls
+//                      pending chooseTeammates の rerollsLeft は player.reroll.max − rerolls（M16：上限なしなら null。rerollInfo）
 //   draws と rerolls は back で戻っても戻る前の値を持ち越す（PO の変更 2026-12-13。D-150 (4) を上書き。
 //   企画書 X3「戻っても番号は進まず、残りの回数も3回に戻らない」）。キーのない古い state は0と読む
 //
@@ -40,10 +40,12 @@
 //   JSON で同じ。ただし setup.draws・setup.rerolls は戻る前の値。M14）。戻った先の createPlayer は今の番号の列で
 //   抽選するので、戻ってから同じ行動を送れば同じ結果になる（D-071）。events は wentBack（from・to）
 //
-// 引き直し（reroll。M14、X3、D-150）：phase 'teammates' で pending.rerollsLeft > 0 のときだけ（ほかは BAD_PHASE）。
+// 引き直し（reroll。M14、X3、D-150）：phase 'teammates' で引き直せるときだけ（ほかは BAD_PHASE）。
+//   M16（Q1、D-183。docs/api.md 20.1）：引き直せるかは rerollInfo(s, C).canReroll（player.reroll.max が null〔上限なし〕なら
+//   いつも true、数なら setup.rerolls < max）。player.reroll.max を読むのは rerollInfo だけ（D-188 (1)）
 //   setup.prev（選手を作る前の局面、phase 'create'）の rng を基に、番号 draws + 1 の列（core.rng.fork）で、
 //   いまの選手と同じ名前・守備位置・モード・選手IDの選手を core.player.create で作り直す。setup.prev は変えない。
-//   events は playerRerolled（reroll・left・draw）→ createPlayer と同じ playerCreated →（天才型なら）geniusRevealed →
+//   events は playerRerolled（reroll・left〔上限なしなら null〕・draw）→ createPlayer と同じ playerCreated →（天才型なら）geniusRevealed →
 //   abilityGained…
 //
 // 乱数を引く順番（同じシードと同じ行動で同じ結果にするための決まり）：
@@ -128,7 +130,8 @@
     if (o.teammateBonus !== undefined && o.teammateBonus !== null) {
       const b = Number(o.teammateBonus);
       if (!Number.isFinite(b)) throw badAction('teammateBonus は有限の数にしてください: ' + o.teammateBonus);
-      fixedBonus = Math.min(C.teammates.bonusCap, Math.max(0, b));
+      // M16（Q2、D-184・D-188 (1)）：上限は core.teammates.clampBonus（bonusCap が null なら下の0だけで切る）
+      fixedBonus = core.teammates.clampBonus(b, C);
     }
     const now = Number(o.now);
     const state = {
@@ -389,10 +392,30 @@
     return s.setup && Number.isInteger(s.setup.rerolls) && s.setup.rerolls > 0 ? s.setup.rerolls : 0;
   }
 
-  // チームメイト選択（抽選の結果）の pending。M14：rerollsLeft・rerollsMax（docs/api.md 18.2）
+  // 引き直しの回数の情報（M16、D-183。docs/api.md 20.1）。player.reroll.max を読むのはここだけ（D-188 (1)）。
+  // rerolls を引き直しの回数として数えたときの { rerollsMax（config の値。null か数）, rerollsLeft（上限なしなら null、
+  // あれば max − rerolls〔0未満にしない〕）, rerolls, canReroll（上限なしか rerollsLeft > 0） }。rerolls を省くと setup.rerolls
+  function rerollInfo(s, C, rerolls) {
+    const max = cfg(C).player.reroll.max;
+    const used = rerolls === undefined ? rerollsOf(s) : rerolls;
+    const unlimited = max === null || max === undefined;
+    const rerollsLeft = unlimited ? null : Math.max(0, max - used);
+    return { rerollsMax: unlimited ? null : max, rerollsLeft, rerolls: used, canReroll: unlimited || rerollsLeft > 0 };
+  }
+
+  // チームメイト選択（抽選の結果）の pending。M14：rerollsLeft・rerollsMax（docs/api.md 18.2）。
+  // M16（D-183 (2)。docs/api.md 20.1）：rerolls（このプレイで使った引き直しの回数）・canReroll（引き直せるか）を足した
   function teammatesPending(s, C) {
-    const max = C.player.reroll.max;
-    return { type: 'chooseTeammates', max: C.teammates.maxCount, canBack: true, rerollsLeft: Math.max(0, max - rerollsOf(s)), rerollsMax: max };
+    const info = rerollInfo(s, C);
+    return {
+      type: 'chooseTeammates',
+      max: C.teammates.maxCount,
+      canBack: true,
+      rerollsLeft: info.rerollsLeft,
+      rerollsMax: info.rerollsMax,
+      rerolls: info.rerolls,
+      canReroll: info.canReroll,
+    };
   }
 
   function createPlayer(s, action, events, C) {
@@ -413,15 +436,16 @@
     if (!base || typeof base !== 'object' || base.phase !== 'create' || !s.player) {
       throw badPhase('引き直す元の局面がありません（phase: ' + s.phase + '）');
     }
-    const max = C.player.reroll.max;
-    const used = rerollsOf(s);
-    if (!(s.pending.rerollsLeft > 0) || used >= max) throw badPhase('もう引き直せません（' + used + '/' + max + '回）');
+    // M16（D-183 (3)）：受け付けは rerollInfo の canReroll（config と setup.rerolls から決める。pending の値は使わない）
+    const info = rerollInfo(s, C);
+    const used = info.rerolls;
+    if (!info.canReroll) throw badPhase('もう引き直せません（' + used + '/' + info.rerollsMax + '回）');
     const draw = drawsOf(s) + 1;
     const opts = { name: s.player.name, position: s.player.position, mode: s.mode, id: s.setup.playerId };
     const r = core.player.create(opts, core.rng.fork(base.rng, draw), C);
     s.setup.draws = draw;
     s.setup.rerolls = used + 1;
-    events.push({ type: 'playerRerolled', reroll: used + 1, left: max - (used + 1), draw });
+    events.push({ type: 'playerRerolled', reroll: used + 1, left: rerollInfo(s, C, used + 1).rerollsLeft, draw });
     s.player = r.player;
     s.rng = r.rng;
     for (const e of r.events) events.push(e);
@@ -714,5 +738,5 @@
     return { state: s, events };
   }
 
-  core.game = { STATE_VERSION, newGame, step, apply };
+  core.game = { STATE_VERSION, newGame, step, apply, rerollInfo };
 })(globalThis.Dopa);

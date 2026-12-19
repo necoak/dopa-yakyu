@@ -66,9 +66,11 @@
     return (abilities || []).map((a) => (typeof a === 'string' ? a : a.id));
   }
 
-  // 成長ボーナス合計（0〜teammates.bonusCap に収める）
+  // 成長ボーナス合計（0〜teammates.bonusCap に収める）。M16（Q2、D-188 (1)。docs/api.md 20.1）：自前の式をやめて
+  // core.teammates.clampBonus を使う（bonusCap が null〔上限なし〕のとき Math.min(null, x) ＝ 0 で大会への効果が黙って
+  // 0 にならないように）
   function clampBonus(bonus, C) {
-    return Math.min(C.teammates.bonusCap, Math.max(0, bonus || 0));
+    return core.teammates.clampBonus(bonus, C);
   }
 
   // 地方ベスト8以上の各段にかける倍率。input：{ teammateBonus, abilities }
@@ -179,7 +181,7 @@
   //   mode,
   //   stage, year,     // いまの段階と学年
   //   schoolType,      // 学校の種類
-  //   teammateBonus,   // 成長ボーナスの合計（0〜0.15）。省略時 0
+  //   teammateBonus,   // 成長ボーナスの合計（0〜teammates.bonusCap。M16：上限なしなら0以上〔最大 teammateBonusMax〕）。省略時 0
   //   bestTier,        // この段階のこれまでの最高成績（-1〜4）。省略時 -1
   //   role,            // M9：'regular' | 'bench'（ベンチ入りは控えとして出る）。省略時 'regular'
   // }

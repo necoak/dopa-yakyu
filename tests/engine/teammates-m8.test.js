@@ -166,21 +166,26 @@ test('合計：相性をかけたあとの和に上限15%（B評価3人が同じ
   near(E.teammateBonusTotal(b3), 0.09);
 });
 
-test('上限：A評価以上3人が同じポジションなら 0.15。かける前の和は上限を超えないのに、かけたあとで超える組も 0.15', () => {
+test('上限：A評価以上3人が同じポジションなら 0.15（上限 0.15 の config）。かける前の和は上限を超えないのに、かけたあとで超える組も 0.15', () => {
+  // M16（T-1601、Q2・D-184）：既定は上限なし（null）。上限 0.15 は M15 の値の config で確かめる（上限なしは下と m16-t1601）
+  const M15 = Dopa.createConfig({ teammates: { bonusCap: 0.15 } });
   const me = self('catcher');
-  const cap = C.teammates.bonusCap;
+  const cap = M15.teammates.bonusCap;
   for (const ranks of [['A', 'A', 'A'], ['S', 'A', 'A'], ['S', 'S', 'S']]) {
     const list = ranks.map((r, i) => mate('pm' + i, r, 'catcher'));
-    assert.equal(E.teammateBonusTotalFor(me, list), cap, ranks.join(''));
-    assert.ok(E.teammateBonusTotal(list) <= cap, '相性の前は上限以内');
+    assert.equal(E.teammateBonusTotalFor(me, list, M15), cap, ranks.join(''));
+    assert.ok(E.teammateBonusTotal(list, M15) <= cap, '相性の前は上限以内');
   }
   // かける前 12%（A×3）は上限未満、かけたあと 18% → 15%
   const aaa = ['pm1', 'pm2', 'pm3'].map((id) => mate(id, 'A', 'catcher'));
-  near(E.teammateBonusTotal(aaa), 0.12);
+  near(E.teammateBonusTotal(aaa, M15), 0.12);
   assert.ok(0.12 * 1.5 > cap);
-  assert.equal(E.teammateBonusTotalFor(me, aaa), cap);
+  assert.equal(E.teammateBonusTotalFor(me, aaa, M15), cap);
   // B・B・A：かける前 10%、かけたあと 15%（ちょうど）
-  near(E.teammateBonusTotalFor(me, [mate('pm1', 'B', 'catcher'), mate('pm2', 'B', 'catcher'), mate('pm3', 'A', 'catcher')]), cap);
+  near(E.teammateBonusTotalFor(me, [mate('pm1', 'B', 'catcher'), mate('pm2', 'B', 'catcher'), mate('pm3', 'A', 'catcher')], M15), cap);
+  // M16（上限なし）：かけたあとの和をそのまま（A×3 同じポジションで 18%、S×3 で 22.5%）
+  near(E.teammateBonusTotalFor(me, aaa), 0.18);
+  near(E.teammateBonusTotalFor(me, ['pm1', 'pm2', 'pm3'].map((id) => mate(id, 'S', 'catcher'))), 0.225);
 });
 
 // ---------------------------------------------------------------------------
@@ -214,7 +219,8 @@ test('chooseTeammates：sim の固定値（newGame の teammateBonus）があれ
   s = E.step(s, { type: 'createPlayer', name: 'ドパ', position: 'short' }).state;
   const r = E.step(s, { type: 'chooseTeammates', teammates: ['pm1', 'pm2', 'pm3'].map((id) => mate(id, 'S', 'short')) });
   assert.equal(r.state.teammateBonus, 0.09);
-  assert.equal(r.events[0].bonusTotal, C.teammates.bonusCap, 'イベントは選んだチームメイトの合計');
+  // M16（T-1601、D-184）：上限なしなので S×3 同じポジションの合計 22.5% をそのまま
+  near(r.events[0].bonusTotal, 0.225, 'イベントは選んだチームメイトの合計');
 });
 
 test('相性のあとの合計がスピンの倍率（1 + 合計）と大会の倍率（1 + 4 × 合計）に効く', () => {

@@ -220,7 +220,9 @@
         teammates: 'チームメイト {bonus}', // bonus は view.bonusText（+9% など）
         teammatesUnknown: 'チームメイト',
         zone: 'ドパゾーン',
-        zoneText: '特大以上が出やすい（{mult}倍）', // mult は zone.tripleOrBetterMult。倍率の積には入らない
+        // mult は zone.tripleOrBetterMult。倍率の積には入らない。
+        // M16（Q3、D-185 (5)。docs/api.md 20.6）：ゾーンの年は必ず1つ以上の能力が特大以上（zone.guaranteeTripleOrBetter）
+        zoneText: '特大以上が出やすい（{mult}倍）。必ず1つ以上',
         multPrefix: '×', // 倍率の文字（×1.4）。小数2桁まで、末尾の0は付けない
       },
       // 企画書：テストプレイの反映（M9）U4「『半減』『上限』も押すと意味が出る」（M9 の追加、T-918。view.gainNote）。
@@ -251,6 +253,10 @@
       tripleOrBetterMult: 2.5, // ゾーン中は特大以上の確率が2.5倍
       continueProb: 0.5, // 翌年も50%で続く
       maxYears: 3, // 最長3年
+      // 企画書：改善の反映（M16）Q3「ドパゾーンの年は、必ず1つ以上の能力が大きく伸びる」（D-185・D-188 (2)。docs/api.md 20.1）。
+      // true なら、ゾーンの年（ケガの年を除く）にふつうに回した全リールに特大以上（slot.tripleOrBetterFrom 以上）が
+      // 1本もなければ、伸ばせる能力から1本を特大以上にする（core.slot.spin）。参照モードは false
+      guaranteeTripleOrBetter: true,
     },
 
     // =====================================================================
@@ -351,9 +357,13 @@
       },
       // 仮：企画書は「どちらになるかは抽選」とだけ書く。等確率にした
       pitcherPowerStyleProb: 0.5,
-      // 企画書：改善の反映（M14）X3「引き直せるのは1回の作成で3回まで」（D-150。docs/api.md 18節）。
-      // max は1プレイで引き直せる回数（最初の抽選と合わせて最大 max + 1 回引ける）。戻っても回数は戻らない（PO の変更）
-      reroll: { max: 3 },
+      // 企画書：改善の反映（M14）X3（D-150。docs/api.md 18節）、改善の反映（M16）Q1「初期値を何回でも引き直せる」
+      // （D-183。docs/api.md 20.1）。
+      // max は1プレイで引き直せる回数（最初の抽選と合わせて最大 max + 1 回引ける）。null は上限なし（M16 の既定。
+      // 参照モードは M15 の値の3）。戻っても回数は戻らない（PO の変更）。max を読むのは core.game.rerollInfo だけ。
+      // guardAfterGeniusMs：天才型が出た直後に「引き直す」を受け付けない間（ミリ秒。企画書 Q1「0.6秒ほど」、D-188 (5)）。
+      // UI が読む値で、エンジンの規則（reroll の受け付け）には使わない
+      reroll: { max: null, guardAfterGeniusMs: 600 },
     },
 
     // =====================================================================
@@ -451,10 +461,13 @@
 
     // =====================================================================
     // 企画書：特殊能力 ＞ 一覧
-    // scout はスカウト評価の補正。持てるのは1人5つまで
+    // scout はスカウト評価の補正。持てる数の上限は maxCount
     // =====================================================================
     abilities: {
-      maxCount: 5,
+      // 企画書：特殊能力「持てる数に上限はありません（M16 の Q4。前は1人5つまで）」（D-186。docs/api.md 20.1）。
+      // null は上限なし（M16 の既定。参照モードは M15 の値の5）。数なら今までどおりその数まで。
+      // 読むのは core.abilities.isFull・lengthLimit だけ
+      maxCount: null,
       // 通常：〇〇の才（能力ごとに1種、計11種）。その能力の大以上（+4以上）の確率が1.3倍
       talent: {
         scout: 0.5,
@@ -543,10 +556,13 @@
     teammates: {
       maxCount: 3,
       // 評価ランク → 1人あたりの成長ボーナス。D以下は D の値（E・F・G も +1%）。
-      // M14（X5、D-151 (5)）：SS（評価 101以上）は S と同じ +5%（バランスは変えない）
-      bonusByRank: { SS: 0.05, S: 0.05, A: 0.04, B: 0.03, C: 0.02, D: 0.01, E: 0.01, F: 0.01, G: 0.01 },
-      // 3人合計の上限（頼れる先輩の+2%を足したあとにも上限をかける。M8：相性の倍率をかけたあとの和にかける）
-      bonusCap: 0.15,
+      // M14（X5、D-151 (5)）：SS（評価 101以上）は S と同じ +5%（バランスは変えない）。
+      // M16（Q2、D-184 (2)）：SS は +6%（企画書の成長ボーナスの表。参照モードは +5%）
+      bonusByRank: { SS: 0.06, S: 0.05, A: 0.04, B: 0.03, C: 0.02, D: 0.01, E: 0.01, F: 0.01, G: 0.01 },
+      // 3人合計の上限（頼れる先輩の+2%を足したあとにも上限をかける。M8：相性の倍率をかけたあとの和にかける）。
+      // M16（Q2、D-184 (1)。docs/api.md 20.1）：null は上限なし（M16 の既定。参照モードは M15 の値の0.15）。
+      // 読むのは core.teammates.clampBonus・bonusLimit・bonusRangeMax だけ
+      bonusCap: null,
       // 企画書：チームメイト ＞ 成長ボーナス（相性の表。M8、D-068。倍率は PO の仮の値）。
       // 1人あたりのボーナス（ランクの値 + 頼れる先輩）にかける。判定は src/engine/teammates.js の matchType：
       //   same       … 守備位置が同じ（投手は 'pitcher' 1つなので速球派・技巧派によらず同じ）
@@ -560,7 +576,8 @@
         cross: { mult: 0.5, label: '投手と野手' },
       },
       // 大会への効果：地方ベスト8以上の各結果の確率に (1 + perBonus × ボーナス合計) を掛ける。
-      // 仮：企画書は「B評価3人（+9%）で約1.4倍、上限（+15%）で約1.6倍」とだけ書く。
+      // 仮：企画書は「B評価3人（+9%）で約1.4倍、+15%で約1.6倍」とだけ書く（M16 の Q2 で上限はなくなった。上の段の合計が
+      // 1を超えるときは下の normalize の 'absorbLoss' で割り戻す）。
       // 式は tools/reference/balance_sim.py の roll_tier（1 + 4 × b）に合わせた（+9%で1.36倍、+15%で1.6倍）
       tournament: {
         perBonus: 4,
@@ -1018,7 +1035,7 @@
     //   anyStatAtLeast   いまの能力のどれかがこの値以上
     //   allStatsAtLeast  いまの能力がすべてこの値以上
     //   schoolTypes      { stage, types }：その段階の学校の種類が types の中のどれか
-    //   minAbilities     持っている特殊能力の数がこの数以上（上限は abilities.maxCount＝5）
+    //   minAbilities     持っている特殊能力の数がこの数以上（M16 の Q4 で持てる数の上限はなくなったが、5のまま。D-186 (3)・D-188 (9)）
     //   genius           true なら天才型だけ
     //   hiddenBy         この称号の条件を満たしているときは出さない（上位の称号に譲る）
     //
@@ -1216,16 +1233,21 @@
       // nI9 は I9（通常 +9%）の行の人数（D-045：3連覇は10万人に数人のまれな出来事で、12万人では偶然の
       // 不合格が出うるため、I9 だけ50万人で数えて10万人あたりに直す。I3・I8・上位の内訳も同じ行を使うので、
       // それらもこの人数になる。nBig より小さいときは nBig）
-      // nRerollBest は参考の「4回引いていちばんよいもの」の行の人数（M14 の X3、D-150 (6)。不変条件ではない）
+      // nRerollBest は参考の「引き直しでいちばんよいもの」の各行の人数（M14 の X3、D-150 (6)。M16 は rerollBest.counts の
+      // 回数ごとに1行。不変条件ではない）
       cli: {
         stage1: { n: 15000 },
         stage2: { n: 20000, nBig: 120000, nSchool: 50000, nI9: 500000, nRerollBest: 120000 },
       },
-      // 参考の「4回引いていちばんよいもの」（企画書：改善の反映（M14）X3、D-150 (6)。不変条件ではない）。
-      // mode・bonus の行で、最初の抽選と player.reroll.max 回の引き直しの中から、天才型 → 初期の総合 →
+      // 参考の「引き直しでいちばんよいもの」（企画書：改善の反映（M14）X3、D-150 (6)。不変条件ではない）。
+      // mode・bonus の行で、最初の抽選と counts の回数の引き直しの中から、天才型 → 初期の総合 →
       // （才の数 − マイナスの数）の順でいちばんよい抽選を選んで続ける（同じなら先の抽選）。ゲームでは前の結果に
-      // 戻れないので、引き直しで届く上限の参考
-      rerollBest: { mode: 'normal', bonus: 0.09 },
+      // 戻れないので、引き直しで届く上限の参考。
+      // M16（Q1、D-183 (4)。docs/api.md 20.4）：引き直しの回数の上限がなくなったので、counts の回数ごとに1行
+      rerollBest: { mode: 'normal', bonus: 0.09, counts: [10, 50] },
+      // M16（Q2、D-184 (5)。docs/api.md 20.4）：参考の行（3モード × これらのチームメイトボーナス。指名率・最終総合の
+      // p50・p99。合否なし。不変条件の行 overviewTeammateBonuses は変えない）
+      referenceTeammateBonuses: [0.25, 0.36],
       // バランス検証の合格基準（docs/dev-plan.md 5節）。T-109
       stage1: {
         draftRateDiff: 0.02, // 指名率の差（各モード × チームメイト +0%・+9%・+15%）が2ポイント以内
@@ -1263,7 +1285,8 @@
         bonus: 0.09,
         easyGap: { min: 3, max: 5 },
         veryEasyGap: { min: 6, max: 8 },
-        breakthrough: { mode: 'normal', bonus: 0.09, min: 0.005, max: 0.03 },
+        // M16（D-189、PO の判断・暫定）：X5 の上限を 3% → 4%（企画書の M16 の共通の決まり）
+        breakthrough: { mode: 'normal', bonus: 0.09, min: 0.005, max: 0.04 },
       },
       // M15 の目標（D-172 (1)。docs/api.md 19.6）。I1〜I10・M14 の目標とは別に数え、tools/sim.mjs の終了コードは3つとも
       // 全部合格で0。mode・bonus は Y2・Y4・N1 を数える行（通常・チームメイトなし）
@@ -1285,6 +1308,21 @@
         poorLuckShape: { bigBustMax: 0.05, mode: 'veryEasy' },
         veryEasyGap: { bonus: 0.09, min: 6, max: 8 },
         draftRate: { min: 0.35, max: 0.39 },
+      },
+      // M16 の目標（D-187 (1)・D-188 (2)。docs/api.md 20.4）。I1〜I10・M14・M15 の目標とは別に数え、tools/sim.mjs の終了コードは
+      // 4つとも全部合格で0。
+      // - Q3：mode・bonus の行で、ゾーンの年のうち判定の対象の年（ケガの年でなく、スピンの前に保証の候補〔上限に届いていない
+      //   能力で、特大以上の重みの和が0より大きいもの〕が1つ以上ある年）に、特大以上のリールが1本以上ある割合が zoneHit.min 以上
+      m16Goals: { mode: 'normal', bonus: 0, zoneHit: { min: 1 } },
+      // M16 の参考の表（合否なし。docs/api.md 20.4。T-1601 で dev-engine が決めた形）：
+      // - rows：特殊能力の数の分布とゾーンの年の表を出す行（モード・チームメイトボーナス）
+      // - smallGain：保証で置き換えたリールの伸び（gain）がこれ未満なら「小さい」と数える（上限・半減で大伸びに見えない年。
+      //   D-188 (2)：+3 未満）
+      // - abilityCountTop：特殊能力の数の分布で、この数以上をまとめる（6つ以上。M15 までの上限5の次）
+      m16Reference: {
+        rows: [{ mode: 'normal', bonus: 0 }, { mode: 'normal', bonus: 0.09 }],
+        smallGain: 3,
+        abilityCountTop: 6,
       },
     },
   };
@@ -1315,8 +1353,12 @@
   //   null は「キーがない」と同じに読む（createConfig の patch はキーを消せないため）
   // - T-1503（M15 の調整）：指名ライン・モードの補正・貧乏校の表はもとから参照の値で上書きしている。新しく動かした
   //   強豪の大会の表（tournament.dist.elite）を企画書の試算の前提の値に固定する（段階1を M15 の前と同じに保つ）
+  // - D-181 (3)・D-188（M16。docs/api.md 20.6）：M16 で変える値を M15 の値に固定する：引き直しの上限3（使わないが固定）、
+  //   チームメイトの成長ボーナスの合計の上限 0.15、SS +5%、ゾーンの年の保証なし、特殊能力は5つまで
   const REFERENCE_PATCH = {
-    player: { positionBonus: 0, initialStatInteger: false },
+    player: { positionBonus: 0, initialStatInteger: false, reroll: { max: 3 } },
+    zone: { guaranteeTripleOrBetter: false },
+    abilities: { maxCount: 5 },
     genius: {
       normal: { startingRareCount: 0 },
       easy: { startingRareCount: 0 },
@@ -1368,6 +1410,8 @@
     },
     breakthrough: { modes: [] },
     teammates: {
+      bonusByRank: { SS: 0.05 },
+      bonusCap: 0.15,
       tournament: { normalize: 'renormalize' },
       inherit: { baseProb: 0, samePositionAdd: 0, highSchoolDraftedAdd: 0 },
     },

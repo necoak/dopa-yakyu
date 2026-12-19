@@ -294,7 +294,9 @@ modeUnknown: 'モード',
 teammates: 'チームメイト {bonus}',
 teammatesUnknown: 'チームメイト',
 zone: 'ドパゾーン',
-zoneText: '特大以上が出やすい（{mult}倍）',
+
+
+zoneText: '特大以上が出やすい（{mult}倍）。必ず1つ以上',
 multPrefix: '×',
 },
 
@@ -325,6 +327,10 @@ zone: {
 tripleOrBetterMult: 2.5,
 continueProb: 0.5,
 maxYears: 3,
+
+
+
+guaranteeTripleOrBetter: true,
 },
 
 
@@ -427,7 +433,11 @@ finesse: { label: '技巧派', bonusStats: ['control', 'breaking'] },
 pitcherPowerStyleProb: 0.5,
 
 
-reroll: { max: 3 },
+
+
+
+
+reroll: { max: null, guardAfterGeniusMs: 600 },
 },
 
 
@@ -528,7 +538,10 @@ outlook: [
 
 
 abilities: {
-maxCount: 5,
+
+
+
+maxCount: null,
 
 talent: {
 scout: 0.5,
@@ -618,9 +631,12 @@ teammates: {
 maxCount: 3,
 
 
-bonusByRank: { SS: 0.05, S: 0.05, A: 0.04, B: 0.03, C: 0.02, D: 0.01, E: 0.01, F: 0.01, G: 0.01 },
 
-bonusCap: 0.15,
+bonusByRank: { SS: 0.06, S: 0.05, A: 0.04, B: 0.03, C: 0.02, D: 0.01, E: 0.01, F: 0.01, G: 0.01 },
+
+
+
+bonusCap: null,
 
 
 
@@ -633,6 +649,7 @@ same: { mult: 1.5, label: '同じポジション' },
 otherField: { mult: 0.75, label: '守備位置が違う' },
 cross: { mult: 0.5, label: '投手と野手' },
 },
+
 
 
 
@@ -1291,6 +1308,7 @@ poor: ['poor', 'public', 'rising', 'elite'],
 
 
 
+
 cli: {
 stage1: { n: 15000 },
 stage2: { n: 20000, nBig: 120000, nSchool: 50000, nI9: 500000, nRerollBest: 120000 },
@@ -1299,7 +1317,11 @@ stage2: { n: 20000, nBig: 120000, nSchool: 50000, nI9: 500000, nRerollBest: 1200
 
 
 
-rerollBest: { mode: 'normal', bonus: 0.09 },
+
+rerollBest: { mode: 'normal', bonus: 0.09, counts: [10, 50] },
+
+
+referenceTeammateBonuses: [0.25, 0.36],
 
 stage1: {
 draftRateDiff: 0.02,
@@ -1337,7 +1359,8 @@ m14Goals: {
 bonus: 0.09,
 easyGap: { min: 3, max: 5 },
 veryEasyGap: { min: 6, max: 8 },
-breakthrough: { mode: 'normal', bonus: 0.09, min: 0.005, max: 0.03 },
+
+breakthrough: { mode: 'normal', bonus: 0.09, min: 0.005, max: 0.04 },
 },
 
 
@@ -1359,6 +1382,21 @@ poorLuckMean: { min: 0.88, max: 0.96 },
 poorLuckShape: { bigBustMax: 0.05, mode: 'veryEasy' },
 veryEasyGap: { bonus: 0.09, min: 6, max: 8 },
 draftRate: { min: 0.35, max: 0.39 },
+},
+
+
+
+
+m16Goals: { mode: 'normal', bonus: 0, zoneHit: { min: 1 } },
+
+
+
+
+
+m16Reference: {
+rows: [{ mode: 'normal', bonus: 0 }, { mode: 'normal', bonus: 0.09 }],
+smallGain: 3,
+abilityCountTop: 6,
 },
 },
 };
@@ -1389,8 +1427,12 @@ draftRate: { min: 0.35, max: 0.39 },
 
 
 
+
+
 const REFERENCE_PATCH = {
-player: { positionBonus: 0, initialStatInteger: false },
+player: { positionBonus: 0, initialStatInteger: false, reroll: { max: 3 } },
+zone: { guaranteeTripleOrBetter: false },
+abilities: { maxCount: 5 },
 genius: {
 normal: { startingRareCount: 0 },
 easy: { startingRareCount: 0 },
@@ -1442,6 +1484,8 @@ veryEasy: { draftLineShift: -16, statCap: 75, growthMult: 0.65, luck: null },
 },
 breakthrough: { modes: [] },
 teammates: {
+bonusByRank: { SS: 0.05 },
+bonusCap: 0.15,
 tournament: { normalize: 'renormalize' },
 inherit: { baseProb: 0, samePositionAdd: 0, highSchoolDraftedAdd: 0 },
 },
@@ -1673,6 +1717,7 @@ core.rng = { create, stream, float, isState, normalizeSeed, fork };
 
 
 
+
 (function (Dopa) {
 'use strict';
 
@@ -1733,9 +1778,27 @@ year: year === undefined ? 0 : year,
 
 
 
+function isFull(list, config) {
+const max = cfg(config).abilities.maxCount;
+if (max === null || max === undefined) return false;
+return (list ? list.length : 0) >= max;
+}
+
+
+
+function lengthLimit(config) {
+const C = cfg(config);
+const max = C.abilities.maxCount;
+if (max !== null && max !== undefined) return max;
+return Object.keys(C.abilities.talent.names).length + rareIds(C).length + minusIds(C).length;
+}
+
+
+
+
 function add(abilities, entry, config) {
 if (has(abilities, entry.id)) return { abilities, result: 'owned' };
-if (abilities.length >= cfg(config).abilities.maxCount) return { abilities, result: 'full' };
+if (isFull(abilities, config)) return { abilities, result: 'full' };
 return { abilities: abilities.concat([entry]), result: 'added' };
 }
 
@@ -1813,6 +1876,8 @@ rareIds,
 minusIds,
 has,
 makeEntry,
+isFull,
+lengthLimit,
 add,
 remove,
 idsOf,
@@ -2099,6 +2164,19 @@ core.player = { validateName, makeId, create, clonePlayer, randomName };
 
 
 
+
+
+
+
+
+
+
+
+
+
+
+
+
 (function (Dopa) {
 'use strict';
 
@@ -2183,7 +2261,8 @@ typeMult += plateau.growthMultDelta;
 plateauDelta = plateau.growthMultDelta;
 }
 const school = input.schoolMult === undefined ? 1 : input.schoolMult;
-const bonus = Math.min(C.teammates.bonusCap, Math.max(0, input.teammateBonus || 0));
+
+const bonus = core.teammates.clampBonus(input.teammateBonus, C);
 const multParts = {
 growthType: typeMult,
 school,
@@ -2210,6 +2289,30 @@ if (breakthroughsOf(player).includes(stat)) return C.breakthrough.cap;
 const m = C.modes[mode];
 if (!m) throw new Error('知らないモードです: ' + mode);
 return m.statCap;
+}
+
+
+function tripleWeight(table, iTriple) {
+let w = 0;
+for (let i = iTriple; i < table.length; i++) w += table[i].prob;
+return w;
+}
+
+
+
+
+
+function zoneCandidates(player, mode, config) {
+const C = cfg(config);
+const ctx = { mode, genius: player.genius, zone: true, abilities: abilityIdsOf(player.abilities) };
+const iTriple = outcomeIndex(C.slot.tripleOrBetterFrom, C);
+const out = [];
+for (const stat of C.player.stats[player.kind]) {
+if (!(player.stats[stat] < statCapOf(player, stat, mode, C))) continue;
+if (!(tripleWeight(outcomeTable(ctx, stat, C), iTriple) > 0)) continue;
+out.push(stat);
+}
+return out;
 }
 
 
@@ -2250,6 +2353,7 @@ return { gain: g, after, halved, capped };
 
 
 
+
 function spin(input, rng, config) {
 const C = cfg(config);
 const A = core.abilities;
@@ -2273,12 +2377,14 @@ C
 const limitless = ids.includes('limitless');
 const zone = !!input.zone;
 const iMiss = outcomeIndex('miss', C);
+const iTriple = outcomeIndex(C.slot.tripleOrBetterFrom, C);
 const iHomeRun = outcomeIndex(C.slot.homeRunOrBetterFrom, C);
 const ctx = { mode: input.mode, genius: player.genius, zone, abilities: ids };
 
 const stats = Object.assign({}, player.stats);
 const reels = [];
-const homeRunStats = [];
+let homeRunStats = [];
+let anyTriple = false;
 for (const stat of statList) {
 let index = iMiss;
 let roll = 0;
@@ -2301,6 +2407,34 @@ halved: applied.halved,
 capped: applied.capped,
 });
 if (index >= iHomeRun) homeRunStats.push(stat);
+if (index >= iTriple) anyTriple = true;
+}
+
+
+let zoneBoost = null;
+if (zone && !injured && !anyTriple && C.zone.guaranteeTripleOrBetter) {
+const candidates = zoneCandidates(player, input.mode, C);
+if (candidates.length > 0) {
+const stat = candidates[r.int(0, candidates.length - 1)];
+const table = outcomeTable(ctx, stat, C);
+const k = r.weightedIndex(table.slice(iTriple).map((t) => t.prob));
+const index = iTriple + k;
+const roll = r.int(table[index].min, table[index].max);
+const reel = reels.find((x) => x.stat === stat);
+const applied = applyGain(reel.before, roll * mult, { mode: input.mode, limitless, cap: statCapOf(player, stat, input.mode, C) }, C);
+reel.outcome = C.slot.outcomes[index].id;
+reel.roll = roll;
+reel.gain = applied.gain;
+reel.after = applied.after;
+reel.halved = applied.halved;
+reel.capped = applied.capped;
+stats[stat] = applied.after;
+zoneBoost = stat;
+
+if (index >= iHomeRun && !homeRunStats.includes(stat)) {
+homeRunStats = statList.filter((s) => s === stat || homeRunStats.includes(s));
+}
+}
 }
 
 const role = input.role === undefined ? null : input.role;
@@ -2324,7 +2458,7 @@ const grade = Number.isInteger(year) ? core.view.gradeLabel(input.stage, year, C
 const playsGames = input.schoolType === undefined || input.schoolType === null
 ? role !== 'out'
 : core.school.playsGames({ schoolType: input.schoolType, stage: input.stage, year, role }, C);
-const events = [{ type: 'spin', reels, injured, zone, mult, multParts, stage: input.stage, year, grade, role, multInfo, playsGames }];
+const events = [{ type: 'spin', reels, injured, zone, mult, multParts, stage: input.stage, year, grade, role, multInfo, playsGames, zoneBoost }];
 
 let abilities = player.abilities;
 for (const stat of homeRunStats) {
@@ -2345,7 +2479,7 @@ const next = Object.assign({}, player, { stats, abilities });
 return { player: next, events, rng: r.state() };
 }
 
-core.slot = { outcomeTable, growthMult, applyGain, spin, statCapOf, breakthroughsOf };
+core.slot = { outcomeTable, growthMult, applyGain, spin, statCapOf, breakthroughsOf, zoneCandidates };
 })(globalThis.Dopa);
 //# sourceURL=src/engine/slot.js
 </script>
@@ -2944,6 +3078,7 @@ yearStart,
 
 
 
+
 (function (Dopa) {
 'use strict';
 
@@ -3139,8 +3274,10 @@ return (abilities || []).map((a) => (typeof a === 'string' ? a : a.id));
 }
 
 
+
+
 function clampBonus(bonus, C) {
-return Math.min(C.teammates.bonusCap, Math.max(0, bonus || 0));
+return core.teammates.clampBonus(bonus, C);
 }
 
 
@@ -4062,6 +4199,9 @@ applyJoinBonus,
 
 
 
+
+
+
 (function (Dopa) {
 'use strict';
 
@@ -4125,9 +4265,42 @@ return { overall, potentialAdjust, score, rank, bonus };
 }
 
 
+function bonusLimit(config) {
+const cap = cfg(config).teammates.bonusCap;
+return cap === null || cap === undefined ? Infinity : cap;
+}
+
+
+
+function clampBonus(b, config) {
+const v = Math.max(0, b || 0);
+const cap = bonusLimit(config);
+return v < cap ? v : cap;
+}
+
+
+
+
+function teammateBonusMax(config) {
+const C = cfg(config);
+const T = C.teammates;
+const rank = Math.max.apply(null, Object.keys(T.bonusByRank).map((k) => T.bonusByRank[k]));
+const mult = Math.max.apply(null, Object.keys(T.positionMatch).map((k) => T.positionMatch[k].mult));
+const raw = (rank + C.abilities.rare.reliableSenior.teammateBonusAdd) * mult * T.maxCount;
+return Math.round(raw * ROUND) / ROUND;
+}
+
+
+
+function bonusRangeMax(config) {
+const cap = bonusLimit(config);
+return cap === Infinity ? teammateBonusMax(config) : cap;
+}
+
+
 function capTotal(bonuses, config) {
 const sum = bonuses.reduce((a, b) => a + b, 0);
-return Math.min(cfg(config).teammates.bonusCap, Math.max(0, sum));
+return clampBonus(sum, config);
 }
 
 
@@ -4315,6 +4488,8 @@ return rollInherit({ player, teammates, stage, year }, rng, config);
 
 const TIE_EPS = 1e-9;
 
+const ROUND = 1e6;
+
 
 function descByValue(a, b) {
 const d = b - a;
@@ -4417,7 +4592,8 @@ const n = info.length;
 const bonusOf = info.map((x) => x.bonus);
 const inheritOf = info.map((x) => x.inherit);
 const scoreOf = info.map((x) => x.score);
-const cap = C.teammates.bonusCap;
+
+const cap = bonusLimit(C);
 const idx = new Array(count);
 let best = { idx: [], total: capTotal([], C), inheritCount: 0, evalSum: 0 };
 
@@ -4471,6 +4647,10 @@ potentialAdjustOf,
 evalOf,
 bonusTotal,
 capTotal,
+bonusLimit,
+clampBonus,
+teammateBonusMax,
+bonusRangeMax,
 matchType,
 matchOf,
 bonusTotalFor,
@@ -4702,6 +4882,7 @@ return v.ok && v.name === name;
 
 
 
+
 function normalizePlayer(p, config, opts) {
 const C = cfg(config);
 const legacy = !!(opts && opts.legacy);
@@ -4717,7 +4898,7 @@ if (p.kind === 'pitcher' ? !(p.pitcherStyle === null || has(C.player.pitcherStyl
 if (!isFiniteNumber(p.createdAt)) return null;
 const stats = normalizeStats(p.stats, p.kind, C, statMax);
 if (!stats || !isStatValue(p.overall, C, statMax)) return null;
-if (Array.isArray(p.abilities) && p.abilities.length > C.abilities.maxCount) return null;
+if (Array.isArray(p.abilities) && p.abilities.length > core.abilities.lengthLimit(C)) return null;
 const abilities = normalizeAbilities(p.abilities, C);
 if (!abilities) return null;
 if (!has(C.growthTypes, p.growthType) || typeof p.genius !== 'boolean') return null;
@@ -5865,6 +6046,8 @@ shareText,
 
 
 
+
+
 (function (Dopa) {
 'use strict';
 
@@ -5931,7 +6114,8 @@ let fixedBonus = null;
 if (o.teammateBonus !== undefined && o.teammateBonus !== null) {
 const b = Number(o.teammateBonus);
 if (!Number.isFinite(b)) throw badAction('teammateBonus は有限の数にしてください: ' + o.teammateBonus);
-fixedBonus = Math.min(C.teammates.bonusCap, Math.max(0, b));
+
+fixedBonus = core.teammates.clampBonus(b, C);
 }
 const now = Number(o.now);
 const state = {
@@ -6193,9 +6377,29 @@ return s.setup && Number.isInteger(s.setup.rerolls) && s.setup.rerolls > 0 ? s.s
 }
 
 
+
+
+function rerollInfo(s, C, rerolls) {
+const max = cfg(C).player.reroll.max;
+const used = rerolls === undefined ? rerollsOf(s) : rerolls;
+const unlimited = max === null || max === undefined;
+const rerollsLeft = unlimited ? null : Math.max(0, max - used);
+return { rerollsMax: unlimited ? null : max, rerollsLeft, rerolls: used, canReroll: unlimited || rerollsLeft > 0 };
+}
+
+
+
 function teammatesPending(s, C) {
-const max = C.player.reroll.max;
-return { type: 'chooseTeammates', max: C.teammates.maxCount, canBack: true, rerollsLeft: Math.max(0, max - rerollsOf(s)), rerollsMax: max };
+const info = rerollInfo(s, C);
+return {
+type: 'chooseTeammates',
+max: C.teammates.maxCount,
+canBack: true,
+rerollsLeft: info.rerollsLeft,
+rerollsMax: info.rerollsMax,
+rerolls: info.rerolls,
+canReroll: info.canReroll,
+};
 }
 
 function createPlayer(s, action, events, C) {
@@ -6216,15 +6420,16 @@ const base = s.setup && s.setup.prev;
 if (!base || typeof base !== 'object' || base.phase !== 'create' || !s.player) {
 throw badPhase('引き直す元の局面がありません（phase: ' + s.phase + '）');
 }
-const max = C.player.reroll.max;
-const used = rerollsOf(s);
-if (!(s.pending.rerollsLeft > 0) || used >= max) throw badPhase('もう引き直せません（' + used + '/' + max + '回）');
+
+const info = rerollInfo(s, C);
+const used = info.rerolls;
+if (!info.canReroll) throw badPhase('もう引き直せません（' + used + '/' + info.rerollsMax + '回）');
 const draw = drawsOf(s) + 1;
 const opts = { name: s.player.name, position: s.player.position, mode: s.mode, id: s.setup.playerId };
 const r = core.player.create(opts, core.rng.fork(base.rng, draw), C);
 s.setup.draws = draw;
 s.setup.rerolls = used + 1;
-events.push({ type: 'playerRerolled', reroll: used + 1, left: max - (used + 1), draw });
+events.push({ type: 'playerRerolled', reroll: used + 1, left: rerollInfo(s, C, used + 1).rerollsLeft, draw });
 s.player = r.player;
 s.rng = r.rng;
 for (const e of r.events) events.push(e);
@@ -6517,12 +6722,21 @@ const events = apply(s, action, config);
 return { state: s, events };
 }
 
-core.game = { STATE_VERSION, newGame, step, apply };
+core.game = { STATE_VERSION, newGame, step, apply, rerollInfo };
 })(globalThis.Dopa);
 //# sourceURL=src/engine/game.js
 </script>
 <script>
 /* ---- src/engine/sim.js ---- */
+
+
+
+
+
+
+
+
+
 
 
 
@@ -6596,6 +6810,8 @@ const COLUMNS = [
 'breakEvents', 'breakStats',
 
 'kidsRoles', 'kidsYears', 'kidsTours', 'tierCode', 'luckCode',
+
+'zoneYears', 'zoneEligibleYears', 'zoneHitYears', 'zoneBoosts', 'zoneBoostGainSum', 'zoneBoostSmall', 'zoneGainSum', 'abilityCount',
 ];
 
 const ENDINGS = ['joined', 'quit', 'lastDraft', 'released'];
@@ -6713,11 +6929,20 @@ return false;
 }
 
 
-function pickBestDraw(s, C) {
+function rerollCountOf(v) {
+if (!Number.isInteger(v) || v < 1) throw new Error('rerollBest は引き直しの回数（1以上の整数）にしてください: ' + v);
+return v;
+}
+
+
+
+
+function pickBestDraw(s, count, C) {
+const times = rerollCountOf(count);
 let best = s;
 let bestKey = drawKey(s.player, C);
 let cur = s;
-while (cur.pending.rerollsLeft > 0) {
+for (let k = 0; k < times && cur.pending.canReroll; k++) {
 cur = core.game.step(cur, { type: 'reroll' }, C).state;
 const key = drawKey(cur.player, C);
 if (betterDraw(key, bestKey)) {
@@ -6729,23 +6954,67 @@ return best;
 }
 
 
+function emptyZone() {
+return { zoneYears: 0, zoneEligibleYears: 0, zoneHitYears: 0, zoneBoosts: 0, zoneBoostGainSum: 0, zoneBoostSmall: 0, zoneGainSum: 0 };
+}
+
+
+const tripleIdsCache = new WeakMap();
+function tripleIdsOf(C) {
+const outcomes = C.slot.outcomes;
+let set = tripleIdsCache.get(outcomes);
+if (!set) {
+const from = outcomes.findIndex((x) => x.id === C.slot.tripleOrBetterFrom);
+set = new Set(outcomes.slice(from).map((x) => x.id));
+tripleIdsCache.set(outcomes, set);
+}
+return set;
+}
+
+
+function addZoneSpin(z, e, candidates, C) {
+if (!e || !e.zone) return;
+z.zoneYears++;
+let gain = 0;
+for (const reel of e.reels) gain += reel.gain;
+z.zoneGainSum += gain;
+if (!e.injured && candidates > 0) {
+z.zoneEligibleYears++;
+const triple = tripleIdsOf(C);
+if (e.reels.some((reel) => triple.has(reel.outcome))) z.zoneHitYears++;
+}
+if (e.zoneBoost) {
+const reel = e.reels.find((x) => x.stat === e.zoneBoost);
+z.zoneBoosts++;
+z.zoneBoostGainSum += reel.gain;
+if (reel.gain < C.sim.m16Reference.smallGain) z.zoneBoostSmall++;
+}
+}
+
+
 function playTracked(o, C) {
 const g = core.game;
 
 let s = g.newGame({ seed: o.seed, now: o.now || 0, id: o.id, teammateBonus: o.teammateBonus }, C).state;
 let hIn = null;
+const zone = emptyZone();
 for (let i = 0; s.phase !== 'result'; i++) {
 if (i >= MAX_STEPS) throw new Error('自動プレイが終わりません（seed ' + o.seed + '）');
 
-if (o.rerollBest && s.pending.type === 'chooseTeammates' && s.setup.rerolls === 0) s = pickBestDraw(s, C);
+if (o.rerollBest && s.pending.type === 'chooseTeammates' && s.setup.rerolls === 0) s = pickBestDraw(s, o.rerollBest, C);
 if (s.pending.type === 'chooseSchool') {
 if (s.pending.stage === HIGH) hIn = core.draft.overall(s.player.stats);
 const forced = o.forcedSchools && o.forcedSchools[s.pending.stage];
 if (forced && o.forcedSchoolsStrict) forceOffer(s, forced, C);
 }
-g.apply(s, autoAction(s, o, C), C);
+const action = autoAction(s, o, C);
+
+const zoneSpin = action.type === 'spin' && s.career && s.career.zoneYears > 0;
+const candidates = zoneSpin ? core.slot.zoneCandidates(s.player, s.mode, C).length : 0;
+const events = g.apply(s, action, C);
+if (zoneSpin) addZoneSpin(zone, events.find((e) => e.type === 'spin'), candidates, C);
 }
-return { state: s, hIn };
+return { state: s, hIn, zone };
 }
 
 
@@ -6846,7 +7115,8 @@ return { kidsRoles, kidsYears, kidsTours, tierCode, luckCode };
 }
 
 
-function recordOf(s, hIn, C) {
+function recordOf(s, hIn, C, zone) {
+const z = zone || emptyZone();
 const ending = s.ending;
 const joined = ending.type === 'joined';
 const route = joined ? ROUTE_KEYS.indexOf(ending.route) : UNDRAFTED;
@@ -6887,6 +7157,14 @@ kidsYears: m15.kidsYears,
 kidsTours: m15.kidsTours,
 tierCode: m15.tierCode,
 luckCode: m15.luckCode,
+zoneYears: z.zoneYears,
+zoneEligibleYears: z.zoneEligibleYears,
+zoneHitYears: z.zoneHitYears,
+zoneBoosts: z.zoneBoosts,
+zoneBoostGainSum: z.zoneBoostGainSum,
+zoneBoostSmall: z.zoneBoostSmall,
+zoneGainSum: z.zoneGainSum,
+abilityCount: (s.player.abilities || []).length,
 };
 }
 
@@ -6923,7 +7201,8 @@ forcedSchools: o.forcedSchools || null,
 forcedSchoolsStrict: !!o.forcedSchoolsStrict,
 };
 
-if (o.rerollBest) spec.rerollBest = true;
+
+if (o.rerollBest) spec.rerollBest = rerollCountOf(o.rerollBest);
 return spec;
 }
 
@@ -6939,10 +7218,10 @@ teammateBonus: spec.teammateBonus,
 policy: spec.policy,
 forcedSchools: spec.forcedSchools || undefined,
 forcedSchoolsStrict: spec.forcedSchoolsStrict,
-rerollBest: !!spec.rerollBest,
+rerollBest: spec.rerollBest || 0,
 };
 const t = playTracked(o, C);
-pushRecord(out, recordOf(t.state, t.hIn, C));
+pushRecord(out, recordOf(t.state, t.hIn, C, t.zone));
 }
 return out;
 }
@@ -7171,6 +7450,7 @@ band.p95 = quantile(f, Q.p95);
 const m9 = m9Extra(acc, n, C);
 const breakthrough = breakthroughExtra(spec, acc, n, C);
 const m15 = m15Extra(acc, n, C);
+const m16 = m16Extra(acc, n, C);
 
 const report = {
 n,
@@ -7207,11 +7487,63 @@ released: m9.released,
 roles: m9.roles,
 breakthrough,
 m15,
+m16,
 },
 };
 
-if (spec.rerollBest) report.extra.rerollBest = true;
+
+if (spec.rerollBest) report.extra.rerollBest = spec.rerollBest;
 return report;
+}
+
+
+
+
+
+
+
+
+function m16Extra(acc, n, C) {
+const R = C.sim.m16Reference;
+const has = (k) => Array.isArray(acc[k]) && acc[k].length === n;
+const out = { abilityCounts: new Array(R.abilityCountTop + 1).fill(0), abilityMax: null, abilityMean: null, zone: null };
+if (has('abilityCount')) {
+let sum = 0;
+let max = 0;
+for (let i = 0; i < n; i++) {
+const k = acc.abilityCount[i];
+out.abilityCounts[Math.min(k, R.abilityCountTop)]++;
+sum += k;
+if (k > max) max = k;
+}
+out.abilityMax = n > 0 ? max : null;
+out.abilityMean = n > 0 ? sum / n : null;
+}
+if (has('zoneYears')) {
+const z = { years: 0, eligible: 0, hit: 0, boosts: 0, gainSum: 0, boostGainSum: 0, boostSmall: 0 };
+for (let i = 0; i < n; i++) {
+z.years += acc.zoneYears[i];
+z.eligible += acc.zoneEligibleYears[i];
+z.hit += acc.zoneHitYears[i];
+z.boosts += acc.zoneBoosts[i];
+z.gainSum += acc.zoneGainSum[i];
+z.boostGainSum += acc.zoneBoostGainSum[i];
+z.boostSmall += acc.zoneBoostSmall[i];
+}
+out.zone = {
+years: z.years,
+eligible: z.eligible,
+hit: z.hit,
+hitRate: rateOf(z.hit, z.eligible),
+boosts: z.boosts,
+boostRate: rateOf(z.boosts, z.years),
+gainMean: z.years > 0 ? z.gainSum / z.years : null,
+boostGainMean: z.boosts > 0 ? z.boostGainSum / z.boosts : null,
+boostSmall: z.boostSmall,
+boostSmallRate: rateOf(z.boostSmall, z.boosts),
+};
+}
+return out;
 }
 
 
@@ -7622,6 +7954,7 @@ return rows.find((r) => r.mode === mode && sameBonus(r.teammateBonus, bonus)) ||
 
 
 
+
 function stage2Plan(opts, config) {
 const C = cfg(config);
 const o = opts || {};
@@ -7641,8 +7974,9 @@ const overviewList = overviewSpecs({ n, seed: o.seed }, C).map((s) => Object.ass
 const schoolList = schoolSpecs({ n: nSchool, seed: o.seed, mode: I.I1.mode, teammateBonus: 0 }, C);
 const rb = C.sim.rerollBest;
 const nRerollBest = size(o.nRerollBest, d.nRerollBest);
-const rerollBest = [specOf({ n: nRerollBest, seed: o.seed, mode: rb.mode, teammateBonus: rb.bonus, rerollBest: true }, C)];
-return { overview: overviewList, schools: schoolList, rerollBest };
+const rerollBest = rb.counts.map((count) => specOf({ n: nRerollBest, seed: o.seed, mode: rb.mode, teammateBonus: rb.bonus, rerollBest: count }, C));
+const reference = overviewSpecs({ n, seed: o.seed, bonuses: C.sim.referenceTeammateBonuses }, C);
+return { overview: overviewList, schools: schoolList, rerollBest, reference };
 }
 
 
@@ -7737,7 +8071,25 @@ const means = {};
 for (const k of I.I10.routes) means[k] = r10.routes[k].count > 0 ? r10.routes[k].meanEval : null;
 items.push({ id: 'I10', label: '補正後の評価の平均が高卒・大卒・大卒社会人で3以内', n: r10.n, result: judge.I10(means, C) });
 
-return { items, pass: items.every((x) => x.result.pass), goals: m14Goals(rows, C), m15Goals: m15Goals(rows, C) };
+return { items, pass: items.every((x) => x.result.pass), goals: m14Goals(rows, C), m15Goals: m15Goals(rows, C), m16Goals: m16Goals(rows, C) };
+}
+
+
+
+
+function m16Goals(rows, config) {
+const C = cfg(config);
+const G = C.sim.m16Goals;
+const r = findRow(rows, G.mode, G.bonus);
+if (!r) throw new Error('M16 の目標の判定に要る行がありません: ' + G.mode + ' +' + G.bonus);
+const pctText = (v) => String(Math.round(v * 1000) / 10) + '%';
+const z = r.extra.m16 ? r.extra.m16.zone : null;
+const value = z ? z.hitRate : null;
+const pass = value !== null && value !== undefined && Number.isFinite(value) && value >= G.zoneHit.min - EPS;
+const label = C.modes[G.mode].label + '・' + (G.bonus > 0 ? '+' + pctText(G.bonus) : 'チームメイトなし') +
+'のゾーンの年（ケガの年と、伸ばせる能力がない年を除く）のうち、特大以上のリールが1本以上ある年が' + pctText(G.zoneHit.min) + '以上';
+const items = [{ id: 'Q3', label, n: z ? z.eligible : 0, result: { value, pass, detail: z } }];
+return { items, pass: items.every((x) => x.result.pass) };
 }
 
 
@@ -7920,6 +8272,8 @@ stage2Plan,
 stage2,
 m14Goals,
 m15Goals,
+m16Goals,
+m16Extra,
 poorLuckMean,
 poorLuckShape,
 stage1,
@@ -8088,6 +8442,9 @@ recommendTeammates: core.teammates.recommend,
 
 
 statCapOf: core.slot.statCapOf,
+
+
+teammateBonusMax: core.teammates.teammateBonusMax,
 });
 
 Dopa.view = Object.freeze(Object.assign({}, core.view));
@@ -8130,6 +8487,7 @@ stage2Plan: core.sim.stage2Plan,
 stage2: core.sim.stage2,
 stage1: core.sim.stage1,
 judge: core.sim.judge,
+m16Goals: core.sim.m16Goals,
 });
 })(globalThis.Dopa);
 //# sourceURL=src/engine/public.js
