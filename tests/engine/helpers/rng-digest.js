@@ -140,10 +140,42 @@ const M15_VALUES = {
   bonusSS: 0.05,
   guaranteeTripleOrBetter: false,
   abilitiesMaxCount: 5,
+  // T-1603（M16 の調整、D-188 (3)）で変えた値の M15 の値：指名ライン、年齢ごとのライン、接待・超接待の成長の補正
+  draftLines: { high: 77, workHigh: 78, university: 84, workUniv: 90 },
+  linesByAge: { workHigh: { 22: 85, 23: 89 } },
+  easyGrowthMult: 0.85,
+  veryEasyGrowthMult: 0.65,
+  // T-1603 の再調整（I6 の帯）で変えた部費ガチャの M15 の値（大当たり年 2.0・当たり年 20% 1.25・ふつうの年 35%・ハズレ年 0.45）
+  poorLuck: [
+    { id: 'jackpot', label: '大当たり年', prob: 0.10, growthMult: 2.0, zone: true },
+    { id: 'good', label: '当たり年', prob: 0.20, growthMult: 1.25, zone: false },
+    { id: 'normal', label: 'ふつうの年', prob: 0.35, growthMult: 1.0, zone: false },
+    { id: 'bust', label: 'ハズレ年', prob: 0.30, growthMult: 0.45, zone: false },
+    { id: 'bigBust', label: '大ハズレ年', prob: 0.05, growthMult: 0.2, zone: false },
+  ],
 };
+
+// T-1603 の値（M16 の既定）。withM15Values はこの値のときだけ M15 の値に戻す（参照モードの config は
+// 指名ラインと成長の補正を別の値に固定しているので、そのまま残す）
+const M16_TUNED = {
+  draftLines: { high: 77, workHigh: 80, university: 86, workUniv: 92 },
+  linesByAge: { workHigh: { 22: 87, 23: 91 } },
+  easyGrowthMult: 0.86,
+  veryEasyGrowthMult: 0.66,
+  poorLuck: [
+    { id: 'jackpot', label: '大当たり年', prob: 0.10, growthMult: 1.6, zone: true },
+    { id: 'good', label: '当たり年', prob: 0.15, growthMult: 1.45, zone: false },
+    { id: 'normal', label: 'ふつうの年', prob: 0.40, growthMult: 1.0, zone: false },
+    { id: 'bust', label: 'ハズレ年', prob: 0.30, growthMult: 0.5, zone: false },
+    { id: 'bigBust', label: '大ハズレ年', prob: 0.05, growthMult: 0.2, zone: false },
+  ],
+};
+const sameJson = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 
 // M16 で変える値を M15 の値に戻した config の写し（入力は変えない。docs/api.md 20節の冒頭）：player.reroll.max 3、
 // teammates.bonusCap 0.15、bonusByRank.SS 0.05、zone.guaranteeTripleOrBetter false、abilities.maxCount 5。
+// T-1603：調整で変えた値（draft.lines・draft.linesByAge・modes.easy.growthMult・modes.veryEasy.growthMult・schools.poorLuck）も、
+// T-1603 の値（M16_TUNED）のときだけ M15 の値に戻す（参照モードの固定の値は変えない）。
 // ほかの値は渡した config のまま（withM14Values などと重ねられる）。M16 の前のエンジンの config に通しても同じ値になる
 // （zone.guaranteeTripleOrBetter は前のエンジンでは読まれない）ので、前のエンジンで測った要約と比べられる
 function withM15Values(config) {
@@ -153,6 +185,11 @@ function withM15Values(config) {
   c.teammates.bonusByRank.SS = M15_VALUES.bonusSS;
   c.zone.guaranteeTripleOrBetter = M15_VALUES.guaranteeTripleOrBetter;
   c.abilities.maxCount = M15_VALUES.abilitiesMaxCount;
+  if (sameJson(c.draft.lines, M16_TUNED.draftLines)) c.draft.lines = JSON.parse(JSON.stringify(M15_VALUES.draftLines));
+  if (sameJson(c.draft.linesByAge, M16_TUNED.linesByAge)) c.draft.linesByAge = JSON.parse(JSON.stringify(M15_VALUES.linesByAge));
+  if (c.modes.easy.growthMult === M16_TUNED.easyGrowthMult) c.modes.easy.growthMult = M15_VALUES.easyGrowthMult;
+  if (c.modes.veryEasy.growthMult === M16_TUNED.veryEasyGrowthMult) c.modes.veryEasy.growthMult = M15_VALUES.veryEasyGrowthMult;
+  if (sameJson(c.schools.poorLuck, M16_TUNED.poorLuck)) c.schools.poorLuck = JSON.parse(JSON.stringify(M15_VALUES.poorLuck));
   return c;
 }
 

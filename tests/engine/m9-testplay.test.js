@@ -136,7 +136,8 @@ test('spin：stage・year・grade・role は同じ年の yearStarted と YearRec
       assert.equal(m.mode, opts.mode);
       assert.equal(m.zone, e.zone);
       assert.equal(m.zone, c.zoneYears > 0);
-      assert.equal(e.multParts.school, core.school.practiceMult({ schoolType: m.schoolType, role: m.role, luck: m.poorLuck }));
+      // 通しプレイは VARIED_CONFIG（withM15Values。T-1603 の再調整で部費ガチャも M15 の値に戻る）で回すので、同じ config で引く
+      assert.equal(e.multParts.school, core.school.practiceMult({ schoolType: m.schoolType, role: m.role, luck: m.poorLuck }, VARIED_CONFIG));
       seen[e.role]++;
       if (m.poorLuck === 'jackpot') seen.jackpot++;
       if (m.poorLuck === 'bust') seen.bust++;

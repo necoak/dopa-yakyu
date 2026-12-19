@@ -590,13 +590,26 @@ function assertChoicePending(Dopa, s) {
 }
 
 // M16（T-1602）：M16 で変える値を M15 の値に戻した config（docs/api.md 20節の冒頭。引き直しは3回まで、成長ボーナスの合計は +15%、
-// SS は +5%、ゾーンの保証なし、特殊能力は5つまで）。上限の決まりを数のままで確かめるテストが使う（上限なしの既定の config とは別に確かめる）
+// SS は +5%、ゾーンの保証なし、特殊能力は5つまで、T-1603 で動かした指名ラインと接待・超接待の成長の補正、部費ガチャの表）。上限の決まりを数のままで確かめるテストが使う（上限なしの既定の config とは別に確かめる）
 function m15Config(Dopa) {
   return Dopa.createConfig({
     player: { reroll: { max: 3 } },
     teammates: { bonusCap: 0.15, bonusByRank: { SS: 0.05 } },
     zone: { guaranteeTripleOrBetter: false },
     abilities: { maxCount: 5 },
+    // M16 の調整（T-1603）で動かした値も M15 の値に戻す（指名ラインと成長の補正。前の版と同じ events・state になる）
+    draft: { lines: { workHigh: 78, university: 84, workUniv: 90 }, linesByAge: { workHigh: { 22: 85, 23: 89 } } },
+    modes: { easy: { growthMult: 0.85 }, veryEasy: { growthMult: 0.65 } },
+    // 部費ガチャの表（T-1603 の再調整〔D-192〕で動かした確率と倍率も M15 の値に戻す。id・label・zone は config の今の並びのまま）
+    schools: {
+      poorLuck: [
+        { id: 'jackpot', label: '大当たり年', prob: 0.10, growthMult: 2.0, zone: true },
+        { id: 'good', label: '当たり年', prob: 0.20, growthMult: 1.25, zone: false },
+        { id: 'normal', label: 'ふつうの年', prob: 0.35, growthMult: 1.0, zone: false },
+        { id: 'bust', label: 'ハズレ年', prob: 0.30, growthMult: 0.45, zone: false },
+        { id: 'bigBust', label: '大ハズレ年', prob: 0.05, growthMult: 0.2, zone: false },
+      ],
+    },
   });
 }
 

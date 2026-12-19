@@ -18,9 +18,10 @@ const STAGES = Object.keys(C.timeline.stages);
 const ANY_TIER = Dopa.createConfig({ breakthrough: { minTier: Object.fromEntries(STAGES.map((s) => [s, 0])) } });
 
 // T-1503（M15 の調整、D-173 (2)(3)）：成長の補正を 0.87・0.70 → 0.85・0.65、接待の指名ラインの補正を −8 → −10
-test('config（T-1405・T-1503）：上限は全モード100、成長の補正 1.0・0.85・0.65、指名ラインの補正 0・−10・−18、超接待の天才型はそのまま', () => {
+// T-1603（M16 の調整、D-188 (3)）：成長の補正を 0.85・0.65 → 0.86・0.66
+test('config（T-1405・T-1503・T-1603）：上限は全モード100、成長の補正 1.0・0.86・0.66、指名ラインの補正 0・−10・−18、超接待の天才型はそのまま', () => {
   deq(Object.keys(C.modes).map((m) => C.modes[m].statCap), [100, 100, 100]);
-  deq(Object.keys(C.modes).map((m) => C.modes[m].growthMult), [1.0, 0.85, 0.65]);
+  deq(Object.keys(C.modes).map((m) => C.modes[m].growthMult), [1.0, 0.86, 0.66]);
   deq(Object.keys(C.modes).map((m) => C.modes[m].draftLineShift), [0, -10, -18]);
   // 調整で動かしていない値
   deq(Object.keys(C.modes).map((m) => [C.modes[m].tripleOrBetterMult, C.modes[m].zoneEnterProb]), [[1.0, 0.12], [1.6, 0.2], [2.5, 0.3]]);

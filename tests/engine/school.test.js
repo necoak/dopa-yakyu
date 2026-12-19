@@ -337,11 +337,12 @@ test('練習の倍率：参照モードでは強豪のベンチ外が0.5倍（D-
   assert.equal(SC.practiceMult({ schoolType: 'elite', regular: true, luck: null }, ref), 1.4);
 });
 
-// T-1503（M15 の調整、D-173 (4)）：大当たり 1.8 → 2.0、ハズレ 0.5 → 0.45
-test('練習の倍率：貧乏校は当たり年の倍率（大当たり2.0・ふつう1.0・ハズレ0.45。外れは T-501・D-045、T-1503 で調整）', () => {
-  assert.equal(SC.practiceMult({ schoolType: 'poor', regular: true, luck: 'jackpot' }), 2.0);
+// T-1503（M15 の調整、D-173 (4)）：大当たり 1.8 → 2.0、ハズレ 0.5 → 0.45。T-1603 の再調整（M16、I6 の帯）：大当たり 1.6、ハズレ 0.5
+test('練習の倍率：貧乏校は当たり年の倍率（大当たり1.6・当たり1.45・ふつう1.0・ハズレ0.5。外れは T-501・D-045、T-1503・T-1603 で調整）', () => {
+  assert.equal(SC.practiceMult({ schoolType: 'poor', regular: true, luck: 'jackpot' }), 1.6);
+  assert.equal(SC.practiceMult({ schoolType: 'poor', regular: true, luck: 'good' }), 1.45);
   assert.equal(SC.practiceMult({ schoolType: 'poor', regular: true, luck: 'normal' }), 1.0);
-  assert.equal(SC.practiceMult({ schoolType: 'poor', regular: true, luck: 'bust' }), 0.45);
+  assert.equal(SC.practiceMult({ schoolType: 'poor', regular: true, luck: 'bust' }), 0.5);
   assert.throws(() => SC.practiceMult({ schoolType: 'poor', regular: true, luck: 'unknown' }));
 });
 

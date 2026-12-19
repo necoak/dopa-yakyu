@@ -233,10 +233,11 @@ test('ドラフト：ラインと年齢が企画書どおり、確率の形と�
   const d = C.draft;
   // T-501 で調整（D-045）。高卒社会人（21歳）は T-910 の調整1回目で 73 → 75（D-078 (6)）。
   // T-1503（M15 の調整、D-173 (2)）：高卒社会人 75 → 78、大学 81 → 84、大卒社会人 86 → 90（高校 77 はそのまま）
-  assert.deepEqual(json(d.lines), { high: 77, workHigh: 78, university: 84, workUniv: 90 });
+  // T-1603（M16 の調整、D-188 (3)）：高卒社会人 78 → 80、大学 84 → 86、大卒社会人 90 → 92（高校 77 はそのまま）
+  assert.deepEqual(json(d.lines), { high: 77, workHigh: 80, university: 86, workUniv: 92 });
   // M9（D-077・D-078）：22歳・23歳のライン（T-910 の調整1回目で 76・79 → 82・88、T-916〔D-085 の P1 案B〕で23歳 88 → 86、
-  // T-1503 で 85・89。23歳は大卒社会人24歳のラインより高くしない）
-  assert.deepEqual(json(d.linesByAge), { workHigh: { 22: 85, 23: 89 } });
+  // T-1503 で 85・89、T-1603 で 87・91。23歳は大卒社会人24歳のラインより高くしない）
+  assert.deepEqual(json(d.linesByAge), { workHigh: { 22: 87, 23: 91 } });
   assert.ok(d.linesByAge.workHigh[23] <= d.lines.workUniv, '高卒社会人23歳のラインは大卒社会人24歳以下（T-916）');
   assert.deepEqual(json(d.ages), { high: 18, workHigh: 21, university: 22, workUniv: 24 });
   assert.equal(d.universityThreshold, 50);
