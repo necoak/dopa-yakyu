@@ -557,6 +557,10 @@
  },
  {
   "screen": "result",
+  "preset": "abilities"
+ },
+ {
+  "screen": "result",
   "preset": "again-last"
  },
  {
@@ -645,11 +649,23 @@
  },
  {
   "screen": "roster",
+  "preset": "abilities"
+ },
+ {
+  "screen": "roster",
   "preset": "backupfail"
  },
  {
   "screen": "roster",
   "preset": "detail"
+ },
+ {
+  "screen": "roster",
+  "preset": "detail-abilities"
+ },
+ {
+  "screen": "roster",
+  "preset": "detail-long"
  },
  {
   "screen": "roster",
@@ -698,6 +714,10 @@
  {
   "screen": "rosterFull",
   "preset": null
+ },
+ {
+  "screen": "rosterFull",
+  "preset": "abilities"
  },
  {
   "screen": "rosterFull",
@@ -766,6 +786,10 @@
  {
   "screen": "teammates",
   "preset": null
+ },
+ {
+  "screen": "teammates",
+  "preset": "abilities"
  },
  {
   "screen": "teammates",

@@ -9,8 +9,18 @@ export const SHOT = { threshold: 0.1, maxDiffPixels: 0 };
 
 // D-190 (3)（PO の決定。暫定）：play-velocity-kids・play-velocity-junior の2見本は、chromium-390x844 だけで
 // 読み込みごとに2通りの描き方になる（2〜3画素。アニメなし・配置は同じ）。その2見本・その環境に限って許す画素を10までにする。
+// T-1609（PO の決定、2026-12-19）：play-rank-down・play-grandslam も同じ種類（角の丸みのにじみが読み込みごとに2通り、1画素。
+// HEAD でも起き、待っても変わらない）なので、chromium-390x844 に限って同じく10までにする。
 // しきい値とほかの見本・環境は SHOT のまま。広げない（広げるときは PO の決定が要る）
-const ALLOW = [{ names: ['play-velocity-kids', 'play-velocity-junior'], browser: 'chromium', width: 390, height: 844, maxDiffPixels: 10 }];
+const ALLOW = [
+  {
+    names: ['play-velocity-kids', 'play-velocity-junior', 'play-rank-down', 'play-grandslam'],
+    browser: 'chromium',
+    width: 390,
+    height: 844,
+    maxDiffPixels: 10,
+  },
+];
 
 // 見本の名前と環境（ブラウザの名前・窓の大きさ）から比較の設定を返す。e2e 0.26.1 にはテストから環境の名前を読む口がないので、
 // ブラウザの名前（browser.name）と窓の大きさで chromium-390x844 を見分ける
