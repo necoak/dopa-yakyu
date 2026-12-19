@@ -7,6 +7,18 @@ export const TARGETS_FILE = new URL('./targets.json', import.meta.url);
 // 0.26.1 は設定ファイルの expect でまとめて決められないので、ここから渡す。通すために緩めない
 export const SHOT = { threshold: 0.1, maxDiffPixels: 0 };
 
+// D-190 (3)（PO の決定。暫定）：play-velocity-kids・play-velocity-junior の2見本は、chromium-390x844 だけで
+// 読み込みごとに2通りの描き方になる（2〜3画素。アニメなし・配置は同じ）。その2見本・その環境に限って許す画素を10までにする。
+// しきい値とほかの見本・環境は SHOT のまま。広げない（広げるときは PO の決定が要る）
+const ALLOW = [{ names: ['play-velocity-kids', 'play-velocity-junior'], browser: 'chromium', width: 390, height: 844, maxDiffPixels: 10 }];
+
+// 見本の名前と環境（ブラウザの名前・窓の大きさ）から比較の設定を返す。e2e 0.26.1 にはテストから環境の名前を読む口がないので、
+// ブラウザの名前（browser.name）と窓の大きさで chromium-390x844 を見分ける
+export function shotFor(name, browserName, width, height) {
+  const a = ALLOW.find((x) => x.names.includes(name) && x.browser === browserName && x.width === width && x.height === height);
+  return a ? { ...SHOT, maxDiffPixels: a.maxDiffPixels } : SHOT;
+}
+
 // listScreens() と listPresets() から、撮る対象の一覧を作る（画面ごとに、画面そのもの → 見本の順）
 export function toTargets({ screens, presets }) {
   const out = [];

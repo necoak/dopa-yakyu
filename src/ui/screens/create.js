@@ -10,8 +10,12 @@
 // M10（T-1004）：名前の欄の横の「おまかせ」は Dopa.engine.randomName の名前を入力欄に入れるだけ（step は呼ばない）。
 // M12（T-1202。N1・N3）：avoid に「いまの入力欄の値 ＋ 名鑑の全選手の名前」の配列を渡す（ui.omakaseAvoid）。
 // M14（T-1410。X3、D-154 (2)・D-156）：抽選の結果は能力ごとのリールが回って順に止まる（ui.drawFx。beats.js の拍）。
-// 「引き直す（あと N 回）」は step(state, { type: 'reroll' }) を送り、返ってきた events でリールをもう一度回す。
-// 回数はいつも state.pending.rerollsLeft を読む（画面で数えない。戻っても戻らないのはエンジンの決まり）。
+// 「引き直す」は step(state, { type: 'reroll' }) を送り、返ってきた events でリールをもう一度回す。
+// M16（Q1。D-183 (5)・D-188 (5)、docs/api.md 20.5）：回数の上限なし。押せるかは pending.canReroll、何回目かは pending.rerolls
+// （画面で数えない）。回っている間に押すと今の演出を止めて次を引く（天才型の演出の途中だけは止めて見せるだけ）。
+// 天才型の結果が止まった形になってから config.player.reroll.guardAfterGeniusMs は受け付けない。
+// 「演出なし」の切り替え（pref 名 drawFx、'off' で演出なし。ui.drawPref）：オンならリールを回さず止まった形と短い札だけ。
+// 言葉の注意：pref の drawFx と、下の演出の部品 ui.drawFx（MS・level・colors・beats）は別もの（D-188 (5)）。
 (function () {
   'use strict';
   var Dopa = globalThis.Dopa;
@@ -336,23 +340,63 @@
     return list;
   }
 
-  // 「引き直す（あと N 回）」。回数はいつも state.pending.rerollsLeft（画面で数えない）。0 なら押せない「引き直しは終わり」
-  function rerollButton(ctx) {
+  // 「演出なし」（pref drawFx。'off' で演出なし。読めなければ演出あり、書けなければこのページのあいだだけ覚える）。
+  // 見本・自己テストは pref を読まない（storage.js の決まりで ?screen・?selftest では読めない。見本は ctx.drawFx で決める）
+  var fxPref = null;
+  ui.drawPref = {
+    off: function () {
+      if (fxPref === null) fxPref = ui.readPref('drawFx') === 'off' ? 'off' : 'on';
+      return fxPref === 'off';
+    },
+    set: function (off, storage) {
+      fxPref = off ? 'off' : 'on';
+      return ui.writePref('drawFx', fxPref, storage);
+    },
+    reset: function () {
+      fxPref = null;
+    },
+  };
+
+  ui.rerollGuard = { release: function () {} };
+
+  // 止まった形のときの短い札（天才型・最初から才かレア）と、鳴らす音（1つ）
+  var HIT_TAG = [null, '特殊能力！', '天才型！'];
+  var HIT_SOUND = ['stop', 'bigStop', 'homeRun'];
+
+  // 「引き直す」。押せるかは pending.canReroll、何回目かは pending.rerolls（0 なら出さない）。押せないなら「引き直しは終わり」
+  function rerollButton(ctx, onPress) {
     var pending = ctx.state.pending || {};
-    if (typeof pending.rerollsLeft !== 'number') return null;
-    var left = pending.rerollsLeft;
-    var b = el('button', {
+    if (typeof pending.canReroll !== 'boolean') return null;
+    var can = pending.canReroll;
+    var n = pending.rerolls || 0;
+    return el('button', {
       class: 'btn create__reroll',
       type: 'button',
       'data-action': 'reroll',
-      'data-left': String(left),
-      disabled: left > 0 ? null : true,
+      'data-rerolls': String(n),
+      'data-fx-pass': can ? 'on' : null,
+      disabled: can ? null : true,
+      onclick: onPress,
+    }, [can ? ui.icon('dice') : null, el('span', { class: 'btn__two' }, can
+      ? [el('span', { text: '引き直す' }), n ? el('span', { class: 'btn__sub create__count', text: n + '回目' }) : null]
+      : [el('span', { text: '引き直しは' }), el('span', { class: 'btn__sub', text: '終わり' })])]);
+  }
+
+  // 「演出なし」の切り替え（回っている間も押せる。オンにしたら今の演出はその場で止まった形にする）
+  function fxSwitch() {
+    var b = el('button', {
+      class: 'fx-switch',
+      type: 'button',
+      'data-action': 'draw-fx',
+      'data-fx-pass': 'on',
+      'aria-pressed': String(ui.drawPref.off()),
       onclick: function () {
-        if (ui.screenBusy || ui.beats.running() || !(ui.game.state.pending && ui.game.state.pending.rerollsLeft > 0)) return;
-        b.disabled = true;
-        if (!ui.act({ type: 'reroll' }, { stay: 'create' })) b.disabled = false;
+        var off = !ui.drawPref.off();
+        ui.drawPref.set(off);
+        b.setAttribute('aria-pressed', String(off));
+        if (off) ui.beats.skip();
       },
-    }, left > 0 ? [ui.icon('dice'), el('span', { class: 'btn__two' }, [el('span', { text: '引き直す' }), el('span', { class: 'btn__sub', text: '（あと' + left + '回）' })])] : [el('span', { class: 'btn__two' }, [el('span', { text: '引き直しは' }), el('span', { class: 'btn__sub', text: '終わり' })])]);
+    }, [el('span', { class: 'fx-switch__knob', 'aria-hidden': 'true' }), el('span', { class: 'fx-switch__label', 'data-nowrap': true, text: '演出なし' })]);
     return b;
   }
 
@@ -378,6 +422,7 @@
     }
 
     var list = reelStats(ui.statList(p.stats, p.kind, { stage: firstStage() }));
+    var abilityLabel = el('p', { class: 'field__label' }, ['最初から持つ特殊能力']);
     var card = el('div', { class: 'card reveal' + (genius ? ' reveal--genius' : '') }, [
       banner,
       el('div', { class: 'reveal__id' }, [
@@ -402,7 +447,7 @@
       ]),
       list,
       el('div', { class: 'reveal__abilities' }, [
-        el('p', { class: 'field__label', text: '最初から持つ特殊能力' }),
+        abilityLabel,
         ui.beats.until('burst', 'greel', [el('span', { class: 'sroll__strip' }, ['？', '★', '？', '★'].map(function (t) { return el('span', { text: t }); }))]),
         mark(ui.abilityChips(p.abilities, { emptyText: 'なし' }), 'burst', 'fx-gone fx-slam'),
       ]),
@@ -422,23 +467,58 @@
     var next = el('button', { class: 'btn btn--primary', type: 'button', 'data-primary': true, 'data-action': 'next', onclick: function () { ui.proceed(); } }, [
       el('span', { class: 'btn__two' }, [el('span', { text: 'つぎへ' }), el('span', { class: 'btn__sub', text: '（チームメイト選び）' })]),
     ]);
-    var reroll = rerollButton(ctx);
+    // 天才型の直後の守り：止まった形になった時刻から guardAfterGeniusMs は「引き直す」を受け付けない（見た目は変えない）
+    var guardMs = Dopa.config.player.reroll.guardAfterGeniusMs || 0;
+    var guardUntil = 0;
+    var timer = null;
+    var stop = null;
+    // 守りを解く（自己テストが天才型の直後を待たずに続けて押すため。draft.js の ui.choiceGuard.release と同じ考え）
+    ui.rerollGuard.release = function () {
+      guardUntil = 0;
+      if (reroll) reroll.removeAttribute('data-guard');
+    };
+    function settled() {
+      if (genius && guardMs) guardUntil = Date.now() + guardMs;
+      if (reroll && guardUntil) {
+        reroll.setAttribute('data-guard', '');
+        timer = setTimeout(function () { reroll.removeAttribute('data-guard'); }, guardMs);
+      }
+    }
+    var reroll = rerollButton(ctx, function () {
+      var pending = ui.game.state.pending;
+      if (!pending || !pending.canReroll || Date.now() < guardUntil) return;
+      // 回っている間でも押せる：今の演出と音を止めて次を引く（演出の後片付けは描き直しの cleanup）
+      ui.sound.cut();
+      reroll.disabled = true;
+      if (!ui.act({ type: 'reroll' }, { stay: 'create' })) reroll.disabled = false;
+    });
+    // 天才型の演出の途中の「引き直す」は流さず、ほかの所のタップと同じく最後まで飛ばすだけ（そこから守りの間を数える）
+    if (reroll && genius) reroll.removeAttribute('data-fx-pass');
+    if (ctx.drawFx) ui.drawPref.set(ctx.drawFx === 'off', null);
     var section = root.appendChild(
       el('section', { class: 'screen create', 'data-genius': genius ? '1' : null, 'data-draw-level': String(level), 'data-one-screen': true }, [
         head,
         el('div', { class: 'scroll reveal-box' }, [card]),
-        el('footer', { class: 'foot' + (reroll ? ' foot--row' : '') }, [reroll, next]),
+        el('footer', { class: 'foot' + (reroll ? ' foot--row' : '') }, reroll ? [reroll, fxSwitch(), next] : [next]),
       ]),
     );
-    if (ctx.still) return null;
-    var beats = drawBeats(list.children.length, level, section);
-    var stop = ui.beats.start(section, beats, ctx, DRAW_MS.settle);
-    // 演出中の「引き直す」は押せない（押すと早送り）：見た目は disabled と同じ（screens.css）、読み上げにも押せないと伝える（D-161 (2)）
-    if (reroll && !reroll.disabled && section.getAttribute('data-fx') === 'run') {
-      reroll.setAttribute('aria-disabled', 'true');
-      section.addEventListener('fxend', function () { reroll.removeAttribute('aria-disabled'); });
+    function cleanup() {
+      clearTimeout(timer);
+      if (stop) stop();
     }
-    return stop;
+    if (ctx.still) return cleanup;
+    if (ui.drawPref.off()) {
+      // 演出なし：回さずに止まった形。当たりは短い札（色と文字）、音は1つ
+      section.setAttribute('data-draw-quick', '');
+      if (HIT_TAG[level]) abilityLabel.appendChild(el('span', { class: 'draw-hit draw-hit--' + level, 'data-nowrap': true, text: HIT_TAG[level] }));
+      ui.sound.play(HIT_SOUND[level]);
+      settled();
+      return cleanup;
+    }
+    var beats = drawBeats(list.children.length, level, section);
+    stop = ui.beats.start(section, beats, ctx, DRAW_MS.settle);
+    section.addEventListener('fxend', settled);
+    return cleanup;
   }
 
   ui.registerScreen('create', {
@@ -588,18 +668,29 @@
     talentScene(params);
     return { fxFreeze: 'c2' };
   });
-  // 引き直しを n 回使った抽選の結果（step(state, { type: 'reroll' }) の events。0回になると押せない形）
+  // 引き直しを n 回使った抽選の結果（step(state, { type: 'reroll' }) の events。M16 は何回でも引けるので「何回目」が出る）
   function rerolled(params, n) {
     createWith(ui.game.state, ui.autoName(), positionFor(ui.game.state, params.seed));
-    for (var i = 0; i < n; i++) ui.game = Dopa.engine.step(ui.game.state, { type: 'reroll' });
+    for (var i = 0; i < n && ui.game.state.pending.canReroll; i++) ui.game = Dopa.engine.step(ui.game.state, { type: 'reroll' });
   }
   ui.registerPreset('create', 'rerolled', function (params) {
     rerolled(params, 1);
   });
-  ui.registerPreset('create', 'reroll-out', function (params) {
-    rerolled(params, Dopa.config.player.reroll.max);
+  // M16（Q1）：何回も引き直した形（2桁の「何回目」が「引き直す」の下に出る）
+  var MANY_REROLLS = 12;
+  ui.registerPreset('create', 'reroll-many', function (params) {
+    rerolled(params, MANY_REROLLS);
   });
-  // 1回引き直してから入力に戻り、同じ名前と守備位置で作り直した抽選の結果（同じ選手、「あと N 回」は戻る前のまま。D-156）
+  // M16（Q1）：「演出なし」がオンの抽選の結果（見本の引数で作る。pref は読まない）。ふつうの選手と、天才型（短い札「天才型！」）
+  ui.registerPreset('create', 'nofx', function (params) {
+    createWith(ui.game.state, ui.autoName(), positionFor(ui.game.state, params.seed));
+    return { drawFx: 'off' };
+  });
+  ui.registerPreset('create', 'nofx-genius', function (params) {
+    geniusScene(params);
+    return { drawFx: 'off' };
+  });
+  // 1回引き直してから入力に戻り、同じ名前と守備位置で作り直した抽選の結果（同じ選手、「何回目」は戻る前のまま。D-156）
   ui.registerPreset('create', 'reroll-back', function (params) {
     rerolled(params, 1);
     var p = ui.game.state.player;

@@ -2,7 +2,7 @@
 // プレイ画面は shot.mjs と同じく、360×640 の環境で 360×560 も撮る
 import { test } from '@e2e-dev/web';
 import { expect } from 'e2e';
-import { SHOT, guard, loadTargets, readSelftest, settle } from './support.mjs';
+import { SHOT, guard, loadTargets, readSelftest, settle, shotFor } from './support.mjs';
 
 function check(r, net) {
   expect.soft(r.failed).toEqual([]); // 自己テストの不合格
@@ -17,7 +17,7 @@ for (const t of loadTargets()) {
     const r = await readSelftest(browser);
     check(r, net);
     await settle(browser);
-    await expect(screen).toHaveScreenshot(`${t.name}.png`, SHOT);
+    await expect(screen).toHaveScreenshot(`${t.name}.png`, shotFor(t.name, browser.name, r.innerWidth, r.innerHeight)); // D-190 (3) の2見本だけ別
 
     if (t.screen === 'play' && r.innerWidth === 360 && r.innerHeight === 640) {
       await browser.setViewport({ width: 360, height: 560 });

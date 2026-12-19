@@ -358,7 +358,8 @@
   });
   // ---- X3：抽選のリールと引き直し（T-1410。D-154 (2)・D-156、docs/api.md 18.8） ----
   // - 「抽選の引き直し（M14、X3）」（create:reveal で動く）：押すと能力が変わり、名前・守備位置・モードはそのまま、
-  //   「あと N 回」は pending.rerollsLeft どおりに減り、0回で押せない「引き直しは終わり」。演出中は押しても引き直さない。
+  //   M16（Q1）：何回目かは pending.rerolls どおり（「N回目」）、上限が数（参照の config）なら使い切ると押せない「引き直しは終わり」。
+  //   上限なし（null）なら REROLL_TRIES 回押しても押せるまま。演出中に押すのは selftest-m16.js が確かめる。
   //   戻って同じ名前と守備位置で作り直すと同じ選手で、回数は戻らない（D-156）。成長型はリールでも「？」
   // - 「抽選の演出の長さ（M14、X3）」（create:genius で動く）：表（能力の数と色の段階のすべて）で3秒以内、
   //   段階0〜2の画面の時計の一番長い待ちが3秒以内、天才型を本当に動かして3秒以内に止まり、長押しで短く、動きを減らす設定で短い
@@ -394,9 +395,12 @@
     return b ? b.textContent.replace(/\s+/g, '') : null;
   }
 
-  function wantText(left) {
-    return left > 0 ? '引き直す（あと' + left + '回）' : '引き直しは終わり';
+  // M16（Q1）の文：押せるなら「引き直す」＋（1回以上なら）「N回目」、押せないなら「引き直しは終わり」
+  function wantText(rerolls, can) {
+    return can ? '引き直す' + (rerolls ? rerolls + '回目' : '') : '引き直しは終わり';
   }
+  // 上限なし（null）のときに押す回数（見た目の確かめの値）
+  var REROLL_TRIES = 4;
 
   function growthLeak() {
     var tag = q('.tag--growth');
@@ -414,27 +418,26 @@
       var bad = [];
       var notes = [];
       var max = Dopa.config.player.reroll.max;
+      var tries = typeof max === 'number' ? max : REROLL_TRIES;
       try {
-        var game = drawScene(seedOf(ctx));
+        var game = drawScene(seedOf(ctx), function (r) { return !r.state.player.genius; });
         if (!game) return '抽選の結果の局面が作れません';
         showDraw(game);
-        // 演出中に押しても引き直さない（タップは早送り）
         if (!ui.beats.running() || !ui.screenBusy) bad.push('抽選の演出が始まらない');
-        q('[data-action="reroll"]').click();
-        if (ui.game.state !== game.state) bad.push('演出中に押して引き直した');
         ui.beats.skip();
         var first = JSON.stringify(ui.game.state.player);
         var p0 = ui.game.state.player;
         var mode = ui.game.state.mode;
         var leak = growthLeak();
         if (leak) bad.push(leak);
-        var left = ui.game.state.pending.rerollsLeft;
-        if (left !== max || rerollText() !== wantText(left)) bad.push('はじめの文「' + rerollText() + '」（あと ' + left + ' 回）');
+        var pend = ui.game.state.pending;
+        if (pend.rerolls !== 0 || !pend.canReroll || rerollText() !== wantText(0, true) || /あと/.test(rerollText())) bad.push('はじめの文「' + rerollText() + '」');
         var seen = [first];
-        var leftAtBack = null;
+        var atBack = null;
         var playerAtBack = null;
-        for (var i = 1; i <= max; i++) {
+        for (var i = 1; i <= tries; i++) {
           var before = JSON.stringify(ui.game.state.player.stats);
+          ui.rerollGuard.release();
           if (!ui.selftestClick('[data-action="reroll"]')) {
             bad.push(i + '回目：押せない');
             break;
@@ -446,13 +449,13 @@
           ui.beats.skip();
           if (JSON.stringify(st.player.stats) === before) bad.push(i + '回目：能力が変わらない');
           if (st.player.name !== p0.name || st.player.position !== p0.position || st.mode !== mode || st.player.id !== p0.id) bad.push(i + '回目：名前・守備位置・モード・ID が変わった');
-          if (st.pending.rerollsLeft !== max - i || rerollText() !== wantText(max - i)) bad.push(i + '回目：文「' + rerollText() + '」（あと ' + st.pending.rerollsLeft + ' 回）');
+          if (st.pending.rerolls !== i || rerollText() !== wantText(i, st.pending.canReroll)) bad.push(i + '回目：文「' + rerollText() + '」（' + st.pending.rerolls + ' 回目）');
           if (q('.reveal__name').textContent !== st.player.name) bad.push(i + '回目：画面の名前');
           leak = growthLeak();
           if (leak) bad.push(i + '回目：' + leak);
           seen.push(JSON.stringify(st.player));
           if (i === 1) {
-            leftAtBack = st.pending.rerollsLeft;
+            atBack = st.pending.rerolls;
             playerAtBack = JSON.stringify(st.player);
             // 戻って同じ名前と守備位置で作り直す：同じ選手、回数は戻らない（D-156）
             ui.selftestClick('[data-action="back"]');
@@ -460,17 +463,19 @@
             ui.selftestClick('[data-action="create"]');
             ui.beats.skip();
             if (JSON.stringify(ui.game.state.player) !== playerAtBack) bad.push('戻って作り直した選手が違う');
-            if (ui.game.state.pending.rerollsLeft !== leftAtBack || rerollText() !== wantText(leftAtBack)) bad.push('戻って作り直すと回数が戻った「' + rerollText() + '」');
+            if (ui.game.state.pending.rerolls !== atBack || rerollText() !== wantText(atBack, true)) bad.push('戻って作り直すと回数が戻った「' + rerollText() + '」');
           }
         }
         var btn = q('[data-action="reroll"]');
-        if (!btn || !btn.disabled || rerollText() !== '引き直しは終わり') bad.push('0回で押せる・文が違う「' + rerollText() + '」');
         var end = ui.game.state;
-        if (btn) btn.click();
-        if (ui.game.state !== end) bad.push('0回で押して引き直した');
-        notes.push('引き直し ' + max + '回で能力が変わり、文は ' + wantText(max) + ' → ' + wantText(0) + '、戻って作り直しても あと' + leftAtBack + '回のまま同じ選手');
+        if (typeof max === 'number') {
+          if (!btn || !btn.disabled || rerollText() !== '引き直しは終わり') bad.push('使い切って押せる・文が違う「' + rerollText() + '」');
+          if (btn) btn.click();
+          if (ui.game.state !== end) bad.push('使い切って押して引き直した');
+        } else if (!btn || btn.disabled || !end.pending.canReroll) bad.push('上限なしで ' + tries + ' 回のあと押せない');
+        notes.push('引き直し ' + tries + '回（上限 ' + max + '）で能力が変わり、文は ' + wantText(0, true) + ' → ' + rerollText() + '、戻って作り直しても ' + atBack + '回目のまま同じ選手');
         // チームメイト選択から戻ったとき（ctx.still）は止まった形
-        ui.show('create', { still: true });
+        ui.show('create', ui.context({ still: true }));
         if (ui.beats.running() || ui.screenBusy) bad.push('止まった形で演出が動く');
         if (qa('.sroll, .greel').some(function (n) { return !n.hidden; })) bad.push('止まった形でリールが見える');
       } catch (e) {
@@ -661,8 +666,8 @@
 //   Dopa.engine.statCapOf と同じで、capped には100と120の両方がある。リールを押すと gainNote('capped', mode, cap) の文が出る。
 //   球速は高校以上で120なら170km/h（Dopa.view.velocityKmh と ui.statList）
 // - 「モード選択に能力の上限がない（M14、X4）」（mode）：上限の札と数字がなく、X4 の文がある
-// - 「演出中の引き直しは押せない見た目（M14、D-161 (2)）」（create:reveal で回る）：演出中は disabled の札と同じ不透明度で
-//   aria-disabled="true"、終わると元に戻る
+// - （M16 の Q1 で、演出中の「引き直す」は押せる形に変わった〔D-188 (5)〕。D-161 (2) の自己テストは selftest-m16.js の
+//   「回っている間のタップ」に置き換えた）
 // - 「結果カードの見出しの下の文に1字だけの行がない（M14、D-160 (D)）」（result）：いまの文と、8文字の名前の入れ替えの文などを
 //   見出しの幅で並べて、2行目からの行が1字だけにならない
 (function () {
@@ -677,7 +682,6 @@
   var MIN_CONTRAST = 4.5;
   var SS_PRESETS = { result: ['ss'], roster: ['ss', 'ss-detail'], teammates: ['ss'], play: ['capped', 'note', 'note-wall'] };
   var LONG_NAME = 'ながいなまえの子';
-  var TRANSITION_WAIT_MS = 400;
   var LOOK_MS = 60;
 
   function app() {
@@ -938,48 +942,6 @@
       return { ok: !bad.length, detail: bad.join(' / ') || '接待・超接待とも数字なし、X4 の文あり' };
     },
     { screen: 'mode' },
-  );
-
-  // ---- 演出中の引き直し ----
-
-  ui.registerSelfTest(
-    '演出中の引き直しは押せない見た目（M14、D-161 (2)）',
-    function (ctx) {
-      if (presetName() !== 'reveal') return { ok: true, detail: '見本 create:reveal で回す' };
-      var c = ui.currentContext();
-      var bad = [];
-      try {
-        ui.show('create', c);
-        var btn = app().querySelector('[data-action="reroll"]');
-        if (!btn || btn.disabled) return '引き直せる見本でない';
-        if (!ui.beats.running()) bad.push('演出が動いていない');
-        var off = btn.cloneNode(true);
-        off.disabled = true;
-        off.removeAttribute('data-action');
-        off.style.position = 'absolute';
-        off.style.left = '-999px';
-        app().querySelector('.create').appendChild(off);
-        var csOn = getComputedStyle(btn);
-        var csOff = getComputedStyle(off);
-        var runOp = csOn.opacity;
-        if (runOp !== csOff.opacity || csOn.boxShadow !== csOff.boxShadow) bad.push('演出中 opacity ' + runOp + '・影 ' + csOn.boxShadow + '（disabled は ' + csOff.opacity + '）');
-        if (btn.getAttribute('aria-disabled') !== 'true') bad.push('演出中に aria-disabled がない');
-        off.remove();
-        ui.beats.skip();
-        // 終わったあと（opacity の移り変わりが済んでから）は元の見た目
-        return wait(TRANSITION_WAIT_MS).then(function () {
-          if (getComputedStyle(btn).opacity !== '1' || btn.hasAttribute('aria-disabled')) bad.push('終わっても押せない見た目のまま（opacity ' + getComputedStyle(btn).opacity + '）');
-          ui.show('create', c);
-          ui.beats.skip();
-          return { ok: !bad.length, detail: bad.join(' / ') || '演出中は disabled と同じ（opacity ' + runOp + '・aria-disabled）、終わると戻る' };
-        });
-      } catch (e) {
-        ui.show('create', c);
-        ui.beats.skip();
-        throw e;
-      }
-    },
-    { screen: 'create' },
   );
 
   // ---- 結果カードの見出しの下の文 ----

@@ -334,6 +334,8 @@
     return list.slice().sort(function (a, b) { return labelOf(b).length - labelOf(a).length; });
   }
 
+  // 見本の特殊能力の数（M16 の Q4 で持てる数の上限はなくなった。画像の見本は前の上限の5つ。多いときの収まりは T-1608）
+  var SAMPLE_ABILITIES = 5;
   function abilityIds() {
     var A = cfg().abilities;
     var ids = [];
@@ -344,7 +346,7 @@
     });
     Object.keys((A.talent && A.talent.names) || {}).forEach(function (s) { ids.push('talent:' + s); });
     var known = ids.filter(function (id) { return Dopa.view.abilityKind(id) !== null && Dopa.view.abilityLabel(id) !== id; });
-    return longest(known, function (id) { return Dopa.view.abilityLabel(id); }).slice(0, cfg().abilities.maxCount);
+    return longest(known, function (id) { return Dopa.view.abilityLabel(id); }).slice(0, SAMPLE_ABILITIES);
   }
 
   var CAREER_STAGES = ['elementary', 'junior', 'high', 'university', 'workUniv'];
@@ -500,7 +502,7 @@
       });
     }).then(function () {
       // (6) すべての終わり方・長い名前・長い経歴・特殊能力5つ・称号の全部
-      if (abilityIds().length !== cfg().abilities.maxCount) bad.push('特殊能力の見本が ' + abilityIds().length + ' 個');
+      if (abilityIds().length !== SAMPLE_ABILITIES) bad.push('特殊能力の見本が ' + abilityIds().length + ' 個');
       var res = drawCheck(drawCases());
       res.bad.forEach(function (p) { bad.push(p); });
       if (res.omitted.indexOf('特殊能力') >= 0 || res.omitted.indexOf('経歴') >= 0) bad.push('省いたもの：' + res.omitted.join('・'));

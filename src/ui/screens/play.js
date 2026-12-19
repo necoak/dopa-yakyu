@@ -1602,6 +1602,8 @@
     return ids.slice(0, count);
   }
 
+  // 特殊能力の数（M16 の Q4 で持てる数の上限はなくなった。ここは前の上限の5つのまま。候補のすべてにするのは T-1608）
+  var CROWDED_ABILITIES = 5;
   ui.registerPreset('play', 'crowded', function (params) {
     var found = findScene(params, {
       position: 'short',
@@ -1617,7 +1619,7 @@
     if (!found || !ui.game) return found;
     var st = JSON.parse(JSON.stringify(ui.game.state));
     var owned = st.player.abilities.map(function (x) { return x.id; });
-    longestAbilityIds(owned, cfg().abilities.maxCount - owned.length).forEach(function (id) {
+    longestAbilityIds(owned, CROWDED_ABILITIES - owned.length).forEach(function (id) {
       st.player.abilities.push({ id: id, kind: Dopa.view.abilityKind(id), source: 'start', from: null, stage: null, year: 0 });
     });
     st.career.zoneYears = 3;

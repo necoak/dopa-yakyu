@@ -720,7 +720,8 @@
       var bad = skipProblems(root);
       var c = ui.currentContext();
       var ev = c && ui.playFx.zoneEvent(c.events);
-      if (!c || !c.fresh || !ev || !root.querySelector('.reel[data-outcome]')) return listResult(bad, '見せ場は skip() ですぐ消え、煽りの途中でも結果の瞬間は1回');
+      // 次の画面が年の始めの発表（regular）なら、ゾーンの知らせはその画面で見せる（M12 の Z2。play-fx.js の zoneHere）ので、ここでは回さない
+      if (!c || !c.fresh || !ev || !root.querySelector('.reel[data-outcome]') || ui.screenFor(c.state, c.events) === 'regular') return listResult(bad, '見せ場は skip() ですぐ消え、煽りの途中でも結果の瞬間は1回');
       // ゾーンの見本：本当に描き直して回し、早送りする
       var plain = {};
       Object.keys(c).forEach(function (k) { if (k !== 'fxFreeze') plain[k] = c[k]; });

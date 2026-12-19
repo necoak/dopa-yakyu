@@ -41,6 +41,14 @@
  },
  {
   "screen": "create",
+  "preset": "nofx"
+ },
+ {
+  "screen": "create",
+  "preset": "nofx-genius"
+ },
+ {
+  "screen": "create",
   "preset": "omakase"
  },
  {
@@ -57,7 +65,7 @@
  },
  {
   "screen": "create",
-  "preset": "reroll-out"
+  "preset": "reroll-many"
  },
  {
   "screen": "create",
@@ -761,7 +769,7 @@
  },
  {
   "screen": "teammates",
-  "preset": "cap"
+  "preset": "bonus-max"
  },
  {
   "screen": "teammates",
