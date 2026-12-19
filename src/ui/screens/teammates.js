@@ -534,6 +534,14 @@
     return extra;
   });
 
+  // M16 の Q4（T-1608）：特殊能力をすべて持つ選手（並びの先頭の選手に見本のために足す）
+  ui.registerPreset('teammates', 'abilities', function (params) {
+    var players = samples(seedOf(params), 5);
+    var top = Dopa.view.sortTeammates(ui.game.state.player, players)[0];
+    top.abilities = ui.allAbilities(top.kind, top.abilities);
+    return withPlayers(players, []);
+  });
+
   // 保存した選手が多い（20人）
   var MANY = 20;
   ui.registerPreset('teammates', 'many', function (params) {

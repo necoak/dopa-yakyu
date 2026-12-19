@@ -386,6 +386,12 @@ button.card[aria-pressed="true"] {
 .chip--rare { color: var(--c-rare); background: rgba(255, 194, 41, 0.16); }
 .chip--minus { color: var(--c-minus); }
 .chip--none { color: var(--c-text-dim); border-style: dashed; }
+/* M16 の Q4（T-1608）：多いときに省いた札（ui.abilityChips の fold）と「ほか◯つ」 */
+.chip--fold { display: none; }
+.chip--more { color: var(--c-text-dim); font-weight: 700; }
+/* 結果カード（結果の画面と名鑑の詳しい表示）は全部を折り返す（低い画面ではカードの中をスクロール。D-130） */
+.rcard .chip--fold { display: block; }
+.rcard .chip--more { display: none; }
 
 /* ---- ★ ---- */
 .stars {

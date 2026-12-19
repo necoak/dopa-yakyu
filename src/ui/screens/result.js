@@ -673,6 +673,17 @@
     return null;
   });
 
+  // M16 の Q4（T-1608）：特殊能力をすべて持つ選手（入団の選手に、見本のために足す）
+  ui.registerPreset('result', 'abilities', function (params) {
+    var miss = resultScene(params, '入団', joined);
+    var st = JSON.parse(JSON.stringify(ui.game.state));
+    if (!miss && st.result) {
+      st.result.abilities = ui.allAbilities(st.result.kind, st.result.abilities);
+      ui.game = { state: st, events: ui.game.events };
+    }
+    return miss;
+  });
+
   // 超接待の天才型（モードの印と天才型の印）
   ui.registerPreset('result', 'genius', function (params) {
     return resultScene(params, '超接待の天才型', function (st) {

@@ -15,6 +15,9 @@
 // - 「Q1：演出なしの見本（M16）」（create:nofx・nofx-genius）：見本の引数で止まった形
 // - 「Q2：チームメイトの合計に上限の字がない（M16）」（teammates の全部の見本）：「上限」の字と bonus--cap がない。
 //   teammates:bonus-max では合計が Dopa.engine.teammateBonusMax() と同じ文（+36% など）で、メーターが満タン
+// - 「Q4：特殊能力が多いとき（M16）」（全部の画面。T-1608）：特殊能力の札の一覧は ui.ABILITY_FOLD 以下なら省かない、多いときは
+//   「ほか◯つ」（結果の画面などは全部）、見える札の字 12px 以上・一覧からはみ出さない・横スクロールなし。すべて持つ見本
+//   （play:crowded、result・roster・teammates・rosterFull の abilities、roster:detail-abilities）では押すと説明に全部
 // - 「Q1〜Q4：遊び方の文（M16）」（howto）：何回でも・演出なし、ゾーンの「必ず1つ以上」、合計の上限なし、特殊能力の数の上限なし
 // どれも終わったら ui.game・pref の差し替え・音の設定を元に戻し、テストの前の画面を描き直す。
 (function () {
@@ -405,6 +408,67 @@
     }
     return { ok: !bad.length, detail: bad.join(' / ') || detail };
   }, { screen: 'teammates' });
+
+  // ---- Q4：特殊能力が多いとき（T-1608。D-186 (4)） ----
+  // どの画面でも、特殊能力の札の一覧（.chips[data-abilities]）は ui.ABILITY_FOLD 以下なら全部を出して省かない（前と同じ）。
+  // それより多いときは fold − 1 個と「ほか◯つ」（結果カード〔結果の画面と名鑑の詳しい表示〕は全部を折り返す）。
+  // 見せない札も一覧に残り、押すと説明に全部が並ぶ。見える札の字は 12px 以上で、一覧の箱からはみ出さない。横スクロールなし。
+  // 特殊能力をすべて持つ見本（ALL_PRESETS）では、すべて（ui.allAbilities）を持つ一覧があり、押すと説明に全部が並ぶ
+  var ALL_PRESETS = ['abilities', 'detail-abilities', 'crowded'];
+  var CHIP_MIN_PX = 12;
+
+  function seen(n) {
+    return !!n && n.getClientRects().length > 0;
+  }
+
+  function isAll(ids) {
+    return Object.keys(Dopa.config.player.stats).some(function (k) {
+      var all = ui.allAbilities(k);
+      return all.length === ids.length && all.every(function (id) { return ids.indexOf(id) >= 0; });
+    });
+  }
+
+  ui.registerSelfTest('Q4：特殊能力が多いとき（M16）', function () {
+    var bad = [];
+    var fold = ui.ABILITY_FOLD;
+    var full = null;
+    var counts = [];
+    qa('.chips[data-abilities]').forEach(function (list) {
+      var ids = list.getAttribute('data-abilities').split(' ');
+      var chips = Array.prototype.slice.call(list.querySelectorAll('[data-ability]'));
+      // 絞り込みで外したカード・演出の途中で伏せた札など、まわりの都合で見えない一覧は見ない
+      if (!seen(list) || chips.some(function (c) { return !c.classList.contains('chip--fold') && !seen(c); })) return;
+      var shown = chips.filter(seen);
+      var more = list.querySelector('.chip--more');
+      var moreSeen = seen(more);
+      var n = ids.length - fold + 1;
+      if (chips.length !== ids.length) bad.push('札 ' + chips.length + '／' + ids.length);
+      if (ids.length <= fold && (more || list.querySelector('.chip--fold'))) bad.push(ids.length + 'つで省いた');
+      else if (moreSeen && (shown.length !== fold - 1 || more.textContent !== 'ほか' + n + (n < 10 ? 'つ' : '個'))) bad.push(ids.length + 'つで ' + shown.length + '個と「' + more.textContent + '」');
+      else if (!moreSeen && shown.length !== ids.length) bad.push(ids.length + 'つで ' + shown.length + '個だけ（「ほか」なし）');
+      var box = list.getBoundingClientRect();
+      shown.concat(moreSeen ? [more] : []).forEach(function (c) {
+        var r = c.getBoundingClientRect();
+        if (parseFloat(getComputedStyle(c).fontSize) + 0.01 < CHIP_MIN_PX) bad.push('「' + c.textContent + '」の字が ' + getComputedStyle(c).fontSize);
+        if (r.left < box.left - 1 || r.right > box.right + 1) bad.push('「' + c.textContent + '」が一覧からはみ出す');
+      });
+      if (!full && isAll(ids)) full = list;
+      counts.push(shown.length + (moreSeen ? '+' + more.textContent : '') + '／' + ids.length);
+    });
+    var de = document.documentElement;
+    if (de.scrollWidth > de.clientWidth + 1) bad.push('横スクロール（' + de.scrollWidth + ' > ' + de.clientWidth + '）');
+    if (ALL_PRESETS.indexOf(presetName()) >= 0) {
+      if (!full) bad.push('特殊能力をすべて持つ一覧がない');
+      else {
+        full.click();
+        var tip = ui.tip.current();
+        var rows = tip ? tip.querySelectorAll('.tip-ability').length : 0;
+        ui.tip.close();
+        if (rows !== full.getAttribute('data-abilities').split(' ').length) bad.push('押したときの説明が ' + rows + '行');
+      }
+    }
+    return { ok: !bad.length, detail: bad.slice(0, 4).join(' / ') || (counts.length ? '札（見える数／持つ数）' + counts.slice(0, 6).join('・') : '特殊能力の札なし') + (full ? '。すべて持つ一覧を押すと説明に全部' : '') };
+  });
 
   // ---- 遊び方の文 ----
   ui.registerSelfTest('Q1〜Q4：遊び方の文（M16）', function (ctx) {

@@ -7,7 +7,8 @@
 // (4) share がない環境：文（と URL）をクリップボードへ（clipboard がだめなら execCommand）。タイトルは「コピーしました」、
 //     結果は保存の窓（<a download> と閉じる）。コピーも保存もできないタイトルではボタンを出さない
 // (5) AbortError（ユーザーがやめた）では何も出さない。ほかの失敗はコピーに切り替える
-// (6) 画像：すべての終わり方・長い名前（全角の幅の広い字8文字）・いちばん長い経歴（5段階・各3回のドラフト）・特殊能力5つ・
+// (6) 画像：すべての終わり方・長い名前（全角の幅の広い字8文字）・いちばん長い経歴（5段階・各3回のドラフト）・特殊能力（候補の
+//     すべて〔入らない分は「ほかN」〕と5つ〔省かない〕。M16 の Q4）・
 //     称号と記録の更新の全部で、描いた文字の幅（measureText）が枠の内、区切りが札の内（ui.share.drawProblems）
 // 「壊すと気づく」：押す処理を後回しにする・UI が文を作る・URL に問い合わせを残す・canShare を無視する・AbortError を失敗と
 // 扱う・コピーしない・縮めずに描く、のそれぞれで上の検査が不合格になることを確かめ、元に戻す
@@ -334,24 +335,17 @@
     return list.slice().sort(function (a, b) { return labelOf(b).length - labelOf(a).length; });
   }
 
-  // 見本の特殊能力の数（M16 の Q4 で持てる数の上限はなくなった。画像の見本は前の上限の5つ。多いときの収まりは T-1608）
-  var SAMPLE_ABILITIES = 5;
-  function abilityIds() {
-    var A = cfg().abilities;
-    var ids = [];
-    ['rare', 'minus'].forEach(function (k) {
-      Object.keys(A[k] || {}).forEach(function (id) {
-        if (A[k][id] && typeof A[k][id] === 'object' && A[k][id].label) ids.push(id);
-      });
-    });
-    Object.keys((A.talent && A.talent.names) || {}).forEach(function (s) { ids.push('talent:' + s); });
-    var known = ids.filter(function (id) { return Dopa.view.abilityKind(id) !== null && Dopa.view.abilityLabel(id) !== id; });
-    return longest(known, function (id) { return Dopa.view.abilityLabel(id); }).slice(0, SAMPLE_ABILITIES);
+  // 見本の特殊能力（M16 の Q4。T-1608）：その区分の候補のすべて（才・レア・マイナス。ui.allAbilities）を名前の長い順に。
+  // few なら前の上限の5つ（名前の長いものから）。すべてのときは入らない分を「ほかN」で省いてよく、5つでは省かない
+  var FEW_ABILITIES = 5;
+  function abilityIds(kind, few) {
+    var ids = longest(ui.allAbilities(kind), function (id) { return Dopa.view.abilityLabel(id); });
+    return few ? ids.slice(0, FEW_ABILITIES) : ids;
   }
 
   var CAREER_STAGES = ['elementary', 'junior', 'high', 'university', 'workUniv'];
 
-  function longView(name, kind) {
+  function longView(name, kind, few) {
     var C = cfg();
     var types = Object.keys(C.schools.types);
     var longType = longest(types, function (t) { return C.schools.types[t].label; })[0];
@@ -366,7 +360,7 @@
       pitcherStyle: kind === 'pitcher' ? Object.keys(C.player.pitcherStyles)[0] : null,
       stats: stats,
       overall: 100,
-      abilities: abilityIds(),
+      abilities: abilityIds(kind, few),
       growthType: longest(Object.keys(C.growthTypes), function (g) { return C.growthTypes[g].label; })[0],
       genius: true,
       mode: 'veryEasy',
@@ -406,12 +400,12 @@
   ];
 
   // (6) の見本の組：終わり方5つ × 名前2つ × 打者・投手。drawCard に渡す state と、ui.resultView の差し替えの値
-  function drawCases() {
+  function drawCases(few) {
     var out = [];
     ENDINGS.forEach(function (ending) {
       ['ＷＷＷＷＷＷＷＷ', '剛速球ドパ之介丸'].forEach(function (name) {
         ['batter', 'pitcher'].forEach(function (kind) {
-          var view = longView(name, kind);
+          var view = longView(name, kind, few);
           if (ending.type !== 'joined') view.ending = ending;
           out.push({ label: (ending.reason || '古い引退') + '・' + name.slice(0, 2) + '・' + kind, view: view, state: { phase: 'result', mode: 'veryEasy', ending: ending, result: ending.type === 'joined' ? view : null } });
         });
@@ -501,12 +495,13 @@
         if (root.querySelector('.share-panel')) bad.push('閉じるで窓が消えない');
       });
     }).then(function () {
-      // (6) すべての終わり方・長い名前・長い経歴・特殊能力5つ・称号の全部
-      if (abilityIds().length !== SAMPLE_ABILITIES) bad.push('特殊能力の見本が ' + abilityIds().length + ' 個');
+      // (6) すべての終わり方・長い名前・長い経歴・特殊能力（候補のすべてと5つ）・称号の全部
+      if (abilityIds('batter').length !== ui.allAbilities('batter').length) bad.push('特殊能力の見本が ' + abilityIds('batter').length + ' 個');
       var res = drawCheck(drawCases());
-      res.bad.forEach(function (p) { bad.push(p); });
-      if (res.omitted.indexOf('特殊能力') >= 0 || res.omitted.indexOf('経歴') >= 0) bad.push('省いたもの：' + res.omitted.join('・'));
-      notes.push('画像の見本 ' + drawCases().length + '通り（省いたのは ' + (res.omitted.join('・') || 'なし') + '）');
+      var few = drawCheck(drawCases(true));
+      res.bad.concat(few.bad).forEach(function (p) { bad.push(p); });
+      if (few.omitted.indexOf('特殊能力') >= 0 || res.omitted.indexOf('経歴') >= 0) bad.push('省いたもの：' + res.omitted.concat(few.omitted).join('・'));
+      notes.push('画像の見本 ' + drawCases().length + '通り×2（省いたのは ' + (res.omitted.join('・') || 'なし') + '。特殊能力5つでは ' + (few.omitted.join('・') || 'なし') + '）');
       return finish(root, saved, listResult(bad, '画像を先に作る・PNG 1080×1920・canShare true で files 1つ／false・なしで files なし・URL は http(s) だけ・やめたら何も出さない・' + notes.join('・')));
     }, finishError(root, saved));
   }, { screen: 'result' });
