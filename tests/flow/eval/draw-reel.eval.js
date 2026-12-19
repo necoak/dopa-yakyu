@@ -9,10 +9,11 @@
 //   B. 色と結果（ガセなし）：色の印 data-fx-color の並びを、本物の時計で実際に記録する。天才型＝青→緑→赤→金、
 //      才かレアを持つ（天才型でない）＝青→緑→赤、ほか（なし・マイナスだけ）＝色が出ない。虹・戻る色・飛ぶ色がない。
 //      期待度は、エンジンの state（選手の genius・abilities と config.abilities の種類）から別に数える
-//   C. 引き直し：演出中に押しても引き直さない（早送りだけ）。押すたびに rerollsLeft が1ずつ減り、ボタンの文・data-left がそのとおり。
-//      名前・守備位置・モード・ID は同じで能力が変わる。0回で disabled・「引き直しは終わり」、押しても何も起きない。
-//      戻って同じ名前と守備位置で作り直しても回数は戻らず、同じ選手。チームメイト選択から戻ると止まった形。
-//      演出中の「‹」も受け付けない（早送りだけ）。続けて2回押しても1回しか引き直さない
+//   C. 引き直し（M16 の Q1。回数の上限なし）：何回でも押せる（rerolls・canReroll・setup と画面の「N回目」が合う）。演出中の押下は今の演出を止めて次を引く
+//      （天才型の演出の途中だけは早送りだけ）。地・「次へ」・「‹」の押下は早送りだけ。連打（待たずに10回）で数がずれず、止まった形が state と同じ・前の画面が残らない。
+//      戻って作り直しても回数は変わらず同じ選手。チームメイト選択から戻ると止まった形で、また引き直せる。
+//      天才型の直後の守り（guardAfterGeniusMs）：演出中の押下は早送りだけ、止まった形から守りの間は引き直さず、明けたら引き直せる（演出ありとなし）。
+//      「演出なし」：オンで回さず止まった形と短い札（天才型！・特殊能力！）、演出中にオンにすると止まる、オフに戻すとまた回る。下の3つのボタンの幅と重なり
 //   D. 時間：本物の時計で演出が3秒以内に止まる。長押し（本物の HOLD.ms）で短くなる。動きを減らす設定（--motion reduce）で短い
 //   E. 1画面（W3）：見える高さ 553px 以上で、リール・カード・下の2つのボタンが画面からはみ出さず、スクロールの箱が溢れない。
 //      幅は横スクロールなし。演出中・止まったあと・引き直しが0回のどれでも。回る数字が行の外に出ない
@@ -30,7 +31,6 @@
   const cs = (n, p) => getComputedStyle(n, p);
   const norm = (s) => String(s || '').replace(/\s+/g, '');
   const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
-  const MAX = cfg.player.reroll.max;
   const LIMIT = 3000;
   const H = window.innerHeight;
   const W = window.innerWidth;
@@ -185,7 +185,7 @@
     // 始まり
     if (sec.getAttribute('data-fx') !== 'run' || !ui.beats.running() || !ui.screenBusy) err(tag + ' 演出が始まらない');
     const txt = visText(sec);
-    if (/天才|\d/.test(txt.replace(/（あと\d回）/, ''))) err(tag + ' 始まりに数字か天才の文字が見える: ' + txt.slice(0, 90));
+    if (/天才|\d/.test(txt)) err(tag + ' 始まりに数字か天才の文字が見える: ' + txt.slice(0, 90));
     if ($$('.stat__value, .rank, .stat__kmh, .reveal__overall-value, .chips, .reveal__banner', $('.card.reveal', sec)).some(isVisible)) err(tag + ' 始まりに値・ランク・特殊能力・帯が見える');
     if (sec.hasAttribute('data-fx-color')) err(tag + ' 始まりから色が付いている');
     growthLeaks(sec).forEach((m) => err(tag + ' 成長型：' + m));
@@ -261,7 +261,34 @@
     return ms;
   }
 
-  // ---- C：引き直し ----
+  // ---- C：引き直し（M16 の Q1。回数の上限なし・演出なし・天才型の直後の守り・連打。D-183・D-188 (5)） ----
+  const GUARD = cfg.player.reroll.guardAfterGeniusMs;
+  const visibleStatValues = (sec) => $$('.stat__value', sec).filter(isVisible).map((n) => parseInt(n.textContent, 10)).sort((x, y) => x - y).join(',');
+  // 画面の値・特殊能力が state.player と同じ（止まった形で見る）
+  function matches(tag, sec) {
+    const p = ui.game.state.player;
+    const vals = Object.keys(p.stats).map((k) => p.stats[k]);
+    const shown = $$('.stat__value', sec).map((n) => parseInt(n.textContent, 10));
+    shown.forEach((v) => { if (vals.indexOf(v) < 0) err(tag + ' 画面の値 ' + v + ' が state にない'); });
+    if (shown.length !== vals.length) err(tag + ' 能力の行の数 ' + shown.length + '（' + vals.length + ' のはず）');
+    const box = $('.reveal__abilities', sec);
+    const text = norm(box && box.textContent);
+    (p.abilities || []).forEach((a) => {
+      const id = typeof a === 'string' ? a : a.id;
+      if (text.indexOf(norm(Dopa.view.abilityLabel(id))) < 0) err(tag + ' 特殊能力「' + id + '」が画面にない');
+    });
+    if (!!$('.reveal__banner', sec) !== !!p.genius) err(tag + ' 天才型の帯が state と合わない');
+    if (($$('.screen.create', app()).length) !== 1 || $$('.card.reveal', app()).length !== 1) err(tag + ' 前の抽選の画面が残っている');
+    if ($$('.sroll, .greel', sec).some(isVisible)) err(tag + ' 止まったのに回るリールが見える');
+    void visibleStatValues;
+  }
+  const btnOf = () => $('[data-action="reroll"]', app());
+  const textOf = (b) => norm(b && b.textContent);
+  const wantText = (n) => '引き直す' + (n > 0 ? n + '回目' : '');
+  // 結果が止まった形になった直後の天才型でなければ、守りは働かない（天才型だけ守りを外して連打する）
+  const release = () => ui.rerollGuard.release();
+
+  // 1) 演出中の押下で次を引く・何回でも続く・連打しても表示が state と合う
   function rerollFlow(seed, mode, idx) {
     enter(seed, mode, idx);
     const tag = 'reroll seed' + seed + '/' + mode;
@@ -269,105 +296,248 @@
     const g0 = ui.game.state;
     const p0 = g0.player;
     const modeId = g0.mode;
-    const btn0 = () => $('[data-action="reroll"]', app());
-    const textOf = (b) => norm(b && b.textContent);
-    const wantText = (n) => (n > 0 ? '引き直す（あと' + n + '回）' : '引き直しは終わり');
-    // 演出中に押しても引き直さない（早送りだけ）
+    const P0 = g0.pending;
+    if (P0.canReroll !== true || P0.rerollsMax !== null || P0.rerollsLeft !== null || P0.rerolls !== 0) err(tag + ' はじめの pending ' + JSON.stringify({ c: P0.canReroll, m: P0.rerollsMax, l: P0.rerollsLeft, r: P0.rerolls }));
+    const b0 = btnOf();
+    if (!b0 || b0.disabled || textOf(b0) !== wantText(0)) err(tag + ' はじめのボタン「' + textOf(b0) + '」（回数は出さない）');
+    const sw = $('[data-action="draw-fx"]', app());
+    if (!sw || sw.getAttribute('aria-pressed') !== 'false' || norm(sw.textContent) !== '演出なし') err(tag + ' 「演出なし」の切り替えがない・オフでない');
+    // 演出中の「‹」は早送りだけ
     if (!ui.screenBusy) return err(tag + ' 演出が始まらない');
-    btn0().click();
-    if (ui.game.state !== g0) err(tag + ' 演出中に押して引き直した');
-    if (ui.beats.running() || ui.screenBusy) err(tag + ' 演出中のタップが早送りにならない');
-    if (ui.game.state.pending.rerollsLeft !== MAX) err(tag + ' はじめの rerollsLeft ' + ui.game.state.pending.rerollsLeft);
-    // 演出中の「‹」も受け付けない
-    ui.show('create', ui.context()); // 同じ state を描き直して、もう一度演出を始める
-    if (!ui.screenBusy) return err(tag + ' 描き直しで演出が始まらない');
     const back = $('[data-action="back"]', app());
     back.click();
-    if (ui.game.state.phase !== 'teammates' || !ui.game.state.player) err(tag + ' 演出中の「‹」で戻った');
-    if (ui.beats.running()) err(tag + ' 演出中の「‹」が早送りにならない');
-    ui.beats.skip();
-    sec = section();
-    const seen = [JSON.stringify(ui.game.state.player.stats)];
+    if (ui.game.state !== g0 || ui.beats.running()) err(tag + ' 演出中の「‹」が早送りだけにならない');
+    // 地のタップも早送りだけ（引き直さない・進まない）
+    ui.show('create', ui.context());
+    if (!ui.screenBusy) return err(tag + ' 描き直しで演出が始まらない');
+    $('.reveal', section()).click();
+    if (ui.game.state !== g0 || ui.beats.running() || ui.currentScreen() !== 'create') err(tag + ' 地のタップが早送りだけにならない');
+    // 回っている間に「次へ」も早送りだけ
+    ui.show('create', ui.context());
+    $('[data-action="next"]', app()).click();
+    if (ui.game.state !== g0 || ui.beats.running() || ui.currentScreen() !== 'create') err(tag + ' 演出中の「次へ」が早送りだけにならない');
+    ui.show('create', ui.context());
+    // 回っている間の「引き直す」：非天才型なら止めて次を引く（M16）。天才型の結果なら早送りだけ（守りはそこから数える）
+    const N = 24;
+    const seen = [JSON.stringify(g0.player.stats)];
     let prev = ui.game.state;
-    for (let i = 1; i <= MAX; i++) {
-      const b = btn0();
+    let idxPress = 0;
+    for (let i = 1; i <= N; i++) {
+      sec = section();
+      const cur = prev.player;
+      if (cur.genius) release(); // 天才型の守りは 2) で見る
+      if (cur.genius) { ui.beats.skip(); release(); }
+      const b = btnOf();
       if (!b || b.disabled) return err(tag + ' ' + i + '回目：押せない');
-      if (b.getAttribute('data-left') !== String(MAX - i + 1)) err(tag + ' ' + i + '回目の前：data-left ' + b.getAttribute('data-left'));
-      if (textOf(b) !== wantText(MAX - i + 1)) err(tag + ' ' + i + '回目の前：文「' + textOf(b) + '」');
+      if (textOf(b) !== wantText(i - 1)) err(tag + ' ' + i + '回目の前：文「' + textOf(b) + '」');
+      if (b.getAttribute('data-rerolls') !== String(i - 1)) err(tag + ' ' + i + '回目の前：data-rerolls ' + b.getAttribute('data-rerolls'));
+      // 偶数回は演出の途中で押す（止めて次を引く）、奇数回は止まってから押す
+      if (i % 2 === 1 && ui.beats.running()) ui.beats.skip();
+      const wasRunning = ui.beats.running();
       b.click();
+      idxPress++;
       const st = ui.game.state;
-      if (st === prev) return err(tag + ' ' + i + '回目：state が変わらない');
+      if (st === prev) return err(tag + ' ' + i + '回目：state が変わらない（演出中 ' + wasRunning + '）');
       const ev = ui.findEvent(ui.game.events, 'playerRerolled');
-      if (!ev || ev.reroll !== i || ev.left !== MAX - i) err(tag + ' ' + i + '回目：playerRerolled ' + JSON.stringify(ev));
-      if (st.pending.rerollsLeft !== MAX - i) err(tag + ' ' + i + '回目：rerollsLeft ' + st.pending.rerollsLeft);
-      if (st.setup && (st.setup.rerolls !== i || st.setup.draws !== i)) err(tag + ' ' + i + '回目：setup ' + JSON.stringify(st.setup && { d: st.setup.draws, r: st.setup.rerolls }));
+      if (!ev || ev.reroll !== i || ev.left !== null) err(tag + ' ' + i + '回目：playerRerolled ' + JSON.stringify(ev));
+      if (st.pending.rerolls !== i || st.pending.canReroll !== true || st.pending.rerollsLeft !== null) err(tag + ' ' + i + '回目：pending ' + JSON.stringify({ r: st.pending.rerolls, c: st.pending.canReroll, l: st.pending.rerollsLeft }));
+      if (st.setup && (st.setup.rerolls !== i || st.setup.draws !== i)) err(tag + ' ' + i + '回目：setup ' + JSON.stringify({ d: st.setup.draws, r: st.setup.rerolls }));
       if (st.player.name !== p0.name || st.player.position !== p0.position || st.player.id !== p0.id || st.mode !== modeId) err(tag + ' ' + i + '回目：名前・守備位置・ID・モードが変わった');
       if (seen.indexOf(JSON.stringify(st.player.stats)) >= 0) err(tag + ' ' + i + '回目：前と同じ能力（引き直しなのに）');
       seen.push(JSON.stringify(st.player.stats));
       if (!ui.beats.running() || !ui.screenBusy) err(tag + ' ' + i + '回目：リールがもう一度回らない');
       sec = section();
+      if ($$('.screen.create', app()).length !== 1) err(tag + ' ' + i + '回目：前の画面が残っている');
       growthLeaks(sec).forEach((m) => err(tag + ' ' + i + '回目 成長型：' + m));
       if (sec.getAttribute('data-draw-level') !== String(levelOf(st.player))) err(tag + ' ' + i + '回目：段階 ' + sec.getAttribute('data-draw-level') + '（' + levelOf(st.player) + ' のはず）');
-      // 続けて2回目を同じボタンに送っても、もう引き直さない（演出中）
-      b.click();
-      if (ui.game.state !== st && i < MAX + 1) err(tag + ' ' + i + '回目：続けて押して2回引き直した');
-      if (ui.beats.running()) ui.beats.skip();
+      const nb = btnOf();
+      if (textOf(nb) !== wantText(i) || nb.getAttribute('data-rerolls') !== String(i)) err(tag + ' ' + i + '回目のあと：文「' + textOf(nb) + '」data-rerolls ' + nb.getAttribute('data-rerolls'));
+      // 3回に1回は演出が終わる前に止めて、止まった形が state と同じことを見る
+      if (i % 3 === 0) { ui.beats.skip(); matches(tag + ' ' + i + '回目', section()); }
       prev = ui.game.state;
-      const nb = btn0();
-      if (textOf(nb) !== wantText(MAX - i) || nb.getAttribute('data-left') !== String(MAX - i)) err(tag + ' ' + i + '回目のあと：文「' + textOf(nb) + '」data-left ' + nb.getAttribute('data-left'));
-      if (i === 1) {
-        // 戻って同じ名前と守備位置で作り直す：同じ選手、回数は戻らない（D-156）
-        const keep = JSON.stringify(ui.game.state.player);
-        $('[data-action="back"]', app()).click();
-        if (ui.game.state.phase !== 'create') err(tag + ' 「‹」で入力に戻らない');
-        const input = $('#create-name');
-        if (!input || input.value !== p0.name) err(tag + ' 戻った入力に名前が残らない');
-        $('[data-action="create"]', app()).click();
-        if (ui.currentScreen() !== 'create' || !ui.game.state.player) { err(tag + ' 作り直せない'); return; }
-        if (JSON.stringify(ui.game.state.player) !== keep) err(tag + ' 戻って作り直した選手が違う');
-        if (ui.game.state.pending.rerollsLeft !== MAX - 1) err(tag + ' 戻ったら回数が戻った ' + ui.game.state.pending.rerollsLeft);
-        ui.beats.skip();
-        const bb = btn0();
-        if (textOf(bb) !== wantText(MAX - 1)) err(tag + ' 戻ったあとの文「' + textOf(bb) + '」');
-        prev = ui.game.state;
-        // さらに「戻る」をくり返しても抜け道にならない（もう1度戻って作り直し、回数は同じ）
-        for (let k = 0; k < 3; k++) {
-          $('[data-action="back"]', app()).click();
-          $('[data-action="create"]', app()).click();
-          ui.beats.skip();
-        }
-        if (ui.game.state.pending.rerollsLeft !== MAX - 1) err(tag + ' 戻るのくり返しで回数が戻った');
-        prev = ui.game.state;
-      }
     }
-    // 0回
-    const last = btn0();
-    if (!last || !last.disabled || textOf(last) !== '引き直しは終わり' || last.getAttribute('data-left') !== '0') err(tag + ' 0回の形 disabled=' + (last && last.disabled) + ' 文「' + textOf(last) + '」');
-    const endState = ui.game.state;
-    last.click();
-    last.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }));
-    if (ui.game.state !== endState) err(tag + ' 0回で押して引き直した');
-    // エンジンも断る
-    let refused = false;
-    try {
-      Dopa.engine.step(endState, { type: 'reroll' });
-    } catch (e) {
-      refused = true;
+    ui.beats.skip();
+    matches(tag + ' 最後', section());
+    // 連打：続けて10回、毎回いまのボタンを押す（待たない）。押下の数だけ引き直し、数がずれない
+    const before = ui.game.state.pending.rerolls;
+    let sent = 0;
+    for (let k = 0; k < 10; k++) {
+      if (ui.game.state.player.genius) release();
+      const st = ui.game.state;
+      btnOf().click();
+      if (ui.game.state !== st) sent++;
     }
-    if (!refused) err(tag + ' エンジンが4回目の引き直しを断らない');
-    fit(tag + ' 0回', section());
-    // チームメイト選択へ進んで戻る：止まった形（演出なし）、回数はそのまま
+    const after = ui.game.state;
+    if (sent !== 10) err(tag + ' 連打 10回押して ' + sent + '回しか引き直さない');
+    if (after.pending.rerolls !== before + sent || after.setup.rerolls !== before + sent || after.setup.draws !== before + sent) err(tag + ' 連打のあとの回数 ' + after.pending.rerolls + '（' + (before + sent) + ' のはず）');
+    ui.beats.skip();
+    matches(tag + ' 連打のあと', section());
+    if (textOf(btnOf()) !== wantText(before + sent)) err(tag + ' 連打のあとの文「' + textOf(btnOf()) + '」');
+    out.push(tag + ' 引き直し ' + (N + sent) + '回（演出中の押下を含む）');
+    void idxPress;
+    // 戻って同じ名前と守備位置で作り直す：同じ選手、回数は戻らない（D-156）
+    const keep = JSON.stringify(ui.game.state.player);
+    const keepN = ui.game.state.pending.rerolls;
+    $('[data-action="back"]', app()).click();
+    if (ui.game.state.phase !== 'create') err(tag + ' 「‹」で入力に戻らない');
+    const input = $('#create-name');
+    if (!input || input.value !== p0.name) err(tag + ' 戻った入力に名前が残らない');
+    $('[data-action="create"]', app()).click();
+    if (ui.currentScreen() !== 'create' || !ui.game.state.player) return err(tag + ' 作り直せない');
+    if (JSON.stringify(ui.game.state.player) !== keep) err(tag + ' 戻って作り直した選手が違う');
+    if (ui.game.state.pending.rerolls !== keepN) err(tag + ' 戻ったら回数が変わった ' + ui.game.state.pending.rerolls + '（' + keepN + '）');
+    ui.beats.skip();
+    if (textOf(btnOf()) !== wantText(keepN)) err(tag + ' 戻ったあとの文「' + textOf(btnOf()) + '」');
+    for (let k = 0; k < 3; k++) {
+      $('[data-action="back"]', app()).click();
+      $('[data-action="create"]', app()).click();
+      ui.beats.skip();
+    }
+    if (ui.game.state.pending.rerolls !== keepN) err(tag + ' 戻るのくり返しで回数が変わった');
+    fit(tag + ' ' + keepN + '回目', section());
+    // チームメイト選択へ進んで戻る：止まった形、引き直しは押せる（上限がない）
+    if (ui.game.state.player.genius) release();
     $('[data-action="next"]', app()).click();
     if (ui.currentScreen() !== 'teammates') return err(tag + ' チームメイト選択へ進まない ' + ui.currentScreen());
     $('[data-action="back"]', app()).click();
     if (ui.currentScreen() !== 'create' || ui.game.state.phase !== 'teammates') err(tag + ' チームメイト選択から戻れない');
     if (ui.beats.running() || ui.screenBusy) err(tag + ' 戻ったのに演出が動く');
-    if ($$('.sroll, .greel', section()).some(isVisible)) err(tag + ' 戻ったのにリールが見える');
-    const back2 = btn0();
-    if (!back2 || !back2.disabled || textOf(back2) !== '引き直しは終わり') err(tag + ' 戻ったあとの引き直しの形「' + textOf(back2) + '」');
-    if (JSON.stringify(ui.game.state.player.stats) !== seen[seen.length - 1]) err(tag + ' チームメイト選択から戻ると選手が変わった');
+    const back2 = btnOf();
+    if (!back2 || back2.disabled || textOf(back2) !== wantText(keepN)) err(tag + ' 戻ったあとの引き直しの形「' + textOf(back2) + '」');
+    if (JSON.stringify(ui.game.state.player) !== keep) err(tag + ' チームメイト選択から戻ると選手が変わった');
+    matches(tag + ' 戻った形', section());
     growthLeaks(section()).forEach((m) => err(tag + ' 止まった形 成長型：' + m));
     fit(tag + ' still', section());
+    // 戻ったあとも引き直せる
+    const st2 = ui.game.state;
+    if (st2.player.genius) release();
+    back2.click();
+    if (ui.game.state === st2 || ui.game.state.pending.rerolls !== keepN + 1) err(tag + ' 戻ったあとに引き直せない');
+    ui.beats.skip();
+  }
+
+  // 2) 天才型のあとの守り（guardAfterGeniusMs）：演出中の押下は早送りだけ、その時刻から守りの間は受け付けない
+  async function guardFlow(mode, off) {
+    const tag = 'guard/' + mode + (off ? '/演出なし' : '');
+    ui.drawPref.set(!!off, null);
+    let found = null;
+    for (let s = 1; s <= 400 && !found; s++) {
+      enter(s, mode, s);
+      if (ui.game.state.player.genius) found = s;
+      else ui.beats.skip();
+    }
+    if (!found) return err(tag + ' 天才型の選手が見つからない');
+    let sec = section();
+    const st0 = ui.game.state;
+    const b = btnOf();
+    if (!off) {
+      if (!ui.beats.running()) return err(tag + ' 天才型の演出が動いていない');
+      // 演出の途中の「引き直す」：最後まで飛ばすだけで引き直さない（引き直したら守りが空振りする）
+      b.click();
+      if (ui.game.state !== st0) err(tag + ' 天才型の演出の途中の押下で引き直した');
+      if (ui.beats.running()) err(tag + ' 天才型の演出の途中の押下が早送りにならない');
+    } else if (!sec.hasAttribute('data-draw-quick') || ui.beats.running()) err(tag + ' 演出なしなのに演出が動く');
+    // 止まった形になった直後は受け付けない
+    if (ui.game.state !== st0) return;
+    const t0 = performance.now();
+    btnOf().click();
+    if (ui.game.state !== st0) err(tag + ' 天才型の直後の押下で引き直した');
+    await sleep(Math.max(0, Math.min(GUARD * 0.5, GUARD - (performance.now() - t0) - 60)));
+    btnOf().click();
+    if (ui.game.state !== st0 && performance.now() - t0 < GUARD - 40) err(tag + ' 守りの間に引き直した（' + Math.round(performance.now() - t0) + 'ms）');
+    // 守りが明けたら引き直せる
+    if (ui.game.state === st0) {
+      await sleep(Math.max(0, GUARD + 120 - (performance.now() - t0)));
+      btnOf().click();
+      if (ui.game.state === st0 || ui.game.state.pending.rerolls !== 1) err(tag + ' 守りが明けても引き直せない');
+    }
+    // 守りは天才型にだけ：引き直した結果が天才型でなければ、すぐ押せる
+    ui.beats.skip();
+    for (let i = 0; i < 30 && ui.game.state.player.genius; i++) { release(); btnOf().click(); ui.beats.skip(); }
+    if (!ui.game.state.player.genius) {
+      await sleep(30);
+      const s1 = ui.game.state;
+      btnOf().click();
+      if (ui.game.state === s1) err(tag + ' 天才型でない結果の直後に押せない');
+    }
+    out.push(tag + ' 天才型の直後の守り ' + GUARD + 'ms（seed ' + found + '）');
+    ui.drawPref.set(false, null);
+    ui.beats.skip();
+  }
+
+  // 3) 「演出なし」：回さずに止まった形と短い札（天才型「天才型！」・才かレア「特殊能力！」）。押すと演出中でも止まる
+  function noFxFlow(seed, mode, idx) {
+    const tag = 'nofx seed' + seed + '/' + mode;
+    enter(seed, mode, idx);
+    const sw = $('[data-action="draw-fx"]', app());
+    if (!sw || sw.getAttribute('aria-pressed') !== 'false') return err(tag + ' 切り替えが見つからない');
+    if (!ui.screenBusy) return err(tag + ' 演出が始まらない（オフ）');
+    // 演出中に「演出なし」をオン：その場で止まった形、押したあとも引き直しは押せる
+    // 切り替えは pref drawFx を書く（メモリの入れ物に差し替えて見る。ページを開き直した想定で読み直しても同じ）
+    const realPrefStorage = ui.prefStorage;
+    const mem = ui.memoryStorage();
+    ui.prefStorage = () => mem;
+    try {
+      sw.click();
+      if (ui.readPref('drawFx', mem) !== 'off') err(tag + ' オンにしても pref が書かれない「' + ui.readPref('drawFx', mem) + '」');
+      ui.drawPref.reset();
+      if (!ui.drawPref.off()) err(tag + ' 読み直すと演出なしが覚えられていない');
+    } finally {
+      ui.prefStorage = realPrefStorage;
+    }
+    if (sw.getAttribute('aria-pressed') !== 'true' || !ui.drawPref.off()) err(tag + ' オンにならない');
+    if (ui.beats.running() || ui.screenBusy) err(tag + ' オンにしても演出が止まらない');
+    matches(tag + ' オン直後', section());
+    let seenTag = { 0: 0, 1: 0, 2: 0 };
+    for (let i = 1; i <= 16; i++) {
+      if (ui.game.state.player.genius) release();
+      const st = ui.game.state;
+      btnOf().click();
+      if (ui.game.state === st) return err(tag + ' ' + i + '回目：引き直せない');
+      if (ui.beats.running() || ui.screenBusy) err(tag + ' ' + i + '回目：演出なしなのにリールが回る');
+      const sec = section();
+      if (!sec.hasAttribute('data-draw-quick')) err(tag + ' ' + i + '回目：data-draw-quick がない');
+      matches(tag + ' ' + i + '回目', sec);
+      const lv = levelOf(ui.game.state.player);
+      seenTag[lv]++;
+      const hit = $('.draw-hit', sec);
+      const want = ['', '特殊能力！', '天才型！'][lv];
+      if ((hit ? norm(hit.textContent) : '') !== want) err(tag + ' ' + i + '回目：札「' + (hit && hit.textContent) + '」（「' + want + '」のはず）');
+      if (hit && !isVisible(hit)) err(tag + ' ' + i + '回目：札が見えない');
+      if (sec.getAttribute('data-draw-level') !== String(lv)) err(tag + ' ' + i + '回目：段階');
+      growthLeaks(sec).forEach((m) => err(tag + ' ' + i + '回目 成長型：' + m));
+      if (i % 4 === 0) fit(tag + ' ' + i + '回目', sec);
+    }
+    // オフに戻すと、次の引き直しから演出が回る
+    $('[data-action="draw-fx"]', app()).click();
+    if (ui.drawPref.off()) err(tag + ' オフに戻らない');
+    if (ui.game.state.player.genius) release();
+    btnOf().click();
+    if (!ui.beats.running()) err(tag + ' オフに戻したのに演出が回らない');
+    ui.beats.skip();
+    out.push(tag + ' 演出なし 16回（札 なし' + seenTag[0] + '・特殊能力' + seenTag[1] + '・天才型' + seenTag[2] + '）');
+    // 戻って作り直す（演出なしのまま）でも止まった形
+    ui.drawPref.set(true, null);
+    $('[data-action="back"]', app()).click();
+    $('[data-action="create"]', app()).click();
+    if (ui.beats.running() || ui.screenBusy) err(tag + ' 演出なしで作り直したのに演出が回る');
+    ui.drawPref.set(false, null);
+  }
+
+  // 4) 下の3つ（引き直す・演出なし・つぎへ）：幅と押しやすさ（情報。幅が足りないときだけ不合格にする）
+  function footFit(tag) {
+    const sec = section();
+    const r = btnOf().getBoundingClientRect();
+    const s = $('[data-action="draw-fx"]', sec).getBoundingClientRect();
+    const n = $('[data-action="next"]', sec).getBoundingClientRect();
+    const rects = [r, s, n].map((q) => [q.left, q.right]);
+    for (let i = 0; i < 2; i++) if (rects[i][1] > rects[i + 1][0] + 0.5) err(tag + ' 下の3つが重なる ' + JSON.stringify(rects.map((x) => x.map(Math.round))));
+    [r, s, n].forEach((q) => { if (q.left < -0.5 || q.right > W + 0.5 || q.bottom > H + 0.5) err(tag + ' 下の3つが画面外'); });
+    if (r.width < 44 || r.height < 44) err(tag + ' 「引き直す」が小さい ' + Math.round(r.width) + 'x' + Math.round(r.height));
+    if (s.width < 44 || s.height < 44) err(tag + ' 「演出なし」が小さい ' + Math.round(s.width) + 'x' + Math.round(s.height));
+    const lab = $('.fx-switch__label', sec);
+    if (lab && lab.getClientRects().length > 1) err(tag + ' 「演出なし」が折れる');
+    return { reroll: [Math.round(r.width), Math.round(r.height)], sw: [Math.round(s.width), Math.round(s.height)], next: [Math.round(n.width), Math.round(n.height)] };
   }
 
   try {
@@ -402,12 +572,26 @@
     });
     // 動きを減らす設定の長さ
     if (reduced && !stat.times.every((ms) => ms < 1000)) err('動きを減らす設定で 1 秒を超える ' + stat.times.join(','));
-    // C
-    for (const [s, m, i] of [[11, 'normal', 1], [12, 'easy', 2], [13, 'veryEasy', 4], [14, 'normal', 0]]) {
+    // C（M16）
+    ui.drawPref.set(false, null);
+    for (const [s, m, i] of [[11, 'normal', 1], [12, 'easy', 2], [14, 'normal', 0]]) {
       rerollFlow(s, m, i);
       ui.beats.skip();
     }
-    out.push('引き直し 4通り（3回まで・戻る・0回・チームメイト選択から戻る）');
+    const foot = [];
+    for (const [s, m, i, n] of [[21, 'normal', 1, 0], [22, 'normal', 2, 12]]) {
+      enter(s, m, i);
+      for (let k = 0; k < n; k++) { if (ui.game.state.player.genius) release(); btnOf().click(); }
+      ui.beats.skip();
+      foot.push(JSON.stringify(footFit('foot' + n + '回')));
+    }
+    out.push('下の3つ（引き直す・演出なし・つぎへ）の幅x高さ ' + foot.join(' / '));
+    await guardFlow('veryEasy', false);
+    await guardFlow('veryEasy', true);
+    noFxFlow(31, 'normal', 1);
+    noFxFlow(32, 'veryEasy', 2);
+    ui.drawPref.set(false, null);
+    out.push('引き直し（何回でも・演出中の押下・連打・戻る・チームメイト選択から戻る）、天才型の直後の守り、演出なし');
   } catch (e) {
     err('例外 ' + (e && e.stack ? e.stack.split('\n').slice(0, 3).join(' / ') : e));
   } finally {

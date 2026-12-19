@@ -13,7 +13,7 @@
 //   E. 球速：高校以上で 120 → 170km/h、100 → 160km/h（M13 までの 140 と別）、小学・中学は M13 までの式
 //   F. モード選択：どのモードの札にも数字・「上限」がない
 //   G. 結果カードの見出しの下の文：8文字の名前で、1字だけの行がない（保存・入れ替え・保存しないの文）
-//   H. 演出中の「引き直す」：disabled のボタンと同じ見た目（opacity・影）で aria-disabled、終わると元に戻る
+//   H. 演出中の「引き直す」（M16 の Q1 で押せる形に変わった。D-188 (5)）：押せる見た目（opacity 1・disabled・aria-disabled がない）で、止まったあとと同じ
 // 結果は { ok, text }
 (async () => {
   const ui = Dopa.ui;
@@ -366,22 +366,19 @@
     if (!btn) err('引き直すボタンがない');
     else {
       const sec = $('.screen.create', app());
-      const off = btn.cloneNode(true);
-      off.disabled = true; off.removeAttribute('data-action'); off.style.cssText = 'position:absolute;left:-999px';
-      sec.appendChild(off);
       const onSig = (n) => [cs(n).opacity, cs(n).boxShadow, cs(n).cursor].join('|');
       const run = onSig(btn);
-      const dis = onSig(off);
-      if (sec.getAttribute('data-fx') === 'run') {
-        if (run !== dis) err('演出中のボタン ' + run + '（disabled は ' + dis + '）');
-        if (btn.getAttribute('aria-disabled') !== 'true') err('演出中に aria-disabled がない');
-      } else err('演出が動いていない（data-fx=' + sec.getAttribute('data-fx') + '）');
-      off.remove();
+      if (sec.getAttribute('data-fx') !== 'run') err('演出が動いていない（data-fx=' + sec.getAttribute('data-fx') + '）');
+      else {
+        if (btn.disabled || btn.hasAttribute('aria-disabled')) err('演出中の「引き直す」が押せない形（disabled=' + btn.disabled + '）');
+        if (cs(btn).opacity !== '1') err('演出中の「引き直す」が薄い ' + run);
+      }
       ui.beats.skip();
       await sleep(500);
       const after = onSig(btn);
-      if (cs(btn).opacity !== '1' || btn.hasAttribute('aria-disabled')) err('終わっても押せない見た目のまま ' + after);
-      out.push('H：演出中 ' + run + ' ＝ disabled ' + dis + '、終わると ' + after);
+      if (cs(btn).opacity !== '1' || btn.hasAttribute('aria-disabled') || btn.disabled) err('止まったあとの「引き直す」が押せない形 ' + after);
+      if (run !== after) err('演出中 ' + run + ' と止まったあと ' + after + ' で見た目が違う');
+      out.push('H：演出中 ' + run + ' ＝ 止まったあと ' + after + '（押せる形のまま）');
     }
   } catch (e) {
     err('例外 ' + (e && e.stack ? e.stack.split('\n').slice(0, 4).join(' / ') : e));
