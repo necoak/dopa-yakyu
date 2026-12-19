@@ -12,7 +12,7 @@
 // 回数：DOPA_FLOW_N（既定 300）、最初のシード：DOPA_FLOW_SEED（既定 1400000）。
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { loadEngine, playThrough, makeRand, json } = require('./helpers.js');
+const { loadEngine, playThrough, makeRand, json, m15Config } = require('./helpers.js');
 
 const Dopa = loadEngine();
 const C = Dopa.config;
@@ -377,8 +377,10 @@ test('ランク：切り捨てて101以上が SS、80〜100 は S。能力・総
   assert.equal(V.rank(70), 'A');
   assert.equal(V.rank(0), 'G');
   assert.equal(JSON.stringify(C.stats.ranks.map((r) => r.rank)), JSON.stringify(['SS', 'S', 'A', 'B', 'C', 'D', 'E', 'F', 'G']));
-  // チームメイト：SS のボーナスは S と同じ。チームメイトの評価（score = 総合 + 伸びしろ補正）が101以上で SS
-  assert.equal(C.teammates.bonusByRank.SS, C.teammates.bonusByRank.S);
+  // チームメイト：SS のボーナスは M14・M15 では S と同じ +5%、M16（Q2）から +6%（S は +5% のまま）。
+  // チームメイトの評価（score = 総合 + 伸びしろ補正）が101以上で SS
+  assert.equal(C.teammates.bonusByRank.SS, 0.06);
+  assert.ok(C.teammates.bonusByRank.SS > C.teammates.bonusByRank.S, 'M16：SS は S より高い');
   let sp = null;
   for (let i = 0; i < 300 && !sp; i++) {
     const p = samplePlayer(SEED0 + 800000 + i, 'normal', true);
@@ -387,10 +389,13 @@ test('ランク：切り捨てて101以上が SS、80〜100 は S。能力・総
   assert.ok(sp, '評価が101以上の選手');
   const ev = E.teammateEval(sp);
   assert.equal(ev.rank, 'SS');
-  // SS のボーナスは S と同じ（特殊能力の加算を除いた基本のボーナス）。評価の表から別に確かめる
-  assert.equal(C.teammates.bonusByRank.SS, 0.05);
+  // SS のボーナスは基本の +6%（M16。特殊能力の加算を除く）。S は +5%。評価の表から別に確かめる
+  assert.equal(C.teammates.bonusByRank.SS, 0.06);
   assert.equal(C.teammates.bonusByRank.S, 0.05);
-  assert.ok(ev.bonus >= C.teammates.bonusByRank.SS - 1e-9, 'SS のボーナスは基本の +5% 以上');
+  assert.ok(ev.bonus >= C.teammates.bonusByRank.SS - 1e-9, 'SS のボーナスは基本の +6% 以上');
+  // M15 の値（SS は +5%）の config では、SS も S と同じ +5%（M16 の前と同じ）
+  const evM15 = E.teammateEval(sp, m15Config(Dopa));
+  assert.ok(evM15.bonus >= 0.05 - 1e-9 && evM15.bonus < ev.bonus + 1e-9, 'M15 の値では SS は +5%');
   // SS の選手は v: 2 でチームメイトにできる。連れていって入団した選手の evalRank に SS が入り、v: 1／2 のどちらでも保存・読み戻しできる
   let s = E.newGame({ seed: 4242, now: 1 }).state;
   s = E.step(s, { type: 'chooseMode', mode: 'normal' }).state;
