@@ -197,6 +197,10 @@
  },
  {
   "screen": "play",
+  "preset": "bigBust"
+ },
+ {
+  "screen": "play",
   "preset": "breakdown"
  },
  {
@@ -329,6 +333,10 @@
  },
  {
   "screen": "play",
+  "preset": "good"
+ },
+ {
+  "screen": "play",
   "preset": "grandslam"
  },
  {
@@ -354,6 +362,10 @@
  {
   "screen": "play",
   "preset": "nogames"
+ },
+ {
+  "screen": "play",
+  "preset": "normal"
  },
  {
   "screen": "play",
@@ -469,6 +481,10 @@
  },
  {
   "screen": "regular",
+  "preset": "bigBust"
+ },
+ {
+  "screen": "regular",
   "preset": "bust"
  },
  {
@@ -477,7 +493,15 @@
  },
  {
   "screen": "regular",
+  "preset": "fx-dud"
+ },
+ {
+  "screen": "regular",
   "preset": "fx-luck"
+ },
+ {
+  "screen": "regular",
+  "preset": "good"
  },
  {
   "screen": "regular",
@@ -489,7 +513,15 @@
  },
  {
   "screen": "regular",
+  "preset": "kids-bench"
+ },
+ {
+  "screen": "regular",
   "preset": "lose"
+ },
+ {
+  "screen": "regular",
+  "preset": "normal"
  },
  {
   "screen": "regular",
@@ -858,6 +890,10 @@
  {
   "screen": "tournament",
   "preset": "fx-top"
+ },
+ {
+  "screen": "tournament",
+  "preset": "kids"
  },
  {
   "screen": "tournament",
