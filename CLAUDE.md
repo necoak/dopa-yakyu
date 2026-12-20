@@ -10,6 +10,7 @@
 - タスク：`docs/backlog.md`（PMが更新）
 - 進捗：`docs/status.md`（PMOが更新）
 - 決定記録：`docs/decisions.md`（決定はPO、記入はPM）
+- 更新履歴：`docs/changelog.md`（公開した版ごと。PO が書く。版の上げ方は企画書の「シリーズ共通の決まり（M17）」）
 
 長時間の作業では会話が要約されるので、決まったことと進み具合は必ず上のファイルに書く。会話の記憶を当てにしない。
 
@@ -61,7 +62,7 @@ GitHubへの `git push` と `git pull` 以外の外部通信はしない。
 | `docs/backlog.md`、`docs/decisions.md`、`docs/api.md` | pm |
 | `docs/status.md` | pmo |
 | `tests/e2e/`（基準画像を含む）、`e2e.config.mjs`、`tools/e2e.mjs` | e2e（テストエージェント） |
-| `docs/game-design.md`、`docs/dev-plan.md`、`CLAUDE.md`、`package.json`、`package-lock.json`、`tools/cloud-setup.sh` | PO（メインセッション） |
+| `docs/game-design.md`、`docs/changelog.md`、`docs/dev-plan.md`、`CLAUDE.md`、`package.json`、`package-lock.json`、`tools/cloud-setup.sh` | PO（メインセッション） |
 
 ## コードの決まり
 
