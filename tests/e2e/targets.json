@@ -865,7 +865,15 @@
  },
  {
   "screen": "title",
+  "preset": "moved"
+ },
+ {
+  "screen": "title",
   "preset": "nosave"
+ },
+ {
+  "screen": "title",
+  "preset": "series-link"
  },
  {
   "screen": "title",
