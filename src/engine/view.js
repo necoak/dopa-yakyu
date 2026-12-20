@@ -122,7 +122,7 @@
     return core.abilities.kindOf(id, cfg(config));
   }
 
-  // 'ver 0.1'（config.meta.versionPrefix + version。M7、D-061）
+  // 'ver 0.2' など（config.meta.versionPrefix + version。M7、D-061）
   function versionLabel(config) {
     const m = cfg(config).meta;
     return m.versionPrefix + m.version;

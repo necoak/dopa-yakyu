@@ -29,8 +29,8 @@ const FIXED = [
   ['abilities.minus.streaky.missMult', 1.5, '特殊能力 ＞ 一覧（波が大きい）', '| 波が大きい | 伸びなしの確率が1.5倍'],
   ['abilities.minus.streaky.homeRunOrBetterMult', 1.3, '特殊能力 ＞ 一覧（波が大きい）', '超特大以上の確率が1.3倍'],
   ['acquisition.homeRunTalentProb', 0.2, '特殊能力 ＞ 手に入れ方', '超特大以上が出たリールは、20%で'],
-  // M7（D-061）：バージョン
-  ['meta.version', '0.1', '概要・コンセプト（バージョン。D-061）', '| バージョン | 0.1（'],
+  // M7（D-061）：バージョン。M17（D-198）で 0.2
+  ['meta.version', '0.2', '概要・コンセプト（バージョン。D-061・D-198）', '| バージョン | 0.2（'],
   ['abilities.minus.injuryProne.yearlyProb', 0.05, '特殊能力 ＞ 一覧（ケガがち）', '| ケガがち | 毎年5%で'],
   ['startingAbilities.talentProb', 0.3, '選手作成 ＞ 最初から持つ特殊能力', '30%で通常の特殊能力を1つ'],
   ['startingAbilities.minusProb', 0.1, '選手作成 ＞ 最初から持つ特殊能力', '10%でマイナス能力を1つ'],
@@ -288,9 +288,16 @@ test('企画書の表（M7、D-063・D-065）：段の名前が段階ごとに c
   rows.forEach((r, i) => assert.equal(T.tiers[i].label, r[1], '既定の名前 ' + i));
 });
 
-test('企画書の文（M7、D-061）：タイトル画面の「ver 0.1」が view.versionLabel と同じ', () => {
+test('企画書の文（M7、D-061・M17、D-198）：タイトル画面の「ver 0.2」が view.versionLabel と同じ', () => {
   assert.ok(DESIGN.includes('「' + Dopa.view.versionLabel() + '」'), Dopa.view.versionLabel());
-  assert.equal(Dopa.view.versionLabel(), 'ver 0.1');
+  assert.equal(Dopa.view.versionLabel(), 'ver 0.2');
+});
+
+test('企画書の版（M17 S1、D-198）：冒頭の「バージョン：」と config.meta.version が同じで、形が 0.2 か 0.2.1', () => {
+  assert.match(C.meta.version, /^\d+\.\d+(\.\d+)?$/);
+  const m = DESIGN.match(/^バージョン：(\S+)$/m);
+  assert.ok(m, '企画書の冒頭に「バージョン：」の行がない');
+  assert.equal(m[1], C.meta.version);
 });
 
 // M9（T-910、D-074〜D-078）：企画書の新しい表と config の照合。バランスで動かしうる値なので
