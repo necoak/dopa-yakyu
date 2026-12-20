@@ -405,6 +405,8 @@ test('recommendTeammates：同じ id は最初の1人だけ、object でない�
 
 test('recommendTeammates：合計が上限で切れるときは、切ったあとの値で比べる（継承の数 → 評価の和で決まる）', () => {
   const me = self('short');
+  // M16（T-1601、D-184）：既定は上限なし（null）なので、M15 の値（上限 0.15）の config で確かめる（上限なしは m16-t1601）
+  const M15 = Dopa.createConfig({ teammates: { bonusCap: 0.15 } });
   // 同じポジションの S（7.5%）2人で 15% に届く。3人目を足しても 15% のまま
   const roster = [
     mate('pu1', 'S', 'short', { createdAt: 3 }),
@@ -412,17 +414,21 @@ test('recommendTeammates：合計が上限で切れるときは、切ったあ�
     mate('pu3', 'D', 'pitcher', { createdAt: 1, abilities: ['bigStage'] }), // 0.5%、継承の候補1つ
     mate('pu4', 'C', 'catcher', { createdAt: 0 }), // 1.5%、候補なし。評価は pu3 より上
   ];
-  const r = E.recommendTeammates(me, roster);
-  assert.equal(r.total, C.teammates.bonusCap);
+  const r = E.recommendTeammates(me, roster, M15);
+  assert.equal(r.total, M15.teammates.bonusCap);
   // 合計は {pu1,pu2,*} どれも 15% → 継承の数が多い pu3 を含む組み合わせ
   deq(r.ids, ['pu1', 'pu2', 'pu3']);
   assert.equal(r.inheritCount, 1);
   // 継承がなければ評価の和の高い pu4
   const plain = roster.map((p) => Object.assign({}, p, { abilities: [] }));
-  deq(E.recommendTeammates(me, plain).ids, ['pu1', 'pu2', 'pu4']);
+  deq(E.recommendTeammates(me, plain, M15).ids, ['pu1', 'pu2', 'pu4']);
   // 上限で切る前の和（15% + 1.5%）は使わない：上限を超える組み合わせと、ちょうど上限の組み合わせは同じ合計
-  const r2 = E.recommendTeammates(me, [mate('pv1', 'S', 'short'), mate('pv2', 'S', 'short', { abilities: ['reliableSenior'] })], 2);
-  assert.equal(r2.total, C.teammates.bonusCap);
+  const r2 = E.recommendTeammates(me, [mate('pv1', 'S', 'short'), mate('pv2', 'S', 'short', { abilities: ['reliableSenior'] })], 2, M15);
+  assert.equal(r2.total, M15.teammates.bonusCap);
+  // M16（上限なし）：切らない合計がいちばん大きい pu1・pu2・pu4（7.5 + 7.5 + 1.5 = 16.5%）
+  const r3 = E.recommendTeammates(me, roster);
+  deq(r3.ids, ['pu1', 'pu2', 'pu4']);
+  assert.ok(Math.abs(r3.total - 0.165) < 1e-12, String(r3.total));
 });
 
 test('recommendTeammates：合計が同じなら、受け継げる特殊能力の数（1人あたり maxPerTeammate まで）の和が多い組み合わせ（評価の和より先）', () => {

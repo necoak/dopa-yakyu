@@ -271,6 +271,36 @@
     return list.length ? { detailId: list[0].id } : null;
   });
 
+  // M16 の Q4（T-1608）：特殊能力をすべて持つ選手（評価のいちばん高い見本の選手に足す）のいる名鑑と、その選手の詳しい表示
+  function withAll() {
+    var list = ui.players().slice();
+    var top = Dopa.view.sortPlayers(list, 'eval')[0];
+    if (!top) return null;
+    var p = JSON.parse(JSON.stringify(top));
+    p.abilities = ui.allAbilities(p.kind, p.abilities);
+    // いちばん新しい選手にする（名鑑の既定の並び「新しい順」で先頭に出る）
+    p.createdAt = list.reduce(function (m, x) { return Math.max(m, x.createdAt || 0); }, 0) + 1;
+    list[list.indexOf(top)] = p;
+    ui.setPlayers(list);
+    return p;
+  }
+  ui.registerPreset('roster', 'abilities', function () {
+    withAll();
+    return null;
+  });
+  ui.registerPreset('roster', 'detail-abilities', function () {
+    var p = withAll();
+    return p ? { detailId: p.id } : null;
+  });
+  // 経歴のいちばん長い見本の選手（大卒社会人など）に特殊能力をすべて足した詳しい表示（低い画面ではカードの中をスクロール。D-130）
+  ui.registerPreset('roster', 'detail-long', function (params) {
+    var list = ui.fixtures.samplePlayers(params.seed === null || params.seed === undefined ? 1 : params.seed, 40);
+    var p = JSON.parse(JSON.stringify(list.reduce(function (a, b) { return b.career.length > a.career.length ? b : a; })));
+    p.abilities = ui.allAbilities(p.kind, p.abilities);
+    ui.setPlayers([p]);
+    return { detailId: p.id };
+  });
+
   // M14 の X5（T-1413）：評価・能力が SS の選手のいる名鑑（ui.ssPlayer）と、その選手の結果カード
   function withSS(params) {
     var ss = ui.ssPlayer(params);

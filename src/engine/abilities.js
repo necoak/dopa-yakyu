@@ -5,7 +5,8 @@
 //   ゾーン体質は core.zone にある。ここにはスカウト評価・大会・チームメイトに効くものを置く
 // - 節目の抽選（克服・ひらめき）は core.milestone
 // - 識別子は docs/api.md 3節：通常は 'talent:<能力>'、レアとマイナスは config.abilities.rare / minus のキー
-// - 持てるのは config.abilities.maxCount（5）つまで。同じものは2つ持たない
+// - 持てる数は config.abilities.maxCount まで（M16 の Q4 から null＝上限なし。D-186。docs/api.md 20.1）。同じものは2つ持たない。
+//   maxCount を読むのは isFull・lengthLimit だけ（null の読み方の決まり。D-188 (1)）
 (function (Dopa) {
   'use strict';
 
@@ -64,11 +65,29 @@
     };
   }
 
+  // 持っている数が上限に届いているか（M16、D-186。docs/api.md 20.1）。list は特殊能力の配列（識別子でも AbilityEntry でもよい）。
+  // abilities.maxCount が数なら length >= maxCount、null（上限なし）なら false
+  function isFull(list, config) {
+    const max = cfg(config).abilities.maxCount;
+    if (max === null || max === undefined) return false;
+    return (list ? list.length : 0) >= max;
+  }
+
+  // 保存データの特殊能力の配列の長さの上限（M16、D-186 (2)。docs/api.md 20.3）。
+  // abilities.maxCount が数ならその数、null（上限なし）なら config にある特殊能力の識別子の数（才・レア・マイナスの合計）
+  function lengthLimit(config) {
+    const C = cfg(config);
+    const max = C.abilities.maxCount;
+    if (max !== null && max !== undefined) return max;
+    return Object.keys(C.abilities.talent.names).length + rareIds(C).length + minusIds(C).length;
+  }
+
   // 特殊能力を1つ足す。元の配列は変えない。
-  // 戻り値 { abilities, result }：result は 'added'（足した）/ 'owned'（もう持っている）/ 'full'（上限で足せない）
+  // 戻り値 { abilities, result }：result は 'added'（足した）/ 'owned'（もう持っている）/ 'full'（上限で足せない。
+  // M16：abilities.maxCount が null〔上限なし〕なら返さない）
   function add(abilities, entry, config) {
     if (has(abilities, entry.id)) return { abilities, result: 'owned' };
-    if (abilities.length >= cfg(config).abilities.maxCount) return { abilities, result: 'full' };
+    if (isFull(abilities, config)) return { abilities, result: 'full' };
     return { abilities: abilities.concat([entry]), result: 'added' };
   }
 
@@ -130,7 +149,7 @@
   }
 
   // 頼れる先輩：チームメイトになったときの成長ボーナスの上乗せ（持っていなければ 0）。
-  // 合計の上限（teammates.bonusCap）は足したあとにかける（D-020。T-107）
+  // 合計の上限（teammates.bonusCap。M16 から null＝上限なし）は足したあとにかける（D-020。T-107。core.teammates.clampBonus）
   function teammateBonusAdd(abilities, config) {
     const C = cfg(config);
     return hasId(abilities, 'reliableSenior') ? C.abilities.rare.reliableSenior.teammateBonusAdd : 0;
@@ -146,6 +165,8 @@
     minusIds,
     has,
     makeEntry,
+    isFull, // M16（D-186）
+    lengthLimit, // M16（D-186 (2)）
     add,
     remove,
     idsOf,

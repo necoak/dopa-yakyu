@@ -580,12 +580,16 @@ test('normalizePlayer の範囲：配列の長さ（経歴 ≤ 段階の数、ti
   const spins = C.timeline.stages.elementary.spins;
   assert.ok(S.normalizePlayer(withCareer0({ tiers: Array(spins).fill(null) })));
   assert.equal(S.normalizePlayer(withCareer0({ tiers: Array(spins + 1).fill(null) })), null, 'tiers が年数を超えたら捨てる');
-  // 特殊能力：abilities.maxCount まで（知らない識別子も数に入れる）
-  assert.equal(C.abilities.maxCount, 5);
+  // 特殊能力：abilities.maxCount まで（知らない識別子も数に入れる）。M16（T-1601、Q4・D-186 (2)）：既定は上限なし（null）で、
+  // 長さの上限は config にある特殊能力の識別子の数（core.abilities.lengthLimit）。上限5は M15 の値の config で確かめる
+  const C5 = Dopa.createConfig({ abilities: { maxCount: 5 } });
+  assert.equal(C5.abilities.maxCount, 5);
   const five = ['bigStage', 'talent:power', 'talent:speed', 'talent:contact', 'zoneBody'];
-  assert.equal(S.normalizePlayer(saved({ abilities: five })).abilities.length, 5);
-  assert.equal(S.normalizePlayer(saved({ abilities: five.concat(['talent:arm']) })), null, '6つは捨てる');
-  assert.equal(S.normalizePlayer(saved({ abilities: five.concat(['futureAbility']) })), null, '知らない識別子を入れて6つも捨てる');
+  assert.equal(S.normalizePlayer(saved({ abilities: five }), C5).abilities.length, 5);
+  assert.equal(S.normalizePlayer(saved({ abilities: five.concat(['talent:arm']) }), C5), null, '6つは捨てる');
+  assert.equal(S.normalizePlayer(saved({ abilities: five.concat(['futureAbility']) }), C5), null, '知らない識別子を入れて6つも捨てる');
+  assert.equal(C.abilities.maxCount, null);
+  assert.equal(S.normalizePlayer(saved({ abilities: five.concat(['talent:arm']) })).abilities.length, 6, 'M16：6つも読める');
   // チームメイト：teammates.maxCount まで
   assert.equal(C.teammates.maxCount, 3);
   assert.equal(S.normalizePlayer(saved({ teammates: [1, 2, 3].map(link) })).teammates.length, 3);
@@ -599,7 +603,8 @@ test('parse：範囲外の選手は捨てて dropped に数える。チームメ
     saved({ id: 'pr3', name: 'ながいながいなまえです' }),
     saved({ id: 'pr4', name: 'a\nb' }),
     saved({ id: 'pr5', teammates: [1, 2, 3, 4].map(link) }),
-    saved({ id: 'pr6', abilities: ['bigStage', 'zoneBody', 'talent:power', 'talent:speed', 'talent:contact', 'talent:arm'] }),
+    // M16（T-1601、D-186 (2)）：上限なしでは長さの上限は config にある識別子の数（21）。知らない識別子を足して22は捨てる
+    saved({ id: 'pr6', abilities: Object.keys(C.abilities.talent.names).map((k) => 'talent:' + k).concat(Object.keys(C.abilities.rare), Object.keys(C.abilities.minus), ['futureAbility']) }),
   ];
   const r = S.parse(JSON.stringify({ v: 1, players: [saved({ id: 'pok1' }), ...bad, saved({ id: 'pok2' })] }));
   assert.equal(r.ok, true);

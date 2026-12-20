@@ -21,11 +21,20 @@
 // - CSS: src/styles/order.json の順。order.json がなければ src/styles/ 直下の *.css を名前順
 // - スクリプト: src/engine/order.json → src/ui/order.json の順（各ディレクトリからの相対ファイル名の配列）
 //   order.json がないときは空の配列として扱う。モジュールではなく普通のスクリプトとして埋め込む
+//
+// 版の印（T-1702、D-198。docs/api.md 21.2。ハブの公開の仕組みが読む）
+// - 目印 <!-- @@DOPA_VERSION_META@@ -->（src/index.html の <head> の中に1つ）を
+//   <meta name="dopa-version" content="（版）"> に置き換える。2枚（本番と検査用）の両方に入れる
+//   （2枚の違いは自己テストの塊だけ、の決まりを保つため）
+// - 版の正は src/engine/config.js の meta.version。node:vm で config.js を評価して読む。
+//   この build.mjs と src/index.html には版の数字を書かない
+// - 読めない・文字列でない・形が ^\d+\.\d+(\.\d+)?$ に合わないときはビルドを止める
 
 import { readFileSync, writeFileSync, mkdirSync, existsSync, readdirSync, statSync } from 'node:fs';
 import { dirname, join, relative, resolve, sep, posix } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createHash } from 'node:crypto';
+import { runInNewContext } from 'node:vm';
 import { minifyCss, minifyJs, checkJs, MinifyError } from './minify.mjs';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
@@ -40,6 +49,9 @@ const SELFTEST_NAME = /^selftest/;
 
 const MARK_STYLES = '<!-- @@DOPA_STYLES@@ -->';
 const MARK_SCRIPTS = '<!-- @@DOPA_SCRIPTS@@ -->';
+const MARK_VERSION = '<!-- @@DOPA_VERSION_META@@ -->';
+const CONFIG = join(SRC, 'engine', 'config.js');
+const VERSION_FORM = /^\d+\.\d+(\.\d+)?$/;
 
 const warnings = [];
 
@@ -180,12 +192,31 @@ function inject(template, mark, content) {
   return parts[0] + content + parts[1];
 }
 
+// 版の正（config.meta.version）を読む。config.js は globalThis.Dopa に書くので、空の Dopa を用意して評価する
+function readVersion() {
+  if (!existsSync(CONFIG)) fail(`${rel(CONFIG)} がないため版を読めません`);
+  let version;
+  try {
+    const sandbox = { Dopa: {} };
+    sandbox.globalThis = sandbox;
+    runInNewContext(readText(CONFIG), sandbox, { filename: rel(CONFIG) });
+    version = sandbox.Dopa.config && sandbox.Dopa.config.meta && sandbox.Dopa.config.meta.version;
+  } catch (e) {
+    fail(`${rel(CONFIG)} を評価できず版を読めません（${e.message}）`);
+  }
+  if (typeof version !== 'string') fail(`${rel(CONFIG)} の meta.version が文字列ではありません`);
+  if (!VERSION_FORM.test(version)) fail(`${rel(CONFIG)} の meta.version "${version}" の形が ${VERSION_FORM} に合いません`);
+  return version;
+}
+
 function main() {
   const args = process.argv.slice(2);
   for (const a of args) if (a !== '--no-minify') fail(`知らないオプションです: ${a}（使えるのは --no-minify）`);
   const minify = !args.includes('--no-minify');
   if (!existsSync(TEMPLATE)) fail('src/index.html がありません');
-  const template = readText(TEMPLATE);
+  const version = readVersion();
+  // 版の印は styles・scripts より先に差し込む（目印の文字が埋め込む中身に紛れても数を誤らないように）
+  const template = inject(readText(TEMPLATE), MARK_VERSION, `<meta name="dopa-version" content="${version}">`);
 
   const styles = collect(join(SRC, 'styles'), '.css', { fallbackToAll: true });
   const engine = collect(join(SRC, 'engine'), '.js', { fallbackToAll: false });
@@ -226,6 +257,7 @@ function main() {
   };
 
   console.log(`ビルド完了: ${rel(OUT)}（本番）と ${rel(OUT_TEST)}（検査用）`);
+  console.log(`  版の印: <meta name="dopa-version" content="${version}">`);
   show('CSS', styles);
   show('エンジン', engine);
   show('UI（両方に入る）', ui.filter((f) => !isSelfTest(f)));

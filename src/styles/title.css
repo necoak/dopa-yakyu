@@ -120,6 +120,34 @@
   color: var(--c-text-dim);
 }
 
+/* ドパシリーズの案内（M17 の S2、T-1703）。「ver」と同じくらい控えめに：小さな字・ボタンの形にしない。
+   リンクは押せる高さ（--tap-min）を保ち、文字だけが見える。github.io の文は狭い画面で2行に折れてよい */
+.title__series {
+  margin: -12px auto 0;
+  font-size: 12px;
+  line-height: 1.4;
+  color: var(--c-text-dim);
+}
+
+.title__series--link {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: var(--tap-min);
+  min-width: var(--tap-min);
+  padding: 0 12px;
+  margin-bottom: -12px;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.title__series--moved {
+  margin-top: -6px;
+  max-width: 100%;
+  text-wrap: balance;
+}
+
 /* 「前回と同じ設定で」と中身の1行（M10） */
 .title__last {
   flex-direction: column;

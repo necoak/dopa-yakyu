@@ -29,8 +29,8 @@ const FIXED = [
   ['abilities.minus.streaky.missMult', 1.5, '特殊能力 ＞ 一覧（波が大きい）', '| 波が大きい | 伸びなしの確率が1.5倍'],
   ['abilities.minus.streaky.homeRunOrBetterMult', 1.3, '特殊能力 ＞ 一覧（波が大きい）', '超特大以上の確率が1.3倍'],
   ['acquisition.homeRunTalentProb', 0.2, '特殊能力 ＞ 手に入れ方', '超特大以上が出たリールは、20%で'],
-  // M7（D-061）：バージョン
-  ['meta.version', '0.1', '概要・コンセプト（バージョン。D-061）', '| バージョン | 0.1（'],
+  // M7（D-061）：バージョン。M17（D-198）で 0.2
+  ['meta.version', '0.2', '概要・コンセプト（バージョン。D-061・D-198）', '| バージョン | 0.2（'],
   ['abilities.minus.injuryProne.yearlyProb', 0.05, '特殊能力 ＞ 一覧（ケガがち）', '| ケガがち | 毎年5%で'],
   ['startingAbilities.talentProb', 0.3, '選手作成 ＞ 最初から持つ特殊能力', '30%で通常の特殊能力を1つ'],
   ['startingAbilities.minusProb', 0.1, '選手作成 ＞ 最初から持つ特殊能力', '10%でマイナス能力を1つ'],
@@ -40,8 +40,17 @@ const FIXED = [
   // 変えるのは PO（docs/dev-plan.md 5節の「調整で動かしてよい」値ではない）
   // M14（T-1401、X1・D-153）：D-058 の20人から100人に（PO が企画書を変えた）
   ['save.maxPlayers', 100, '実装方針とMVPスコープ ＞ 技術方針（X1・D-153）', '保存できる選手は100人まで'],
-  // M14（T-1401、X3・D-150）：引き直しの回数（ユーザーの決定）
-  ['player.reroll.max', 3, '画面構成・UI ＞ 改善の反映（M14）X3', '引き直せるのは**1回の作成で3回まで**'],
+  // M14（T-1401、X3・D-150）：引き直しの回数（ユーザーの決定）。M16（T-1601、Q1・D-183）：何回でも（null＝上限なし）
+  ['player.reroll.max', null, '選手作成 ＞ プレイヤーが決めるもの（M16 の Q1）', '初期値を何回でも引き直せる'],
+  // M16（T-1601。企画書 Q1〜Q4 と共通の決まり、D-183〜D-189。PO の判断）
+  ['player.reroll.guardAfterGeniusMs', 600, '画面構成・UI ＞ 改善の反映（M16）Q1（D-188 (5)）', '短い間（0.6秒ほど'],
+  ['teammates.bonusCap', null, 'チームメイト ＞ 成長ボーナス（M16 の Q2）', '3人合計に上限はない（M16 の Q2'],
+  ['teammates.bonusByRank.SS', 0.06, 'チームメイト ＞ 成長ボーナス（評価ランクの表。M16 の Q2）', '| SS | +6% |'],
+  ['zone.guaranteeTripleOrBetter', true, '基本ゲームループ ＞ ドパゾーン（M16 の Q3）', '必ず1つ以上の能力が特大以上（+6以上）で大きく伸びます'],
+  ['zone.tripleOrBetterMult', 2.5, '画面構成・UI ＞ 改善の反映（M16）Q3（D-188 (3)。動かさない）', 'ゾーン中の特大以上の倍率（2.5倍）は変えない'],
+  ['abilities.maxCount', null, '特殊能力（M16 の Q4）', '持てる数に上限はありません（M16 の Q4'],
+  ['sim.m14Goals.breakthrough.min', 0.005, '画面構成・UI ＞ 改善の反映（M16）共通の決まり（D-189）', 'M16 から **0.5〜4%** にする'],
+  ['sim.m14Goals.breakthrough.max', 0.04, '画面構成・UI ＞ 改善の反映（M16）共通の決まり（D-189）', 'M16 から **0.5〜4%** にする'],
   ['draft.rankTiers.4.minMargin', -1, '進路とドラフト ＞ 指名ライン（指名順位の表。D-055）', '| −1以上 | 5位 |'],
   ['draft.rankTiers.5.rank', 6, '進路とドラフト ＞ 指名ライン（指名順位の表。D-055）', '| それ未満（−3未満を含む） | 6位 |'],
   ['draft.joinBonusByRank.0', 3, '進路とドラフト ＞ 指名されたときの伸び（D-056）', '| 1位 | +3 |'],
@@ -279,9 +288,16 @@ test('企画書の表（M7、D-063・D-065）：段の名前が段階ごとに c
   rows.forEach((r, i) => assert.equal(T.tiers[i].label, r[1], '既定の名前 ' + i));
 });
 
-test('企画書の文（M7、D-061）：タイトル画面の「ver 0.1」が view.versionLabel と同じ', () => {
+test('企画書の文（M7、D-061・M17、D-198）：タイトル画面の「ver 0.2」が view.versionLabel と同じ', () => {
   assert.ok(DESIGN.includes('「' + Dopa.view.versionLabel() + '」'), Dopa.view.versionLabel());
-  assert.equal(Dopa.view.versionLabel(), 'ver 0.1');
+  assert.equal(Dopa.view.versionLabel(), 'ver 0.2');
+});
+
+test('企画書の版（M17 S1、D-198）：冒頭の「バージョン：」と config.meta.version が同じで、形が 0.2 か 0.2.1', () => {
+  assert.match(C.meta.version, /^\d+\.\d+(\.\d+)?$/);
+  const m = DESIGN.match(/^バージョン：(\S+)$/m);
+  assert.ok(m, '企画書の冒頭に「バージョン：」の行がない');
+  assert.equal(m[1], C.meta.version);
 });
 
 // M9（T-910、D-074〜D-078）：企画書の新しい表と config の照合。バランスで動かしうる値なので
@@ -300,12 +316,18 @@ const M9_TABLES = [
   ['戦力外の基準（大卒社会人）', '| 1年目（高卒19歳・大卒23歳） | 44 | 60 |', () => C.draft.release.thresholds.workUniv, [60]],
   ['伸びしろ補正（高卒社会人の22歳・23歳）', '高卒社会人の22歳は+2、23歳は+1', () => C.teammates.potentialAdjustByAge.workHigh, { 22: 2, 23: 1 }],
   // T-910 の調整1回目で 73・76・79 → 75・82・88（D-078 (6) の範囲）。D-085 の P1 案B で 75・82・86（T-916）。
-  // T-1503（M15 の調整、D-173 (2)）で 78・85・89。PO が企画書の表を直した（310c4d2）ので todo を外した（T-1515、D-175 (2)）
-  ['高卒社会人の指名ライン（21・22・23歳。T-1503 で 75・82・86 → 78・85・89）', '| 78・85・89 |', () => [C.draft.lines.workHigh, C.draft.linesByAge.workHigh[22], C.draft.linesByAge.workHigh[23]], [78, 85, 89]],
+  // T-1503（M15 の調整、D-173 (2)）で 78・85・89。PO が企画書の表を直した（310c4d2）ので todo を外した（T-1515、D-175 (2)）。
+  // T-1603（M16 の調整、D-188 (3) ①）で 80・87・91。PO が企画書の表を直したので todo を外した。
+  ['高卒社会人の指名ライン（21・22・23歳。T-1603 で 78・85・89 → 80・87・91）', '| 80・87・91 |', () => [C.draft.lines.workHigh, C.draft.linesByAge.workHigh[22], C.draft.linesByAge.workHigh[23]], [80, 87, 91]],
+  // T-1603：高校・大学・大卒社会人の指名ライン（高校 77 はそのまま、大学 84 → 86、大卒社会人 90 → 92）。
+  // 大学・大卒社会人も PO が企画書の表を直したので todo を外した
+  ['高校の指名ライン（T-1603 でも 77 のまま）', '| 高校 | 18歳 | 全員 | 77 |', () => C.draft.lines.high, 77],
+  ['大学の指名ライン（T-1603 で 84 → 86）', '| 大学 | 22歳 | 高校ドラフトで入団せず、高3終了時の総合が50以上 | 86 |', () => C.draft.lines.university, 86],
+  ['大卒社会人の指名ライン（T-1603 で 90 → 92）', '| 社会人（大卒） | 24歳 | 大学ドラフトで入団しなかった（指名漏れか拒否） | 92 |', () => C.draft.lines.workUniv, 92],
 ];
 
-for (const [name, phrase, read, value] of M9_TABLES) {
-  test('企画書の表（M9）：' + name, () => {
+for (const [name, phrase, read, value, todo] of M9_TABLES) {
+  test('企画書の表（M9）：' + name, todo ? { todo } : {}, () => {
     assert.ok(DESIGN.includes(phrase), '企画書に「' + phrase + '」が見つからない');
     assert.deepEqual(JSON.parse(JSON.stringify(read())), value);
   });
@@ -314,16 +336,17 @@ for (const [name, phrase, read, value] of M9_TABLES) {
 // M14（T-1405、X4。D-152 (5)）：企画書「難易度モード」の表と config の照合。バランスで動かす値なので FIXED には入れない。
 // T-1405 で値を変えた行（成長の補正・接待の指名ライン）は、PO が企画書の表を直した（728158a）ので todo を外した（D-152 (5)）。
 // T-1503 で値を変えた行（成長の補正・接待の指名ライン）も、PO が企画書の表を直した（310c4d2）ので todo を外した（T-1515、D-175 (2)）。
+// T-1603 で成長の補正（接待 0.85 → 0.86、超接待 0.65 → 0.66）を変えた行も、PO が企画書の表を直したので todo を外した。
 // config を動かしたら、企画書の表の更新（PO）が要ることをこのテストが落ちて知らせる
 const M14_MODE_TABLE = [
   ['能力の上限（全モード100。X4）', '| 能力の上限 | 100 | 100 | 100', () => [C.modes.normal.statCap, C.modes.easy.statCap, C.modes.veryEasy.statCap], [100, 100, 100]],
-  ['成長の補正（T-1405 で接待 0.8 → 0.87、超接待 0.65 → 0.70。T-1503 で 0.85・0.65）', '| 成長の補正（スロット・大会とも） | 1.0倍 | 0.85倍 | 0.65倍 |', () => [C.modes.normal.growthMult, C.modes.easy.growthMult, C.modes.veryEasy.growthMult], [1.0, 0.85, 0.65]],
+  ['成長の補正（T-1405 で接待 0.8 → 0.87、超接待 0.65 → 0.70。T-1503 で 0.85・0.65。T-1603 で 0.86・0.66）', '| 成長の補正（スロット・大会とも） | 1.0倍 | 0.86倍 | 0.66倍 |', () => [C.modes.normal.growthMult, C.modes.easy.growthMult, C.modes.veryEasy.growthMult], [1.0, 0.86, 0.66]],
   ['指名ライン（T-1405 で接待 −12 → −8。T-1503 で −10）', '| 指名ライン | 基準 | −10 | −18 |', () => [C.modes.normal.draftLineShift, C.modes.easy.draftLineShift, C.modes.veryEasy.draftLineShift], [0, -10, -18]],
   ['天才型（超接待は20%で中身は控えめ。T-1405 で変えていない）', '| 天才型 | 2% | 2% | 20%（中身は控えめ） |', () => [C.genius.normal.prob, C.genius.easy.prob, C.genius.veryEasy.prob, C.genius.veryEasy.initialBonus, C.genius.veryEasy.tripleOrBetterMult], [0.02, 0.02, 0.2, 5, 1.2]],
 ];
 
-for (const [name, phrase, read, value] of M14_MODE_TABLE) {
-  test('企画書の表（M14、難易度モード）：' + name, () => {
+for (const [name, phrase, read, value, todo] of M14_MODE_TABLE) {
+  test('企画書の表（M14、難易度モード）：' + name, todo ? { todo } : {}, () => {
     assert.ok(DESIGN.includes(phrase), '企画書に「' + phrase + '」が見つからない');
     assert.deepEqual(JSON.parse(JSON.stringify(read())), value);
   });
@@ -339,18 +362,20 @@ const M15_TABLES = [
   ['小学の大会は小1〜小6（Y2）', '**レギュラーなら小1〜小6の毎年出る**', () => [C.timeline.stages.elementary.tournamentYears, C.schools.types.kids.tournamentFromYear], [[1, 2, 3, 4, 5, 6], 1]],
   ['小学の大会のベンチ入りは小6だけ（Y2）', '小6は今までどおりレギュラーとベンチ入りが出る', () => C.schools.types.kids.benchTournamentFromYear, 6],
   // T-1503（M15 の調整、D-173 (4)）：大当たり年 1.8 → 2.0倍、ハズレ年 0.5 → 0.45倍（期待値 0.945）。PO が企画書を直した（310c4d2）ので todo を外した（T-1515）
-  ['部費ガチャ：大当たり年（Y4。T-1503 で 1.8 → 2.0倍）', '| 大当たり年（伝説のOBがコーチに来た） | 10% | 20% | 2.0倍、さらにドパゾーン突入 |', () => [POOR_ROW(C.schools.poorLuck[0]), C.modes.veryEasy.luck.poorLuckProbs[0]], [[0.1, 2.0, true], 0.2]],
-  ['部費ガチャ：当たり年（Y4）', '| 当たり年（OB会から差し入れ） | 20% | 30% | 1.25倍 |', () => [POOR_ROW(C.schools.poorLuck[1]), C.modes.veryEasy.luck.poorLuckProbs[1]], [[0.2, 1.25, false], 0.3]],
-  ['部費ガチャ：ふつうの年（Y4）', '| ふつうの年 | 35% | 33% | 1.0倍 |', () => [POOR_ROW(C.schools.poorLuck[2]), C.modes.veryEasy.luck.poorLuckProbs[2]], [[0.35, 1.0, false], 0.33]],
-  ['部費ガチャ：ハズレ年（Y4。T-1503 で 0.5 → 0.45倍）', '| ハズレ年（部費が足りない） | 30% | 15% | 0.45倍 |', () => [POOR_ROW(C.schools.poorLuck[3]), C.modes.veryEasy.luck.poorLuckProbs[3]], [[0.3, 0.45, false], 0.15]],
+  // T-1603 の再調整（M16、I6 の帯）：大当たり年 2.0 → 1.6倍、当たり年 20% → 15%・1.25 → 1.45倍、ふつうの年 35% → 40%、
+  // ハズレ年 0.45 → 0.5倍（期待値 0.9375）。超接待の確率は変えていない。PO が企画書の表を直したので todo を外した
+  ['部費ガチャ：大当たり年（Y4。T-1503 で 1.8 → 2.0倍。T-1603 で 1.6倍）', '| 大当たり年（伝説のOBがコーチに来た） | 10% | 20% | 1.6倍、さらにドパゾーン突入 |', () => [POOR_ROW(C.schools.poorLuck[0]), C.modes.veryEasy.luck.poorLuckProbs[0]], [[0.1, 1.6, true], 0.2]],
+  ['部費ガチャ：当たり年（Y4。T-1603 で 20% → 15%、1.25 → 1.45倍）', '| 当たり年（OB会から差し入れ） | 15% | 30% | 1.45倍 |', () => [POOR_ROW(C.schools.poorLuck[1]), C.modes.veryEasy.luck.poorLuckProbs[1]], [[0.15, 1.45, false], 0.3]],
+  ['部費ガチャ：ふつうの年（Y4。T-1603 で 35% → 40%）', '| ふつうの年 | 40% | 33% | 1.0倍 |', () => [POOR_ROW(C.schools.poorLuck[2]), C.modes.veryEasy.luck.poorLuckProbs[2]], [[0.4, 1.0, false], 0.33]],
+  ['部費ガチャ：ハズレ年（Y4。T-1503 で 0.5 → 0.45倍。T-1603 で 0.5倍）', '| ハズレ年（部費が足りない） | 30% | 15% | 0.5倍 |', () => [POOR_ROW(C.schools.poorLuck[3]), C.modes.veryEasy.luck.poorLuckProbs[3]], [[0.3, 0.5, false], 0.15]],
   ['部費ガチャ：大ハズレ年（Y4）', '| 大ハズレ年（部費が尽きた） | 5% | 2% | 0.2倍 |', () => [POOR_ROW(C.schools.poorLuck[4]), C.modes.veryEasy.luck.poorLuckProbs[4]], [[0.05, 0.2, false], 0.02]],
   ['超接待の基準の寄せ方（Y5）', '学校の基準の総合を下げる（仮 −5）', () => C.modes.veryEasy.luck.regularBaseShift, -5],
   ['超接待の大会の寄せ方（Y5）', 'いちばん下の段（地方で敗退・リーグ4位以下）の確率を3割減らし', () => C.modes.veryEasy.luck.tournamentLowCut, 0.3],
-  ['通常の部費ガチャの期待値（Y4。T-1503 で約0.945）', '約0.945', () => Math.round(C.schools.poorLuck.reduce((a, l) => a + l.prob * l.growthMult, 0) * 1000) / 1000, 0.945],
+  ['通常の部費ガチャの期待値（Y4。T-1503 で約0.945。T-1603 で約0.94）', '約0.94（0.9375）', () => Math.round(C.schools.poorLuck.reduce((a, l) => a + l.prob * l.growthMult, 0) * 10000) / 10000, 0.9375],
 ];
 
-for (const [name, phrase, read, value] of M15_TABLES) {
-  test('企画書の表（M15）：' + name, () => {
+for (const [name, phrase, read, value, todo] of M15_TABLES) {
+  test('企画書の表（M15）：' + name, todo ? { todo } : {}, () => {
     assert.ok(DESIGN.includes(phrase), '企画書に「' + phrase + '」が見つからない');
     assert.deepEqual(JSON.parse(JSON.stringify(read())), value);
   });

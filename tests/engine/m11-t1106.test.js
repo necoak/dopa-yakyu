@@ -434,8 +434,11 @@ test('V9：config.result.titles の形（12個まで、id は重ならない、�
     }
     if (Array.isArray(r.endingReasons)) for (const k of r.endingReasons) assert.ok(Object.prototype.hasOwnProperty.call(C.draft.endingLabels, k), r.id + ' の終わり方: ' + k);
   }
-  // 「才能の塊」は特殊能力の上限と同じ数（config の数が1か所に閉じている）
-  assert.equal(rows.find((r) => r.id === 'talented').minAbilities, C.abilities.maxCount);
+  // 「才能の塊」は M15 までの特殊能力の上限と同じ数（5）。M16（Q4、D-186 (3)・D-188 (9)）で上限はなくなった（null）が、
+  // 称号は5のまま（参照モードの上限の5と同じ）
+  assert.equal(rows.find((r) => r.id === 'talented').minAbilities, 5);
+  assert.equal(C.abilities.maxCount, null);
+  assert.equal(rows.find((r) => r.id === 'talented').minAbilities, Dopa.createConfig(Dopa.configPatches.reference).abilities.maxCount);
   // 「全国出場」は、段2が「全国出場」を意味する段階（小学・中学・高校）だけを見る
   const ns = rows.find((r) => r.id === 'nationalStage').tierAtLeast;
   for (const st of ns.stages) {

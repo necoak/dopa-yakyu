@@ -499,25 +499,113 @@ html[data-keyboard] .create .head__sub {
   box-shadow: var(--fx-ring);
 }
 
-/* 演出中の「引き直す」は押せない（押すと早送り）ので、disabled と同じ見た目にする（D-161 (2)。base.css の .btn:disabled） */
-.create[data-fx="run"] [data-action="reroll"] {
-  opacity: 0.45;
-  cursor: default;
-  box-shadow: none;
+/* M16（Q1）：演出なしの短い札（天才型は金、最初から才・レアは赤）。見出しの横に出る */
+.draw-hit {
+  display: inline-block;
+  margin-left: 6px;
+  padding: 0 8px;
+  border-radius: 999px;
+  background: var(--c-accent-2);
+  color: #fff;
+  font-size: 14px;
+  font-weight: 900;
+  line-height: 20px;
+  animation: fx-slam 0.25s ease-out;
+}
+
+.draw-hit--2 {
+  background: var(--c-gold);
+  color: var(--c-gold-ink);
+}
+
+/* 「演出なし」の切り替え（押されているとつまみが右で色が付く）。下の帯の「引き直す」と「つぎへ」の間 */
+.fx-switch {
+  flex: 0 0 auto;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  min-height: var(--tap-min);
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--c-text-dim);
+  font: inherit;
+  font-size: 14px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.fx-switch__knob {
+  position: relative;
+  width: 32px;
+  height: 18px;
+  border-radius: 9px;
+  background: var(--c-tint-2);
+  box-shadow: inset 0 0 0 1px var(--c-line);
+}
+
+.fx-switch__knob::after {
+  content: '';
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: #fff;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.3);
+  transition: left 0.15s;
+}
+
+.fx-switch[aria-pressed="true"] {
+  color: var(--c-text);
+}
+
+.fx-switch[aria-pressed="true"] .fx-switch__knob {
+  background: var(--c-field);
+}
+
+.fx-switch[aria-pressed="true"] .fx-switch__knob::after {
+  left: 16px;
 }
 
 .foot--row {
   flex-direction: row;
+  gap: 6px;
 }
 
+/* M16（Q1）：「引き直す」「演出なし」「つぎへ」を1行に。ボタンは中身の幅から広がり、「引き直す」を広めにする。
+   幅320でも折れないよう、狭いと「引き直す」のさいころを外し、ボタンの左右の余白を詰める */
 .foot--row > .btn {
-  flex: 1 1 0;
+  flex: 1 1 auto;
+  width: auto;
   min-width: 0;
   padding: 6px 8px;
 }
 
-.foot--row > .btn--primary {
-  flex-grow: 1.35;
+.foot--row > .create__reroll {
+  flex-grow: 2;
+  white-space: nowrap;
+}
+
+@media (max-width: 380px) {
+  .create__reroll .icon {
+    display: none;
+  }
+}
+
+@media (max-width: 340px) {
+  .foot--row > .btn {
+    padding-left: 4px;
+    padding-right: 4px;
+  }
+
+  .create__reroll {
+    font-size: 16px;
+    letter-spacing: 0;
+  }
 }
 
 .btn__two {
@@ -647,20 +735,6 @@ html[data-keyboard] .create .head__sub {
   transition: width 0.2s ease-out;
 }
 
-.bonus__note {
-  font-size: 12px;
-  font-weight: 400;
-  color: var(--c-text-dim);
-}
-
-.bonus--cap .bonus__value,
-.bonus--cap .bonus__note {
-  color: var(--c-accent);
-}
-
-.bonus--cap .bonus__fill {
-  background: var(--c-gold);
-}
 
 .tm__hint {
   margin: 0;

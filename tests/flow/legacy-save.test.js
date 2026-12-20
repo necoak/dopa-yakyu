@@ -12,7 +12,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
-const { loadEngine, makeRand } = require('./helpers.js');
+const { loadEngine, makeRand, teammateBonusCeiling } = require('./helpers.js');
 
 const Dopa = loadEngine();
 const C = Dopa.config;
@@ -116,7 +116,7 @@ test('読んだ選手はチームメイトにできる（評価・成長ボー�
       assert.ok(Number.isFinite(t.eval.score) && Number.isFinite(t.eval.bonus));
       assert.equal(t.highSchoolDrafted, mates[i].route === 'high');
     });
-    assert.ok(out.state.teammateBonus >= 0 && out.state.teammateBonus <= C.teammates.bonusCap + 1e-9);
+    assert.ok(out.state.teammateBonus >= 0 && out.state.teammateBonus <= teammateBonusCeiling(C) + 1e-9);
   }
   // 古い形のまま（読み替える前）の選手は、チームメイトにできない（育成・指名漏れ）。球団付きで指名された選手は形として読める
   const dev = raw.find(isDev);

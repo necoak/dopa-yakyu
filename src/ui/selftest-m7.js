@@ -71,8 +71,17 @@
       var pos = state.player.position;
 
       // 1. 描いたリールが reelLine どおり
+      // 画面が見せる出来事（play.js の shownEvents と同じ：スピンした直後でなければ、最後の yearStarted より後だけ。
+      // 年の始めの発表から来たプレイ画面〔play:newyear〕は前の年のスピンを見せない）
       var spin = null;
-      (c.events || []).forEach(function (e) { if (e && e.type === 'spin') spin = e; });
+      var evs = c.events || [];
+      for (var k = evs.length - 1; !c.fresh && k >= 0; k--) {
+        if (evs[k] && evs[k].type === 'yearStarted') {
+          evs = evs.slice(k + 1);
+          break;
+        }
+      }
+      evs.forEach(function (e) { if (e && e.type === 'spin') spin = e; });
       var shown = 0;
       Array.prototype.forEach.call(root.querySelectorAll('.reels > .reel[data-reel]'), function (node) {
         var stat = node.getAttribute('data-stat');

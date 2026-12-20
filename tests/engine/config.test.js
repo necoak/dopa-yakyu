@@ -134,7 +134,7 @@ test('ポジション：+5の能力はその区分の能力項目にある', () 
   }
 });
 
-test('特殊能力：〇〇の才は全11能力にあり、レア6種とマイナス4種、上限5つ', () => {
+test('特殊能力：〇〇の才は全11能力にあり、レア6種とマイナス4種、持てる数の上限なし（M16 の Q4。参照モードは5つ）', () => {
   const all = [...C.player.stats.batter, ...C.player.stats.pitcher];
   assert.equal(all.length, 11);
   assert.deepEqual(Object.keys(C.abilities.talent.names).sort(), [...all].sort());
@@ -143,7 +143,9 @@ test('特殊能力：〇〇の才は全11能力にあり、レア6種とマイ�
   for (const a of Object.values(C.abilities.rare)) assert.equal(a.scout, 1);
   for (const a of Object.values(C.abilities.minus)) assert.equal(a.scout, -1);
   assert.equal(C.abilities.talent.scout, 0.5);
-  assert.equal(C.abilities.maxCount, 5);
+  // M16（T-1601、D-186）：上限なし（null）。参照モードは M15 の値の5
+  assert.equal(C.abilities.maxCount, null);
+  assert.equal(Dopa.createConfig(Dopa.configPatches.reference).abilities.maxCount, 5);
   const labels = [
     ...Object.values(C.abilities.talent.names),
     ...Object.values(C.abilities.rare).map((a) => a.label),
@@ -211,13 +213,16 @@ test('大会：5段階、学校ごとの確率の合計が100%', () => {
   assert.equal(t.tiers[t.tiers.length - 1].growth * t.upset.growthMult, 14); // 下剋上の全国優勝は+14
 });
 
-test('チームメイト：上限+15%、B評価3人で大会の倍率が約1.4倍、上限で約1.6倍', () => {
+test('チームメイト：上限なし（M16 の Q2。参照モードは+15%）、B評価3人で大会の倍率が約1.4倍、+15%で約1.6倍', () => {
   const tm = C.teammates;
   assert.equal(tm.maxCount, 3);
-  assert.ok(Math.abs(tm.bonusByRank.S * 3 - tm.bonusCap) < EPS);
+  // M16（T-1601、D-184）：上限なし（null）。参照モードは M15 の値の 0.15（S 評価3人と同じ）
+  assert.equal(tm.bonusCap, null);
+  const refTm = Dopa.createConfig(Dopa.configPatches.reference).teammates;
+  assert.ok(Math.abs(refTm.bonusByRank.S * 3 - refTm.bonusCap) < EPS);
   const mult = (b) => 1 + tm.tournament.perBonus * b;
   assert.ok(Math.abs(mult(tm.bonusByRank.B * 3) - 1.4) < 0.05);
-  assert.ok(Math.abs(mult(tm.bonusCap) - 1.6) < EPS);
+  assert.ok(Math.abs(mult(0.15) - 1.6) < EPS);
   for (const r of C.stats.ranks) assert.equal(typeof tm.bonusByRank[r.rank], 'number', r.rank);
   assert.deepEqual(json(tm.inherit), { baseProb: 0.15, samePositionAdd: 0.1, highSchoolDraftedAdd: 0.05, maxPerTeammate: 1 });
   // D-053：指名されなかった選手は保存しないので、指名漏れの −5 はない
@@ -228,10 +233,11 @@ test('ドラフト：ラインと年齢が企画書どおり、確率の形と�
   const d = C.draft;
   // T-501 で調整（D-045）。高卒社会人（21歳）は T-910 の調整1回目で 73 → 75（D-078 (6)）。
   // T-1503（M15 の調整、D-173 (2)）：高卒社会人 75 → 78、大学 81 → 84、大卒社会人 86 → 90（高校 77 はそのまま）
-  assert.deepEqual(json(d.lines), { high: 77, workHigh: 78, university: 84, workUniv: 90 });
+  // T-1603（M16 の調整、D-188 (3)）：高卒社会人 78 → 80、大学 84 → 86、大卒社会人 90 → 92（高校 77 はそのまま）
+  assert.deepEqual(json(d.lines), { high: 77, workHigh: 80, university: 86, workUniv: 92 });
   // M9（D-077・D-078）：22歳・23歳のライン（T-910 の調整1回目で 76・79 → 82・88、T-916〔D-085 の P1 案B〕で23歳 88 → 86、
-  // T-1503 で 85・89。23歳は大卒社会人24歳のラインより高くしない）
-  assert.deepEqual(json(d.linesByAge), { workHigh: { 22: 85, 23: 89 } });
+  // T-1503 で 85・89、T-1603 で 87・91。23歳は大卒社会人24歳のラインより高くしない）
+  assert.deepEqual(json(d.linesByAge), { workHigh: { 22: 87, 23: 91 } });
   assert.ok(d.linesByAge.workHigh[23] <= d.lines.workUniv, '高卒社会人23歳のラインは大卒社会人24歳以下（T-916）');
   assert.deepEqual(json(d.ages), { high: 18, workHigh: 21, university: 22, workUniv: 24 });
   assert.equal(d.universityThreshold, 50);

@@ -603,12 +603,15 @@
   // (2) 見えている押すもの（ボタン・押せる札など）の高さが --tap-min（44px）以上
   // (3) 見えている文字はすべて noteMin（11px）以上。[data-note]（小さな注）の中にない文字は bodyMin（14px）以上
   // 対象でない画面では空の配列。値は見た目の決まりなので UI に置く（ゲームの数値ではない）
+  // M16（T-1608。PO の判断 2026-12-19）：名鑑の詳しい表示（roster。一覧は data-one-screen がないので対象外）も結果カードと同じ
+  // D-130 の扱い。全部が収まるのは高さ 844px 以上で確かめ、それより低い画面ではカードの中のスクロールを認める。見出し・結果の段・
+  // 下のボタンの列はどの高さでもスクロールなしで見える（経歴の長い選手で見本しだいで落ちないように。D-191 の〔E〕）
   // M14 の X2（D-154 (1)）：「名鑑がいっぱいです」（rosterFull）は名鑑の一覧（listBy の箱）の中だけスクロールしてよい
   // （チームメイト選択と同じ扱い）。ほかの箱と画面の根はあふれず、見出し・今回の選手のカード・下の列はどの高さでも見える
   var ONE_SCREEN = (ui.ONE_SCREEN = {
     minHeight: 553,
-    minHeightBy: { result: 844 },
-    mustSee: { result: ['.head', '.rcard__outcome', '.foot'], rosterFull: ['.head', '.rfull__me', '.rfull__sorts', '.foot'] },
+    minHeightBy: { result: 844, roster: 844 },
+    mustSee: { result: ['.head', '.rcard__outcome', '.foot'], roster: ['.head', '.rcard__outcome', '.foot'], rosterFull: ['.head', '.rfull__me', '.rfull__sorts', '.foot'] },
     listBy: { rosterFull: '.scroll:has(> .rfull__list)' },
     bodyMin: 14,
     noteMin: 11,

@@ -5,6 +5,8 @@
 // - X3：core.rng.fork、行動 reroll、pending の rerollsLeft・rerollsMax、setup.draws・setup.rerolls、イベント playerRerolled。
 //   戻る（back）は draws・rerolls を持ち越し、回数は戻らない（PO の変更 2026-12-13。D-150 (4) を上書き。企画書 X3）
 // - sim：参考の「4回引いていちばんよいもの」（D-150 (6)）。不変条件は引き直さない選手のまま
+// M16（T-1601、Q1・D-183）：引き直しの上限は null（上限なし）になった。このファイルの X3 の「3回まで」の決まりは、M15 の値
+// （player.reroll.max 3）の config（下の C）で確かめる。上限なしの決まりは m16-t1601.test.js
 // 引き直さない選手で乱数の並びと state が M14 の前と同じことは、M12・M13 の rng の要約のテスト（m12.test.js、
 // m13-t1306.test.js。helpers/rng-digest.js で M14 の項目を除く）で確かめる
 const test = require('node:test');
@@ -13,8 +15,13 @@ const { loadEngine } = require('./helpers/load-engine.js');
 const { stripM14State } = require('./helpers/rng-digest.js');
 
 const Dopa = loadEngine();
-const C = Dopa.config;
-const E = Dopa.engine;
+const C = Dopa.createConfig({ player: { reroll: { max: 3 } } });
+// newGame・step は上の C（引き直しは3回まで）で回す。recommendTeammates はそのまま（引数の config か既定）
+const E = {
+  newGame: (opts) => Dopa.engine.newGame(opts, C),
+  step: (state, action) => Dopa.engine.step(state, action, C),
+  recommendTeammates: Dopa.engine.recommendTeammates,
+};
 const core = Dopa.core;
 const deq = (a, b, m) => assert.deepStrictEqual(JSON.parse(JSON.stringify(a)), JSON.parse(JSON.stringify(b)), m);
 
@@ -53,11 +60,14 @@ function playToEnd(state) {
 // config と企画書
 // ---------------------------------------------------------------------------
 
-test('X1・X3：config の save.maxPlayers は100、player.reroll.max は3（企画書 X1・X3）', () => {
+test('X1・X3：config の save.maxPlayers は100、player.reroll.max は3（企画書 X1・X3。M16 の Q1 から既定は null＝上限なし）', () => {
   assert.equal(C.save.maxPlayers, 100);
   assert.equal(C.player.reroll.max, 3);
+  assert.equal(Dopa.config.player.reroll.max, null);
+  assert.equal(Dopa.createConfig(Dopa.configPatches.reference).player.reroll.max, 3);
   assert.equal(C.sim.rerollBest.mode, 'normal');
   assert.equal(C.sim.rerollBest.bonus, 0.09);
+  deq(C.sim.rerollBest.counts, [10, 50]);
   assert.ok(C.sim.cli.stage2.nRerollBest > 0);
 });
 
@@ -97,7 +107,7 @@ test('X3：core.rng.fork は壊れた状態・負や小数の番号を拒む。�
   assert.throws(() => core.rng.fork(r, -1));
   assert.throws(() => core.rng.fork(r, 1.5));
   assert.throws(() => core.rng.fork(r, '1'));
-  assert.equal('fork' in E, false);
+  assert.equal('fork' in Dopa.engine, false);
 });
 
 // ---------------------------------------------------------------------------
@@ -109,7 +119,7 @@ test('X3：newGame の setup.draws・setup.rerolls は0。抽選の結果の pen
   assert.equal(s0.setup.draws, 0);
   assert.equal(s0.setup.rerolls, 0);
   const r = toTeammates(3);
-  deq(r.state.pending, { type: 'chooseTeammates', max: C.teammates.maxCount, canBack: true, rerollsLeft: 3, rerollsMax: 3 });
+  deq(r.state.pending, { type: 'chooseTeammates', max: C.teammates.maxCount, canBack: true, rerollsLeft: 3, rerollsMax: 3, rerolls: 0, canReroll: true });
   assert.equal(r.state.setup.draws, 0);
   assert.equal(r.state.setup.rerolls, 0);
 });
@@ -215,7 +225,7 @@ test('X3：0回なら M14 の前と同じゲーム（setup.draws・setup.rerolls
 
 test('X3：3回引き直すと rerollsLeft 0。4回目は BAD_PHASE（元の state は変わらない）', () => {
   const r = rerollTimes(toTeammates(12).state, 3);
-  deq(r.state.pending, { type: 'chooseTeammates', max: 3, canBack: true, rerollsLeft: 0, rerollsMax: 3 });
+  deq(r.state.pending, { type: 'chooseTeammates', max: 3, canBack: true, rerollsLeft: 0, rerollsMax: 3, rerolls: 3, canReroll: false });
   assert.equal(r.events[0].left, 0);
   assert.equal(r.events[0].reroll, 3);
   const before = JSON.stringify(r.state);
@@ -239,12 +249,16 @@ test('X3：reroll は抽選の結果（teammates）でだけ受け付ける。�
   assert.equal(codeOf(() => E.step(end, { type: 'reroll' })), 'BAD_PHASE');
 });
 
-test('X3：rerollsLeft のない古い pending や、戻る先のない teammates の state では reroll は BAD_PHASE', () => {
+test('X3：戻る先のない teammates の state では reroll は BAD_PHASE。M16：受け付けは pending の値でなく config と setup.rerolls で決める', () => {
   const a = toTeammates(6).state;
+  // M16（T-1601、D-183 (3)）：rerollsLeft・rerollsMax・rerolls・canReroll のない古い pending でも、config と setup.rerolls から
+  // 引き直せるかを決める（M15 までは pending.rerollsLeft で決めていた）
   const old = JSON.parse(JSON.stringify(a));
-  delete old.pending.rerollsLeft;
-  delete old.pending.rerollsMax;
-  assert.equal(codeOf(() => E.step(old, { type: 'reroll' })), 'BAD_PHASE');
+  for (const k of ['rerollsLeft', 'rerollsMax', 'rerolls', 'canReroll']) delete old.pending[k];
+  deq(E.step(old, { type: 'reroll' }), E.step(a, { type: 'reroll' }));
+  const used = JSON.parse(JSON.stringify(old));
+  used.setup.rerolls = 3;
+  assert.equal(codeOf(() => E.step(used, { type: 'reroll' })), 'BAD_PHASE');
   const noPrev = JSON.parse(JSON.stringify(a));
   noPrev.setup.prev = null;
   assert.equal(codeOf(() => E.step(noPrev, { type: 'reroll' })), 'BAD_PHASE');
@@ -387,12 +401,17 @@ test('X2：forScreen(\'rosterFull\')：入団で終わった state と、上限�
 });
 
 test('X3：引き直したあとの抽選の結果は forScreen(\'teammates\') の state に reroll を送って作れる', () => {
+  // 見本は既定の config（M16：上限なし）
   const f = Dopa.fixtures.forScreen('teammates', 2);
   assert.equal(f.state.phase, 'teammates');
-  assert.equal(f.state.pending.rerollsLeft, 3);
-  const r = E.step(f.state, { type: 'reroll' });
+  assert.equal(f.state.pending.rerollsLeft, null);
+  assert.equal(f.state.pending.canReroll, true);
+  const r = Dopa.engine.step(f.state, { type: 'reroll' });
   assert.equal(r.events[0].type, 'playerRerolled');
-  assert.equal(r.state.pending.rerollsLeft, 2);
+  assert.equal(r.state.pending.rerollsLeft, null);
+  assert.equal(r.state.pending.rerolls, 1);
+  // M15 の値（3回まで）の config なら残り2回
+  assert.equal(E.step(f.state, { type: 'reroll' }).state.pending.rerollsLeft, 2);
 });
 
 // ---------------------------------------------------------------------------
@@ -654,7 +673,7 @@ test('X1：recommendTeammates の100人の時間（Node。目安 20ms 以下。D
 // sim：参考の「4回引いていちばんよいもの」（D-150 (6)）
 // ---------------------------------------------------------------------------
 
-test('sim：pickBestDraw は引き直しを使い切り、天才型 → 初期の総合 → 才の数−マイナスの数 でいちばんよい抽選の state を返す', () => {
+test('sim：pickBestDraw は引き直しを使い切り（M16：回数を渡す。上限で止まる）、天才型 → 初期の総合 → 才の数−マイナスの数 でいちばんよい抽選の state を返す', () => {
   const keyOf = (p) => {
     let t = 0;
     for (const a of p.abilities) {
@@ -670,8 +689,10 @@ test('sim：pickBestDraw は引き直しを使い切り、天才型 → 初期�
   for (let seed = 1; seed <= 60; seed++) {
     const a = toTeammates(seed);
     const before = JSON.stringify(a.state);
-    const best = core.sim.pickBestDraw(a.state, C);
+    const best = core.sim.pickBestDraw(a.state, 3, C);
     assert.equal(JSON.stringify(a.state), before, '元の state は変えない');
+    // 回数が上限（3）より多くても、引き直せなくなったところで止まる
+    if (seed <= 5) deq(core.sim.pickBestDraw(a.state, 10, C), best);
     const draws = [a.state];
     for (let k = 1; k <= 3; k++) draws.push(E.step(draws[k - 1], { type: 'reroll' }).state);
     let want = draws[0];
@@ -683,17 +704,19 @@ test('sim：pickBestDraw は引き直しを使い切り、天才型 → 初期�
 test('sim：rerollBest の spec だけが引き直す。ふだんの spec の形と結果は変わらない。天才型は増える', () => {
   const plain = core.sim.specOf({ n: 50, seed: 7, mode: 'normal', teammateBonus: 0.09 }, C);
   assert.equal('rerollBest' in plain, false);
-  const best = core.sim.specOf({ n: 50, seed: 7, mode: 'normal', teammateBonus: 0.09, rerollBest: true }, C);
-  assert.equal(best.rerollBest, true);
+  // M16（T-1601、D-183 (4)）：rerollBest は引き直しの回数（1以上の整数。true などは例外）
+  const best = core.sim.specOf({ n: 50, seed: 7, mode: 'normal', teammateBonus: 0.09, rerollBest: 3 }, C);
+  assert.equal(best.rerollBest, 3);
+  assert.throws(() => core.sim.specOf({ n: 50, rerollBest: true }, C));
   const a = core.sim.finish(plain, core.sim.simulate(plain, 0, 300, C), C);
   const b = core.sim.finish(best, core.sim.simulate(best, 0, 300, C), C);
   assert.equal('rerollBest' in a.extra, false);
-  assert.equal(b.extra.rerollBest, true);
+  assert.equal(b.extra.rerollBest, 3);
   assert.ok(b.extra.population.genius >= a.extra.population.genius);
   // 1人ずつ：いちばんよい抽選は天才型を逃さない
   for (let i = 0; i < 40; i++) {
     const p0 = core.sim.playOne({ seed: 7 + i, mode: 'normal', policy: 'smart', teammateBonus: 0.09 }, C).state;
-    const p1 = core.sim.playOne({ seed: 7 + i, mode: 'normal', policy: 'smart', teammateBonus: 0.09, rerollBest: true }, C).state;
+    const p1 = core.sim.playOne({ seed: 7 + i, mode: 'normal', policy: 'smart', teammateBonus: 0.09, rerollBest: 3 }, C).state;
     if (p0.player.genius) assert.equal(p1.player.genius, true);
     assert.equal(p0.setup.rerolls, 0);
     // 選んだ抽選の state から続けるので、rerolls・draws は選んだ抽選の番号（0〜max）
@@ -702,11 +725,12 @@ test('sim：rerollBest の spec だけが引き直す。ふだんの spec の形
   }
 });
 
-test('sim：stage2Plan に rerollBest（config.sim.rerollBest のモード・ボーナスの1行、nRerollBest 人）。overview・schools は今までどおり', () => {
+test('sim：stage2Plan に rerollBest（config.sim.rerollBest のモード・ボーナスで counts の回数ごとに1行、nRerollBest 人。M16）。overview・schools は今までどおり', () => {
   const plan = Dopa.sim.stage2Plan({ seed: 2, n: 20, nBig: 30, nSchool: 25, nI9: 40, nRerollBest: 15 });
   assert.equal(plan.overview.length, 9);
   assert.equal(plan.schools.length, 4);
   assert.equal(plan.overview.some((s) => s.rerollBest), false);
-  deq(plan.rerollBest, [{ n: 15, seed: 2, mode: 'normal', teammateBonus: 0.09, policy: 'smart', forcedSchools: null, forcedSchoolsStrict: false, rerollBest: true }]);
+  const row = (count) => ({ n: 15, seed: 2, mode: 'normal', teammateBonus: 0.09, policy: 'smart', forcedSchools: null, forcedSchoolsStrict: false, rerollBest: count });
+  deq(plan.rerollBest, [row(10), row(50)]);
   assert.equal(Dopa.sim.stage2Plan({ scale: 0.5 }).rerollBest[0].n, C.sim.cli.stage2.nRerollBest / 2);
 });

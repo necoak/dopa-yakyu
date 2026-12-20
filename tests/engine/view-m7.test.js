@@ -23,9 +23,10 @@ const BATTED_BALL_NAMES = ['空振り', 'ゴロ', 'ヒット', '二塁打', '三
 // config の表の形
 // ---------------------------------------------------------------------------
 
-test('config.meta（D-061）：version は文字列 0.1、versionPrefix は「ver 」', () => {
-  assert.equal(C.meta.version, '0.1');
+test('config.meta（D-061・D-198）：version は文字列 0.2（形は 0.2 か 0.2.1）、versionPrefix は「ver 」', () => {
+  assert.equal(C.meta.version, '0.2');
   assert.equal(typeof C.meta.version, 'string');
+  assert.match(C.meta.version, /^\d+\.\d+(\.\d+)?$/);
   assert.equal(C.meta.versionPrefix, 'ver ');
   assert.ok(Object.isFrozen(C.meta));
 });
@@ -112,11 +113,11 @@ test('config.tournament.tierLabels（D-063・D-065）：全段階にあり、段
 // versionLabel・outcomeLabel
 // ---------------------------------------------------------------------------
 
-test('versionLabel（D-061）：「ver 0.1」。config を渡せば、その値で作る', () => {
-  assert.equal(V.versionLabel(), 'ver 0.1');
-  assert.equal(V.versionLabel(C), 'ver 0.1');
-  const c2 = Dopa.createConfig({ meta: { version: '0.2' } });
-  assert.equal(V.versionLabel(c2), 'ver 0.2');
+test('versionLabel（D-061・D-198）：「ver 0.2」。config を渡せば、その値で作る', () => {
+  assert.equal(V.versionLabel(), 'ver 0.2');
+  assert.equal(V.versionLabel(C), 'ver 0.2');
+  const c2 = Dopa.createConfig({ meta: { version: '0.2.1' } });
+  assert.equal(V.versionLabel(c2), 'ver 0.2.1');
 });
 
 test('outcomeLabel（D-062）：id から格の名前。知らない id はそのまま文字にする', () => {

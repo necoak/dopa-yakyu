@@ -27,7 +27,9 @@ const EPS = 1e-12;
 const sum = (xs) => xs.reduce((a, b) => a + b, 0);
 const SCHOOL_TYPES = ['public', 'elite', 'rising', 'poor', 'kids'];
 const B3 = C.teammates.bonusByRank.B * 3; // B評価3人 = +9%
-const CAP = C.teammates.bonusCap; // +15%
+// +15%（M15 までの上限。M16 の Q2 で bonusCap は null〔上限なし〕になったので数で書く。T-1601）
+const CAP = 0.15;
+const M15CAP = Dopa.createConfig({ teammates: { bonusCap: CAP } });
 
 function makePlayer(kind, value, abilities) {
   const stats = {};
@@ -88,7 +90,7 @@ test('確率：チームメイト +9%（B評価3人）で地方ベスト8以上�
   }
 });
 
-test('確率：チームメイト上限 +15% で約1.6倍（普通・新設・貧乏）', () => {
+test('確率：チームメイト +15% で約1.6倍（普通・新設・貧乏）', () => {
   const m = 1 + C.teammates.tournament.perBonus * CAP;
   assert.ok(Math.abs(m - 1.6) < EPS);
   for (const type of ['public', 'rising', 'poor', 'kids']) {
@@ -97,8 +99,10 @@ test('確率：チームメイト上限 +15% で約1.6倍（普通・新設・�
     for (let i = 1; i < 5; i++) assert.ok(Math.abs(d[i] / base[i] - 1.6) < 1e-9, type + ' 段' + i);
     assert.ok(d[0] > 0);
   }
-  // 上限を超える値を渡しても上限で止まる
-  assert.deepEqual(T.distFor({ schoolType: 'public', teammateBonus: 0.5, abilities: [] }), T.distFor({ schoolType: 'public', teammateBonus: CAP, abilities: [] }));
+  // 上限（M15 の値 0.15 の config）を超える値を渡しても上限で止まる
+  assert.deepEqual(T.distFor({ schoolType: 'public', teammateBonus: 0.5, abilities: [] }, M15CAP), T.distFor({ schoolType: 'public', teammateBonus: CAP, abilities: [] }, M15CAP));
+  // M16（T-1601、Q2・D-188 (1)）：上限なし（既定）では切らない
+  assert.notDeepEqual(T.distFor({ schoolType: 'public', teammateBonus: 0.5, abilities: [] }), T.distFor({ schoolType: 'public', teammateBonus: CAP, abilities: [] }));
 });
 
 test('確率：強豪で上位の合計が1を超えたら、上位だけで割り戻して敗退は0（D-015）', () => {
@@ -263,8 +267,9 @@ test('能力ボーナス：段ごとに全能力 +0/+1/+2/+4/+7（通常モー�
   }
 });
 
-// 成長の補正は T-1405（M14 の X4、D-152）で接待 0.8 → 0.87、超接待 0.65 → 0.70、T-1503（M15 の調整）で 0.85・0.65
-test('能力ボーナス：モードの成長の補正をかける（接待0.85倍、超接待0.65倍）', () => {
+// 成長の補正は T-1405（M14 の X4、D-152）で接待 0.8 → 0.87、超接待 0.65 → 0.70、T-1503（M15 の調整）で 0.85・0.65、
+// T-1603（M16 の調整）で 0.86・0.66
+test('能力ボーナス：モードの成長の補正をかける（接待0.86倍、超接待0.66倍）', () => {
   for (const mode of ['normal', 'easy', 'veryEasy']) {
     const res = playUntil(baseInput({ mode, schoolType: 'elite' }), 4, 7);
     const g = 7 * C.modes[mode].growthMult;
@@ -272,7 +277,7 @@ test('能力ボーナス：モードの成長の補正をかける（接待0.85�
     assert.ok(Math.abs(res.player.stats.contact - (40 + g)) < EPS, mode);
   }
   const g = T.growthFor(3, 'public', 'easy');
-  assert.ok(Math.abs(g.growth - 4 * 0.85) < EPS);
+  assert.ok(Math.abs(g.growth - 4 * 0.86) < EPS);
   assert.equal(g.upset, false);
 });
 
@@ -298,12 +303,12 @@ test('能力ボーナス：80以上は半分（80ちょうども、D-017・D-018
   const r2 = playUntil(baseInput({ player: lim, schoolType: 'elite' }), 4, 32);
   assert.equal(r2.event.gains.contact, 7, '伸びしろ無限');
 
-  // 接待（T-1405、M14 の X4：上限は100。85 では止まらない。7 × 0.85 × 0.5 = 2.975。成長の補正は T-1503 で 0.85）
+  // 接待（T-1405、M14 の X4：上限は100。85 では止まらない。7 × 0.86 × 0.5 = 3.01。成長の補正は T-1503 で 0.85、T-1603 で 0.86）
   const e = makePlayer('pitcher', 83);
   const r3 = playUntil(baseInput({ player: e, mode: 'easy', schoolType: 'elite' }), 4, 33);
   for (const s of C.player.stats.pitcher) {
-    assert.ok(Math.abs(r3.player.stats[s] - 85.975) < EPS, s);
-    assert.ok(Math.abs(r3.event.gains[s] - 2.975) < EPS, s);
+    assert.ok(Math.abs(r3.player.stats[s] - 86.01) < EPS, s);
+    assert.ok(Math.abs(r3.event.gains[s] - 3.01) < EPS, s);
   }
   const e98 = makePlayer('pitcher', 98);
   const r4 = playUntil(baseInput({ player: e98, mode: 'easy', schoolType: 'elite' }), 4, 33);
@@ -328,7 +333,7 @@ test('下剋上：貧乏校は勝ったら伸びが2倍、全国優勝は+14。�
     assert.equal(res.event.growth, C.tournament.tiers[tier].growth * (expectUpset ? 2 : 1));
   }
   assert.equal(T.growthFor(4, 'poor', 'normal').growth, 14);
-  assert.ok(Math.abs(T.growthFor(4, 'poor', 'veryEasy').growth - 14 * 0.65) < EPS); // 超接待の成長の補正は T-1503 で 0.65
+  assert.ok(Math.abs(T.growthFor(4, 'poor', 'veryEasy').growth - 14 * 0.66) < EPS); // 超接待の成長の補正は T-1503 で 0.65、T-1603 で 0.66
   for (const type of ['public', 'elite', 'rising', 'kids']) assert.equal(T.growthFor(4, type, 'normal').upset, false, type);
 });
 

@@ -34,6 +34,9 @@
     // M14（X5、D-151 (3)。docs/api.md 18.4）：能力ごとの上限。statCapOf(player, stat, mode, config?) → 数
     // （突破した能力は breakthrough.cap、ほかは modes[mode].statCap。伸びの「上限」の札の数、能力の棒の目盛り）
     statCapOf: core.slot.statCapOf,
+    // M16（Q2、D-184 (4)。docs/api.md 20.1）：成長ボーナスの合計の理論上いちばん大きい値（いまの値で 0.36）。
+    // teammateBonusMax(config?) → 数。UI のメーターの満タンの目安（UI で式を持たない）
+    teammateBonusMax: core.teammates.teammateBonusMax,
   });
 
   Dopa.view = Object.freeze(Object.assign({}, core.view));
@@ -76,5 +79,6 @@
     stage2: core.sim.stage2,
     stage1: core.sim.stage1,
     judge: core.sim.judge,
+    m16Goals: core.sim.m16Goals, // M16（D-187 (1)。docs/api.md 20.4）。m16Goals(rows, config?)
   });
 })(globalThis.Dopa);

@@ -218,15 +218,22 @@
   // M9 の U5（T-919）：札があれば、一覧の箱全体が押せる所（[data-abilities]）になり、押すと効果の説明を出す（tip.js）。
   // opts.inButton：カード（ボタン）の中に置く。ボタンの中にボタンを入れないよう role と tabindex を付けない
   // （押すとカードの代わりに説明を出すのは同じ）。opts.className・opts.fresh（{ id: true } 新しく得た札に chip--new）
+  // M16 の Q4（T-1608）：札が opts.fold（既定 ABILITY_FOLD。0 は全部）より多いときは、fold − 1 個（新しく得た札を先に）だけ見せて
+  // 「ほか◯つ」を足す（前の上限の5つと同じ広さに収まる）。見せない札も .chip--fold（ふだんは出さない）として残すので、
+  // 押したときの説明（tip.js）には全部が並ぶ。結果カード（結果の画面と名鑑の詳しい表示）は全部を折り返す（CSS）
+  var ABILITY_FOLD = (ui.ABILITY_FOLD = 5);
   ui.abilityChips = function (list, opts) {
     opts = opts || {};
-    var ids = [];
-    var items = (list || []).map(function (a) {
-      var id = typeof a === 'string' ? a : a.id;
+    var fresh = opts.fresh || {};
+    var fold = opts.fold === undefined ? ABILITY_FOLD : opts.fold;
+    var ids = (list || []).map(function (a) { return typeof a === 'string' ? a : a.id; });
+    var hide = fold && ids.length > fold ? ids.length - fold + 1 : 0;
+    var keep = ids.filter(function (id) { return fresh[id]; }).concat(ids.filter(function (id) { return !fresh[id]; })).slice(0, ids.length - hide);
+    var items = ids.map(function (id) {
       var kind = Dopa.view.abilityKind(id) || 'talent';
-      ids.push(id);
-      return el('li', { class: 'chip chip--' + kind + (opts.fresh && opts.fresh[id] ? ' chip--new' : ''), 'data-ability': id, text: Dopa.view.abilityLabel(id) });
+      return el('li', { class: 'chip chip--' + kind + (fresh[id] ? ' chip--new' : '') + (keep.indexOf(id) < 0 ? ' chip--fold' : ''), 'data-ability': id, text: Dopa.view.abilityLabel(id) });
     });
+    if (hide) items.push(el('li', { class: 'chip chip--more', 'data-more': hide, text: 'ほか' + hide + (hide < 10 ? 'つ' : '個') }));
     if (items.length === 0 && opts.emptyText) items.push(el('li', { class: 'chip chip--none', text: opts.emptyText }));
     var tappable = ids.length > 0;
     return el('ul', {

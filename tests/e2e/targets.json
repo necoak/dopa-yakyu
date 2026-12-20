@@ -41,6 +41,14 @@
  },
  {
   "screen": "create",
+  "preset": "nofx"
+ },
+ {
+  "screen": "create",
+  "preset": "nofx-genius"
+ },
+ {
+  "screen": "create",
   "preset": "omakase"
  },
  {
@@ -57,7 +65,7 @@
  },
  {
   "screen": "create",
-  "preset": "reroll-out"
+  "preset": "reroll-many"
  },
  {
   "screen": "create",
@@ -197,6 +205,10 @@
  },
  {
   "screen": "play",
+  "preset": "bigBust"
+ },
+ {
+  "screen": "play",
   "preset": "breakdown"
  },
  {
@@ -329,6 +341,10 @@
  },
  {
   "screen": "play",
+  "preset": "good"
+ },
+ {
+  "screen": "play",
   "preset": "grandslam"
  },
  {
@@ -354,6 +370,10 @@
  {
   "screen": "play",
   "preset": "nogames"
+ },
+ {
+  "screen": "play",
+  "preset": "normal"
  },
  {
   "screen": "play",
@@ -469,6 +489,10 @@
  },
  {
   "screen": "regular",
+  "preset": "bigBust"
+ },
+ {
+  "screen": "regular",
   "preset": "bust"
  },
  {
@@ -477,7 +501,15 @@
  },
  {
   "screen": "regular",
+  "preset": "fx-dud"
+ },
+ {
+  "screen": "regular",
   "preset": "fx-luck"
+ },
+ {
+  "screen": "regular",
+  "preset": "good"
  },
  {
   "screen": "regular",
@@ -489,7 +521,15 @@
  },
  {
   "screen": "regular",
+  "preset": "kids-bench"
+ },
+ {
+  "screen": "regular",
   "preset": "lose"
+ },
+ {
+  "screen": "regular",
+  "preset": "normal"
  },
  {
   "screen": "regular",
@@ -514,6 +554,10 @@
  {
   "screen": "result",
   "preset": null
+ },
+ {
+  "screen": "result",
+  "preset": "abilities"
  },
  {
   "screen": "result",
@@ -605,11 +649,23 @@
  },
  {
   "screen": "roster",
+  "preset": "abilities"
+ },
+ {
+  "screen": "roster",
   "preset": "backupfail"
  },
  {
   "screen": "roster",
   "preset": "detail"
+ },
+ {
+  "screen": "roster",
+  "preset": "detail-abilities"
+ },
+ {
+  "screen": "roster",
+  "preset": "detail-long"
  },
  {
   "screen": "roster",
@@ -658,6 +714,10 @@
  {
   "screen": "rosterFull",
   "preset": null
+ },
+ {
+  "screen": "rosterFull",
+  "preset": "abilities"
  },
  {
   "screen": "rosterFull",
@@ -729,7 +789,11 @@
  },
  {
   "screen": "teammates",
-  "preset": "cap"
+  "preset": "abilities"
+ },
+ {
+  "screen": "teammates",
+  "preset": "bonus-max"
  },
  {
   "screen": "teammates",
@@ -801,7 +865,15 @@
  },
  {
   "screen": "title",
+  "preset": "moved"
+ },
+ {
+  "screen": "title",
   "preset": "nosave"
+ },
+ {
+  "screen": "title",
+  "preset": "series-link"
  },
  {
   "screen": "title",
@@ -858,6 +930,10 @@
  {
   "screen": "tournament",
   "preset": "fx-top"
+ },
+ {
+  "screen": "tournament",
+  "preset": "kids"
  },
  {
   "screen": "tournament",

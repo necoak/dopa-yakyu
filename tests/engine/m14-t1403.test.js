@@ -77,8 +77,10 @@ test('config：breakthrough の値（docs/api.md 18.10）と、SS・球速・札
   assert.ok(Object.prototype.hasOwnProperty.call(C.schools.roles, C.breakthrough.role));
   for (const m of C.breakthrough.modes) assert.ok(Object.prototype.hasOwnProperty.call(C.modes, m), m);
   deq(C.stats.ranks[0], { rank: 'SS', min: 101 });
-  assert.equal(C.teammates.bonusByRank.SS, 0.05);
-  assert.equal(C.teammates.bonusByRank.SS, C.teammates.bonusByRank.S, 'SS のボーナスは S と同じ（バランスを変えない）');
+  // M16（T-1601、Q2・D-184 (2)）：SS は +6%（M14 では S と同じ +5%。参照モードは +5% のまま）
+  assert.equal(C.teammates.bonusByRank.SS, 0.06);
+  const refTm = Dopa.createConfig(Dopa.configPatches.reference).teammates;
+  assert.equal(refTm.bonusByRank.SS, refTm.bonusByRank.S, '参照モードの SS のボーナスは S と同じ');
   for (const s of ['high', 'university', 'workHigh', 'workUniv']) assert.equal(C.player.velocity.byStage[s].cap, 170, s);
   assert.equal(C.player.velocity.byStage.elementary.cap, 115);
   assert.equal(C.player.velocity.byStage.junior.cap, 140);
@@ -152,6 +154,9 @@ test('applyGain：opts.cap で切る（突破後は120まで伸びる）。80以
 });
 
 test('スロット：突破した能力は100を超えて120まで伸び、突破していない能力は100で止まる（伸びの値と乱数は上限で変わらない）', () => {
+  // M16（T-1601、Q3）：ゾーンの年の保証は上限に届いた能力を候補にしない（上限で乱数の並びが変わる）ので、この比べは
+  // 保証なし（M15 の値）の config で行う。保証と上限の関係は m16-t1601.test.js
+  const C = Dopa.createConfig({ zone: { guaranteeTripleOrBetter: false } });
   const statsAtWall = {};
   for (const s of BATTER) statsAtWall[s] = 100;
   let rng = core.rng.create(11);
@@ -420,13 +425,14 @@ test('view：rank は切り捨てて101以上で SS（能力・総合）。gainN
   assert.equal(V.velocityKmh(120, 'elementary'), 115);
 });
 
-test('チームメイトの評価：101以上で SS、ボーナスは S と同じ。保存した evalRank に SS が入る', () => {
+test('チームメイトの評価：101以上で SS、ボーナスは SS の値（M16：+6%。M14 では S と同じ）。保存した evalRank に SS が入る', () => {
   const sp = makeSaved(C, { id: 'pss000001', statValue: 95 });
   sp.potentialAdjust = 8;
   sp.mode = 'normal';
   const e = E.teammateEval(sp);
   assert.equal(e.rank, 'SS');
-  assert.equal(e.bonus, C.teammates.bonusByRank.S);
+  assert.equal(e.bonus, C.teammates.bonusByRank.SS);
+  assert.equal(e.bonus, 0.06);
   const st = E.newGame({ seed: 1, now: 0 }).state;
   let s = E.step(st, { type: 'chooseMode', mode: 'normal' }).state;
   s = E.step(s, { type: 'createPlayer', name: 'テスト', position: 'short' }).state;
@@ -534,9 +540,11 @@ test('judge.X4・X5：範囲の両端を含む（D-152 (2)）', () => {
   assert.equal(x.value.easy, 4);
   assert.equal(x.value.veryEasy, 7);
   assert.equal(J.X5(0.005).pass, true);
+  // M16（T-1601、D-189）：上限は 4%（M14・M15 は 3%）
   assert.equal(J.X5(0.03).pass, true);
+  assert.equal(J.X5(0.04).pass, true);
   assert.equal(J.X5(0.0049).pass, false);
-  assert.equal(J.X5(0.0301).pass, false);
+  assert.equal(J.X5(0.0401).pass, false);
   assert.equal(J.X5(null).pass, false);
 });
 
@@ -569,6 +577,6 @@ test('sim：SimReport.extra.breakthrough（通常は enabled、接待・超接�
   assert.equal(g.items[2].result.value, rows[0].extra.breakthrough.rate);
   assert.equal(g.pass, g.items.every((x) => x.result.pass));
   assert.match(g.items[0].label, /通常 − 接待 が3〜5/);
-  assert.match(g.items[2].label, /0\.5%〜3%/);
+  assert.match(g.items[2].label, /0\.5%〜4%/); // M16（T-1601、D-189）：上限は 4%
   assert.throws(() => Dopa.core.sim.m14Goals(rows.slice(0, 2), C), /M14 の目標の判定に要る行/);
 });

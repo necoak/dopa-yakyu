@@ -14,6 +14,10 @@
 // M15（T-1501、D-172 (2)）：M15 で変える値（候補4つ、小学の大会を毎年、小学の基準・幅・ベンチ入りの加減、部費ガチャ5段階、
 // 超接待の寄せ方）は withM14Values で M14 の値に戻す（withM13Values もはじめに withM14Values を通すので、M14 より前の要約の
 // テストもそのまま比べられる）。M15 で足した項目（poorLuck の probs）は除いてから要約する
+// M16（T-1601、docs/api.md 20節の冒頭）：M16 で変える値（引き直しの上限、チームメイトの成長ボーナスの上限と SS、ゾーンの年の
+// 保証、特殊能力の持てる数）は withM15Values で M15 の値に戻す（withM14Values もはじめに withM15Values を通すので、M15 より前の
+// 要約のテストもそのまま比べられる）。M16 で足した項目（spin の zoneBoost、pending chooseTeammates の rerolls・canReroll）は
+// 除いてから要約する
 const crypto = require('node:crypto');
 
 const PLAYS = 160;
@@ -40,6 +44,7 @@ function stripT921(events) {
     if (e.type === 'zone') delete e.summary; // M13（T-1306、W5）
     if (e.type === 'playerCreated' && e.player) delete e.player.breakthroughs; // M14（T-1403、X5）
     if (e.type === 'poorLuck') delete e.probs; // M15（T-1501、D-167 (3)）
+    if (e.type === 'spin') delete e.zoneBoost; // M16（T-1601、Q3）
     return e;
   });
 }
@@ -70,6 +75,8 @@ function stripM14State(s) {
     if (x.pending && x.pending.type === 'chooseTeammates') {
       delete x.pending.rerollsLeft;
       delete x.pending.rerollsMax;
+      delete x.pending.rerolls; // M16（T-1601、Q1）
+      delete x.pending.canReroll; // M16（T-1601、Q1）
     }
   }
   return s;
@@ -126,13 +133,74 @@ const M14_VALUES = {
   },
 };
 
+// M15 の値（docs/api.md 20節の冒頭）。M16 で変える値をここに戻す
+const M15_VALUES = {
+  rerollMax: 3,
+  bonusCap: 0.15,
+  bonusSS: 0.05,
+  guaranteeTripleOrBetter: false,
+  abilitiesMaxCount: 5,
+  // T-1603（M16 の調整、D-188 (3)）で変えた値の M15 の値：指名ライン、年齢ごとのライン、接待・超接待の成長の補正
+  draftLines: { high: 77, workHigh: 78, university: 84, workUniv: 90 },
+  linesByAge: { workHigh: { 22: 85, 23: 89 } },
+  easyGrowthMult: 0.85,
+  veryEasyGrowthMult: 0.65,
+  // T-1603 の再調整（I6 の帯）で変えた部費ガチャの M15 の値（大当たり年 2.0・当たり年 20% 1.25・ふつうの年 35%・ハズレ年 0.45）
+  poorLuck: [
+    { id: 'jackpot', label: '大当たり年', prob: 0.10, growthMult: 2.0, zone: true },
+    { id: 'good', label: '当たり年', prob: 0.20, growthMult: 1.25, zone: false },
+    { id: 'normal', label: 'ふつうの年', prob: 0.35, growthMult: 1.0, zone: false },
+    { id: 'bust', label: 'ハズレ年', prob: 0.30, growthMult: 0.45, zone: false },
+    { id: 'bigBust', label: '大ハズレ年', prob: 0.05, growthMult: 0.2, zone: false },
+  ],
+};
+
+// T-1603 の値（M16 の既定）。withM15Values はこの値のときだけ M15 の値に戻す（参照モードの config は
+// 指名ラインと成長の補正を別の値に固定しているので、そのまま残す）
+const M16_TUNED = {
+  draftLines: { high: 77, workHigh: 80, university: 86, workUniv: 92 },
+  linesByAge: { workHigh: { 22: 87, 23: 91 } },
+  easyGrowthMult: 0.86,
+  veryEasyGrowthMult: 0.66,
+  poorLuck: [
+    { id: 'jackpot', label: '大当たり年', prob: 0.10, growthMult: 1.6, zone: true },
+    { id: 'good', label: '当たり年', prob: 0.15, growthMult: 1.45, zone: false },
+    { id: 'normal', label: 'ふつうの年', prob: 0.40, growthMult: 1.0, zone: false },
+    { id: 'bust', label: 'ハズレ年', prob: 0.30, growthMult: 0.5, zone: false },
+    { id: 'bigBust', label: '大ハズレ年', prob: 0.05, growthMult: 0.2, zone: false },
+  ],
+};
+const sameJson = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+
+// M16 で変える値を M15 の値に戻した config の写し（入力は変えない。docs/api.md 20節の冒頭）：player.reroll.max 3、
+// teammates.bonusCap 0.15、bonusByRank.SS 0.05、zone.guaranteeTripleOrBetter false、abilities.maxCount 5。
+// T-1603：調整で変えた値（draft.lines・draft.linesByAge・modes.easy.growthMult・modes.veryEasy.growthMult・schools.poorLuck）も、
+// T-1603 の値（M16_TUNED）のときだけ M15 の値に戻す（参照モードの固定の値は変えない）。
+// ほかの値は渡した config のまま（withM14Values などと重ねられる）。M16 の前のエンジンの config に通しても同じ値になる
+// （zone.guaranteeTripleOrBetter は前のエンジンでは読まれない）ので、前のエンジンで測った要約と比べられる
+function withM15Values(config) {
+  const c = JSON.parse(JSON.stringify(config));
+  c.player.reroll.max = M15_VALUES.rerollMax;
+  c.teammates.bonusCap = M15_VALUES.bonusCap;
+  c.teammates.bonusByRank.SS = M15_VALUES.bonusSS;
+  c.zone.guaranteeTripleOrBetter = M15_VALUES.guaranteeTripleOrBetter;
+  c.abilities.maxCount = M15_VALUES.abilitiesMaxCount;
+  if (sameJson(c.draft.lines, M16_TUNED.draftLines)) c.draft.lines = JSON.parse(JSON.stringify(M15_VALUES.draftLines));
+  if (sameJson(c.draft.linesByAge, M16_TUNED.linesByAge)) c.draft.linesByAge = JSON.parse(JSON.stringify(M15_VALUES.linesByAge));
+  if (c.modes.easy.growthMult === M16_TUNED.easyGrowthMult) c.modes.easy.growthMult = M15_VALUES.easyGrowthMult;
+  if (c.modes.veryEasy.growthMult === M16_TUNED.veryEasyGrowthMult) c.modes.veryEasy.growthMult = M15_VALUES.veryEasyGrowthMult;
+  if (sameJson(c.schools.poorLuck, M16_TUNED.poorLuck)) c.schools.poorLuck = JSON.parse(JSON.stringify(M15_VALUES.poorLuck));
+  return c;
+}
+
 // M15 で変える値を M14 の値に戻した config の写し（入力は変えない。D-172 (2)）：候補3つ（offerOrder なし、offerCount 3）、
 // 小学の大会は小6だけ（tournamentYears [6]、kids.tournamentFromYear 6、benchTournamentFromYear なし）、小学の基準・幅・
 // ベンチ入りの加減の段階ごとの値なし、部費ガチャは M14 の3段階、超接待の寄せ方（modes.*.luck）なし。
 // T-1503：指名ライン・年齢ごとのライン・強豪の大会の表・接待と超接待の成長の補正と指名ラインの補正も M14 の値に戻す。
-// ほかの値は渡した config のまま（withM10Names・withM13Values と重ねられる）
+// ほかの値は渡した config のまま（withM10Names・withM13Values と重ねられる）。
+// M16（T-1601）：はじめに withM15Values で M16 の値も戻す（M14 では M16 で変える値は M15 と同じ）
 function withM14Values(config) {
-  const c = JSON.parse(JSON.stringify(config));
+  const c = withM15Values(config);
   c.schools.offerCount = M14_VALUES.offerCount;
   delete c.schools.offerOrder;
   c.timeline.stages.elementary.tournamentYears = M14_VALUES.elementaryTournamentYears.slice();
@@ -211,6 +279,7 @@ function stepDigest(Dopa, config, plays) {
         if (e.type === 'spin') delete e.zoneYears; // M12（T-1201、Z1）
         if (e.type === 'playerCreated' && e.player) delete e.player.breakthroughs; // M14（T-1403、X5）
         if (e.type === 'poorLuck') delete e.probs; // M15（T-1501、D-167 (3)）
+        if (e.type === 'spin') delete e.zoneBoost; // M16（T-1601、Q3）
         return e;
       });
       h.update(JSON.stringify(events));
@@ -223,4 +292,4 @@ function stepDigest(Dopa, config, plays) {
   return { hash: h.digest('hex'), steps, plays, zoneEnds };
 }
 
-module.exports = { rngDigest, stepDigest, stripT921, stripM13State, stripM14State, withM10Names, withM13Values, withM14Values, M13_VALUES, M14_VALUES, playOptions, PLAYS };
+module.exports = { rngDigest, stepDigest, stripT921, stripM13State, stripM14State, withM10Names, withM13Values, withM14Values, withM15Values, M13_VALUES, M14_VALUES, M15_VALUES, playOptions, PLAYS };

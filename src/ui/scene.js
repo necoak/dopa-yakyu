@@ -126,6 +126,17 @@
     return p;
   };
 
+  // M16 の Q4（T-1608）：持てる特殊能力のすべて（その区分〔kind〕の能力の「〇〇の才」・レア・マイナス）の識別子。
+  // have の識別子を先に、足りない分をあとに並べる（見本の都合。持ち方の規則ではない）
+  ui.allAbilities = function (kind, have) {
+    var A = Dopa.config.abilities;
+    var ids = (have || []).slice();
+    Dopa.config.player.stats[kind].map(function (k) { return 'talent:' + k; }).concat(Object.keys(A.rare), Object.keys(A.minus)).forEach(function (id) {
+      if (ids.indexOf(id) < 0 && Dopa.view.abilityKind(id)) ids.push(id);
+    });
+    return ids;
+  };
+
   // 見本の印：見つからなかったら画面にそう書く（さがした seed の範囲で起きなかった場面など）
   ui.sceneMissing = function (what) {
     return { presetMissing: what + 'の場面が見つかりませんでした（ふつうの状態を表示）' };

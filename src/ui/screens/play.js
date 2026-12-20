@@ -1586,38 +1586,28 @@
     return found ? {} : null;
   });
 
-  // いちばん混んだ局面（360×560 でも1画面に収まるかを見る）：社会人（学年が2行）、特殊能力が上限まで、
+  // いちばん混んだ局面（360×560 でも1画面に収まるかを見る）：社会人（学年が2行）、特殊能力をすべて（M16 の Q4。T-1608）、
   // 出来事が2行以上、ドパゾーン3年目と大当たり年の印。実際の1プレイから社会人のスピンの直後を探し、
-  // 見本のために、写しの state の特殊能力・ゾーンの年数・その年の運だけを、見た目のいちばん長いものに置き換える
-  // （描くだけの見本。エンジンには戻さない）
+  // 見本のために、写しの state の特殊能力・ゾーンの年数・その年の運だけを置き換える（描くだけの見本。エンジンには戻さない）。
+  // 社会人は新設（rising）に進む（M15 の Y3 で社会人にも無名が出るようになり、無名だと毎年大会があってプレイ画面に留まらない。D-190 (2)）
   var NEWS_COUNT_TYPES = ['abilityGained', 'abilityMissed', 'abilityLost', 'zone', 'poorLuck', 'tournamentSkipped', 'growthTypeRevealed', 'stageEnded', 'routeDecided', 'releaseCheck'];
-
-  function longestAbilityIds(owned, count) {
-    var A = cfg().abilities;
-    var ids = Object.keys(A.rare).concat(Object.keys(A.minus)).concat(
-      Object.keys(A.talent.names).map(function (k) { return 'talent:' + k; }),
-    );
-    ids = ids.filter(function (id) { return owned.indexOf(id) < 0 && Dopa.view.abilityKind(id); });
-    ids.sort(function (a, b) { return Array.from(Dopa.view.abilityLabel(b)).length - Array.from(Dopa.view.abilityLabel(a)).length; });
-    return ids.slice(0, count);
-  }
 
   ui.registerPreset('play', 'crowded', function (params) {
     var found = findScene(params, {
       position: 'short',
       seeds: 60,
-      play: { policy: 'smart', mode: 'normal', forcedSchools: { junior: 'poor', high: 'poor', university: 'poor', workHigh: 'poor', workUniv: 'poor' } },
+      play: { policy: 'smart', mode: 'normal', forcedSchools: { junior: 'poor', high: 'poor', university: 'poor', workHigh: 'rising', workUniv: 'rising' } },
       score: function (prev, r, a) {
         var st = r.state;
-        if (a.type !== 'spin' || st.phase !== 'spin' || (st.career.stage !== 'workHigh' && st.career.stage !== 'workUniv')) return null;
+        if (a.type !== 'spin' || st.phase !== 'spin' || (st.career.stage !== 'workHigh' && st.career.stage !== 'workUniv') || ui.screenFor(st, r.events) !== 'play' || zoneStatus(r.events) === 'end') return null;
         var news = r.events.filter(function (e) { return e && NEWS_COUNT_TYPES.indexOf(e.type) >= 0; }).length;
         return Math.min(news, 3) * 100 + st.player.abilities.length * 10 + (st.career.role === 'regular' ? 0 : 1);
       },
     });
-    if (!found || !ui.game) return found;
+    if (!found) return ui.sceneMissing('社会人のスピン');
     var st = JSON.parse(JSON.stringify(ui.game.state));
-    var owned = st.player.abilities.map(function (x) { return x.id; });
-    longestAbilityIds(owned, cfg().abilities.maxCount - owned.length).forEach(function (id) {
+    var have = st.player.abilities.map(function (x) { return x.id; });
+    ui.allAbilities(st.player.kind, have).slice(have.length).forEach(function (id) {
       st.player.abilities.push({ id: id, kind: Dopa.view.abilityKind(id), source: 'start', from: null, stage: null, year: 0 });
     });
     st.career.zoneYears = 3;
@@ -1838,11 +1828,12 @@
   });
 
   // U9・U11：社会人の年の上の帯（「社1」などの短い学年と注目度）
+  // 社会人は新設（毎年の大会がなくプレイ画面に留まる）。通常モードでは注目度が「圏外」ばかりなので接待で探す（D-190 (2)）
   ui.registerPreset('play', 'outlook-work', function (params) {
     return findScene(params, {
       position: 'pitcher',
       seeds: 60,
-      play: { policy: 'smart', mode: 'normal', forcedSchools: { workHigh: 'elite', workUniv: 'elite' } },
+      play: { policy: 'smart', mode: 'easy', forcedSchools: { junior: 'elite', high: 'elite', university: 'elite', workHigh: 'rising', workUniv: 'rising' } },
       score: function (prev, r, a) {
         var sp = spinOf(r);
         if (a.type !== 'spin' || !sp || (sp.stage !== 'workHigh' && sp.stage !== 'workUniv') || ui.screenFor(r.state, r.events) !== 'play') return null;
@@ -1850,7 +1841,7 @@
         if (!o) return null;
         return (o.level !== 'none' ? 10 : 0) + (sp.stage === 'workHigh' ? 2 : 0);
       },
-    });
+    }) || ui.sceneMissing('社会人の見通し');
   });
 
   // U10：ドパゾーンの中で、リールの成績が長い（投手の球速の km/h など）年。止まりきったあとのゾーンの帯を止めて出し、
@@ -1876,7 +1867,8 @@
     return extra;
   });
 
-  // M10（T-1004）：段階ごとの物差しの見本。数を数える指標（物差しの表のある能力）のリールに大以上がある、その段階のスピンの直後
+  // M10（T-1004）：段階ごとの物差しの見本。数を数える指標（物差しの表のある能力）のリールに大以上がある、その段階のスピンの直後。
+  // 次が年の始めの発表（M15 の Y2 で小学は毎年の大会があり、毎年レギュラーの発表がある）でも、スピンの結果はこの画面で見せる（D-190 (2)）
   function stageStats(stage, position, play) {
     return function (params) {
       var big = outcomeIndex(cfg().slot.doubleOrBetterFrom);
@@ -1886,16 +1878,16 @@
         match: function (prev, r, a) {
           var sp = spinOf(r);
           var table = sp && cfg().slot.reelStats.byStage[sp.stage];
-          return a.type === 'spin' && sp.stage.indexOf(stage) === 0 && r.state.phase === 'spin' && ui.screenFor(r.state, r.events) === 'play' &&
+          return a.type === 'spin' && sp.stage.indexOf(stage) === 0 && r.state.phase === 'spin' &&
             sp.reels.some(function (x) { return table[x.stat] && outcomeIndex(x.outcome) >= big; });
         },
-      });
+      }) || ui.sceneMissing('その段階の大以上のスピン');
     };
   }
   // 小学の年（小学の物差し）
   ui.registerPreset('play', 'kids-stats', stageStats('elementary', 'first'));
-  // 社会人の年（社会人の物差し。高卒・大卒で同じ表）
-  ui.registerPreset('play', 'work-stats', stageStats('work', 'first', { policy: 'smart', mode: 'normal', forcedSchools: { workHigh: 'elite', workUniv: 'elite' } }));
+  // 社会人の年（社会人の物差し。高卒・大卒で同じ表）。社会人は新設に進む（毎年の大会がなくプレイ画面に留まる。D-190 (2)）
+  ui.registerPreset('play', 'work-stats', stageStats('work', 'first', { policy: 'smart', mode: 'normal', forcedSchools: { workHigh: 'rising', workUniv: 'rising' } }));
 
   // ---- M11 の追加の見本（T-1109。V4・V5・V6） ----
 

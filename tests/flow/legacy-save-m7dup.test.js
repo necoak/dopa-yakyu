@@ -11,7 +11,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
-const { loadEngine, playThrough, json } = require('./helpers.js');
+const { loadEngine, playThrough, json, teammateBonusCeiling } = require('./helpers.js');
 
 const Dopa = loadEngine();
 const TEXT = fs.readFileSync(path.join(__dirname, 'fixtures', 'm7-dup-store.json'), 'utf8');
@@ -72,8 +72,11 @@ test('重複のつながりを持つ選手を、チームメイトに1枠で選�
       assert.equal(me.player.kind, kind);
       const m = Dopa.engine.teammateMatch(me.player, saved);
       assert.ok(['same', 'otherField', 'cross'].includes(m.type));
-      assert.ok(Math.abs(m.bonus - m.baseBonus * m.mult) < 1e-9 || m.bonus === Dopa.config.teammates.bonusCap);
-      assert.ok(Math.abs(Dopa.engine.teammateBonusTotalFor(me.player, [saved]) - Math.min(Dopa.config.teammates.bonusCap, m.bonus)) < 1e-9);
+      // M16（Q2）：成長ボーナスの合計に上限はない（bonusCap が null）。数のときは今までどおり切る。1人分の天井は人数で割った分
+      const cap = Dopa.config.teammates.bonusCap;
+      assert.ok(Math.abs(m.bonus - m.baseBonus * m.mult) < 1e-9 || m.bonus === cap);
+      assert.ok(Math.abs(Dopa.engine.teammateBonusTotalFor(me.player, [saved]) - (cap === null ? m.bonus : Math.min(cap, m.bonus))) < 1e-9);
+      assert.ok(m.bonus <= teammateBonusCeiling(Dopa.config) + 1e-9);
       // 1枠で連れていける。同じ選手の2枠は BAD_ACTION
       const ok = Dopa.engine.step(me, { type: 'chooseTeammates', teammates: [json(saved)] });
       assert.equal(ok.state.teammates.length, 1);

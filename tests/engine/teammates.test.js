@@ -53,6 +53,10 @@ function makePlayer(over) {
 // 継承率を必ず当たる（1）か、必ず外れる（0）にした config
 const ALWAYS = Dopa.createConfig({ teammates: { inherit: { baseProb: 1 } } });
 const NEVER = Dopa.createConfig({ teammates: { inherit: { baseProb: 0, samePositionAdd: 0, highSchoolDraftedAdd: 0 } } });
+// M16（T-1601、Q2・Q4）：既定は成長ボーナスの合計の上限なし・特殊能力の持てる数の上限なし（null）。上限の決まりは M15 の値の
+// config で確かめる（上限なしは m16-t1601.test.js）
+const M15 = Dopa.createConfig({ teammates: { bonusCap: 0.15 } });
+const ALWAYS5 = Dopa.createConfig({ teammates: { inherit: { baseProb: 1 } }, abilities: { maxCount: 5 } });
 
 // ---------------------------------------------------------------------------
 // 評価ランクと成長ボーナス
@@ -84,8 +88,8 @@ test('評価ランクの境目：切り捨てた score で決める（101 で SS
     [10, 0, 'G', 0.01],
     [3, -5, 'G', 0.01], // score が負でも最下位
     [92.99, 8, 'S', 0.05], // 100.99 は切り捨てて100で S
-    [93, 8, 'SS', 0.05], // M14（X5、D-151 (5)）：101 以上は SS（ボーナスは S と同じ）
-    [100, 8, 'SS', 0.05],
+    [93, 8, 'SS', 0.06], // M14（X5、D-151 (5)）：101 以上は SS。M16（T-1601、Q2・D-184 (2)）：ボーナスは +6%
+    [100, 8, 'SS', 0.06],
   ];
   for (const [ov, adj, rank, bonus] of cases) {
     const e = T.evalOf(scored(ov, adj));
@@ -128,26 +132,30 @@ test('頼れる先輩：1人あたりのボーナスに +2%（ランクの値に
   assert.ok(Math.abs(T.evalOf(scored(20, 0, { abilities: ['reliableSenior'] })).bonus - 0.03) < EPS);
 });
 
-test('合計：各人のボーナスの和。上限15%（頼れる先輩込み。D-020）', () => {
+test('合計：各人のボーナスの和。上限15%（上限 0.15 の config。頼れる先輩込み。D-020）。M16 の既定は上限なし', () => {
   const S = scored(80, 0);
   const A_ = scored(70, 0);
   const B = scored(60, 0);
   const senior = scored(70, 0, { abilities: ['reliableSenior'] }); // A + 2% = 6%
-  assert.equal(T.bonusTotal([]), 0);
-  assert.ok(Math.abs(T.bonusTotal([B, B, B]) - 0.09) < EPS);
-  assert.ok(Math.abs(T.bonusTotal([S, A_, B]) - 0.12) < EPS);
-  assert.equal(T.bonusTotal([S, S, S]), C.teammates.bonusCap); // ちょうど15%
-  assert.equal(T.bonusTotal([S, S, senior]), C.teammates.bonusCap); // 16% → 15%
-  assert.equal(T.bonusTotal([senior, senior, senior]), C.teammates.bonusCap); // 18% → 15%
-  assert.ok(Math.abs(T.bonusTotal([A_, senior]) - 0.10) < EPS);
+  assert.equal(T.bonusTotal([], M15), 0);
+  assert.ok(Math.abs(T.bonusTotal([B, B, B], M15) - 0.09) < EPS);
+  assert.ok(Math.abs(T.bonusTotal([S, A_, B], M15) - 0.12) < EPS);
+  assert.equal(T.bonusTotal([S, S, S], M15), M15.teammates.bonusCap); // ちょうど15%
+  assert.equal(T.bonusTotal([S, S, senior], M15), M15.teammates.bonusCap); // 16% → 15%
+  assert.equal(T.bonusTotal([senior, senior, senior], M15), M15.teammates.bonusCap); // 18% → 15%
+  assert.ok(Math.abs(T.bonusTotal([A_, senior], M15) - 0.10) < EPS);
   for (const list of [[S, S, S], [senior, senior, senior], [S, senior]]) {
-    assert.ok(T.bonusTotal(list) <= C.teammates.bonusCap + EPS);
+    assert.ok(T.bonusTotal(list, M15) <= M15.teammates.bonusCap + EPS);
   }
+  // M16（上限なし）：和をそのまま（16%・18%）
+  assert.ok(Math.abs(T.bonusTotal([S, S, senior]) - 0.16) < EPS);
+  assert.ok(Math.abs(T.bonusTotal([senior, senior, senior]) - 0.18) < EPS);
 });
 
 test('合計（相性なし）：teammateBonusTotal は重複の検査をしない（同じ id を3人でも和に上限。M8 でも互換のために残す）', () => {
   const s = scored(72, 8, { id: 'psame0001' }); // S
-  assert.equal(T.bonusTotal([s, s, s]), C.teammates.bonusCap);
+  assert.equal(T.bonusTotal([s, s, s], M15), M15.teammates.bonusCap);
+  assert.ok(Math.abs(T.bonusTotal([s, s, s]) - 0.15) < EPS); // M16（上限なし）：5% × 3
   // 選ぶとき（join）は同じ選手を2つ以上の枠に入れられない（D-067）
   assert.throws(() => T.join([s, s, s], makePlayer()), (e) => e.code === 'BAD_ACTION');
 });
@@ -344,25 +352,25 @@ test('継承：候補から等確率で1つ', () => {
   for (const id of Object.keys(counts)) assertRate(counts[id], n, 1 / 3, id);
 });
 
-test('継承：特殊能力が5つなら abilityMissed（full）。受け継いだことにならない', () => {
+test('継承：特殊能力が5つなら abilityMissed（full。上限5の config。M16 の既定は上限なし）。受け継いだことにならない', () => {
   const five = ['talent:power', 'talent:arm', 'talent:eye', 'zoneBody', 'practiceDemon'].map(entry);
   const me = makePlayer({ abilities: five });
   const mate = teammate({ abilities: ['bigStage'] });
-  const res = T.rollInherit({ player: me, teammates: [mate], stage: 'high', year: 3 }, R.create(7), ALWAYS);
+  const res = T.rollInherit({ player: me, teammates: [mate], stage: 'high', year: 3 }, R.create(7), ALWAYS5);
   deq(json(res.events), [{ type: 'abilityMissed', abilityId: 'bigStage', source: 'inherit', reason: 'full' }]);
-  assert.equal(res.player.abilities.length, C.abilities.maxCount);
+  assert.equal(res.player.abilities.length, ALWAYS5.abilities.maxCount);
   assert.equal(res.player, me);
   assert.equal(res.teammates[0].inherited, null);
 });
 
-test('継承：3人から順に。途中で5つになったら残りは abilityMissed', () => {
+test('継承：3人から順に。途中で5つになったら残りは abilityMissed（上限5の config。M16 の既定は上限なし）', () => {
   const four = ['talent:power', 'talent:arm', 'talent:eye', 'zoneBody'].map(entry);
   const mates = [
     teammate({ id: 'p1', name: '一', abilities: ['bigStage'] }),
     teammate({ id: 'p2', name: '二', abilities: ['practiceDemon'] }),
     teammate({ id: 'p3', name: '三', abilities: ['limitless'] }),
   ];
-  const res = T.rollInherit({ player: makePlayer({ abilities: four }), teammates: mates, stage: 'high', year: 3 }, R.create(8), ALWAYS);
+  const res = T.rollInherit({ player: makePlayer({ abilities: four }), teammates: mates, stage: 'high', year: 3 }, R.create(8), ALWAYS5);
   deq(res.events.map((e) => e.type), ['abilityGained', 'abilityMissed', 'abilityMissed']);
   deq(res.events[0].from, { id: 'p1', name: '一' });
   deq(res.teammates.map((t) => t.inherited), ['bigStage', null, null]);

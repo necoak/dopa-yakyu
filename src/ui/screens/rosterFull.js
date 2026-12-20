@@ -253,6 +253,20 @@
     return { pickIndex: PICK_INDEX };
   });
 
+  // M16 の Q4（T-1608）：今回の選手と新しい順の先頭の選手が、特殊能力をすべて持つ（見本のために足す）
+  ui.registerPreset('rosterFull', 'abilities', function () {
+    var st = JSON.parse(JSON.stringify(ui.game.state));
+    st.result.abilities = ui.allAbilities(st.result.kind, st.result.abilities);
+    ui.game = { state: st, events: ui.game.events };
+    var list = ui.players().slice();
+    var top = Dopa.view.sortPlayers(list, 'new')[0];
+    var p = JSON.parse(JSON.stringify(top));
+    p.abilities = ui.allAbilities(p.kind, p.abilities);
+    list[list.indexOf(top)] = p;
+    ui.setPlayers(list);
+    return null;
+  });
+
   // 1人を選んで「この選手と入れ替えて保存」を1回押した形（文が「もう一度押すと〇〇を消して保存します」）
   ui.registerPreset('rosterFull', 'armed', function () {
     return { pickIndex: PICK_INDEX, arm: 'replace' };

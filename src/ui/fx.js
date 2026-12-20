@@ -455,6 +455,21 @@
     return written;
   };
 
+  // 鳴っている音・組んだ音をすぐ止める（出口の音量の節を付け替える。M16 の Q1：引き直しの連打で前の抽選の音を残さない）
+  ui.sound.cut = function () {
+    if (!ctx || !master) return false;
+    try {
+      var g = ctx.createGain();
+      g.gain.value = VOLUME;
+      g.connect(ctx.destination);
+      master.disconnect();
+      master = g;
+      return true;
+    } catch (e) {
+      return false;
+    }
+  };
+
   // 自己テスト用：作った AudioContext を手放す（次の unlock で作り直す）
   ui.sound.reset = function () {
     drop();

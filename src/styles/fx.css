@@ -7,17 +7,29 @@
    止まった瞬間に成績・伸びの文字の色（回っている間の濃い紺 #2a3a58 → 役の色。超特大は白）だけが transition になり、
    台の背景（グラデーションは transition しない）は先に替わる。そのため1コマのあいだ、紺の字が超特大の紫の台に載って読めなくなる
    （e2e の WebKit で span.reel__metric・span.reel__num が 1.31:1）。
-   リール本体（.reel）の color の transition を止めると枠や影の transition の扱いまで変わるので、リール本体には触らない。
+   リール本体（.reel）の color の transition を止めると枠や影の transition の扱いまで変わるので、T-1320 ではリール本体に触らなかった（止まった瞬間の transition だけは T-1614 で止めた。下）。
    代わりに、成績（.reel__face とその中）と伸びの数字（.reel__num）は、色をリール本体から受け継がずに --oc-ink から直接決め
    （カスタムプロパティは transition しないので、台の色と同じコマで替わる）、自分の transition も止める。
-   枠や角の丸みのある部品（能力名の札・半減と上限の札・才の印）は今のまま */
+   半減と上限の札・才の印は今のまま。
+   能力名（.reel__stat）も同じにする（T-1614）：回っている間は自分の色（白）と紺の下地を持ち、止まると色はリール本体から受け継ぐ。
+   リール本体の color の transition の始まりの紺 #2a3a58 を受け継いだあと、それを始まりにした自分の transition が続くので、
+   1〜2コマのあいだ紺の字が下地（超特大は濃い紫 rgba(52,0,82,.72)、ほかの役は回っている間の紺の下地）に載って読めなくなる
+   （e2e で span.reel__stat 1.11:1、#2a3a58 / #5b0d5d）。色を --oc-ink から直接決め、下地・色・薄さの transition を止めて、
+   台の色と同じコマで替える。
+   止まったリール本体の transition も止める（T-1614）：回っている間の台はグラデーションだけで background-color は透明なので、
+   止まると background-color が透明 → 役の色の 1ms の transition になり、1〜2コマのあいだ、役の色の字（能力名・成績）が
+   台の外の地（超特大の台の薄い紫など）に載って 3.9〜4.5:1 になる。動きを減らさない設定では止まった瞬間の transition はもとからない
+   （溜めの間に暗くする filter の transition は、詳細度の高い .play[data-fx-hold] の規則なので残る） */
 .reel__face,
+.reel__stat,
 .reel__gain > .reel__num {
   color: var(--oc-ink);
 }
 
+.reel[data-fx="land"],
 .reel__face,
 .reel__face *,
+.reel__stat,
 .reel__gain > .reel__num {
   transition-property: none;
 }

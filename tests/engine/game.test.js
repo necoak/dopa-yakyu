@@ -142,11 +142,14 @@ test('選手を作る前の選手ID：state.setup.playerId に置き、createPla
   for (const bad of ['x123', 'p', '', 123]) assert.equal(codeOf(() => E.newGame({ seed: 1, id: bad })), 'BAD_ACTION', String(bad));
 });
 
-test('newGame の teammateBonus（sim 専用）：0〜0.15 に収め、チームメイトを選ばなくてもその値を使う', () => {
+test('newGame の teammateBonus（sim 専用）：0〜上限に収め（M16：上限なしなら0以上）、チームメイトを選ばなくてもその値を使う', () => {
   const s = E.newGame({ seed: 1, teammateBonus: 0.09 }).state;
   assert.equal(s.teammateBonus, 0.09);
   assert.equal(s.setup.teammateBonus, 0.09);
-  assert.equal(E.newGame({ seed: 1, teammateBonus: 0.5 }).state.teammateBonus, C.teammates.bonusCap);
+  // M16（T-1601、D-184）：上限なし（bonusCap が null）なら切らない。M15 の値（上限0.15）なら0.15で切る
+  assert.equal(E.newGame({ seed: 1, teammateBonus: 0.5 }).state.teammateBonus, 0.5);
+  const m15 = Dopa.createConfig({ teammates: { bonusCap: 0.15 } });
+  assert.equal(E.newGame({ seed: 1, teammateBonus: 0.5 }, m15).state.teammateBonus, 0.15);
   assert.equal(E.newGame({ seed: 1, teammateBonus: -1 }).state.teammateBonus, 0);
   assert.equal(E.newGame({ seed: 1 }).state.setup.teammateBonus, null);
   // チームメイトなしで小1まで進めても 0.09 のまま。スピンの倍率に 1.09 がかかる
@@ -267,7 +270,8 @@ function checkPlay(log, mode, kind) {
         assert.ok(Number.isFinite(v) && v >= 0 && v <= cap, label + ' ' + k + '=' + v);
       }
       const ids = st.player.abilities.map((a) => a.id);
-      assert.ok(ids.length <= C.abilities.maxCount, label + ' 特殊能力が多すぎる');
+      // M16（T-1601、D-186）：上限なし（maxCount が null）なら config にある識別子の数まで（core.abilities.lengthLimit）
+      assert.ok(ids.length <= Dopa.core.abilities.lengthLimit(C), label + ' 特殊能力が多すぎる');
       assert.equal(new Set(ids).size, ids.length, label + ' 特殊能力が重なっている');
     }
   }
@@ -592,8 +596,8 @@ test('行動ごとの events（7節の例）：chooseMode・createPlayer・choos
   deq(r.events[0].player, r.state.player);
   assert.equal(r.events.filter((e) => e.type === 'geniusRevealed').length, r.state.player.genius ? 1 : 0);
   assert.equal(r.events.filter((e) => e.type === 'abilityGained').length, r.state.player.abilities.length);
-  // M14（T-1401、X3）：rerollsLeft・rerollsMax（docs/api.md 18.2）
-  deq(r.state.pending, { type: 'chooseTeammates', max: 3, canBack: true, rerollsLeft: 3, rerollsMax: 3 });
+  // M14（T-1401、X3）：rerollsLeft・rerollsMax（docs/api.md 18.2）。M16（T-1601、Q1）：上限なしなら null、rerolls・canReroll
+  deq(r.state.pending, { type: 'chooseTeammates', max: 3, canBack: true, rerollsLeft: null, rerollsMax: null, rerolls: 0, canReroll: true });
   r = E.step(r.state, { type: 'chooseTeammates', teammates: [] });
   deq(r.events[0], { type: 'teammatesJoined', teammates: [], bonusTotal: 0 });
   const ss = r.events[1];

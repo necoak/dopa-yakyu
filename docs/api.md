@@ -1,6 +1,6 @@
 # エンジンとUIの約束（API）
 
-更新日：2026-12-16（M15 の仕上げ〔T-1512〕：19節を実装に合わせた。調整の値、見本の名前、`ui.gacha.benchNoTourFrom`・`ui.veryEasyLuckWords`・`ui.veryEasyLuckNodes`、`stage2` の `m15Goals` の形と PlayerRecord に足したもの、`judge.I6` の幅 `topTolerance` と返す値。D-177・D-178）。2026-12-10（main の M12 のマージの e2e〔T-1326〕で見つかった直しを写した：`ui.playShow.zoneLog` の `at`、期待度の色の台の縁取り `--fx-ring`。D-145 (7)）。2026-12-09（main の M12 のマージ〔T-1324、D-145〕：M12 と M13 の節〔13節・16節・17節〕を両方残し、ドパゾーンの見せ方は M13 の W5 の中央の演出に寄せた〔T-1321 の実装から PM が記入：13節 M12 の Z1〜Z3 をマージのあとの形に書き直し、口と目印を「残した・変えた・なくした」で整理。`.zone-banner`・`ui.playFx.zoneBanner`・`zoneSeen` などと M13 の `[data-flag="zone-spin"]` はなくし、Z1 は `ui.playHud.spinZoneOf`・`showNext`、Z2 は `ui.playFx.zoneNotice`〈`summary` を足した〉と `ui.playShow.arrive(root, ctx, notice)`・`seen`・`markSeen`、Z3 は「ドパゾーン再突入!!」。8節 `zone` の注、12節 M12 の見本の説明、13節の土台の `ZONE_BANNER_MS`・`.play[data-zone-status]`・`.zone-banner` の行、M13 の W5 の口と目印も合わせた〕。その前はこのブランチの M13：M13「改善 Issue の反映（#9〜#14）」の約束を足した〔T-1300、D-114〜D-126〕。T-1302・T-1303 の実装との照合〔D-127〕。T-1305・T-1306 の実装との照合〔D-128・D-129〕。main の M12 とそれより前：M12 の記録 T-1204〔PM。T-1203 の QA 合格のあと、D-113〕：9節 `randomName` の引き方と順送り・M12 の材料の例、12節 M12 の見本9つ、13節 M12 の口と DOM の目印・発表へ進む年の帯は1回だけ。その前は M12 の計画 T-1200〔D-112〕：8節 `spin` の `zoneYears`、9節 `randomName` の `avoid` の配列、13節「ゲームの仕組みの再点検（M12）」〔Z1〜Z3・N1・N3、`playFx.zoneNotice`〕、16節 `player.namePool` の姓80×名60。その前は M11 の計画 T-1100〔17節〕。その前は M10 の T-1001・T-1002 の実装との照合〔PM。PO が受け入れた細部 D-097：`randomName` の avoid、`parseLastSetup` の判定の順と文字列でない値、`lastSetupOf` の null、チームメイトの id の形、社会人の表、`[data-name]` の値〕。その前は M10 の計画 T-1000：おまかせの名前 `randomName`、前回の設定 LastSetup〔`dopadama.v1.last`〕と `Dopa.save` の4つ、`reelLine` の段階ごとの物差し〔`byStage`〕、名前の折れ〔`[data-name]`・`nameFitProblems`〕、M10 の見本と見本の名前。9・10・11・12・13・16節の「M10」と17節。その前は M9 の仕上げ T-915：12節に M9 の画面の口〔`Dopa.ui.tip`・`textSizeProblems`・`playAuto`・`schoolConfirm`・`draftLevelOf` など〕、13節に D-088〜D-092 の反映〔帯の位置と重なり、項目名は12px 以上で可、内訳の注、`tools/shot.mjs` の上限1800秒〕。M9 の PO の決定 D-084：成長型の伏せ方〔`multInfo.growthTypeRevealed`・内訳の行の `hidden`〕、`regularCheck` の `roleChances`、発表の確率とドラフト画面の「ライン」。M9 の追加：D-079 の T-910 の実装との違いの反映と、D-080・D-081 のテストプレイの反映〔伸びの内訳、注目度、ベンチ外のリール、ことばなど。「M9 の追加」の記述〕。M9：D-074〜D-078 の立場の3段階〔レギュラー・ベンチ入り・ベンチ外〕、高卒社会人の最長5年と毎年のドラフト、社会人の戦力外、チームメイトの選んだカードを押して外す。17節。その前は M8：D-067〜D-071 のチームメイトの重複の禁止とポジションの相性、明るい配色、始めるまでの「戻る」。その前は M7：D-061〜D-065 のバージョンの表示、役の格とリールの「今年の成績」、大学・社会人のリーグ戦など）。初版 2026-12-05（T-006）
+更新日：2026-12-20（M16 の仕上げ〔T-1612〕：20節を実装に合わせた。補助関数の名前、見本の名前、調整の値、sim の口。19.1・19.7 の部費ガチャを D-192 の値に、超接待の部費の期待値を 1.164 に直した。D-195）。2026-12-19（M16 の回0 の反映〔T-1600 の追記〕：20節に null の読み方の決まり・Q3 の乱数と置き換えの細部・X5 の上限 4%・Q1 の画面の決まりを足した。D-188・D-189）。2026-12-16（M15 の仕上げ〔T-1512〕：19節を実装に合わせた。調整の値、見本の名前、`ui.gacha.benchNoTourFrom`・`ui.veryEasyLuckWords`・`ui.veryEasyLuckNodes`、`stage2` の `m15Goals` の形と PlayerRecord に足したもの、`judge.I6` の幅 `topTolerance` と返す値。D-177・D-178）。2026-12-10（main の M12 のマージの e2e〔T-1326〕で見つかった直しを写した：`ui.playShow.zoneLog` の `at`、期待度の色の台の縁取り `--fx-ring`。D-145 (7)）。2026-12-09（main の M12 のマージ〔T-1324、D-145〕：M12 と M13 の節〔13節・16節・17節〕を両方残し、ドパゾーンの見せ方は M13 の W5 の中央の演出に寄せた〔T-1321 の実装から PM が記入：13節 M12 の Z1〜Z3 をマージのあとの形に書き直し、口と目印を「残した・変えた・なくした」で整理。`.zone-banner`・`ui.playFx.zoneBanner`・`zoneSeen` などと M13 の `[data-flag="zone-spin"]` はなくし、Z1 は `ui.playHud.spinZoneOf`・`showNext`、Z2 は `ui.playFx.zoneNotice`〈`summary` を足した〉と `ui.playShow.arrive(root, ctx, notice)`・`seen`・`markSeen`、Z3 は「ドパゾーン再突入!!」。8節 `zone` の注、12節 M12 の見本の説明、13節の土台の `ZONE_BANNER_MS`・`.play[data-zone-status]`・`.zone-banner` の行、M13 の W5 の口と目印も合わせた〕。その前はこのブランチの M13：M13「改善 Issue の反映（#9〜#14）」の約束を足した〔T-1300、D-114〜D-126〕。T-1302・T-1303 の実装との照合〔D-127〕。T-1305・T-1306 の実装との照合〔D-128・D-129〕。main の M12 とそれより前：M12 の記録 T-1204〔PM。T-1203 の QA 合格のあと、D-113〕：9節 `randomName` の引き方と順送り・M12 の材料の例、12節 M12 の見本9つ、13節 M12 の口と DOM の目印・発表へ進む年の帯は1回だけ。その前は M12 の計画 T-1200〔D-112〕：8節 `spin` の `zoneYears`、9節 `randomName` の `avoid` の配列、13節「ゲームの仕組みの再点検（M12）」〔Z1〜Z3・N1・N3、`playFx.zoneNotice`〕、16節 `player.namePool` の姓80×名60。その前は M11 の計画 T-1100〔17節〕。その前は M10 の T-1001・T-1002 の実装との照合〔PM。PO が受け入れた細部 D-097：`randomName` の avoid、`parseLastSetup` の判定の順と文字列でない値、`lastSetupOf` の null、チームメイトの id の形、社会人の表、`[data-name]` の値〕。その前は M10 の計画 T-1000：おまかせの名前 `randomName`、前回の設定 LastSetup〔`dopadama.v1.last`〕と `Dopa.save` の4つ、`reelLine` の段階ごとの物差し〔`byStage`〕、名前の折れ〔`[data-name]`・`nameFitProblems`〕、M10 の見本と見本の名前。9・10・11・12・13・16節の「M10」と17節。その前は M9 の仕上げ T-915：12節に M9 の画面の口〔`Dopa.ui.tip`・`textSizeProblems`・`playAuto`・`schoolConfirm`・`draftLevelOf` など〕、13節に D-088〜D-092 の反映〔帯の位置と重なり、項目名は12px 以上で可、内訳の注、`tools/shot.mjs` の上限1800秒〕。M9 の PO の決定 D-084：成長型の伏せ方〔`multInfo.growthTypeRevealed`・内訳の行の `hidden`〕、`regularCheck` の `roleChances`、発表の確率とドラフト画面の「ライン」。M9 の追加：D-079 の T-910 の実装との違いの反映と、D-080・D-081 のテストプレイの反映〔伸びの内訳、注目度、ベンチ外のリール、ことばなど。「M9 の追加」の記述〕。M9：D-074〜D-078 の立場の3段階〔レギュラー・ベンチ入り・ベンチ外〕、高卒社会人の最長5年と毎年のドラフト、社会人の戦力外、チームメイトの選んだカードを押して外す。17節。その前は M8：D-067〜D-071 のチームメイトの重複の禁止とポジションの相性、明るい配色、始めるまでの「戻る」。その前は M7：D-061〜D-065 のバージョンの表示、役の格とリールの「今年の成績」、大学・社会人のリーグ戦など）。初版 2026-12-05（T-006）
 
 この文書は、ゲームエンジン（dev-engine、`src/engine/`）と画面（dev-ui、`src/ui/`）のあいだの約束です。M1（本物のエンジン）と M2（仮のエンジン T-201 で作る画面）は、この文書だけを頼りに並行して進めます。
 
@@ -1887,6 +1887,11 @@ M1 の各タスクで dev-engine が足す。名前はこのとおりにする�
 | 2026-12-15 | スマホで触ったときの文字選択とズームを止める（T-1419。D-164。PM）。13節の長押しの節：文字選択と長押しメニューを演出中だけでなくアプリ全体で止める形に直し、`touch-action`・viewport・`Dopa.ui.blockZoom`・`Dopa.ui.zoomGuard`・自己テストの行を足した |
 | 2026-12-16 | M15 の計画（T-1500。D-165〜D-172。PM）。19節「M15 の約束」を足す：Y2 の小学の学年ごとの基準・小学だけの幅（暫定）・ベンチ入りの基準、判定の関数の5番目の引数 `opts`（`year`・`mode`）、小学の大会を小1から毎年（小1〜小5はレギュラーだけ。`benchTournamentFromYear`）、Y3 の候補4つ（`offerOrder`）、Y4 の部費ガチャ5段階（`jackpot`・`good`・`normal`・`bust`・`bigBust`）と `poorLuck.probs`、Y5 の `modes.veryEasy.luck`（基準・大会のいちばん下の段・部費の確率）、Y1 の発表を出す決まり、`regular` 画面のガチャ、4枚のカード、自己テスト、M15 の目標の表、参照モードの固定 | PM |
 | 2026-12-16 | M15 の仕上げ（T-1512。T-1510・T-1511 の QA 合格のあと。PM。D-177・D-178）。19節の見出しを T-1500〜T-1516・D-165〜D-178 に。19.1：小学の基準・幅・ベンチ入りの基準の値、部費ガチャの倍率（大当たり 2.0・ハズレ 0.45）、`playsGames` の扱い、調整で動いた値（`growthMult`・`draftLineShift`・`draft.lines`・`tournament.dist.elite`）。19.4：見本の名前（`regular:kids-bench`・`tournament:kids` ほか）。19.5：`ui.gacha`（`benchNoTourFrom`）、小1〜小5のベンチ入りの年の文、`ui.veryEasyLuckWords`・`ui.veryEasyLuckNodes`、`.nobr` の折れ方（自己テストは見ていない）。19.6：`stage2` の戻り値と `m15Goals` の形、PlayerRecord の `genius`・`kidsRoles`・`kidsYears`・`kidsTours`・`tierCode`・`luckCode`、`SimReport.extra.m15`、**`judge.I6` の上位5%の幅 `topTolerance` と返す値**（T-1516、D-177）。19.7：実装の値の表と `sim.invariants.I6.topTolerance` | PM |
+| 2026-12-19 | M16 の計画（T-1600。D-181〜D-187。PM。シニアPMの確認は割り当て表の回0）。20節「M16 の約束」を足す：Q1 の引き直しの上限なし（`reroll.max: null`、pending の `rerolls`・`canReroll`、`playerRerolled.left` が null）と「演出なし」の pref `drawFx`・タップで飛ばす・連打、Q2 の成長ボーナスの上限なし（`bonusCap: null`、`clampBonus`、SS +6%、`teammateBonusMax`、+25%・+36% の参考の行）、Q3 のゾーンの年の保証（`zone.guaranteeTripleOrBetter`、乱数の順、spin の `zoneBoost`）、Q4 の特殊能力の上限なし（`abilities.maxCount: null`、保存データの長さの検査）、M16 の目標（Q3 のゾーンの年の当たり）、参照モードの固定 | PM |
+| 2026-12-19 | M16 の回0（シニアPMの確認）の反映（T-1600 の追記。D-188・D-189。PO が推奨の選択肢 A を採った。企画書 c7d1ec5。PM）。20節：冒頭に「上限なし（null）の読み方の決まり」（`bonusCap`・`abilities.maxCount`・`reroll.max` を直接読むのは補助関数だけ、直す所の一覧。`tournament.js` の自前の `clampBonus` を含む）。20.1：(Q1) `rerollInfo` の案と `player.reroll.guardAfterGeniusMs`、(Q2) 大会の `clampBonus` と `distFor`・`upperMult` の +36% の単体テスト、`--big-bonus` の範囲、(Q3) 候補に「特大以上の重みの和が0より大きい」を足す・候補が1本でも乱数を3つ引く・`stats[stat]` も置き換える、(Q4) `isFull`・`lengthLimit` の案。20.3：前の版との互換の検証と控えの限界。20.4：M16 の目標の「上限に届いていない」はスピンの前の値と上限で数える、参考の表に保証のリールの伸びの平均と +3 未満の割合（PlayerRecord の `zoneBoostGainSum`・`zoneBoostSmall`）、Q4 は sim で動かない限界、X5 の上限 4%（`sim.m14Goals.breakthrough.max: 0.04`）。20.5：「演出なし（`drawFx` が `'off'`）」の言葉と `ui.drawFx` の取り違えの注意、見本は引数で作る、天才型の直後の守り、回っている間のタップの決まり、null で壊れる画面の手当ての一覧（T-1605）。20.6：2行足す | PM（PO の判断。D-189 は暫定） |
+| 2026-12-20 | M16 の仕上げ（T-1612。T-1611 の QA 合格のあと。PM。D-195）。20節の見出しを T-1600〜T-1614・D-181〜D-195 に。冒頭：補助関数の名前（`core.game.rerollInfo`・`core.teammates.bonusLimit`・`core.abilities.isFull`・`lengthLimit`）と直した所の表は記録として残す。20.1：`rerollInfo(s, C, rerolls?)`、`bonusLimit`・`bonusRangeMax`・`teammateBonusMax`（0.36、参照モード 0.315）、大会の `clampBonus` は `core.teammates.clampBonus` を呼ぶ、`core.slot.zoneCandidates`、`isFull`・`lengthLimit` の形。20.4：Q3 の対象の年が0なら不合格、`stage2` の `m16Goals` の形、`config.sim.m16Reference`、`stage2Plan().reference`、`SimReport.extra.m16` の形、PlayerRecord の `zoneGainSum`、T-1611 の測った値、`--stage1` の結果と X5 の値。20.5：見本の名前（`create:reroll-many`・`nofx`・`nofx-genius`、`teammates:bonus-max`、`play:crowded`、各画面の `abilities`、`roster:detail-abilities`・`detail-long`）、口と目印（`ui.drawPref`、`.fx-switch`、`[data-draw-quick]`、`.create__reroll[data-rerolls]`、`[data-guard]`、`[data-fx-pass]`、`ui.abilityChips` の畳み〔4つ＋「ほか◯つ」〕、名鑑の詳しい表示のスクロール）。20.6：実装の値（T-1603 の指名ライン・成長の補正・部費ガチャ、`sim.m16Reference`、変えない値）。19.1・19.7：`schools.poorLuck` を D-192 の値（通常の期待値 0.9375）に、`modes.veryEasy.luck` の部費の期待値を 1.164 に直した（前の「1.14」はもとから古い値）。19.7 の成長の補正・指名ラインの行に M16 で変えたことを足した | PM |
+| 2026-12-20 | M17 の計画（T-1700。D-198。PM）。21節「M17 の約束」を足す：版の正は `config.meta.version`（形 `^\d+\.\d+(\.\d+)?$`、0.1 → 0.2）、build が本番の `<head>` に `<meta name="dopa-version">` をちょうど1つ（版は config から読む・直書きしない）、タイトルのシリーズの案内（`ui.series.HOSTS`・`TEXT`・`HREF`・`kind(hostname)`・`node(kind)`、`ctx.seriesHost` で見本が上書き、見本 `title:series-link`・`title:moved`、自己テスト）、e2e の基準画像の範囲 | PM |
+| 2026-12-20 | M17 の仕上げ（T-1706。T-1705 の QA 合格のあと。PM。D-199）。21節を実装に合わせた：目印 `<!-- @@DOPA_VERSION_META@@ -->` と検査用の1枚にも meta、`node:vm` で config を読む、ビルドを止める条件、`tests/static/version-sync.test.js`、`src/ui/series.js` の置き場所と要素の形（`title__series--link`・`--moved`・`span.nobr`）、`seriesHost(ctx)` の `ctx.params.preset` から引く補助（`SERIES_PRESETS`）、自己テストの3項目、e2e の結果（242件・基準画像24枚）、本番の残り 385 バイト | PM |
 
 ## 18. M14 の約束（X1〜X5。T-1400〜T-1417、D-146〜D-163。PM 承認）
 
@@ -2028,16 +2033,16 @@ M1 の各タスクで dev-engine が足す。名前はこのとおりにする�
 
 **(Y4) 無名校の部費ガチャ**（D-167 (2)・D-170）：
 
-- `schools.poorLuck` は5行（この順）：`{ id: 'jackpot', label: '大当たり年', prob: 0.10, growthMult: 2.0, zone: true }`、`{ id: 'good', label: '当たり年', prob: 0.20, growthMult: 1.25, zone: false }`、`{ id: 'normal', label: 'ふつうの年', prob: 0.35, growthMult: 1.0, zone: false }`、`{ id: 'bust', label: 'ハズレ年', prob: 0.30, growthMult: 0.45, zone: false }`、`{ id: 'bigBust', label: '大ハズレ年', prob: 0.05, growthMult: 0.2, zone: false }`（倍率の大当たり 2.0・ハズレ 0.45 は T-1503 の調整。通常の期待値 0.945。D-175 (1)）
+- `schools.poorLuck` は5行（この順）：`{ id: 'jackpot', label: '大当たり年', prob: 0.10, growthMult: 1.6, zone: true }`、`{ id: 'good', label: '当たり年', prob: 0.15, growthMult: 1.45, zone: false }`、`{ id: 'normal', label: 'ふつうの年', prob: 0.40, growthMult: 1.0, zone: false }`、`{ id: 'bust', label: 'ハズレ年', prob: 0.30, growthMult: 0.5, zone: false }`、`{ id: 'bigBust', label: '大ハズレ年', prob: 0.05, growthMult: 0.2, zone: false }`（**M16 の再調整の値**。D-192。通常の期待値 0.9375。M15 の T-1503 の値は 大当たり 10%・2.0倍、当たり 20%・1.25倍、ふつう 35%、ハズレ 30%・0.45倍、大ハズレ 5%・0.2倍〔通常の期待値 0.945。D-175 (1)〕で、テストの道具の「M15 の値に戻した config」はこちらを使う）
 - 抽選の確率は `modes[mode].luck.poorLuckProbs`（あれば。`schools.poorLuck` と同じ並び・同じ長さ）か各行の `prob`。乱数は今と同じく1つ（`weightedIndex`）
 - 前の版の id（`jackpot`・`normal`・`bust`）はこの表でそのまま引ける。表にない id を見せるとき（UI）は「ふつうの年」と同じ扱いでよい（例外を投げない）
 
 **(Y5) 超接待の寄せ方**（D-171）：
 
-- `modes.veryEasy.luck = { regularBaseShift: -5, tournamentLowCut: 0.3, poorLuckProbs: [0.20, 0.30, 0.33, 0.15, 0.02] }`。通常・接待にはキーを置かない（寄せない）
+- `modes.veryEasy.luck = { regularBaseShift: -5, tournamentLowCut: 0.3, poorLuckProbs: [0.20, 0.30, 0.33, 0.15, 0.02] }`。通常・接待にはキーを置かない（寄せない）。部費の期待値は `poorLuckProbs` と `schools.poorLuck` の倍率で決まり、M16 の再調整の倍率で **1.164**（M15 の T-1503 の倍率では 1.1765。D-192 (2)）
 - 大会：`distFor({ schoolType, teammateBonus, abilities, mode })` は、`tournament.dist[type]` のいちばん下の段を `(1 − tournamentLowCut)` 倍にし、減らした分を上の段（index 1 以上）へ元の比で足した表に、今の上位の倍率（チームメイト・大舞台の申し子）をかける。`mode` を省くと寄せない。`core.tournament.play` は input の `mode` を渡す
 - スロット・ゾーン・天才型・指名ラインは今のまま（調整で `growthMult` などは動く）
-- `luck` の3つは T-1503 でも弱めていない（企画書の値のまま）。X4（超接待で育つ選手は通常より少し弱い）は成長の補正で守る：`modes.veryEasy.growthMult` 0.70 → 0.65、`modes.easy.growthMult` 0.87 → 0.85、接待の `draftLineShift` −8 → −10（超接待は −18 のまま）。D-175 (1)
+- `luck` の3つは T-1503 でも弱めていない（企画書の値のまま）。X4（超接待で育つ選手は通常より少し弱い）は成長の補正で守る：`modes.veryEasy.growthMult` 0.70 → 0.65、`modes.easy.growthMult` 0.87 → 0.85、接待の `draftLineShift` −8 → −10（超接待は −18 のまま）。D-175 (1)。M16 の T-1603 で `growthMult` を 接待 0.86・超接待 0.66 にした（20.6）
 
 **調整で動いたほかの値**（T-1503、D-173・D-175 (1)。全モード共通）：
 
@@ -2099,11 +2104,198 @@ M1 の各タスクで dev-engine が足す。名前はこのとおりにする�
 | `timeline.stages.elementary.tournamentYears` | `[1, 2, 3, 4, 5, 6]` | T-1501 |
 | `schools.types.kids.tournamentFromYear`・`benchTournamentFromYear` | 1・6 | T-1501 |
 | `schools.offerCount`・`schools.offerOrder` | 4・`['public', 'rising', 'poor', 'elite']` | T-1501 |
-| `schools.poorLuck` | 5行（19.1。大当たり 2.0倍・ハズレ 0.45倍、通常の期待値 0.945） | T-1501・T-1503 |
-| `modes.veryEasy.luck` | `{ regularBaseShift: -5, tournamentLowCut: 0.3, poorLuckProbs: [0.20, 0.30, 0.33, 0.15, 0.02] }`（部費の期待値 1.14。T-1503 でも変えていない） | T-1501 |
-| `modes.*.growthMult`・`draftLineShift` | 通常 1.0・0、接待 0.85・−10、超接待 0.65・−18（D-175 (1)） | T-1503 |
-| `draft.lines`・`draft.linesByAge` | 高卒 77・高卒社会人 78・大学 84・大卒社会人 90、高卒社会人の22歳 85・23歳 89（全モード共通。D-175 (1)） | T-1503 |
+| `schools.poorLuck` | 5行（19.1）。**M16 の再調整の値**（D-192。T-1603）：大当たり 10%・1.6倍（ゾーン突入）、当たり 15%・1.45倍、ふつう 40%・1.0倍、ハズレ 30%・0.5倍、大ハズレ 5%・0.2倍。通常の期待値 **0.9375**（`sim.m15Goals.poorLuckMean` 0.88〜0.96 の中）。M15（T-1503）の値は 大当たり 2.0倍・当たり 20%・1.25倍・ふつう 35%・ハズレ 0.45倍、通常の期待値 0.945 | T-1501・T-1503・T-1603 |
+| `modes.veryEasy.luck` | `{ regularBaseShift: -5, tournamentLowCut: 0.3, poorLuckProbs: [0.20, 0.30, 0.33, 0.15, 0.02] }`（確率は T-1503・T-1603 でも変えていない）。部費の期待値は **1.164**（M16 の再調整の倍率で計算。M15 の倍率では 1.1765。前にここにあった「1.14」はもとから古い値だった。D-192 (2)） | T-1501 |
+| `modes.*.growthMult`・`draftLineShift` | M15（T-1503）：通常 1.0・0、接待 0.85・−10、超接待 0.65・−18（D-175 (1)）。**M16（T-1603）で成長の補正を 接待 0.86・超接待 0.66 にした**（20.6） | T-1503・T-1603 |
+| `draft.lines`・`draft.linesByAge` | M15（T-1503）：高卒 77・高卒社会人 78・大学 84・大卒社会人 90、高卒社会人の22歳 85・23歳 89（全モード共通。D-175 (1)）。**M16（T-1603）で 高卒社会人 80・大学 86・大卒社会人 92、22歳 87・23歳 91 にした**（20.6） | T-1503・T-1603 |
 | `tournament.dist.elite` | `[0.28, 0.32, 0.29, 0.08, 0.03]`（D-175 (1)） | T-1503 |
 | `sim.m15Goals` | `{ mode: 'normal', bonus: 0, kidsYear1: { genius: { min: 0.8 }, nonGenius: { max: 0.05 } }, kidsYear6: { min: 0.85, max: 0.95 }, kidsOut: { max: 0.1 }, poorLuckMean: { min: 0.88, max: 0.96 }, poorLuckShape: { bigBustMax: 0.05, mode: 'veryEasy' }, veryEasyGap: { bonus: 0.09, min: 6, max: 8 }, draftRate: { min: 0.35, max: 0.39 } }`（D-172 (1)） | T-1501 |
 | `sim.invariants.I6.topTolerance` | 0.15（I6 の上位5%の測定のゆれの幅。各5万人の1回の測定で、差の標準偏差は約0.09。測る人数を変えたら見直す。D-177） | T-1516 |
 | `configPatches.reference` | M15 の前の値を固定：`schools.offerOrder: null`・`offerCount: 3`、小学の大会は `[6]`、`regularBaseByYear`・`regularLogisticScaleByStage`・`benchOffsetByStage` なし、`kids.tournamentFromYear: 6`、`poorLuck` は M14 までの3行（外れ年 0.6）、`modes.veryEasy.luck` なし | T-1501 |
+
+## 20. M16 の約束（Q1〜Q4。T-1600〜T-1614、D-181〜D-195。PM 承認。回0 のシニアPMの確認と PO の判断〔企画書 c7d1ec5〕を反映済み：D-188・D-189。実装との照合は T-1612：D-195）
+
+企画書「画面構成・UI ＞ 改善の反映（M16。ユーザーの指示 2026-12-19）」の Q1〜Q4。**バランスは動く**（Q3・Q4。D-181 (2)）。Q3 の保証が起きる年と、上限で得られなかった特殊能力を得る年は乱数の並びが変わるので、同じシードでも結果は M16 の前と変わる。ただし **M16 で変える値を M15 の値に戻した config**（`player.reroll.max: 3`、`teammates.bonusCap: 0.15`、`bonusByRank.SS: 0.05`、`zone.guaranteeTripleOrBetter: false`、`abilities.maxCount: 5`）では、M16 の前と同じ乱数の並び・events・state（足したキーを除く）。下の値は config に置く。T-1603 の調整（D-192 の再調整を含む）で変えた値は M16 の仕上げ（T-1612）で 20.6 に写した。
+
+**上限なし（null）の読み方の決まり**（D-188 (1)）：`teammates.bonusCap`・`abilities.maxCount`・`player.reroll.max` は null になりうる。null のまま `Math.min(null, x)`（＝0）や `length >= null`・`max − used` に入ると、黙って効果が0になったり比べ方が壊れたりする。**この3つを直接読むのは補助関数の中だけ**にする（エンジンも `tools/sim.mjs` も。UI は 20.5 の口を使う）。補助関数の名前は dev-engine が決めた（T-1601。D-191）：`reroll.max` は `core.game.rerollInfo`、`bonusCap` は `core.teammates.bonusLimit`（`clampBonus`・`bonusRangeMax` はこれを通す）、`maxCount` は `core.abilities.isFull`・`lengthLimit`。T-1601 の完了の時点で `grep -n "bonusCap\|maxCount\|reroll\.max" src/engine tools/sim.mjs` の当たりが補助関数・config の定義・コメントだけであることを確かめた（T-1601・T-1602 で合格）。T-1600 の時点の直接読み（直した所。記録として残す）：
+
+| キー | 直接読んでいる所（HEAD `c7d1ec5`） |
+| --- | --- |
+| `teammates.bonusCap` | `teammates.js:113`（`capTotal`）・`:403`・`:421`（おすすめの探索）、`game.js:131`、`slot.js:109`、**`tournament.js:70-72`（自前の `clampBonus`。null のままだと大会への効果が黙って0になる）**、`tools/sim.mjs:126-127`（`--big-bonus` の範囲の検査） |
+| `abilities.maxCount` | `abilities.js:71`（`add`）、`save.js:231`（長さの検査） |
+| `player.reroll.max` | `game.js:394-418`（pending と `reroll` の受け付け）、`sim.js:195`（`while (cur.pending.rerollsLeft > 0)`。上限なしでは null なので回らない→ counts の回数で必ず止める）、`tools/sim.mjs:557`・`:567`（参考の行の回数と見出し） |
+
+### 20.1 規則（dev-engine）
+
+**(Q1) 引き直しの回数**（D-183）：
+
+- `config.player.reroll.max`：null は上限なし（M16 の既定）。数なら今までどおり（1プレイでその回数まで）
+- pending `chooseTeammates` は `{ type, max, canBack, rerollsLeft, rerollsMax, rerolls, canReroll }`。`rerollsMax` は config の値（null か数）、`rerollsLeft` は上限なしなら null・あれば `max − setup.rerolls`（0未満にしない）、`rerolls` は `setup.rerolls`（このプレイで使った回数。戻っても戻らない。D-156）、`canReroll` は `rerollsMax === null || rerollsLeft > 0`
+- `{ type: 'reroll' }` は `canReroll` のときだけ受け付ける（ほかは `BAD_PHASE`）。乱数（`core.rng.fork(setup.prev.rng, draws + 1)`）・引き直す中身・戻ったときの決まりは 18.2 のまま
+- イベント `playerRerolled` の `left` は上限なしなら null（`reroll`・`draw` は今のまま）
+- `reroll.max` を読むのは **`core.game.rerollInfo(s, C, rerolls?)`** → `{ rerollsMax, rerollsLeft, rerolls, canReroll }`（`rerolls` を省くと `setup.rerolls`）だけ。pending（`teammatesPending`）も `reroll` の受け付けもこの戻り値で決める（実装 T-1601。D-191 (1)）
+- `config.player.reroll.guardAfterGeniusMs: 600`（企画書 Q1 の PO の判断。天才型が出た直後に「引き直す」を受け付けない間。**UI が読む値**で、エンジンの規則には使わない。`reroll` の受け付けはこの値で変えない）
+
+**(Q2) チームメイトの成長ボーナス**（D-184）：
+
+- `config.teammates.bonusCap`：null は上限なし（M16 の既定）。数なら今までどおり
+- `core.teammates.bonusLimit(config?)`：`bonusCap` が数ならその値、null なら `Infinity`。`bonusCap` を読むのはこれだけ（実装 T-1601）
+- `core.teammates.clampBonus(b, config?)`：`bonusCap` が数なら `min(bonusCap, max(0, b))`、null なら `max(0, b)`（`b` が数でなければ0。`bonusLimit` を使う）。`capTotal`（合計）・おすすめの探索（`recommendTeammates`。上限で切らない合計で比べる。比べ方の4段は D-121 のまま。探索の中の `cap` の比べ〔`teammates.js:403`・`:421`〕も null を扱う）・`game.newGame` の `teammateBonus`・`slot.growthMult`・**大会（`tournament.js` の自前の `clampBonus`〔:70-72〕。これを `core.teammates.clampBonus` に置き換えるか同じ式にする）**はこれを使う（実装：`tournament.js` の `clampBonus` は `core.teammates.clampBonus` を呼ぶだけにした）
+- 大会の単体テスト：`tournament` の `distFor` か `upperMult` に `teammateBonus: 0.36` を渡し、0.15 を渡したときより上の段が大きい（黙って0や0.15に切られていない）ことと、`absorbLoss` の割り戻しで分布の和が1・いちばん下が0以上であることを確かめる
+- `tools/sim.mjs` の `--big-bonus` の範囲：`bonusCap` が数なら今のまま、null なら 0〜`teammateBonusMax()`。範囲の上限は **`core.teammates.bonusRangeMax(config?)`**（`bonusLimit` が数ならその値、`Infinity` なら `teammateBonusMax`）から得る
+- `config.teammates.bonusByRank.SS: 0.06`（ほかのランクは今のまま）
+- 大会（`core.tournament`）の `absorbLoss`：上の段の合計が1以上なら、いちばん下の段を0にして上の段を `raw / 上の段の和` で割り戻す（今の実装のまま。企画書の新しい文と同じ）
+- `Dopa.engine.teammateBonusMax(config?)`：`(max(bonusByRank) + abilities.rare.reliableSenior.teammateBonusAdd) × max(positionMatch.*.mult) × teammates.maxCount`（いまの値で 0.36。小数のゆれは `Math.round(x × 1e6) / 1e6` で丸めてよい）。UI のメーターの満タンの目安。実装は `core.teammates.teammateBonusMax`（`bonusCap` は読まない）。値は既定 **0.36**、参照モード 0.315（SS が +5% のため）
+
+**(Q3) ドパゾーンの年の保証**（D-185）：
+
+- `config.zone.guaranteeTripleOrBetter: true`（参照モードは false）
+- `core.slot.spin` で、`input.zone` が真、ケガの年でない、`guaranteeTripleOrBetter` が真、ふつうに回した全リールに `slot.tripleOrBetterFrom` 以上の役が1本もない、のすべてを満たすとき：
+  0. 候補を数える関数は **`core.slot.zoneCandidates(player, mode, config?)`**（乱数を引かない。`player` はスピンの前の選手。戻り値は能力の識別子の配列。sim の M16 の目標の「判定の対象の年」も同じ関数で数える。実装 T-1601）
+  1. 候補 ＝ リールの `before` が `statCapOf(player, stat, mode)` 未満で、かつそのリールの `outcomeTable(ctx, stat)` の特大以上の行の `prob` の和が0より大きい能力（能力の並び順）。**候補がなければ乱数を引かずに何もしない**（特大以上の重みの和が0の能力は選ばない。D-188 (2)）
+  2. `r.int(0, 候補の数 − 1)` で1本を選ぶ（**候補が1本でも引く**。`r.int(0, 0)` も乱数を1つ使う）
+  3. そのリールの `outcomeTable(ctx, stat)` の特大以上の行の `prob` を重みにして `r.weightedIndex` で役を引く
+  4. `r.int(min, max)` で伸びを引き、`applyGain(before, roll × mult, …)` で計算し直して、そのリールの `outcome`・`roll`・`gain`・`after`・`halved`・`capped` を置き換え、**選手の能力 `stats[stat]` も新しい `after` にする**（`before` は同じ。ふつうに回したときに書いた `stats[stat]` を上書きする）
+- 乱数は、保証が起きる年は**必ず3つ**（2〜4 の順に1つずつ）引く。ふつうのリールを全部回したあと・超特大以上の才の抽選の前。置き換えたリールが超特大以上なら才の抽選に入る（才の抽選は能力の並び順）
+- 保証が起きない年（候補なしを含む）の乱数の並びは今と同じ
+
+**(Q4) 特殊能力の持てる数**（D-186）：
+
+- `config.abilities.maxCount`：null は上限なし（M16 の既定。参照モードは 5）。数なら今までどおり
+- `maxCount` を読むのは補助関数だけ：**`core.abilities.isFull(list, config?)`**（`list` は識別子か AbilityEntry の配列。数なら `length >= maxCount`、null なら false）と、保存の長さの検査の上限 **`core.abilities.lengthLimit(config?)`**（数なら `maxCount`、null なら config にある特殊能力の識別子の数〔才・レア・マイナスの合計〕。20.3）。実装 T-1601。`Dopa.save.isFull(store, config?)`（名鑑がいっぱいか。M14）とは別もの
+- `core.abilities.add` は null なら `'full'` を返さない（`'owned'` は今のまま）。ひらめき・継承・超特大以上の才は、まだ持っていない候補が残るかぎり起きる。`abilityMissed`（`reason: 'full'`）は上限が数のときだけ出る
+- スカウト評価の特殊能力の分（`abilities.scoutBonus`）は持っているものをすべて足す（今の式のまま）
+- 称号「才能の塊」（`minAbilities: 5`）は変えない
+
+### 20.2 イベント（8節への追加）
+
+| type | 足すもの | いつ |
+| --- | --- | --- |
+| `spin`（Q3） | `zoneBoost`：保証で置き換えたリールの能力の識別子（`'power'` など）。起きなければ null | 毎年のスピン（キーはいつも入る） |
+| `playerRerolled`（Q1） | `left` が上限なしなら null | 引き直し |
+
+- `abilityMissed`（`reason: 'full'`）は上限なし（M16 の既定）では出ない
+
+### 20.3 保存データ（11節）
+
+- 形は変えない。`SavedPlayer.abilities` の長さの検査は、`abilities.maxCount` が null なら「config にある特殊能力の識別子の数（才・レア・マイナスの合計）以下」にする。同じ識別子が2つ・知らない識別子は今のまま読まない
+- 前の版のデータはそのまま読める。前の版のアプリは6つ以上持つ選手を読まない（飛ばす。版は上げない。D-186 (2)）
+- **前の版との互換の検証**（D-188 (8)。T-1602）：HEAD `3fb3ff0` のエンジンを `git worktree add` の別の作業ツリーで読み込み、M16 で保存したデータ（6つ以上持つ選手と5つ以下の選手をまぜた名鑑）を parse して、捨てられた選手の数が6つ以上持つ選手の数と同じで、ほかの選手が無傷（中身が同じ）であること。既知の限界：保存の控えは「まだ控えがないとき」だけ書くので、前の版に戻って捨てられた選手は控えから戻らないことがある（M16 の最終報告に1行で書く）
+- 前回の設定（`LastSetup`）は変えない。Q1 の「演出なし」は UI の pref（20.5）で、保存データには入れない
+
+### 20.4 バランス検証（14節への追加）
+
+- `config.sim.rerollBest`：`{ mode: 'normal', bonus: 0.09, counts: [10, 50] }`。参考の「引き直しでいちばんよいもの」は counts の回数ごとに1行（最初の抽選と counts 回の引き直しの中から、今の順〔天才型 → 初期の総合 → 才の数 − マイナスの数〕でいちばんよいもの）。人数は `cli.stage2.nRerollBest`
+- `config.sim.referenceTeammateBonuses: [0.25, 0.36]`：3モードの参考の行（指名率・最終総合の p50・p99。合否なし）。不変条件の行（`overviewTeammateBonuses` の 0・0.09・0.15）は変えない
+- 段階2の出力に「**M16 の目標**」の表（しきい値は `config.sim.m16Goals`）：
+  - **Q3**：`m16Goals.mode`・`bonus`（通常・なし）の行で、ゾーンの年のうち「ケガの年でなく、少なくとも1つの能力が上限に届いていない年」の数を n、そのうち特大以上のリールが1本以上ある年の数を k として、k / n が `zoneHit.min`（1.0）以上。**「上限に届いていない」はスピンの前の値（リールの `before`）とスピンの前の `statCapOf` で数える**（スピンのあとの値や、その年に突破して変わった上限では数えない。D-188 (2)）。特大以上の重みの和が0の能力しか残っていない年は保証が起きないので、n に入れない（20.1 の候補と同じ決まりで数える）
+  - 判定の対象の年が0のとき（`hitRate` が null）は判定できないので**不合格**（D-191 (1)）。行の番号は `Q3`。`items[0].result.detail` は `SimReport.extra.m16.zone`
+  - `Dopa.sim.stage2(...)` の戻り値に `m16Goals`（`{ items: [{ id, label, n, result: { value, pass, detail } }], pass }`。M15 と同じ形）を足す。`Dopa.sim.m16Goals(rows, config?)` も単体で呼べる。結果の行は「…／M16 の目標：1件中N件合格」。終了コードは I1〜I10・M14・M15・M16 の目標がすべて合格で0
+- 参考の表の設定は **`config.sim.m16Reference`**：`{ rows: [{ mode: 'normal', bonus: 0 }, { mode: 'normal', bonus: 0.09 }], smallGain: 3, abilityCountTop: 6 }`（表を出す行、「伸びが小さい」の境目、分布でまとめる数。T-1601 で dev-engine が決めた。D-191 (1)）
+- 参考の行の組み立て：`Dopa.sim.stage2Plan(opts, config?)` の戻り値に **`reference`**（3モード × `referenceTeammateBonuses` の RunSpec、`cli.stage2.n` 人）を足した。`rerollBest` は counts の回数ごとに1行（各行の `SimReport.extra.rerollBest` がその回数）。`tools/sim.mjs --json` の段階2の出力にも `rerollBest`・`reference` が入る
+- 参考の表（合否なし）：特殊能力の数の分布（通常・なしと +9%。0〜5・6以上の割合、いちばん多い数）、ゾーンの年の数・保証が起きた年の割合・ゾーンの年の伸びの平均、**保証で置き換えたリールの伸び（`gain`）の平均と、+3 未満だった割合**（上限・半減で「大伸び」に見えない年がどれだけあるか。D-188 (2)）
+- 参考の表の既知の限界：Q4（特殊能力の上限なし）は sim ではほとんど動かない（sim の選手はチームメイトの継承がないため。D-188 (3)）。分布の表で「6つ以上」がほぼ0でも不具合ではない
+- `SimReport.extra.m16`：`{ abilityCounts（長さ abilityCountTop + 1。最後の欄はそれ以上の全部）, abilityMax, abilityMean, zone: { years, eligible, hit, hitRate, boosts, boostRate〔boosts / years〕, gainMean, boostGainMean, boostSmall, boostSmallRate } }`（古い記録で列がなければ null）
+- PlayerRecord に足したもの（T-1601）：`zoneYears`（ゾーンの年の数）、`zoneHitYears`（そのうち判定の対象〔ケガでなく上限に届いていない能力がある〕で特大以上が出た年の数）、`zoneEligibleYears`（判定の対象の年の数）、`zoneBoosts`（保証が起きた年の数）、`zoneBoostGainSum`（保証で置き換えたリールの `gain` の和）、`zoneBoostSmall`（そのうち `gain` が 3 未満だった年の数）、`abilityCount`（最後に持っている特殊能力の数。マイナスを含む）、`zoneGainSum`（ゾーンの年の全リールの `gain` の和。参考の「ゾーンの年の伸びの平均」に使う）
+- **測った値（T-1611、4シード 1・31415926・424242・8675309）**：Q3 は4シードとも 100.00%（対象の年 約33.7万〜33.8万）、保証が働いた年はゾーンの年の約35%、保証のリールの伸びの平均 +9.7・+3 未満 0.9%（seed 424242）、特殊能力6つ以上は 0.14%（sim。継承がないので低い。下の限界）
+- **X5 の目安の上限を 3% → 4%**（`config.sim.m14Goals.breakthrough.max: 0.04`。下限 0.005 は今のまま。企画書の M16 の共通の決まり。PO の判断・暫定。D-189）。突破の条件の段（`breakthrough.minTier`）は上げない。段階1（参照モード）の出力には M14 の目標の表がないので `--stage1` の出力は変わらない（変わるなら T-1601 の報告に書く）。**結果**：`--stage1` の出力は起点と同じ（sha256 の頭16桁 `eddba0d83ed0afb5`）。X5 は T-1611 の4シードで 3.40〜3.49%（上限 4% まで 0.5 ほど。3% のままなら不合格だった。暫定の判断は M16 の受け入れで PO が確かめる）
+- 段階1（`--stage1`）は参照モード（M16 で変える値を固定。20.6）で、出力が M16 の前と同じ
+
+### 20.5 画面（13節への追加。dev-ui）
+
+- **(Q1) 引き直し**（D-183 (5)）：ボタンは「引き直す」。押せるかは `pending.canReroll`。残りの回数は出さない。何回目かは小さく（`pending.rerolls`。0なら出さない）。押しやすい位置と大きさ（いまの下の帯の左。幅320でも折れない）
+- **(Q1) 演出なし**：抽選の結果の画面に切り替え（`role="switch"` か `aria-pressed` のボタン。文字「演出なし」）。pref 名 `drawFx`（`ui.readPref('drawFx')`・`ui.writePref('drawFx', 'off' | 'on')`。読めなければ `'on'`、書けなければその画面のあいだだけ）。**「演出なし（pref `drawFx` が `'off'`）のとき」**は、入力の画面からの最初の抽選も引き直しもリールを回さずに止まった形を出し、天才型・才・レアの当たりは短い札（色と文字）だけ（音は1つまで）。言葉の注意：pref の `drawFx` と、`create.js:305` の演出の部品 `ui.drawFx`（`MS`・`level`・`colors`・`beats`）は別もの。コード・コメント・報告で取り違えない（D-188 (5)）
+- **(Q1) 見本と自己テストの「演出なし」**：見本・自己テストは pref を読まない（端末の設定で見た目が変わらないように）。「演出なし」の見本は**見本の引数**（例：`create` の見本の `drawFx: 'off'`）で作る。pref の読み書きの確かめは自己テストの中で `ui.readPref`・`ui.writePref` を差し替えて行う
+- **(Q1) 天才型の直後の守り**（企画書 Q1 の PO の判断。D-188 (5)）：天才型が出た抽選の結果を出してから `config.player.reroll.guardAfterGeniusMs`（600）ミリ秒のあいだは「引き直す」を受け付けない（押しても `reroll` を送らない。ボタンは押せない見た目にしてよい）。時間は「結果が止まった形になった時刻」（演出ありなら演出の終わり、演出なし・タップで飛ばしたときはその時刻）から数える。天才型でない結果では守らない
+- **(Q1) 回っている間のタップ**（D-188 (5)）：演出ありで回っている間に
+  - 「引き直す」を押した：今の演出を止めて（止まった形にして音を止めて）次を引く（`reroll` を1回送る）
+  - 音の切り替え・「演出なし」の切り替え：ふだんどおり働く（演出は飛ばさない。「演出なし」をオンにしたら、今の演出はその場で止まった形にしてよい）
+  - 「次へ」「戻る」と画面の地（ボタンでない所）：**最後まで飛ばすだけ**（その押下で次へ進んだり戻ったりしない）
+  - 長押し（早送り）した押下は引き直しにも進む・戻るにもしない（`hold.js` の決まり：早送りを離したあとの click は捨てる）
+- **(Q1) 連打**：受け付けた1回の押下で `reroll` を1回だけ送る（2回送らない・取りこぼして数がずれない）。回っている演出があれば止まった形にし、音を止めてから次の結果を出す。画面の値・ランク・特殊能力・成長型の伏せはいつも `state.player` と同じ
+- **(Q1・Q2・Q4) 上限なし（null）で壊れる画面の手当て**（D-188 (6)。T-1605 で最小の手当て。T-1608 は特殊能力が多いときの収まりだけ）：`create.js:342`・`:600`（`rerollsLeft` が数でないとボタンが消える→ `canReroll` で決める）、`selftest-m14.js:416-463`（「あと N 回」の自己テスト→ M16 の決まりに直すか、M15 の値の config で回す）、`teammates.js:35`・`:234-236`・`:453`（`bonusCap` を数として使う所）、`howto.js:317`（「特殊能力は〇つまで」の文。Q4 の遊び方の文はここで直す）、`play.js:1620`、`selftest-share.js:347`・`:503`（`maxCount` を数として使う所）。行番号は HEAD `c7d1ec5` のもの。UI は config の上限のキーをじかに読まず、`pending.canReroll`・`Dopa.engine.teammateBonusMax()` などエンジンの口を使う
+- **(Q2) チームメイト選択**：合計の表示から「上限」の言葉と `bonus--cap` の印をなくす。メーターを残すなら満タンは `Dopa.engine.teammateBonusMax()`。おすすめは `Dopa.engine` の結果を入れるだけ（今のまま）。遊び方の文（「最大+15%」「上限」）を直し、SS +6% を出すなら config から読む
+- **(Q3) 文**：遊び方のゾーンの文に「必ず1つ以上の能力が特大以上で伸びる」。「伸び×」の内訳のゾーンの行の文は `config.slot.breakdownLabels.zoneText`（dev-engine が直す）。演出（溜めの期待度の色・特大以上の演出）は変えない（D-185 (5)）
+- **(Q4) 特殊能力が多いとき**（D-186 (4)）：プレイ画面・結果カード・名鑑・チームメイトのカード・名鑑がいっぱいの画面で、候補のすべて（野手12・投手11とマイナス）を持っても幅320・360×640（プレイは 360×560 も）で横スクロールなし、文字12px 以上。省くときは「ほか◯つ」を出し、全部が見られる口（押す・詳細）を残す
+- **見本**（実装の名前。T-1605・T-1608。e2e の見本は 232→240件）：
+  - `create:reroll-many`（何回も引き直した形。M14 の `reroll-out` はなくした）、`create:nofx`（「演出なし」がオンの止まった形）、`create:nofx-genius`（演出なしで天才型の札）。「演出なし」は見本の引数 `ctx.drawFx` で作る（pref を読まない）
+  - `teammates:bonus-max`（同じポジションの SS 3人で合計がいちばん大きい形。M14 の `cap` を置き換えた。D-184 (6) の案の名前 `max` ではなく `bonus-max` になった）
+  - 特殊能力をすべて持つ形：`play:crowded`（候補のすべてに広げた）、`result:abilities`、`roster:abilities`、`roster:detail-abilities`（名鑑の詳しい表示）、`roster:detail-long`（経歴がいちばん長い選手にすべての特殊能力。低い画面でカードの中がスクロールする形。D-194 (1)）、`teammates:abilities`、`rosterFull:abilities`
+  - D-190 (2) の4見本（`play:crowded`・`play:work-stats`・`play:kids-stats`・`play:outlook-work`）は T-1608 で名前どおりの場面を出すように直した
+- **実装の口と目印**（T-1605・T-1608）：
+  - 「演出なし」：`ui.drawPref`（`off()`・`set(off, storage?)`・`reset()`。pref `drawFx` を最初の1回だけ読む）、切り替えは `button.fx-switch[data-action="draw-fx"][aria-pressed]`、止まった形の画面は `[data-draw-quick]`
+  - 「引き直す」：`button.create__reroll[data-action="reroll"][data-rerolls="N"]`（「N回目」は `.create__count`。`canReroll` が偽なら「引き直しは終わり」で押せない）。天才型の直後の守りの間は `[data-guard]`（`ui.rerollGuard.release()` で解く）。回っている間も押せるボタンは `[data-fx-pass="on"]`
+  - 特殊能力の札：`ui.abilityChips(list, opts)` は札が `ui.ABILITY_FOLD`（5）より多いとき、**4つ（新しく得た札を先に、残りは持った順）＋「ほか◯つ」**（10以上は「ほか◯個」。`li.chip--more[data-more]`）にまとめ、見せない札も `.chip--fold` で残して押したときの説明の札（`tip.js`）に全部並べる。`opts.fold: 0` は全部。結果カード（結果の画面と名鑑の詳しい表示）は全部を折り返す。マイナス能力を優先して見せる扱いはしない（D-194 (2)）
+  - 名鑑の詳しい表示：高さが足りないときはカードの中だけスクロールし、見出し・結果の段・下のボタンは常に見える（D-130 の扱い。D-194 (1)）
+- **自己テスト**（dev-ui が足す。ファイルは `src/ui/selftest-m16.js`）：引き直しが10回以上続けて押せて、`rerolls` と画面の「何回目」が合う／連打（演出中に押す）で表示が `state.player` と同じ／「演出なし」オンで回らずに止まった形が出る・pref が書かれる・pref が使えなくても例外なし／タップで飛ばすと最後の形／チームメイト選択に「上限」の字がない・SS 3人で +36% と出る／特殊能力をすべて持つ形で横スクロールなし
+
+### 20.6 config（16節への追加）
+
+| 置き場所 | 中身（実装の値。T-1612 で config.js から写した） | タスク |
+| --- | --- | --- |
+| `player.reroll.max` | null（上限なし） | T-1601 |
+| `player.reroll.guardAfterGeniusMs` | 600（天才型が出た直後に「引き直す」を受け付けない間。UI が読む。D-188 (5)） | T-1601（値）・T-1605（使う） |
+| `sim.m14Goals.breakthrough.max` | 0.04（X5 の目安の上限。前は 0.03。D-189、暫定） | T-1601 |
+| `teammates.bonusCap` | null（上限なし） | T-1601 |
+| `teammates.bonusByRank.SS` | 0.06 | T-1601 |
+| `zone.guaranteeTripleOrBetter` | true | T-1601 |
+| `abilities.maxCount` | null（上限なし） | T-1601 |
+| `slot.breakdownLabels.zoneText` | `'特大以上が出やすい（{mult}倍）。必ず1つ以上'`（`{mult}` は `zone.tripleOrBetterMult`。D-191 (1)） | T-1601 |
+| `zone.tripleOrBetterMult` | 2.5（**変えない**。D-188 (3)） | — |
+| `sim.rerollBest` | `{ mode: 'normal', bonus: 0.09, counts: [10, 50] }` | T-1601 |
+| `sim.referenceTeammateBonuses` | `[0.25, 0.36]` | T-1601 |
+| `sim.m16Goals` | `{ mode: 'normal', bonus: 0, zoneHit: { min: 1 } }` | T-1601 |
+| `sim.m16Reference` | `{ rows: [{ mode: 'normal', bonus: 0 }, { mode: 'normal', bonus: 0.09 }], smallGain: 3, abilityCountTop: 6 }`（20.4。D-191 (1)） | T-1601 |
+| `draft.lines` | **T-1603**：`{ high: 77, workHigh: 80, university: 86, workUniv: 92 }`（M15 は 77・78・84・90。高校は動かさない。全モード共通） | T-1603 |
+| `draft.linesByAge` | **T-1603**：`{ workHigh: { 22: 87, 23: 91 } }`（M15 は 85・89。23歳は大卒社会人24歳の 92 より低い） | T-1603 |
+| `modes.easy.growthMult`・`modes.veryEasy.growthMult` | **T-1603**：0.86・0.66（M15 は 0.85・0.65）。`draftLineShift`（−10・−18）・`zoneEnterProb`・`tripleOrBetterMult` は変えない | T-1603 |
+| `schools.poorLuck` | **T-1603 の再調整（D-192）**：大当たり 10%・1.6倍（ゾーン突入）、当たり 15%・1.45倍、ふつう 40%・1.0倍、ハズレ 30%・0.5倍、大ハズレ 5%・0.2倍。通常の期待値 0.9375（19.1・19.7） | T-1603 |
+| `modes.veryEasy.luck.poorLuckProbs` | `[0.20, 0.30, 0.33, 0.15, 0.02]`（変えない）。部費の期待値は再調整の倍率で 1.164（19.7） | — |
+| `breakthrough.minTier` | 3 のまま（**上げない**。D-188 (3)・D-189 (2)） | — |
+| `configPatches.reference` | M16 で変える値を固定：`player.reroll.max: 3`（使わないが固定）、`teammates.bonusCap: 0.15`、`bonusByRank.SS: 0.05`、`zone.guaranteeTripleOrBetter: false`、`abilities.maxCount: 5` | T-1601 |
+
+## 21. M17 の約束（S1 版の上げ方・S2 ランディングページへのリンク。ハブの G-09・G-10。T-1700〜T-1707、D-198・D-199。PM 承認。実装との照合は T-1706：D-199）
+
+企画書「シリーズ共通の決まり（M17。ハブの G-09・G-10…）」の S1・S2（企画書が正。コミット 321c94b）。**遊びとバランスは変えない**：エンジンで変わるのは `meta.version` の文字だけ。`node tools/sim.mjs --workers 4 --seed 1` と `--stage1` の出力（「実行時間」の行を除く）は M17 の起点と同じ（`a9af6b2321e01370`・`eddba0d83ed0afb5`。D-198 (11)。T-1705 で一致を確かめた）。下は実装（T-1701〜T-1703）に合わせた形（T-1706）。
+
+### 21.1 版（S1。dev-engine。T-1701）
+
+- 版の正は `config.meta.version`（文字列）。形は `^\d+\.\d+(\.\d+)?$`（`0.2`・`0.2.1`。G-09）。M17 で `'0.1'` → **`'0.2'`**（D-198 (2)）。`meta.versionPrefix`（`'ver '`）と `Dopa.view.versionLabel()`（`'ver 0.2'`）の形は変えない
+- 上げるのは main に入れるとき（公開するとき）だけ・1回の取り込みで1回（企画書 S1）。上げるときは config・企画書の2か所（冒頭の「バージョン：」と「概要・コンセプト」の表）・`docs/changelog.md` の一番上を同じ版にそろえる（config と tests/engine は dev-engine、企画書と changelog は PO）
+- テスト：`tests/engine/design-values.test.js`（企画書の版との照合と版の形）・`tests/engine/view-m7.test.js`（`'0.2'`・`'ver 0.2'`）。**4か所がそろうことは `tests/static/version-sync.test.js`（qa。T-1705）が見る**：config の版の形、企画書の冒頭の「バージョン：」、「概要・コンセプト」の表の行とタイトルの表示、`docs/changelog.md` の一番上（新しい順・日付つき・1〜3行）。版を上げるときにどれかを忘れるとこのテストが落ちる
+
+### 21.2 dist の版の印（S1。dev-ui。T-1702）
+
+- `src/index.html` の `<head>` の中に目印 `<!-- @@DOPA_VERSION_META@@ -->` を1つ置き、`node tools/build.mjs` がそれを `<meta name="dopa-version" content="（config.meta.version）">` に置き換える。**本番 `dist/index.html` と検査用 `dist/index.test.html` の両方に入る**（「2枚の違いは自己テストの塊だけ」〔`tests/build/two-files.test.js`〕を保つため）。目印は styles・scripts より先に置き換える（埋め込む中身に目印の文字が紛れても数を誤らない）。ハブの公開の仕組みは本番の1枚の meta を読む
+- 版は `src/engine/config.js` を `node:vm` の `runInNewContext` で評価して `Dopa.config.meta.version` を読む。**build.mjs と src/index.html に版の数字を書かない**。config.js がない・評価で例外・文字列でない・21.1 の形に合わないときはビルドを止める（`ビルド失敗: …`、終了コード1。T-1705 で `'0.2.1.1'`・`'v0.2'`・数の `0.2`・`''`・`'0.2 '` を確かめた。`'1.0'` は形としては通る。「1.0 はユーザーが決める」は手順の決まりで、機械では止めない）。ビルドの出力に `版の印: <meta …>` の1行
+- 出力の決定性は今のまま（同じ src なら同じバイト列）
+- テスト `tests/build/version-meta.test.js`：本番の `</head>` より前に `name="dopa-version"` の meta がちょうど1つ、`content` が config の版と同じ（テストも config を `node:vm` で読む）、`<script>` の中や `<head>` の外にない
+- 本番の予算は **714,000 バイト**のまま（D-191 (3)）。M17 のあと **713,615 バイト（残り 385）**。次に本番に何かを足す前に予算の見直しが要る（D-199 (4)）
+
+### 21.3 タイトルのシリーズの案内（S2。dev-ui。T-1703。UI だけ。エンジンは持たない）
+
+- **1か所にまとめる**：文言・見分けの文字・リンク先は **`src/ui/series.js`** だけに置く（`src/ui/order.json` で `share.js` のあと・`screens/title.js` の前。本番にも入る）
+  - `ui.series.HOSTS`：`{ link: '.pages.dev', moved: '.github.io' }`（hostname の終わりの文字）
+  - `ui.series.TEXT`：`{ link: 'ドパシリーズのほかのゲーム', moved: '新しい場所で遊べます：dopa-games.pages.dev（ここで遊んだ名鑑は引き継がれません）' }`（企画書の文のまま。moved は内部で「新しい場所で遊べます：」「dopa-games.pages.dev」「（ここで遊んだ名鑑は引き継がれません）」の3つの切れ目を持つ）
+  - `ui.series.HREF`：`'../'`（相対。成果物に `http://`・`https://` を書かない。`tools/check.mjs` の検査をそのまま通る）
+- **見分け**：`ui.series.kind(hostname)` → `'link'` | `'moved'` | `null`
+  - `hostname` が `undefined` なら `location.hostname` を読む（`try/catch`。読めなければ `null`）。文字列でなければ `null`。小文字にしてから比べる
+  - 終わりが `'.pages.dev'` で、それより長ければ `'link'`、`'.github.io'` で同じく `'moved'`。それ以外は `null`（`''`〔ファイルを直接開いたとき〕・`localhost`・`127.0.0.1`・e2e と shot.mjs のページ・`pages.dev`・`github.io`・`xpages.dev`・`example.github.io.test` など）
+- **描く**：`ui.series.node(kind)` → 要素か `null`
+  - `'link'`：`<a class="title__series title__series--link" data-series="link" href="../">ドパシリーズのほかのゲーム</a>`（同じタブ。`target` なし）。字 12px・薄い色（`--c-text-dim`）・下線。押せる高さと幅は `--tap-min` を保つ（見た目はボタンの形にしない）
+  - `'moved'`：`<p class="title__series title__series--moved" data-series="moved">`（`<a>`・`href` なし）。ホスト名と（…）は `span.nobr` で途中で折らない。狭い画面では2行に折れてよい（D-198 (7)、PO 承認。320〜390 の幅で2行）
+  - `null`：何も置かない
+- **タイトル画面**（`title.js`）：`saveNote` と「ver」（`title__version`）のあいだに置く。「はじめる」より字が小さく、背景・枠・影を持たない
+- **見本の上書き**：`title.js` の `seriesHost(ctx)` が hostname を決める。`ctx.seriesHost` が文字列ならそれ、なければ **`ctx.params.preset` が `SERIES_PRESETS` の名前ならその hostname**（自己テストが ctx なしで描き直しても見本の形に戻すため。`title:share` の `sharePress` と同じ考え方）、どちらもなければ `undefined`（＝`location.hostname`）。`SERIES_PRESETS = { 'series-link': 'dopa-games.pages.dev', moved: 'example.github.io' }`（github.io の名前は架空）。見本の関数は `{ seriesHost: … }` を返す
+  - ほかの title の見本（なし・`last`・`nosave`・`share`）は上書きしない（e2e・shot.mjs のページでは何も出ない）
+- **自己テスト**（`src/ui/selftest-m17.js`。検査用の1枚だけ。答えは `ui.series` から引き、文言を書かない）
+  - 「ドパシリーズの案内（M17、S2）」：`title:series-link` で `a[data-series="link"]` が1つ・`href` がちょうど `'../'`・文が `TEXT.link`・画面の中に見える・字が12px 以上で「はじめる」より小さい・ボタンの形でない。`title:moved` で `[data-series="moved"]` が1つ・`<a>` でなく中に `<a>` も `href` もない・文が `TEXT.moved`・同じく見える・字・ホスト名が途中で折れない。ほかのタイトルでは `[data-series]` が0
+  - 「ドパシリーズの案内はタイトルだけ（M17、S2）」：ほかの画面に `[data-series]` がない
+  - 「ドパシリーズの案内の見分け（M17、S2）」：`ui.series.kind` の表（上の例と文字列でない値）
+- **qa の独立の確認**：`tests/flow/eval/series-m17.eval.js`（19通りの hostname を `ui.show('title', { seriesHost })` で描いて DOM を見る）。T-1705 では本物の入口（ローカルの HTTPS サーバーと Chrome のホスト名の割り当て。外へは通信しない）でも `*.pages.dev`・`*.github.io`・それ以外を確かめた
+- 遊び方（`howto`）・ほかの画面には出さない
+
+### 21.4 e2e の見本（12節・13節への追加。T-1704）
+
+- 見本が2つ増えた（`title:series-link`・`title:moved`。`tests/e2e/targets.json` 240 → 242。4環境 980/980 合格）
+- 基準画像は title の範囲の24枚だけ（なし・`last`・`nosave`・`share` の「ver 0.2」で更新16枚、新しい2見本で新規8枚）。`howto` の「ver 0.2」はスクロールした先にあり画像に出ないので変わらない（D-198 (6) の howto の扱いは PO が認めず、差も出なかった）

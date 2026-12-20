@@ -22,7 +22,7 @@
 //   一部の回での再現性・途中から JSON で写して続ける・凍結した state・正しくない行動で state が変わらないこと
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { loadEngine, playThrough, assertResult, makeRand, json, endingKey, ALL_ENDINGS, expectedPotential } = require('./helpers.js');
+const { loadEngine, playThrough, assertResult, makeRand, json, endingKey, ALL_ENDINGS, expectedPotential, teammateBonusCeiling } = require('./helpers.js');
 
 const Dopa = loadEngine();
 const C = Dopa.config;
@@ -96,9 +96,12 @@ function assertTeammates(state, chosen, stats) {
       assert.equal(state.player.abilities.filter((a) => a.source === 'inherit' && a.from && a.from.id === t.id).length, 0);
     }
   });
-  assert.ok(state.teammateBonus <= C.teammates.bonusCap + 1e-9, '成長ボーナスが上限を超えた: ' + state.teammateBonus);
+  // M16（Q2）：合計に上限はない（bonusCap が null）。数のときは今までどおり和に上限。null のときの天井は人数 × 最大のボーナスで、それ以下
+  const ceiling = teammateBonusCeiling(C);
+  assert.ok(state.teammateBonus <= ceiling + 1e-9, '成長ボーナスが上限（天井）を超えた: ' + state.teammateBonus);
   assert.ok(state.teammateBonus >= 0);
-  assert.ok(Math.abs(state.teammateBonus - Math.min(C.teammates.bonusCap, sum)) < 1e-9, '成長ボーナスの合計（相性のあとの和に上限）: ' + state.teammateBonus + ' / ' + sum);
+  const expectedBonus = C.teammates.bonusCap === null ? sum : Math.min(C.teammates.bonusCap, sum);
+  assert.ok(Math.abs(state.teammateBonus - expectedBonus) < 1e-9, '成長ボーナスの合計（相性のあとの和。上限が数ならそれで切る）: ' + state.teammateBonus + ' / ' + sum);
   assert.ok(Math.abs(state.teammateBonus - Dopa.engine.teammateBonusTotalFor(state.player, chosen)) < 1e-9, 'teammateBonusTotalFor と違う');
   assert.equal(new Set(mates.map((t) => t.id)).size, mates.length, 'チームメイトに同じ選手が2枠');
   assert.equal(state.player.abilities.filter((a) => a.source === 'inherit').length, mates.filter((t) => t.inherited !== null).length);
@@ -318,7 +321,12 @@ test('通しプレイの大量実行（DOPA_FLOW_N 回。既定 600）：例外�
     }
     for (const k of Object.keys(stats.endings)) assert.ok(ALL_ENDINGS.includes(k), '知らない終わり方 ' + k);
     // M8：戻る行動をはさんだ回が、どの形でも通っている
-    for (const [k, n] of Object.entries(stats.detours)) assert.ok(n > 0, '戻る検査の ' + k + ' が1回も通らなかった: ' + JSON.stringify(stats.detours));
+    // M16（Q1）：引き直しの上限は null（上限なし）が既定。上限なしでは「使い切って BAD_PHASE」の検査（rerollLimit）は起きない（0 であること）。
+    // 上限が数のときの検査は m14-t1402.test.js が M15 の値の config で行う
+    for (const [k, n] of Object.entries(stats.detours)) {
+      if (k === 'rerollLimit' && C.player.reroll.max === null) assert.equal(n, 0, '上限なしなのに引き直しが使い切りになった');
+      else assert.ok(n > 0, '戻る検査の ' + k + ' が1回も通らなかった: ' + JSON.stringify(stats.detours));
+    }
   }
   const sec = (Date.now() - started) / 1000;
   log('通しプレイ ' + N + '回 ' + sec.toFixed(1) + '秒 / 総step ' + stats.steps + ' / 例外 0');

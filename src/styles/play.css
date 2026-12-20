@@ -1007,6 +1007,15 @@
   .pcap__mult { padding-left: 0; }
 }
 
+/* 幅 320 で高さ 700 以下（320×640 など）：いちばん混んだ局面（上の帯の印3行・出来事2行・特殊能力2行。見本 crowded）でも
+   1画面に収める（T-1608）。リール（絵柄を小さく）・能力一覧の余白・スピンのボタンを少し詰める */
+@media (max-width: 359px) and (max-height: 700px) {
+  .reels { min-height: calc(2 * 84px + 6px); }
+  .reel__icon svg { width: 22px; height: 22px; }
+  .play__lower { padding-top: 6px; padding-bottom: 6px; }
+  .play__spin { min-height: 46px; }
+}
+
 /* 高さ 560 未満ではプレイ画面に縦スクロールを許す（POの暫定の決定）。枠の中だけが縦に動き、リールは最小の高さを保つ */
 @media (max-height: 559px) {
   #app[data-screen="play"] {

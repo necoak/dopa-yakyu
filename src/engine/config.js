@@ -40,10 +40,11 @@
   const DEFAULTS = {
     // =====================================================================
     // 企画書：概要・コンセプト（表の「バージョン」の行）
-    // D-061：タイトル画面の下に小さく「ver 0.1」（view.versionLabel）。上げるかどうかは PO が決める
+    // D-061：タイトル画面の下に小さく「ver 0.2」（view.versionLabel）
+    // 版の正はここ（形は 0.2 か 0.2.1）。上げ方は企画書「シリーズ共通の決まり（M17）」の S1。D-198
     // =====================================================================
     meta: {
-      version: '0.1',
+      version: '0.2',
       versionPrefix: 'ver ',
     },
 
@@ -220,7 +221,9 @@
         teammates: 'チームメイト {bonus}', // bonus は view.bonusText（+9% など）
         teammatesUnknown: 'チームメイト',
         zone: 'ドパゾーン',
-        zoneText: '特大以上が出やすい（{mult}倍）', // mult は zone.tripleOrBetterMult。倍率の積には入らない
+        // mult は zone.tripleOrBetterMult。倍率の積には入らない。
+        // M16（Q3、D-185 (5)。docs/api.md 20.6）：ゾーンの年は必ず1つ以上の能力が特大以上（zone.guaranteeTripleOrBetter）
+        zoneText: '特大以上が出やすい（{mult}倍）。必ず1つ以上',
         multPrefix: '×', // 倍率の文字（×1.4）。小数2桁まで、末尾の0は付けない
       },
       // 企画書：テストプレイの反映（M9）U4「『半減』『上限』も押すと意味が出る」（M9 の追加、T-918。view.gainNote）。
@@ -251,6 +254,10 @@
       tripleOrBetterMult: 2.5, // ゾーン中は特大以上の確率が2.5倍
       continueProb: 0.5, // 翌年も50%で続く
       maxYears: 3, // 最長3年
+      // 企画書：改善の反映（M16）Q3「ドパゾーンの年は、必ず1つ以上の能力が大きく伸びる」（D-185・D-188 (2)。docs/api.md 20.1）。
+      // true なら、ゾーンの年（ケガの年を除く）にふつうに回した全リールに特大以上（slot.tripleOrBetterFrom 以上）が
+      // 1本もなければ、伸ばせる能力から1本を特大以上にする（core.slot.spin）。参照モードは false
+      guaranteeTripleOrBetter: true,
     },
 
     // =====================================================================
@@ -351,9 +358,13 @@
       },
       // 仮：企画書は「どちらになるかは抽選」とだけ書く。等確率にした
       pitcherPowerStyleProb: 0.5,
-      // 企画書：改善の反映（M14）X3「引き直せるのは1回の作成で3回まで」（D-150。docs/api.md 18節）。
-      // max は1プレイで引き直せる回数（最初の抽選と合わせて最大 max + 1 回引ける）。戻っても回数は戻らない（PO の変更）
-      reroll: { max: 3 },
+      // 企画書：改善の反映（M14）X3（D-150。docs/api.md 18節）、改善の反映（M16）Q1「初期値を何回でも引き直せる」
+      // （D-183。docs/api.md 20.1）。
+      // max は1プレイで引き直せる回数（最初の抽選と合わせて最大 max + 1 回引ける）。null は上限なし（M16 の既定。
+      // 参照モードは M15 の値の3）。戻っても回数は戻らない（PO の変更）。max を読むのは core.game.rerollInfo だけ。
+      // guardAfterGeniusMs：天才型が出た直後に「引き直す」を受け付けない間（ミリ秒。企画書 Q1「0.6秒ほど」、D-188 (5)）。
+      // UI が読む値で、エンジンの規則（reroll の受け付け）には使わない
+      reroll: { max: null, guardAfterGeniusMs: 600 },
     },
 
     // =====================================================================
@@ -451,10 +462,13 @@
 
     // =====================================================================
     // 企画書：特殊能力 ＞ 一覧
-    // scout はスカウト評価の補正。持てるのは1人5つまで
+    // scout はスカウト評価の補正。持てる数の上限は maxCount
     // =====================================================================
     abilities: {
-      maxCount: 5,
+      // 企画書：特殊能力「持てる数に上限はありません（M16 の Q4。前は1人5つまで）」（D-186。docs/api.md 20.1）。
+      // null は上限なし（M16 の既定。参照モードは M15 の値の5）。数なら今までどおりその数まで。
+      // 読むのは core.abilities.isFull・lengthLimit だけ
+      maxCount: null,
       // 通常：〇〇の才（能力ごとに1種、計11種）。その能力の大以上（+4以上）の確率が1.3倍
       talent: {
         scout: 0.5,
@@ -543,10 +557,13 @@
     teammates: {
       maxCount: 3,
       // 評価ランク → 1人あたりの成長ボーナス。D以下は D の値（E・F・G も +1%）。
-      // M14（X5、D-151 (5)）：SS（評価 101以上）は S と同じ +5%（バランスは変えない）
-      bonusByRank: { SS: 0.05, S: 0.05, A: 0.04, B: 0.03, C: 0.02, D: 0.01, E: 0.01, F: 0.01, G: 0.01 },
-      // 3人合計の上限（頼れる先輩の+2%を足したあとにも上限をかける。M8：相性の倍率をかけたあとの和にかける）
-      bonusCap: 0.15,
+      // M14（X5、D-151 (5)）：SS（評価 101以上）は S と同じ +5%（バランスは変えない）。
+      // M16（Q2、D-184 (2)）：SS は +6%（企画書の成長ボーナスの表。参照モードは +5%）
+      bonusByRank: { SS: 0.06, S: 0.05, A: 0.04, B: 0.03, C: 0.02, D: 0.01, E: 0.01, F: 0.01, G: 0.01 },
+      // 3人合計の上限（頼れる先輩の+2%を足したあとにも上限をかける。M8：相性の倍率をかけたあとの和にかける）。
+      // M16（Q2、D-184 (1)。docs/api.md 20.1）：null は上限なし（M16 の既定。参照モードは M15 の値の0.15）。
+      // 読むのは core.teammates.clampBonus・bonusLimit・bonusRangeMax だけ
+      bonusCap: null,
       // 企画書：チームメイト ＞ 成長ボーナス（相性の表。M8、D-068。倍率は PO の仮の値）。
       // 1人あたりのボーナス（ランクの値 + 頼れる先輩）にかける。判定は src/engine/teammates.js の matchType：
       //   same       … 守備位置が同じ（投手は 'pitcher' 1つなので速球派・技巧派によらず同じ）
@@ -560,7 +577,8 @@
         cross: { mult: 0.5, label: '投手と野手' },
       },
       // 大会への効果：地方ベスト8以上の各結果の確率に (1 + perBonus × ボーナス合計) を掛ける。
-      // 仮：企画書は「B評価3人（+9%）で約1.4倍、上限（+15%）で約1.6倍」とだけ書く。
+      // 仮：企画書は「B評価3人（+9%）で約1.4倍、+15%で約1.6倍」とだけ書く（M16 の Q2 で上限はなくなった。上の段の合計が
+      // 1を超えるときは下の normalize の 'absorbLoss' で割り戻す）。
       // 式は tools/reference/balance_sim.py の roll_tier（1 + 4 × b）に合わせた（+9%で1.36倍、+15%で1.6倍）
       tournament: {
         perBonus: 4,
@@ -796,12 +814,15 @@
       // 確率と倍率は企画書の仮の値（通常の期待値 0.94。M14 までは 0.92）。
       // T-1503（M15 の調整、D-173 (4)）：大当たり年 1.8 → 2.0倍、ハズレ年 0.5 → 0.45倍（期待値 0.945。不変条件 I6 の
       // 「貧乏の上位5%が普通以上」を戻すため、期待値をほぼ変えずに振れ幅を広げた。確率は企画書の仮の値のまま）。
+      // T-1603（M16 の調整、差し戻しの再調整）：大当たり年 2.0 → 1.6倍、当たり年 20% → 15%・1.25 → 1.45倍、ふつうの年 35% → 40%、
+      // ハズレ年 0.45 → 0.5倍（期待値 0.945 → 0.9375）。Q3（ドパゾーンの年の保証）で大当たり年（ゾーン突入）が強くなり、
+      // 不変条件 I6 の「基準+3以上の帯で無名の指名率が最高にならない」の余裕が消えたため、大当たり年の伸びを当たり年へ回した。
       // 超接待の確率は modes.veryEasy.luck.poorLuckProbs。参照モードは M14 までの3段階（外れ年 0.6）
       poorLuck: [
-        { id: 'jackpot', label: '大当たり年', prob: 0.10, growthMult: 2.0, zone: true },
-        { id: 'good', label: '当たり年', prob: 0.20, growthMult: 1.25, zone: false },
-        { id: 'normal', label: 'ふつうの年', prob: 0.35, growthMult: 1.0, zone: false },
-        { id: 'bust', label: 'ハズレ年', prob: 0.30, growthMult: 0.45, zone: false },
+        { id: 'jackpot', label: '大当たり年', prob: 0.10, growthMult: 1.6, zone: true },
+        { id: 'good', label: '当たり年', prob: 0.15, growthMult: 1.45, zone: false },
+        { id: 'normal', label: 'ふつうの年', prob: 0.40, growthMult: 1.0, zone: false },
+        { id: 'bust', label: 'ハズレ年', prob: 0.30, growthMult: 0.5, zone: false },
         { id: 'bigBust', label: '大ハズレ年', prob: 0.05, growthMult: 0.2, zone: false },
       ],
     },
@@ -884,14 +905,18 @@
       // T-1503（M15 の調整、D-173 (2)）：高卒社会人 75 → 78、大学 81 → 84、大卒社会人 86 → 90（高校 77 はそのまま）。
       // M15 の小学の毎年の大会と候補4つで強くなった分を「指名されにくくする」で吸収した（通常・チームメイトなしの指名率を
       // 49.5% → 約37%。I1・N1）。高校を上げると I10〔ルート間の評価〕の幅が広がり、M14 の X5〔突破〕も増えるので、大学・社会人を上げた
-      lines: { high: 77, workHigh: 78, university: 84, workUniv: 90 },
+      // T-1603（M16 の調整、D-188 (3) ①）：高卒社会人 78 → 80、大学 84 → 86、大卒社会人 90 → 92（高校 77 はそのまま）。
+      // M16 の Q3（ドパゾーンの年は特大以上を1本保証）で強くなった分（通常・チームメイトなしの指名率 37.6% → 44.0%）を、
+      // T-1503 と同じく大学・社会人側の「指名されにくくする」で吸収した（44.0% → 約37.7%。I1・N1）
+      lines: { high: 77, workHigh: 80, university: 86, workUniv: 92 },
       // 企画書：指名ラインの表「社会人（高卒） 21歳・22歳・23歳（3〜5年目の終わり） 75・82・86」（M9、D-075・D-085）。
       // 年齢ごとのライン。ここにない年齢は lines[種類]（高卒社会人の21歳は lines.workHigh）。
       // T-910（D-078 (6)）：76・79 → 82・88（不変条件 I4。1年ごとの伸びより速く上げ、残るほど指名されにくくする）
       // T-916（D-085 の P1 案B）：23歳 88 → 86（年上の大卒社会人24歳の 86 より高くしない。I4 の余裕は2ポイント以上残る）
       // T-1503（M15 の調整）：22歳 82 → 85、23歳 86 → 89（21歳の lines.workHigh と同じく +3。23歳は大卒社会人24歳の 90 より低い）
+      // T-1603（M16 の調整）：22歳 85 → 87、23歳 89 → 91（21歳の lines.workHigh と同じく +2。23歳は大卒社会人24歳の 92 より低い）
       linesByAge: {
-        workHigh: { 22: 85, 23: 89 },
+        workHigh: { 22: 87, 23: 91 },
       },
       // 指名時の年齢（その段階の最初のドラフト。高卒社会人は 3年目 21歳 → 4年目 22歳 → 5年目 23歳。
       // 年齢 = ages[種類] + (学年 − timeline.stages[段階].draftYears[0])）
@@ -979,16 +1004,21 @@
       //          超接待 123099/126035 = 97.67% → 0.98
       //   大卒   通常 14773/28539 = 51.76% → 0.52 ／ 接待 27564/43671 = 63.12% → 0.63
       //          超接待 15399/19334 = 79.65% → 0.80
+      // T-1603（M16 の Q3 と M16 の調整のあと、2026-12-19、同じ測り方）で測り直した値（下の値）。指名ラインを上げたので下がった
+      //   高卒   通常 33450/37702 = 88.72% → 0.89 ／ 接待 73096/80444 = 90.87% → 0.91
+      //          超接待 129218/134097 = 96.36% → 0.96
+      //   大卒   通常 12197/24000 = 50.82% → 0.51 ／ 接待 23401/38001 = 61.58% → 0.62
+      //          超接待 13196/17421 = 75.75% → 0.76
       refuseOutlook: {
         high: {
-          normal: { chance: 0.91, n: 31575 },
-          easy: { chance: 0.93, n: 69175 },
-          veryEasy: { chance: 0.98, n: 126035 },
+          normal: { chance: 0.89, n: 37702 },
+          easy: { chance: 0.91, n: 80444 },
+          veryEasy: { chance: 0.96, n: 134097 },
         },
         university: {
-          normal: { chance: 0.52, n: 28539 },
-          easy: { chance: 0.63, n: 43671 },
-          veryEasy: { chance: 0.80, n: 19334 },
+          normal: { chance: 0.51, n: 24000 },
+          easy: { chance: 0.62, n: 38001 },
+          veryEasy: { chance: 0.76, n: 17421 },
         },
       },
       // 企画書：テストプレイの反映（M11）V8「2年続けて見込みが5%未満なら『もう声はかからない』と言い切る」
@@ -1018,7 +1048,7 @@
     //   anyStatAtLeast   いまの能力のどれかがこの値以上
     //   allStatsAtLeast  いまの能力がすべてこの値以上
     //   schoolTypes      { stage, types }：その段階の学校の種類が types の中のどれか
-    //   minAbilities     持っている特殊能力の数がこの数以上（上限は abilities.maxCount＝5）
+    //   minAbilities     持っている特殊能力の数がこの数以上（M16 の Q4 で持てる数の上限はなくなったが、5のまま。D-186 (3)・D-188 (9)）
     //   genius           true なら天才型だけ
     //   hiddenBy         この称号の条件を満たしているときは出さない（上位の称号に譲る）
     //
@@ -1102,20 +1132,23 @@
     //   - regularBaseShift：レギュラーの基準の総合に足す（ベンチ入りの基準も同じだけ動く。小学を含む。確定の学校には関係しない）
     //   - tournamentLowCut：学校の大会の表のいちばん下の段の確率を (1 − cut) 倍にし、減らした分を上の段へ元の比で配る
     //     （そのあとチームメイトと大舞台の申し子の倍率をかける。core.tournament.distFor）
-    //   - poorLuckProbs：部費ガチャ（schools.poorLuck）の確率を置き換える（並びは schools.poorLuck と同じ。期待値 1.14）
+    //   - poorLuckProbs：部費ガチャ（schools.poorLuck）の確率を置き換える（並びは schools.poorLuck と同じ。期待値 1.164。T-1603 の再調整の倍率で計算）
     //   スロット（特大以上2.5倍、ゾーン30%）は今のまま
     // T-1503（M15 の調整、D-173 (3)）：成長の補正を接待 0.87 → 0.85、超接待 0.70 → 0.65（M15 の仕組みで上位が伸び、
     //   上位1%〔+9%〕の差が 通常−接待 2.5・通常−超接待 3.5 に縮んだのを、X4a 3〜5・X4b〔Y5〕6〜8・I3 に戻した。
     //   luck の3つは企画書の仮の値のまま〔弱めていない〕）。接待の指名ラインの補正 −8 → −10（全モード共通の指名ラインを
     //   上げたのと、成長の補正を下げた分で I2 の接待 60〜80% を保つ）
+    // T-1603（M16 の調整、D-188 (3) ①②）：成長の補正を超接待 0.65 → 0.66、接待 0.85 → 0.86。指名ラインを上げると通常の選手が
+    //   長く育って上位1%〔+9%〕が上がり、X4b〔Y5〕が 8 に近づく（超接待 0.65 のままだと 7.4〜7.9）ので超接待を上げて戻し、
+    //   そのぶん縮む 接待 − 超接待（I3 の3以上）を接待を少し上げて保った（X4a 3〜5 の中）。指名ラインの補正は変えていない
     modes: {
       normal: { label: '通常', tripleOrBetterMult: 1.0, zoneEnterProb: 0.12, growthMult: 1.0, statCap: 100, draftLineShift: 0 },
-      easy: { label: '接待', tripleOrBetterMult: 1.6, zoneEnterProb: 0.20, growthMult: 0.85, statCap: 100, draftLineShift: -10 },
+      easy: { label: '接待', tripleOrBetterMult: 1.6, zoneEnterProb: 0.20, growthMult: 0.86, statCap: 100, draftLineShift: -10 },
       veryEasy: {
         label: '超接待',
         tripleOrBetterMult: 2.5,
         zoneEnterProb: 0.30,
-        growthMult: 0.65,
+        growthMult: 0.66,
         statCap: 100,
         draftLineShift: -18,
         luck: { regularBaseShift: -5, tournamentLowCut: 0.3, poorLuckProbs: [0.20, 0.30, 0.33, 0.15, 0.02] },
@@ -1216,16 +1249,21 @@
       // nI9 は I9（通常 +9%）の行の人数（D-045：3連覇は10万人に数人のまれな出来事で、12万人では偶然の
       // 不合格が出うるため、I9 だけ50万人で数えて10万人あたりに直す。I3・I8・上位の内訳も同じ行を使うので、
       // それらもこの人数になる。nBig より小さいときは nBig）
-      // nRerollBest は参考の「4回引いていちばんよいもの」の行の人数（M14 の X3、D-150 (6)。不変条件ではない）
+      // nRerollBest は参考の「引き直しでいちばんよいもの」の各行の人数（M14 の X3、D-150 (6)。M16 は rerollBest.counts の
+      // 回数ごとに1行。不変条件ではない）
       cli: {
         stage1: { n: 15000 },
         stage2: { n: 20000, nBig: 120000, nSchool: 50000, nI9: 500000, nRerollBest: 120000 },
       },
-      // 参考の「4回引いていちばんよいもの」（企画書：改善の反映（M14）X3、D-150 (6)。不変条件ではない）。
-      // mode・bonus の行で、最初の抽選と player.reroll.max 回の引き直しの中から、天才型 → 初期の総合 →
+      // 参考の「引き直しでいちばんよいもの」（企画書：改善の反映（M14）X3、D-150 (6)。不変条件ではない）。
+      // mode・bonus の行で、最初の抽選と counts の回数の引き直しの中から、天才型 → 初期の総合 →
       // （才の数 − マイナスの数）の順でいちばんよい抽選を選んで続ける（同じなら先の抽選）。ゲームでは前の結果に
-      // 戻れないので、引き直しで届く上限の参考
-      rerollBest: { mode: 'normal', bonus: 0.09 },
+      // 戻れないので、引き直しで届く上限の参考。
+      // M16（Q1、D-183 (4)。docs/api.md 20.4）：引き直しの回数の上限がなくなったので、counts の回数ごとに1行
+      rerollBest: { mode: 'normal', bonus: 0.09, counts: [10, 50] },
+      // M16（Q2、D-184 (5)。docs/api.md 20.4）：参考の行（3モード × これらのチームメイトボーナス。指名率・最終総合の
+      // p50・p99。合否なし。不変条件の行 overviewTeammateBonuses は変えない）
+      referenceTeammateBonuses: [0.25, 0.36],
       // バランス検証の合格基準（docs/dev-plan.md 5節）。T-109
       stage1: {
         draftRateDiff: 0.02, // 指名率の差（各モード × チームメイト +0%・+9%・+15%）が2ポイント以内
@@ -1263,7 +1301,8 @@
         bonus: 0.09,
         easyGap: { min: 3, max: 5 },
         veryEasyGap: { min: 6, max: 8 },
-        breakthrough: { mode: 'normal', bonus: 0.09, min: 0.005, max: 0.03 },
+        // M16（D-189、PO の判断・暫定）：X5 の上限を 3% → 4%（企画書の M16 の共通の決まり）
+        breakthrough: { mode: 'normal', bonus: 0.09, min: 0.005, max: 0.04 },
       },
       // M15 の目標（D-172 (1)。docs/api.md 19.6）。I1〜I10・M14 の目標とは別に数え、tools/sim.mjs の終了コードは3つとも
       // 全部合格で0。mode・bonus は Y2・Y4・N1 を数える行（通常・チームメイトなし）
@@ -1285,6 +1324,21 @@
         poorLuckShape: { bigBustMax: 0.05, mode: 'veryEasy' },
         veryEasyGap: { bonus: 0.09, min: 6, max: 8 },
         draftRate: { min: 0.35, max: 0.39 },
+      },
+      // M16 の目標（D-187 (1)・D-188 (2)。docs/api.md 20.4）。I1〜I10・M14・M15 の目標とは別に数え、tools/sim.mjs の終了コードは
+      // 4つとも全部合格で0。
+      // - Q3：mode・bonus の行で、ゾーンの年のうち判定の対象の年（ケガの年でなく、スピンの前に保証の候補〔上限に届いていない
+      //   能力で、特大以上の重みの和が0より大きいもの〕が1つ以上ある年）に、特大以上のリールが1本以上ある割合が zoneHit.min 以上
+      m16Goals: { mode: 'normal', bonus: 0, zoneHit: { min: 1 } },
+      // M16 の参考の表（合否なし。docs/api.md 20.4。T-1601 で dev-engine が決めた形）：
+      // - rows：特殊能力の数の分布とゾーンの年の表を出す行（モード・チームメイトボーナス）
+      // - smallGain：保証で置き換えたリールの伸び（gain）がこれ未満なら「小さい」と数える（上限・半減で大伸びに見えない年。
+      //   D-188 (2)：+3 未満）
+      // - abilityCountTop：特殊能力の数の分布で、この数以上をまとめる（6つ以上。M15 までの上限5の次）
+      m16Reference: {
+        rows: [{ mode: 'normal', bonus: 0 }, { mode: 'normal', bonus: 0.09 }],
+        smallGain: 3,
+        abilityCountTop: 6,
       },
     },
   };
@@ -1315,8 +1369,12 @@
   //   null は「キーがない」と同じに読む（createConfig の patch はキーを消せないため）
   // - T-1503（M15 の調整）：指名ライン・モードの補正・貧乏校の表はもとから参照の値で上書きしている。新しく動かした
   //   強豪の大会の表（tournament.dist.elite）を企画書の試算の前提の値に固定する（段階1を M15 の前と同じに保つ）
+  // - D-181 (3)・D-188（M16。docs/api.md 20.6）：M16 で変える値を M15 の値に固定する：引き直しの上限3（使わないが固定）、
+  //   チームメイトの成長ボーナスの合計の上限 0.15、SS +5%、ゾーンの年の保証なし、特殊能力は5つまで
   const REFERENCE_PATCH = {
-    player: { positionBonus: 0, initialStatInteger: false },
+    player: { positionBonus: 0, initialStatInteger: false, reroll: { max: 3 } },
+    zone: { guaranteeTripleOrBetter: false },
+    abilities: { maxCount: 5 },
     genius: {
       normal: { startingRareCount: 0 },
       easy: { startingRareCount: 0 },
@@ -1368,6 +1426,8 @@
     },
     breakthrough: { modes: [] },
     teammates: {
+      bonusByRank: { SS: 0.05 },
+      bonusCap: 0.15,
       tournament: { normalize: 'renormalize' },
       inherit: { baseProb: 0, samePositionAdd: 0, highSchoolDraftedAdd: 0 },
     },

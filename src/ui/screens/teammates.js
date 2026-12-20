@@ -32,7 +32,8 @@
       var me = ctx.state.player;
       var max = ctx.state.pending.max;
       var T = Dopa.config.teammates;
-      var cap = T.bonusCap;
+      // メーターの満タン（M16 の Q2 で合計の上限はなくなった。理論上いちばん大きい合計。D-184 (4)）
+      var full = Dopa.engine.teammateBonusMax();
       var players = Dopa.view.sortTeammates(me, ctx.players || []);
       var evals = {};
       var matches = {};
@@ -78,10 +79,9 @@
       // ---- 合計 ----
       var totalValue = el('span', { class: 'bonus__value' });
       var meterFill = el('span', { class: 'bonus__fill' });
-      var totalNote = el('span', { class: 'bonus__note' });
       var bonus = el('div', { class: 'bonus' }, [
         el('div', { class: 'bonus__row' }, [
-          el('span', { class: 'bonus__label' }, [el('span', { text: '成長ボーナス合計' }), totalNote]),
+          el('span', { class: 'bonus__label', text: '成長ボーナス合計' }),
           totalValue,
         ]),
         el('span', { class: 'bonus__meter', 'aria-hidden': 'true' }, [meterFill]),
@@ -230,9 +230,7 @@
         var chosen = picked.map(function (id) { return byId[id]; });
         var total = Dopa.engine.teammateBonusTotalFor(me, chosen);
         totalValue.textContent = Dopa.view.bonusText(total);
-        meterFill.style.width = Math.min(100, cap > 0 ? (total / cap) * 100 : 0) + '%';
-        bonus.classList.toggle('bonus--cap', cap > 0 && total >= cap);
-        totalNote.textContent = cap > 0 && total >= cap ? '上限 ' + ui.pct(cap) + ' に達しています' : '上限 ' + ui.pct(cap);
+        meterFill.style.width = Math.min(100, full > 0 ? (total / full) * 100 : 0) + '%';
         hint.classList.remove('tm__hint--warn');
         hint.textContent = picked.length >= max ? '枠がいっぱいです。選んだカードを押すと外せます' : HINT;
         submit.textContent = picked.length ? picked.length + '人と始める' : 'ひとりで始める';
@@ -442,23 +440,24 @@
     return withPlayers(players, [0]);
   });
 
-  // 同じポジションの評価の高い選手を3人選び、合計が上限に達した形（かける前の和は上限の手前でも、かけたあとで上限）
-  var CAP_POSITION = 'outfield';
-  ui.registerPreset('teammates', 'cap', function (params) {
+  // M16（Q2。D-184 (6)）：同じポジションの SS で「頼れる先輩」を持つ3人を選んだ形（合計がいちばん大きい。メーターが満タン）。
+  // SS の見本の選手（ui.ssPlayer）を写して3人にし、頼れる先輩を足す（描くだけの見本。保存しない）。
+  // 名前は bonus-max（teammates:max は M14 の X1 の100人の名鑑の見本がすでに使っている）
+  var SENIOR = 'reliableSenior';
+  ui.registerPreset('teammates', 'bonus-max', function (params) {
     var seed = seedOf(params);
-    meAs(seed, CAP_POSITION);
-    // 3人そろうと相性をかけたあとで上限に届き、かける前の和は上限の手前になる1人あたりの値の範囲
-    // （下限 = 上限 ÷ 人数 ÷ 同じポジションの倍率、上限 = 上限 ÷ 人数。見本の選手を探す条件だけに使う）
-    var T = Dopa.config.teammates;
-    var each = { position: CAP_POSITION, mode: 'normal', minBonus: T.bonusCap / T.maxCount / T.positionMatch.same.mult, maxBonus: T.bonusCap / T.maxCount };
-    var players = samplesFor(seed, [
-      each,
-      each,
-      each,
-      { position: 'pitcher' },
-      { position: 'second' },
-    ]);
-    return withPlayers(players, picksOf(players, players.slice(0, 3).map(function (p) { return p.id; })));
+    var ss = ui.ssPlayer(params);
+    if (!ss) return ui.sceneMissing('SS の選手');
+    meAs(seed, ss.position);
+    var three = [0, 1, 2].map(function (i) {
+      var p = JSON.parse(JSON.stringify(ss));
+      p.id += '-' + i;
+      p.name = ui.sampleNameOf(SAMPLE_NAMES, i);
+      if (p.abilities.indexOf(SENIOR) < 0) p.abilities.push(SENIOR);
+      return p;
+    });
+    var players = three.concat(samplesFor(seed, [{ position: 'pitcher' }, { position: 'second' }]));
+    return withPlayers(players, picksOf(players, three.map(function (p) { return p.id; })));
   });
 
   // M9 の U11：確認用の ?seed= で開いたチームメイト選択（保存しない旨の知らせ）。保存の状態だけを確認用の形にする
@@ -533,6 +532,14 @@
     var extra = withPlayers(samples(seedOf(params), RECOMMEND_COUNT));
     extra.recommend = true;
     return extra;
+  });
+
+  // M16 の Q4（T-1608）：特殊能力をすべて持つ選手（並びの先頭の選手に見本のために足す）
+  ui.registerPreset('teammates', 'abilities', function (params) {
+    var players = samples(seedOf(params), 5);
+    var top = Dopa.view.sortTeammates(ui.game.state.player, players)[0];
+    top.abilities = ui.allAbilities(top.kind, top.abilities);
+    return withPlayers(players, []);
   });
 
   // 保存した選手が多い（20人）
