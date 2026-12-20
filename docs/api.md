@@ -1891,6 +1891,7 @@ M1 の各タスクで dev-engine が足す。名前はこのとおりにする�
 | 2026-12-19 | M16 の回0（シニアPMの確認）の反映（T-1600 の追記。D-188・D-189。PO が推奨の選択肢 A を採った。企画書 c7d1ec5。PM）。20節：冒頭に「上限なし（null）の読み方の決まり」（`bonusCap`・`abilities.maxCount`・`reroll.max` を直接読むのは補助関数だけ、直す所の一覧。`tournament.js` の自前の `clampBonus` を含む）。20.1：(Q1) `rerollInfo` の案と `player.reroll.guardAfterGeniusMs`、(Q2) 大会の `clampBonus` と `distFor`・`upperMult` の +36% の単体テスト、`--big-bonus` の範囲、(Q3) 候補に「特大以上の重みの和が0より大きい」を足す・候補が1本でも乱数を3つ引く・`stats[stat]` も置き換える、(Q4) `isFull`・`lengthLimit` の案。20.3：前の版との互換の検証と控えの限界。20.4：M16 の目標の「上限に届いていない」はスピンの前の値と上限で数える、参考の表に保証のリールの伸びの平均と +3 未満の割合（PlayerRecord の `zoneBoostGainSum`・`zoneBoostSmall`）、Q4 は sim で動かない限界、X5 の上限 4%（`sim.m14Goals.breakthrough.max: 0.04`）。20.5：「演出なし（`drawFx` が `'off'`）」の言葉と `ui.drawFx` の取り違えの注意、見本は引数で作る、天才型の直後の守り、回っている間のタップの決まり、null で壊れる画面の手当ての一覧（T-1605）。20.6：2行足す | PM（PO の判断。D-189 は暫定） |
 | 2026-12-20 | M16 の仕上げ（T-1612。T-1611 の QA 合格のあと。PM。D-195）。20節の見出しを T-1600〜T-1614・D-181〜D-195 に。冒頭：補助関数の名前（`core.game.rerollInfo`・`core.teammates.bonusLimit`・`core.abilities.isFull`・`lengthLimit`）と直した所の表は記録として残す。20.1：`rerollInfo(s, C, rerolls?)`、`bonusLimit`・`bonusRangeMax`・`teammateBonusMax`（0.36、参照モード 0.315）、大会の `clampBonus` は `core.teammates.clampBonus` を呼ぶ、`core.slot.zoneCandidates`、`isFull`・`lengthLimit` の形。20.4：Q3 の対象の年が0なら不合格、`stage2` の `m16Goals` の形、`config.sim.m16Reference`、`stage2Plan().reference`、`SimReport.extra.m16` の形、PlayerRecord の `zoneGainSum`、T-1611 の測った値、`--stage1` の結果と X5 の値。20.5：見本の名前（`create:reroll-many`・`nofx`・`nofx-genius`、`teammates:bonus-max`、`play:crowded`、各画面の `abilities`、`roster:detail-abilities`・`detail-long`）、口と目印（`ui.drawPref`、`.fx-switch`、`[data-draw-quick]`、`.create__reroll[data-rerolls]`、`[data-guard]`、`[data-fx-pass]`、`ui.abilityChips` の畳み〔4つ＋「ほか◯つ」〕、名鑑の詳しい表示のスクロール）。20.6：実装の値（T-1603 の指名ライン・成長の補正・部費ガチャ、`sim.m16Reference`、変えない値）。19.1・19.7：`schools.poorLuck` を D-192 の値（通常の期待値 0.9375）に、`modes.veryEasy.luck` の部費の期待値を 1.164 に直した（前の「1.14」はもとから古い値）。19.7 の成長の補正・指名ラインの行に M16 で変えたことを足した | PM |
 | 2026-12-20 | M17 の計画（T-1700。D-198。PM）。21節「M17 の約束」を足す：版の正は `config.meta.version`（形 `^\d+\.\d+(\.\d+)?$`、0.1 → 0.2）、build が本番の `<head>` に `<meta name="dopa-version">` をちょうど1つ（版は config から読む・直書きしない）、タイトルのシリーズの案内（`ui.series.HOSTS`・`TEXT`・`HREF`・`kind(hostname)`・`node(kind)`、`ctx.seriesHost` で見本が上書き、見本 `title:series-link`・`title:moved`、自己テスト）、e2e の基準画像の範囲 | PM |
+| 2026-12-20 | M17 の仕上げ（T-1706。T-1705 の QA 合格のあと。PM。D-199）。21節を実装に合わせた：目印 `<!-- @@DOPA_VERSION_META@@ -->` と検査用の1枚にも meta、`node:vm` で config を読む、ビルドを止める条件、`tests/static/version-sync.test.js`、`src/ui/series.js` の置き場所と要素の形（`title__series--link`・`--moved`・`span.nobr`）、`seriesHost(ctx)` の `ctx.params.preset` から引く補助（`SERIES_PRESETS`）、自己テストの3項目、e2e の結果（242件・基準画像24枚）、本番の残り 385 バイト | PM |
 
 ## 18. M14 の約束（X1〜X5。T-1400〜T-1417、D-146〜D-163。PM 承認）
 
@@ -2253,51 +2254,48 @@ M1 の各タスクで dev-engine が足す。名前はこのとおりにする�
 | `breakthrough.minTier` | 3 のまま（**上げない**。D-188 (3)・D-189 (2)） | — |
 | `configPatches.reference` | M16 で変える値を固定：`player.reroll.max: 3`（使わないが固定）、`teammates.bonusCap: 0.15`、`bonusByRank.SS: 0.05`、`zone.guaranteeTripleOrBetter: false`、`abilities.maxCount: 5` | T-1601 |
 
-## 21. M17 の約束（S1 版の上げ方・S2 ランディングページへのリンク。ハブの G-09・G-10。T-1700〜T-1707、D-198〜。PM 承認）
+## 21. M17 の約束（S1 版の上げ方・S2 ランディングページへのリンク。ハブの G-09・G-10。T-1700〜T-1707、D-198・D-199。PM 承認。実装との照合は T-1706：D-199）
 
-企画書「シリーズ共通の決まり（M17。ハブの G-09・G-10…）」の S1・S2（企画書が正。コミット 321c94b）。**遊びとバランスは変えない**：エンジンで変わるのは `meta.version` の文字だけ。`node tools/sim.mjs` と `--stage1` の出力（「実行時間」の行を除く）は M17 の起点（D-198 (11)）と同じでなければならない。下の名前は PM の案（T-1700）。dev-ui が実装で変えたときは報告に書き、T-1706 で PM がここを実装に合わせる。
+企画書「シリーズ共通の決まり（M17。ハブの G-09・G-10…）」の S1・S2（企画書が正。コミット 321c94b）。**遊びとバランスは変えない**：エンジンで変わるのは `meta.version` の文字だけ。`node tools/sim.mjs --workers 4 --seed 1` と `--stage1` の出力（「実行時間」の行を除く）は M17 の起点と同じ（`a9af6b2321e01370`・`eddba0d83ed0afb5`。D-198 (11)。T-1705 で一致を確かめた）。下は実装（T-1701〜T-1703）に合わせた形（T-1706）。
 
-### 21.1 版（S1。dev-engine）
+### 21.1 版（S1。dev-engine。T-1701）
 
 - 版の正は `config.meta.version`（文字列）。形は `^\d+\.\d+(\.\d+)?$`（`0.2`・`0.2.1`。G-09）。M17 で `'0.1'` → **`'0.2'`**（D-198 (2)）。`meta.versionPrefix`（`'ver '`）と `Dopa.view.versionLabel()`（`'ver 0.2'`）の形は変えない
 - 上げるのは main に入れるとき（公開するとき）だけ・1回の取り込みで1回（企画書 S1）。上げるときは config・企画書の2か所（冒頭の「バージョン：」と「概要・コンセプト」の表）・`docs/changelog.md` の一番上を同じ版にそろえる（config と tests/engine は dev-engine、企画書と changelog は PO）
-- `tests/engine/design-values.test.js` の照合と `tests/engine/view-m7.test.js` は企画書の版に合わせる。版の形の検査（上の正規表現）を `design-values.test.js` か `view-m7.test.js` に1本足してよい
+- テスト：`tests/engine/design-values.test.js`（企画書の版との照合と版の形）・`tests/engine/view-m7.test.js`（`'0.2'`・`'ver 0.2'`）。**4か所がそろうことは `tests/static/version-sync.test.js`（qa。T-1705）が見る**：config の版の形、企画書の冒頭の「バージョン：」、「概要・コンセプト」の表の行とタイトルの表示、`docs/changelog.md` の一番上（新しい順・日付つき・1〜3行）。版を上げるときにどれかを忘れるとこのテストが落ちる
 
-### 21.2 dist の版の印（S1。dev-ui）
+### 21.2 dist の版の印（S1。dev-ui。T-1702）
 
-- `node tools/build.mjs` は、**本番の1枚 `dist/index.html` の `<head>` の中に** `<meta name="dopa-version" content="（config.meta.version）">` を**ちょうど1つ**書き入れる。ハブの公開の仕組みがこれを読む
-- 版は `src/engine/config.js` から読む（例：`node:vm` で config.js を評価して `Dopa.config.meta.version` を取る）。**build.mjs と src/index.html に版の数字を直書きしない**。読めない・文字列でない・21.1 の形に合わないときはビルドを止める（`ビルド失敗: …`）
-- 検査用の1枚 `dist/index.test.html` にも同じ meta を入れるかは dev-ui が決める（入れると「2枚の違いは自己テストの塊だけ」〔`tests/build/two-files.test.js`〕がそのまま保てる。入れないなら two-files の決まりと api.md 13節の関係の所を直す）
-- 出力の決定性は今のまま（同じ src なら同じバイト列。タイムスタンプを入れない）
-- ビルドのテスト（`tests/build/` に足す。例：`version-meta.test.js`）：`dist/index.html` の `</head>` より前に `name="dopa-version"` の meta がちょうど1つ、`content` が config の `meta.version` と同じ（テストも config を読んで比べ、`'0.2'` を直書きしない）。`<head>` の外や `<script>` の中に同じ文字の meta がない
-- 本番の予算は **714,000 バイト**のまま（D-191 (3)。M17 の起点 711,156）
+- `src/index.html` の `<head>` の中に目印 `<!-- @@DOPA_VERSION_META@@ -->` を1つ置き、`node tools/build.mjs` がそれを `<meta name="dopa-version" content="（config.meta.version）">` に置き換える。**本番 `dist/index.html` と検査用 `dist/index.test.html` の両方に入る**（「2枚の違いは自己テストの塊だけ」〔`tests/build/two-files.test.js`〕を保つため）。目印は styles・scripts より先に置き換える（埋め込む中身に目印の文字が紛れても数を誤らない）。ハブの公開の仕組みは本番の1枚の meta を読む
+- 版は `src/engine/config.js` を `node:vm` の `runInNewContext` で評価して `Dopa.config.meta.version` を読む。**build.mjs と src/index.html に版の数字を書かない**。config.js がない・評価で例外・文字列でない・21.1 の形に合わないときはビルドを止める（`ビルド失敗: …`、終了コード1。T-1705 で `'0.2.1.1'`・`'v0.2'`・数の `0.2`・`''`・`'0.2 '` を確かめた。`'1.0'` は形としては通る。「1.0 はユーザーが決める」は手順の決まりで、機械では止めない）。ビルドの出力に `版の印: <meta …>` の1行
+- 出力の決定性は今のまま（同じ src なら同じバイト列）
+- テスト `tests/build/version-meta.test.js`：本番の `</head>` より前に `name="dopa-version"` の meta がちょうど1つ、`content` が config の版と同じ（テストも config を `node:vm` で読む）、`<script>` の中や `<head>` の外にない
+- 本番の予算は **714,000 バイト**のまま（D-191 (3)）。M17 のあと **713,615 バイト（残り 385）**。次に本番に何かを足す前に予算の見直しが要る（D-199 (4)）
 
-### 21.3 タイトルのシリーズの案内（S2。dev-ui。UI だけ。エンジンは持たない）
+### 21.3 タイトルのシリーズの案内（S2。dev-ui。T-1703。UI だけ。エンジンは持たない）
 
-- **1か所にまとめる**（企画書 S2）：文言・見分けの文字・リンク先を UI の1つのファイルに置く（案：`src/ui/series.js`。`src/ui/order.json` で title.js より前。本番にも入る）
+- **1か所にまとめる**：文言・見分けの文字・リンク先は **`src/ui/series.js`** だけに置く（`src/ui/order.json` で `share.js` のあと・`screens/title.js` の前。本番にも入る）
   - `ui.series.HOSTS`：`{ link: '.pages.dev', moved: '.github.io' }`（hostname の終わりの文字）
-  - `ui.series.TEXT`：`{ link: 'ドパシリーズのほかのゲーム', moved: '新しい場所で遊べます：dopa-games.pages.dev（ここで遊んだ名鑑は引き継がれません）' }`（企画書の文のまま）
-  - `ui.series.HREF`：`'../'`（相対。`http://`・`https://` を成果物に書かない。`tools/check.mjs` の検査を通る）
+  - `ui.series.TEXT`：`{ link: 'ドパシリーズのほかのゲーム', moved: '新しい場所で遊べます：dopa-games.pages.dev（ここで遊んだ名鑑は引き継がれません）' }`（企画書の文のまま。moved は内部で「新しい場所で遊べます：」「dopa-games.pages.dev」「（ここで遊んだ名鑑は引き継がれません）」の3つの切れ目を持つ）
+  - `ui.series.HREF`：`'../'`（相対。成果物に `http://`・`https://` を書かない。`tools/check.mjs` の検査をそのまま通る）
 - **見分け**：`ui.series.kind(hostname)` → `'link'` | `'moved'` | `null`
-  - `hostname` を省いた（`undefined`）ときは `location.hostname` を読む（`try/catch`。読めなければ `null`）。文字列でなければ `null`
-  - `'.pages.dev'` で終われば `'link'`、`'.github.io'` で終われば `'moved'`、それ以外（`''`〔ファイルを直接開いたとき〕・`localhost`・`127.0.0.1`・e2e と shot.mjs のページ・`pages.dev` そのもの・`xpages.dev` など）は `null`。大文字と小文字は区別しない（ブラウザの hostname は小文字だが、念のため小文字にしてから比べる）
+  - `hostname` が `undefined` なら `location.hostname` を読む（`try/catch`。読めなければ `null`）。文字列でなければ `null`。小文字にしてから比べる
+  - 終わりが `'.pages.dev'` で、それより長ければ `'link'`、`'.github.io'` で同じく `'moved'`。それ以外は `null`（`''`〔ファイルを直接開いたとき〕・`localhost`・`127.0.0.1`・e2e と shot.mjs のページ・`pages.dev`・`github.io`・`xpages.dev`・`example.github.io.test` など）
 - **描く**：`ui.series.node(kind)` → 要素か `null`
-  - `'link'`：`<a class="title__series" data-series="link" href="../">ドパシリーズのほかのゲーム</a>`（同じタブで開く。`target` は付けない）
-  - `'moved'`：リンクでない文字（例 `<p class="title__series" data-series="moved">…</p>`。中に `<a>` を入れない・`href` を持たない）。ホスト名「dopa-games.pages.dev」の途中で折り返さない
-  - `null`：何も出さない（要素を置かない。空の箱も置かない）
-- **タイトル画面**（`title.js`）：画面の下のほう（「ver 0.2」の近く）に1つ置く。主役の「はじめる」より目立たせない：字は「はじめる」より小さく（12px 以上）、ボタンの形（背景・枠・影）にしない。押せる所（リンク）は押しやすい高さを保ってよいが、見た目は控えめに。幅320でも横スクロールなし、タイトルの1画面の収まり（低い画面 320x568・360x560 を含む）を崩さない。「moved」の文は狭い画面で2行に折れてよい（D-198 (7)）
-- **見本の上書き**：`render(root, ctx)` は `ctx.seriesHost` が文字列ならそれを `ui.series.kind` に渡し、なければ省く（＝`location.hostname`）。見本は hostname を上書きして、同じ見分けの道を通す
-  - `title:series-link`：`{ seriesHost: 'dopa-games.pages.dev' }` を返す
-  - `title:moved`：`{ seriesHost: 'example.github.io' }` を返す（架空のホスト名）
+  - `'link'`：`<a class="title__series title__series--link" data-series="link" href="../">ドパシリーズのほかのゲーム</a>`（同じタブ。`target` なし）。字 12px・薄い色（`--c-text-dim`）・下線。押せる高さと幅は `--tap-min` を保つ（見た目はボタンの形にしない）
+  - `'moved'`：`<p class="title__series title__series--moved" data-series="moved">`（`<a>`・`href` なし）。ホスト名と（…）は `span.nobr` で途中で折らない。狭い画面では2行に折れてよい（D-198 (7)、PO 承認。320〜390 の幅で2行）
+  - `null`：何も置かない
+- **タイトル画面**（`title.js`）：`saveNote` と「ver」（`title__version`）のあいだに置く。「はじめる」より字が小さく、背景・枠・影を持たない
+- **見本の上書き**：`title.js` の `seriesHost(ctx)` が hostname を決める。`ctx.seriesHost` が文字列ならそれ、なければ **`ctx.params.preset` が `SERIES_PRESETS` の名前ならその hostname**（自己テストが ctx なしで描き直しても見本の形に戻すため。`title:share` の `sharePress` と同じ考え方）、どちらもなければ `undefined`（＝`location.hostname`）。`SERIES_PRESETS = { 'series-link': 'dopa-games.pages.dev', moved: 'example.github.io' }`（github.io の名前は架空）。見本の関数は `{ seriesHost: … }` を返す
   - ほかの title の見本（なし・`last`・`nosave`・`share`）は上書きしない（e2e・shot.mjs のページでは何も出ない）
-- **自己テスト**（ファイル案：`src/ui/selftest-m17.js`。検査用の1枚だけ）
-  - `title:series-link`：`a[data-series="link"]` が1つ、`getAttribute('href')` がちょうど `'../'`、文が `ui.series.TEXT.link`、画面の中に見えている、字の大きさが「はじめる」の字より小さい
-  - `title:moved`：`[data-series="moved"]` が1つ、`<a>` でなく中に `<a>` も `href` もない、文が `ui.series.TEXT.moved`、画面の中に見えている
-  - ふつうのタイトル（と `last`・`nosave`・`share`）：`[data-series]` が0
-  - `ui.series.kind` の表：`'dopa-games.pages.dev'`・`'x.dopa-games.pages.dev'` → `'link'`、`'example.github.io'` → `'moved'`、`''`・`'localhost'`・`'127.0.0.1'`・`'pages.dev'`・`'github.io'`・`'xpages.dev'`・`'example.github.io.test'` → `null`、文字列でない値 → `null`
+- **自己テスト**（`src/ui/selftest-m17.js`。検査用の1枚だけ。答えは `ui.series` から引き、文言を書かない）
+  - 「ドパシリーズの案内（M17、S2）」：`title:series-link` で `a[data-series="link"]` が1つ・`href` がちょうど `'../'`・文が `TEXT.link`・画面の中に見える・字が12px 以上で「はじめる」より小さい・ボタンの形でない。`title:moved` で `[data-series="moved"]` が1つ・`<a>` でなく中に `<a>` も `href` もない・文が `TEXT.moved`・同じく見える・字・ホスト名が途中で折れない。ほかのタイトルでは `[data-series]` が0
+  - 「ドパシリーズの案内はタイトルだけ（M17、S2）」：ほかの画面に `[data-series]` がない
+  - 「ドパシリーズの案内の見分け（M17、S2）」：`ui.series.kind` の表（上の例と文字列でない値）
+- **qa の独立の確認**：`tests/flow/eval/series-m17.eval.js`（19通りの hostname を `ui.show('title', { seriesHost })` で描いて DOM を見る）。T-1705 では本物の入口（ローカルの HTTPS サーバーと Chrome のホスト名の割り当て。外へは通信しない）でも `*.pages.dev`・`*.github.io`・それ以外を確かめた
 - 遊び方（`howto`）・ほかの画面には出さない
 
-### 21.4 e2e の見本（12節・13節への追加）
+### 21.4 e2e の見本（12節・13節への追加。T-1704）
 
-- 見本が2つ増える（`title:series-link`・`title:moved`。`npm run e2e:targets` で 240 → 242）
-- 基準画像を更新してよいのは title の見本（なし・`last`・`nosave`・`share`。「ver 0.1」→「ver 0.2」の差）と新しい2見本だけ。遊び方（`howto`）は「ver 0.2」の文字だけの差が出たときに限り更新してよい（D-198 (6)）。ほかの画面の差は PM に返す
+- 見本が2つ増えた（`title:series-link`・`title:moved`。`tests/e2e/targets.json` 240 → 242。4環境 980/980 合格）
+- 基準画像は title の範囲の24枚だけ（なし・`last`・`nosave`・`share` の「ver 0.2」で更新16枚、新しい2見本で新規8枚）。`howto` の「ver 0.2」はスクロールした先にあり画像に出ないので変わらない（D-198 (6) の howto の扱いは PO が認めず、差も出なかった）
